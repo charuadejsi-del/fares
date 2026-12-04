@@ -10,7 +10,7 @@ const fs = require('fs');
 
 const PKG = require('./package.json');
 // Adresse du site de l'installation : package.json → "mydtf"."appUrl".
-const URL = (PKG.mydtf || {}).appUrl || 'https://mydtf-admin.pages.dev/';
+const URL = (PKG.mydtf || {}).appUrl || 'https://mydtf-admin-ancien.pages.dev/';
 const ORIGIN = new globalThis.URL(URL).origin;
 const NAME = PKG.productName || 'My DTF';
 const ICON = path.join(__dirname, 'build', 'icon.png');
