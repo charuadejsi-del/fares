@@ -1,0 +1,68 @@
+name: Carton 3D — APK
+
+on:
+  push:
+    branches: [app-carton-3d]
+    paths:
+      - 'carton_app/**'
+      - '.github/workflows/carton-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    working-directory: carton_app
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Police arabe pour le PDF (Amiri)
+        run: |
+          mkdir -p assets/fonts
+          curl -fsSL -o assets/fonts/Amiri-Regular.ttf https://github.com/google/fonts/raw/main/ofl/amiri/Amiri-Regular.ttf
+          ls -l assets/fonts
+      - name: Générer le projet Android
+        run: |
+          flutter create --platforms=android --org dz.fares --project-name carton_3d .
+          rm -f test/widget_test.dart
+      - name: Nom de l'application
+        run: sed -i 's|android:label="[^"]*"|android:label="Carton 3D"|' android/app/src/main/AndroidManifest.xml
+      - name: Désactiver lintVital
+        run: |
+          F=android/build.gradle.kts; [ -f $F ] || F=android/build.gradle
+          printf '\nsubprojects {\n    tasks.matching { it.name.contains("lintVital") }.configureEach { enabled = false }\n}\n' >> $F
+      - name: Clé de signature fixe (mises à jour par-dessus l'ancienne version)
+        run: |
+          mkdir -p ~/.android
+          base64 -d android-signing/debug.keystore.b64 > ~/.android/debug.keystore
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - run: flutter test
+      - run: flutter build apk --release --build-number=${{ github.run_number }}
+      - name: Renommer l'APK
+        run: cp build/app/outputs/flutter-apk/app-release.apk Carton3D-v1.0.${{ github.run_number }}.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: carton-3d-apk
+          path: carton_app/Carton3D-v1.0.${{ github.run_number }}.apk
+      - name: Release GitHub
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: carton3d-v1.0.${{ github.run_number }}
+          name: Carton 3D v1.0.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          make_latest: false
+          body: Simulateur 3D + devis pour boîtes en carton rigide (branche app-carton-3d).
+          files: carton_app/Carton3D-v1.0.${{ github.run_number }}.apk

@@ -1,0 +1,378 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:printing/printing.dart';
+
+import 'app_state.dart';
+import 'box3d.dart';
+import 'models.dart';
+import 'pdf_quote.dart';
+import 'pricing.dart';
+import 'widgets.dart';
+
+class DesignScreen extends StatefulWidget {
+  final AppState state;
+  const DesignScreen({super.key, required this.state});
+
+  @override
+  State<DesignScreen> createState() => _DesignScreenState();
+}
+
+class _DesignScreenState extends State<DesignScreen> {
+  final _shot = GlobalKey();
+  double _open = 0.0;
+  bool _busy = false;
+
+  BoxSpec get s => widget.state.spec;
+
+  void _set(VoidCallback f) => setState(f);
+
+  Future<Uint8List?> _capture() async {
+    try {
+      final b = _shot.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      if (b == null) return null;
+      final img = await b.toImage(pixelRatio: 2.5);
+      final data = await img.toByteData(format: ui.ImageByteFormat.png);
+      return data?.buffer.asUint8List();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _makePdf({required bool share}) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final q = computeQuote(s, widget.state.prices);
+      final now = DateTime.now();
+      final number = quoteNumber(now);
+      final img = await _capture();
+      final bytes = await buildQuotePdf(
+        spec: s,
+        quote: q,
+        workshop: widget.state.workshop,
+        number: number,
+        date: now,
+        image: img,
+      );
+      await widget.state.addHistory(QuoteRecord(
+        number: number,
+        date: now,
+        client: s.client,
+        summary: '${modelAr[s.model]} ${fmtNum(s.l)}×${fmtNum(s.w)}×${fmtNum(s.h)} سم',
+        qty: q.qty,
+        unitPrice: q.unitPrice.roundToDouble(),
+        total: q.total,
+        spec: s.toMap(),
+      ));
+      if (share) {
+        await Printing.sharePdf(bytes: bytes, filename: '$number.pdf');
+      } else {
+        await Printing.layoutPdf(onLayout: (_) async => bytes, name: number);
+      }
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('تعذر إنشاء الـ devis: $e')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _showCutList() {
+    final panels = panelsFor(s);
+    final q = computeQuote(s, widget.state.prices);
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          children: [
+            Text('قائمة قطع الكرتون (لعلبة واحدة)',
+                style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+            Text('سُمك: ${boardOf(s.boardKey).ar}'),
+            const Divider(),
+            for (final p in panels)
+              ListTile(
+                dense: true,
+                title: Text(p.name),
+                subtitle: Text('${p.w.toStringAsFixed(1)} × ${p.h.toStringAsFixed(1)} سم',
+                    textDirection: TextDirection.ltr, textAlign: TextAlign.right),
+                trailing: Text('× ${p.n}'),
+              ),
+            const Divider(),
+            Text('مساحة الكرتون: ${q.boardM2.toStringAsFixed(3)} م²'),
+            Text('مساحة التغليف: ${q.coverM2.toStringAsFixed(3)} م²'),
+            if (q.liningM2 > 0) Text('مساحة البطانة: ${q.liningM2.toStringAsFixed(3)} م²'),
+            if (q.foamM2 > 0) Text('مساحة الإسفنج: ${q.foamM2.toStringAsFixed(3)} م²'),
+            Text('لكل الطلبية (${q.qty} قطعة): '
+                '${(q.boardM2 * q.qty).toStringAsFixed(2)} م² كرتون، '
+                '${(q.coverM2 * q.qty).toStringAsFixed(2)} م² تغليف (بدون الضياع)'),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final q = computeQuote(s, widget.state.prices);
+    final h = MediaQuery.of(context).size.height;
+    return Column(
+      children: [
+        SizedBox(
+          height: h * 0.38,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: RepaintBoundary(
+                  key: _shot,
+                  child: Box3DView(spec: s, open: _open),
+                ),
+              ),
+              const Positioned(
+                left: 8,
+                bottom: 6,
+                child: Text('اسحب للتدوير • إصبعان للتكبير • نقرتان للإرجاع',
+                    style: TextStyle(fontSize: 11, color: Colors.black54)),
+              ),
+            ],
+          ),
+        ),
+        Material(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          child: Row(
+            children: [
+              const SizedBox(width: 12),
+              const Icon(Icons.inventory_2_outlined, size: 20),
+              Expanded(
+                child: Slider(
+                  value: _open,
+                  onChanged: (v) => setState(() => _open = v),
+                ),
+              ),
+              Text(_open < 0.05 ? 'مغلقة' : 'مفتوحة'),
+              const SizedBox(width: 12),
+            ],
+          ),
+        ),
+        Expanded(
+          child: KeyedSubtree(
+            key: ValueKey('${identityHashCode(s)}-${s.model.name}'),
+            child: ListView(
+              padding: const EdgeInsets.only(top: 6, bottom: 12),
+              children: [
+                Section(title: 'الموديل', children: [
+                  SegmentedButton<BoxModel>(
+                    segments: const [
+                      ButtonSegment(value: BoxModel.magnetic, label: Text('مغناطيسية'), icon: Icon(Icons.menu_book)),
+                      ButtonSegment(value: BoxModel.lidBase, label: Text('قاعدة وغطاء'), icon: Icon(Icons.inbox)),
+                      ButtonSegment(value: BoxModel.suitcase, label: Text('حقيبة'), icon: Icon(Icons.luggage)),
+                    ],
+                    selected: {s.model},
+                    showSelectedIcon: false,
+                    onSelectionChanged: (v) => _set(() {
+                      s.model = v.first;
+                      s.applyModelDefaults();
+                      _open = 0;
+                    }),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(modelAr[s.model]!, textAlign: TextAlign.center),
+                ]),
+                Section(title: 'المقاسات الداخلية (سم)', children: [
+                  Row(children: [
+                    Expanded(
+                        child: NumField(
+                            label: s.model == BoxModel.suitcase ? 'العرض' : 'الطول',
+                            value: s.l,
+                            onChanged: (v) => _set(() => s.l = v.clamp(1, 300)))),
+                    const SizedBox(width: 8),
+                    Expanded(
+                        child: NumField(
+                            label: s.model == BoxModel.suitcase ? 'العمق' : 'العرض',
+                            value: s.w,
+                            onChanged: (v) => _set(() => s.w = v.clamp(1, 300)))),
+                    const SizedBox(width: 8),
+                    Expanded(
+                        child: NumField(
+                            label: 'الارتفاع', value: s.h, onChanged: (v) => _set(() => s.h = v.clamp(1, 300)))),
+                  ]),
+                  if (s.model == BoxModel.lidBase) ...[
+                    const SizedBox(height: 10),
+                    NumField(
+                        label: 'ارتفاع الغطاء',
+                        suffix: 'سم',
+                        value: s.lidH,
+                        onChanged: (v) => _set(() => s.lidH = v.clamp(0.5, 300))),
+                  ],
+                ]),
+                Section(title: 'المواد', children: [
+                  Pick<String>(
+                    label: 'الكرتون الرمادي',
+                    value: s.boardKey,
+                    items: {for (final b in boards) b.key: b.ar},
+                    onChanged: (v) => _set(() => s.boardKey = v),
+                  ),
+                  const SizedBox(height: 10),
+                  Pick<String>(
+                    label: 'التغليف الخارجي',
+                    value: s.coverKey,
+                    items: {for (final c in covers) c.key: c.ar},
+                    onChanged: (v) => _set(() => s.coverKey = v),
+                  ),
+                  const SizedBox(height: 10),
+                  ColorRow(label: 'لون التغليف', value: s.coverColor, onChanged: (v) => _set(() => s.coverColor = v)),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('بطانة داخلية'),
+                    value: s.lining,
+                    onChanged: (v) => _set(() => s.lining = v),
+                  ),
+                  if (s.lining)
+                    ColorRow(label: 'لون البطانة', value: s.liningColor, onChanged: (v) => _set(() => s.liningColor = v)),
+                ]),
+                Section(title: 'الإسفنج الداخلي', children: [
+                  Pick<FoamCut>(
+                    label: 'صعوبة القص',
+                    value: s.foamCut,
+                    items: foamCutAr,
+                    onChanged: (v) => _set(() {
+                      s.foamCut = v;
+                      if (v != FoamCut.none) _open = 1;
+                    }),
+                  ),
+                  if (s.foamCut != FoamCut.none) ...[
+                    const SizedBox(height: 10),
+                    NumField(
+                        label: 'سُمك الإسفنج',
+                        suffix: 'سم',
+                        value: s.foamThk,
+                        onChanged: (v) => _set(() => s.foamThk = v.clamp(0.5, 20))),
+                  ],
+                  if (s.foamCut == FoamCut.simple || s.foamCut == FoamCut.medium) ...[
+                    const SizedBox(height: 6),
+                    Stepper2(label: 'عدد الخانات أفقياً', value: s.slotsX, max: 12, onChanged: (v) => _set(() => s.slotsX = v < 1 ? 1 : v)),
+                    Stepper2(label: 'عدد الخانات عمودياً', value: s.slotsY, max: 12, onChanged: (v) => _set(() => s.slotsY = v < 1 ? 1 : v)),
+                  ],
+                ]),
+                Section(title: 'الطباعة والشعار', children: [
+                  Pick<Finish>(
+                    label: 'نوع الطباعة',
+                    value: s.finish,
+                    items: finishAr,
+                    onChanged: (v) => _set(() => s.finish = v),
+                  ),
+                  if (s.finish != Finish.none) ...[
+                    const SizedBox(height: 10),
+                    TextFormField(
+                      initialValue: s.logo,
+                      decoration: const InputDecoration(
+                          labelText: 'نص الشعار (يظهر في الـ 3D)', isDense: true, border: OutlineInputBorder()),
+                      onChanged: (v) => _set(() => s.logo = v),
+                    ),
+                  ],
+                ]),
+                Section(title: 'الإكسسوارات (لكل علبة)', children: [
+                  Stepper2(label: 'زوج مغناطيس', value: s.magnets, onChanged: (v) => _set(() => s.magnets = v)),
+                  Stepper2(label: 'مفصلات', value: s.hinges, onChanged: (v) => _set(() => s.hinges = v)),
+                  Stepper2(label: 'عجلات', value: s.wheels, max: 8, onChanged: (v) => _set(() => s.wheels = v)),
+                  Stepper2(label: 'أقفال', value: s.clasps, onChanged: (v) => _set(() => s.clasps = v)),
+                  Stepper2(label: 'مقبض', value: s.handles, max: 2, onChanged: (v) => _set(() => s.handles = v)),
+                ]),
+                Section(title: 'الزبون والكمية', children: [
+                  TextFormField(
+                    initialValue: s.client,
+                    decoration: const InputDecoration(labelText: 'اسم الزبون', isDense: true, border: OutlineInputBorder()),
+                    onChanged: (v) => s.client = v,
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    initialValue: s.clientPhone,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(labelText: 'هاتف الزبون', isDense: true, border: OutlineInputBorder()),
+                    onChanged: (v) => s.clientPhone = v,
+                  ),
+                  const SizedBox(height: 10),
+                  NumField(
+                      label: 'الكمية',
+                      integer: true,
+                      value: s.qty.toDouble(),
+                      onChanged: (v) => _set(() => s.qty = v.round() < 1 ? 1 : v.round())),
+                ]),
+                Section(title: 'تفصيل التكلفة (لعلبة واحدة)', children: [
+                  for (final l in q.lines)
+                    Row(children: [
+                      Expanded(child: Text(l.label)),
+                      Text('${fmtDA(l.perUnit)} دج', textDirection: TextDirection.ltr),
+                    ]),
+                  const Divider(),
+                  Row(children: [
+                    const Expanded(child: Text('التكلفة')),
+                    Text('${fmtDA(q.unitCost)} دج', textDirection: TextDirection.ltr),
+                  ]),
+                  Row(children: [
+                    Expanded(child: Text('الربح (${fmtNum(widget.state.prices['margin_pct'])}%)')),
+                    Text('${fmtDA(q.unitPrice - q.unitCost)} دج', textDirection: TextDirection.ltr),
+                  ]),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: _showCutList,
+                    icon: const Icon(Icons.content_cut),
+                    label: const Text('قائمة قطع الكرتون'),
+                  ),
+                ]),
+              ],
+            ),
+          ),
+        ),
+        _summaryBar(q),
+      ],
+    );
+  }
+
+  Widget _summaryBar(Quote q) {
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      elevation: 8,
+      color: cs.surface,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('سعر القطعة: ${fmtDA(q.unitPrice)} دج'),
+                    Text('المجموع (${q.qty}): ${fmtDA(q.total)} دج',
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  ],
+                ),
+              ),
+              IconButton.outlined(
+                tooltip: 'طباعة',
+                onPressed: _busy ? null : () => _makePdf(share: false),
+                icon: const Icon(Icons.print),
+              ),
+              const SizedBox(width: 6),
+              FilledButton.icon(
+                onPressed: _busy ? null : () => _makePdf(share: true),
+                icon: _busy
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.picture_as_pdf),
+                label: const Text('Devis PDF'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
