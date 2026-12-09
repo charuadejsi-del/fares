@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'app_state.dart';
 import 'design_screen.dart';
 import 'history_screen.dart';
+import 'orders_screen.dart';
 import 'settings_screen.dart';
+import 'stock_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -38,12 +40,14 @@ class HomePage extends StatelessWidget {
   final AppState state;
   const HomePage({super.key, required this.state});
 
-  static const _titles = ['محاكي العلب 3D', 'سجل الـ devis', 'الأسعار والإعدادات'];
+  static const _titles = ['محاكي العلب 3D', 'الطلبيات والإنتاج', 'المخزون', 'سجل الـ devis', 'الأسعار والإعدادات'];
 
   @override
   Widget build(BuildContext context) {
     final pages = [
       DesignScreen(state: state),
+      OrdersScreen(state: state),
+      StockScreen(state: state),
       HistoryScreen(state: state),
       SettingsScreen(state: state),
     ];
@@ -55,6 +59,8 @@ class HomePage extends StatelessWidget {
         onDestinationSelected: state.setTab,
         destinations: const [
           NavigationDestination(icon: Icon(Icons.view_in_ar), label: 'التصميم'),
+          NavigationDestination(icon: Icon(Icons.precision_manufacturing), label: 'الإنتاج'),
+          NavigationDestination(icon: Icon(Icons.inventory), label: 'المخزون'),
           NavigationDestination(icon: Icon(Icons.history), label: 'السجل'),
           NavigationDestination(icon: Icon(Icons.settings), label: 'الإعدادات'),
         ],

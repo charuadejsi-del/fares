@@ -10,6 +10,7 @@ import 'box3d.dart';
 import 'models.dart';
 import 'pdf_quote.dart';
 import 'pricing.dart';
+import 'production.dart';
 import 'widgets.dart';
 
 class DesignScreen extends StatefulWidget {
@@ -78,6 +79,52 @@ class _DesignScreenState extends State<DesignScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _makeOrder() async {
+    final q = computeQuote(s, widget.state.prices);
+    var due = DateTime.now().add(const Duration(days: 10));
+    var deposit = 0.0;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: const Text('تحويل إلى طلبية إنتاج'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('${s.client.isEmpty ? 'بدون اسم' : s.client} • ${q.qty} قطعة • ${fmtDA(q.total)} دج'),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.event),
+              label: Text('التسليم: ${due.day}/${due.month}/${due.year}'),
+              onPressed: () async {
+                final d = await showDatePicker(
+                    context: ctx, initialDate: due, firstDate: DateTime(2024), lastDate: DateTime(2035));
+                if (d != null) setD(() => due = d);
+              },
+            ),
+            const SizedBox(height: 10),
+            NumField(label: 'العربون', suffix: 'دج', value: 0, onChanged: (v) => deposit = v),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('إنشاء الطلبية')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    final now = DateTime.now();
+    await widget.state.addOrder(Order(
+      number: quoteNumber(now).replaceFirst('CRT', 'CMD'),
+      created: now,
+      due: due,
+      spec: s.toMap(),
+      qty: q.qty,
+      unitPrice: q.unitPrice.roundToDouble(),
+      total: q.total,
+      deposit: deposit,
+    ));
+    widget.state.setTab(1);
   }
 
   void _showCutList() {
@@ -356,6 +403,12 @@ class _DesignScreenState extends State<DesignScreen> {
                   ],
                 ),
               ),
+              IconButton.outlined(
+                tooltip: 'تحويل إلى طلبية',
+                onPressed: _busy ? null : _makeOrder,
+                icon: const Icon(Icons.add_task),
+              ),
+              const SizedBox(width: 6),
               IconButton.outlined(
                 tooltip: 'طباعة',
                 onPressed: _busy ? null : () => _makePdf(share: false),
