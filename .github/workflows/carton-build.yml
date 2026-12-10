@@ -89,8 +89,14 @@ jobs:
           flutter create --platforms=windows --org dz.fares --project-name carton_3d .
           rm -f test/widget_test.dart
           sed -i 's|L"carton_3d"|L"Carton 3D"|' windows/runner/main.cpp
+          # webview_windows utilise encore <experimental/coroutine> (refusé par défaut par MSVC récent).
+          sed -i '/^project(/a add_compile_definitions(_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)' windows/CMakeLists.txt
+          grep -n "SILENCE" windows/CMakeLists.txt
       - run: flutter pub get
-      - run: flutter build windows --release --build-name=1.1.${{ github.run_number }} --build-number=${{ github.run_number }}
+      - name: flutter build windows
+        env:
+          CL: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
+        run: flutter build windows --release --build-name=1.1.${{ github.run_number }} --build-number=${{ github.run_number }}
       - name: Bibliothèques Visual C++ à côté du programme
         shell: pwsh
         run: |

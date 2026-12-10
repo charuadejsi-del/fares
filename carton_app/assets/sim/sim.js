@@ -235,9 +235,9 @@
     const info = world.logo;
     if (!info) return null;
     const metal = S.finish !== 'whitePrint';
-    const col = S.finish === 'goldFoil' ? 0xdcb24c : S.finish === 'silverFoil' ? 0xd3d7dc : 0xf6f6f1;
-    const mat = new T.MeshStandardMaterial({ color: col, metalness: metal ? 1 : 0, roughness: metal ? 0.24 : 0.55,
-      envMapIntensity: metal ? 1.4 : 0.5, alphaMap: info.tex, transparent: true, opacity: 0, depthWrite: false,
+    const col = S.finish === 'goldFoil' ? 0xdcb24c : S.finish === 'silverFoil' ? 0xeef1f4 : 0xf6f6f1;
+    const mat = new T.MeshStandardMaterial({ color: col, metalness: metal ? 1 : 0, roughness: metal ? (S.finish === 'silverFoil' ? 0.38 : 0.24) : 0.55,
+      envMapIntensity: metal ? 1.8 : 0.5, alphaMap: info.tex, transparent: true, opacity: 0, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -4 });
     info.mats.push(mat);
     const m = mesh(new T.PlaneGeometry(1, 1), mat, false);
@@ -684,6 +684,7 @@
         grp.add(m);
         c.linings.push({ label, obj: m, row: 'lining', w, h, thick: PT });
       };
+      ln(spine, 'بطانة الظهر', Lc - 0.8, Hc - 0.8, -(g / 2 + Hc / 2));
       ln(top, 'بطانة الغطاء', Lc - 0.8, Wc - 0.8, -(g / 2 + Wc / 2));
       ln(flap, 'بطانة اللسان', Lc - 0.8, Hc - 0.8, -(g / 2 + Hc / 2));
     }
@@ -772,7 +773,7 @@
     const nW = clamp(S.wheels, 0, 8);
     for (let i = 0; i < nW; i++) {
       const xx = i % 4 < 2 ? -Lo + 2 : -2;
-      const yy = i % 2 === 0 ? 1.6 : 2 * Ho - 1.6;
+      const yy = i % 2 === 0 ? 1.6 : Ho - 1.6;
       acc(new T.CylinderGeometry(1.3, 1.3, 1.1, 20), M.rubber, xx, yy, Wo / 2 + 1.3, HALF);
     }
     const nH = clamp(S.hinges, 0, 6);
@@ -786,7 +787,7 @@
       acc(new T.BoxGeometry(0.7, 3.2, 2.4), M.plastic, -Lo - PT - 0.35, Ho, z);
     }
     for (let i = 0; i < clamp(S.handles, 0, 2); i++) {
-      acc(new T.BoxGeometry(Lo * 0.35, 1.2, 1.4), M.rubber, -Lo / 2, Ho * (i ? 1.5 : 0.5), -Wo / 2 - 2);
+      acc(new T.BoxGeometry(Lo * 0.35, 1.2, 1.4), M.rubber, -Lo / 2 + (i ? Lo * 0.2 : 0) - (clamp(S.handles, 0, 2) > 1 ? Lo * 0.1 : 0), Ho * 0.5, -Wo / 2 - 2);
     }
     world.asmCenter = V(0, D / 2, 0);
     world.asmSize = 2 * (Lo + spread * 2);
