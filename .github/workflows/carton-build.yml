@@ -98,8 +98,6 @@ jobs:
           grep -n "SILENCE" windows/CMakeLists.txt
       - run: flutter pub get
       - name: flutter build windows
-        env:
-          CL: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
         run: flutter build windows --release --build-name=1.1.${{ github.run_number }} --build-number=${{ github.run_number }}
       - name: Bibliothèques Visual C++ à côté du programme
         shell: pwsh
