@@ -23,10 +23,11 @@ bool hasAccessories(BoxSpec s) => s.magnets + s.hinges + s.wheels + s.clasps + s
 List<Stage> stagesFor(BoxSpec s) => [
       Stage.cutBoard,
       Stage.cutCover,
-      if (s.finish != Finish.none) Stage.printing,
+      if (s.finish != Finish.none && s.foilWhen == FoilWhen.before) Stage.printing,
       if (s.foamCut != FoamCut.none) Stage.cutFoam,
       Stage.assemble,
       Stage.wrap,
+      if (s.finish != Finish.none && s.foilWhen == FoilWhen.after) Stage.printing,
       if (s.foamCut != FoamCut.none) Stage.foam,
       if (hasAccessories(s)) Stage.accessories,
       Stage.qc,
@@ -55,8 +56,7 @@ List<CutJob> cutJobs(BoxSpec s, int qty, Prices p) {
       for (var i = 0; i < x.n; i++) Piece(x.name, x.w, x.h),
   ];
   final cover = <Piece>[
-    for (final x in panels)
-      for (var i = 0; i < x.n; i++) Piece(x.name, x.w + 2, x.h + 2),
+    for (final pt in patternsFor(s)) Piece(pt.name, pt.w, pt.h, outline: pt.outline),
   ];
   final lining = <Piece>[
     if (s.lining)

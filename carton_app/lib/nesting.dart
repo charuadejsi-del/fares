@@ -7,7 +7,8 @@ class Piece {
   final String label;
   final double w, h; // cm
   final List<List<double>> holes; // découpes internes [x, y, w, h] (repère pièce)
-  const Piece(this.label, this.w, this.h, {this.holes = const []});
+  final List<List<double>> outline; // contour non rectangulaire [x, y] (repère pièce), vide = rectangle
+  const Piece(this.label, this.w, this.h, {this.holes = const [], this.outline = const []});
 }
 
 class Placed {
@@ -17,6 +18,11 @@ class Placed {
   const Placed(this.piece, this.x, this.y, this.rotated);
   double get w => rotated ? piece.h : piece.w;
   double get h => rotated ? piece.w : piece.h;
+
+  /// Contour dans le repère de la feuille (rectangle si la pièce n'a pas de contour).
+  List<List<double>> get outline => piece.outline.isEmpty
+      ? [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]
+      : [for (final o in piece.outline) rotated ? [x + o[1], y + o[0]] : [x + o[0], y + o[1]]];
 
   /// Découpes internes dans le repère de la feuille.
   List<List<double>> get holes => [

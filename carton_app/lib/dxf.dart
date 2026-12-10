@@ -13,6 +13,25 @@ String sheetToDxf(SheetLayout s) {
   String mm(double cm) => (cm * 10).toStringAsFixed(2);
   final hmm = s.h;
 
+  void poly(List<List<double>> pts, String layer) {
+    g(0, 'POLYLINE');
+    g(8, layer);
+    g(66, 1);
+    g(70, 1);
+    g(10, '0.0');
+    g(20, '0.0');
+    g(30, '0.0');
+    for (final p in pts) {
+      g(0, 'VERTEX');
+      g(8, layer);
+      g(10, mm(p[0]));
+      g(20, mm(hmm - p[1])); // repère DXF : Y vers le haut
+      g(30, '0.0');
+    }
+    g(0, 'SEQEND');
+    g(8, layer);
+  }
+
   void rect(double x, double y, double w, double h, String layer) {
     // Repère DXF : Y vers le haut.
     final y0 = hmm - y - h, y1 = hmm - y;
@@ -64,7 +83,7 @@ String sheetToDxf(SheetLayout s) {
   g(2, 'ENTITIES');
   rect(0, 0, s.w, s.h, 'FEUILLE');
   for (final p in s.placed) {
-    rect(p.x, p.y, p.w, p.h, 'COUPE');
+    poly(p.outline, 'COUPE');
     for (final o in p.holes) {
       rect(o[0], o[1], o[2], o[3], 'COUPE');
     }

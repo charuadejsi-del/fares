@@ -1,4 +1,3 @@
-import 'package:carton_3d/box3d.dart';
 import 'package:carton_3d/models.dart';
 import 'package:carton_3d/pricing.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,11 +26,16 @@ void main() {
     expect(BoxSpec.fromMap(s.toMap()).toMap(), s.toMap());
   });
 
-  test('la scène 3D se construit ouverte et fermée', () {
+  test('patrons d\'habillage : surface positive, contour fermé', () {
     for (final m in BoxModel.values) {
-      final s = BoxSpec.defaults(m)..foamCut = FoamCut.simple;
-      expect(buildScene(s, 0), isNotEmpty);
-      expect(buildScene(s, 1), isNotEmpty);
+      final s = BoxSpec.defaults(m);
+      for (final p in patternsFor(s)) {
+        expect(p.areaCm2, greaterThan(0));
+        expect(p.areaCm2, lessThanOrEqualTo(p.w * p.h + 1e-6));
+        for (final pt in p.outline) {
+          expect(pt[0] >= -1e-6 && pt[0] <= p.w + 1e-6 && pt[1] >= -1e-6 && pt[1] <= p.h + 1e-6, isTrue);
+        }
+      }
     }
   });
 

@@ -49,6 +49,23 @@ const Map<Finish, String> finishFr = {
   Finish.whitePrint: 'Logo en sérigraphie blanche',
 };
 
+/// Fixation des angles de la boîte.
+enum CornerMethod { glue, tape, machine }
+
+const Map<CornerMethod, String> cornerAr = {
+  CornerMethod.glue: 'بالغراء',
+  CornerMethod.tape: 'بالشريط اللاصق',
+  CornerMethod.machine: 'بالآلة',
+};
+
+/// Moment de la dorure : sur le papier avant l'habillage, ou sur la boîte finie.
+enum FoilWhen { before, after }
+
+const Map<FoilWhen, String> foilWhenAr = {
+  FoilWhen.before: 'على الورق قبل التغليف',
+  FoilWhen.after: 'على العلبة بعد التغليف',
+};
+
 class MaterialOpt {
   final String key;
   final String ar;
@@ -117,7 +134,7 @@ const List<PriceField> priceFields = [
   PriceField('sheet_board_w', 'ورقة الكرتون: الطول', 'سم', 100, 'القص بالليزر (مقاسات الأوراق)'),
   PriceField('sheet_board_h', 'ورقة الكرتون: العرض', 'سم', 50, 'القص بالليزر (مقاسات الأوراق)'),
   PriceField('sheet_cover_w', 'ورقة التغليف والبطانة: الطول', 'سم', 100, 'القص بالليزر (مقاسات الأوراق)'),
-  PriceField('sheet_cover_h', 'ورقة التغليف والبطانة: العرض', 'سم', 50, 'القص بالليزر (مقاسات الأوراق)'),
+  PriceField('sheet_cover_h', 'ورقة التغليف والبطانة: العرض', 'سم', 70, 'القص بالليزر (مقاسات الأوراق)'),
   PriceField('sheet_foam_w', 'ورقة الإسفنج: الطول', 'سم', 100, 'القص بالليزر (مقاسات الأوراق)'),
   PriceField('sheet_foam_h', 'ورقة الإسفنج: العرض', 'سم', 50, 'القص بالليزر (مقاسات الأوراق)'),
   PriceField('laser_gap', 'المسافة بين القطع', 'سم', 0.3, 'القص بالليزر (مقاسات الأوراق)'),
@@ -193,7 +210,10 @@ class BoxSpec {
   int slotsX;
   int slotsY;
   Finish finish;
+  FoilWhen foilWhen;
+  CornerMethod cornerMethod;
   String logo;
+  String logoImage; // PNG en base64 (réduit), vide = texte
   int magnets;
   int hinges;
   int wheels;
@@ -219,7 +239,10 @@ class BoxSpec {
     this.slotsX = 2,
     this.slotsY = 1,
     this.finish = Finish.goldFoil,
+    this.foilWhen = FoilWhen.before,
+    this.cornerMethod = CornerMethod.tape,
     this.logo = 'LOGO',
+    this.logoImage = '',
     this.magnets = 0,
     this.hinges = 0,
     this.wheels = 0,
@@ -252,7 +275,7 @@ class BoxSpec {
         finish = Finish.whitePrint; foamCut = FoamCut.none;
         qty = 50;
       case BoxModel.suitcase:
-        l = 40; w = 12; h = 50; lidH = 6;
+        l = 40; w = 12; h = 45; lidH = 6;
         magnets = 0; hinges = 2; wheels = 4; clasps = 2; handles = 0;
         coverKey = 'cover_paper'; coverColor = 0xFFE8541E;
         finish = Finish.whitePrint; foamCut = FoamCut.none;
@@ -268,6 +291,7 @@ class BoxSpec {
         'foamCut': foamCut.name, 'foamThk': foamThk,
         'slotsX': slotsX, 'slotsY': slotsY,
         'finish': finish.name, 'logo': logo,
+        'foilWhen': foilWhen.name, 'cornerMethod': cornerMethod.name, 'logoImage': logoImage,
         'magnets': magnets, 'hinges': hinges, 'wheels': wheels,
         'clasps': clasps, 'handles': handles,
         'qty': qty, 'client': client, 'clientPhone': clientPhone,
@@ -291,6 +315,9 @@ class BoxSpec {
       slotsX: i('slotsX', 2), slotsY: i('slotsY', 1),
       finish: e(Finish.values, 'finish', Finish.none),
       logo: (m['logo'] ?? '') as String,
+      foilWhen: e(FoilWhen.values, 'foilWhen', FoilWhen.before),
+      cornerMethod: e(CornerMethod.values, 'cornerMethod', CornerMethod.tape),
+      logoImage: (m['logoImage'] ?? '') as String,
       magnets: i('magnets', 0), hinges: i('hinges', 0), wheels: i('wheels', 0),
       clasps: i('clasps', 0), handles: i('handles', 0),
       qty: i('qty', 1),

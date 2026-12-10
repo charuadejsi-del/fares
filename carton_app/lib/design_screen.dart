@@ -1,16 +1,17 @@
+import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:printing/printing.dart';
 
 import 'app_state.dart';
-import 'box3d.dart';
 import 'models.dart';
 import 'pdf_quote.dart';
 import 'pricing.dart';
 import 'production.dart';
+import 'sim_view.dart';
 import 'widgets.dart';
 
 class DesignScreen extends StatefulWidget {
@@ -22,24 +23,44 @@ class DesignScreen extends StatefulWidget {
 }
 
 class _DesignScreenState extends State<DesignScreen> {
-  final _shot = GlobalKey();
+  final _sim = GlobalKey<SimViewState>();
   double _open = 0.0;
   bool _busy = false;
 
   BoxSpec get s => widget.state.spec;
 
-  void _set(VoidCallback f) => setState(f);
+  void _set(VoidCallback f) {
+    setState(f);
+    _sim.currentState?.refresh();
+  }
 
-  Future<Uint8List?> _capture() async {
+  Future<Uint8List?> _capture() async => _sim.currentState?.snapshot();
+
+  Future<void> _pickLogo() async {
+    final messenger = ScaffoldMessenger.of(context);
     try {
-      final b = _shot.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-      if (b == null) return null;
-      final img = await b.toImage(pixelRatio: 2.5);
-      final data = await img.toByteData(format: ui.ImageByteFormat.png);
-      return data?.buffer.asUint8List();
-    } catch (_) {
-      return null;
+      final x = await ImagePicker().pickImage(source: ImageSource.gallery);
+      if (x == null) return;
+      final bytes = await x.readAsBytes();
+      var codec = await ui.instantiateImageCodec(bytes);
+      var img = (await codec.getNextFrame()).image;
+      if (img.width > 360 || img.height > 360) {
+        final big = img.width >= img.height;
+        codec = await ui.instantiateImageCodec(bytes, targetWidth: big ? 360 : null, targetHeight: big ? null : 360);
+        img = (await codec.getNextFrame()).image;
+      }
+      final png = await img.toByteData(format: ui.ImageByteFormat.png);
+      if (png == null) return;
+      _set(() => s.logoImage = base64Encode(png.buffer.asUint8List()));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('تعذر فتح الصورة: $e')));
     }
+  }
+
+  void _openSimulator() {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => SimulatorScreen(spec: s.clone(), prices: widget.state.prices),
+    ));
   }
 
   Future<void> _makePdf({required bool share}) async {
@@ -175,16 +196,16 @@ class _DesignScreenState extends State<DesignScreen> {
           child: Stack(
             children: [
               Positioned.fill(
-                child: RepaintBoundary(
-                  key: _shot,
-                  child: Box3DView(spec: s, open: _open),
-                ),
+                child: SimView(key: _sim, spec: s, prices: widget.state.prices),
               ),
-              const Positioned(
-                left: 8,
-                bottom: 6,
-                child: Text('اسحب للتدوير • إصبعان للتكبير • نقرتان للإرجاع',
-                    style: TextStyle(fontSize: 11, color: Colors.black54)),
+              Positioned(
+                right: 8,
+                bottom: 8,
+                child: FilledButton.icon(
+                  onPressed: _openSimulator,
+                  icon: const Icon(Icons.play_circle_outline),
+                  label: const Text('محاكي التصنيع'),
+                ),
               ),
             ],
           ),
@@ -198,7 +219,10 @@ class _DesignScreenState extends State<DesignScreen> {
               Expanded(
                 child: Slider(
                   value: _open,
-                  onChanged: (v) => setState(() => _open = v),
+                  onChanged: (v) {
+                    setState(() => _open = v);
+                    _sim.currentState?.setOpen(v);
+                  },
                 ),
               ),
               Text(_open < 0.05 ? 'مغلقة' : 'مفتوحة'),
@@ -225,6 +249,7 @@ class _DesignScreenState extends State<DesignScreen> {
                       s.model = v.first;
                       s.applyModelDefaults();
                       _open = 0;
+                      _sim.currentState?.setOpen(0);
                     }),
                   ),
                   const SizedBox(height: 6),
@@ -281,6 +306,13 @@ class _DesignScreenState extends State<DesignScreen> {
                   ),
                   if (s.lining)
                     ColorRow(label: 'لون البطانة', value: s.liningColor, onChanged: (v) => _set(() => s.liningColor = v)),
+                  const SizedBox(height: 10),
+                  Pick<CornerMethod>(
+                    label: 'تثبيت الزوايا',
+                    value: s.cornerMethod,
+                    items: cornerAr,
+                    onChanged: (v) => _set(() => s.cornerMethod = v),
+                  ),
                 ]),
                 Section(title: 'الإسفنج الداخلي', children: [
                   Pick<FoamCut>(
@@ -289,7 +321,10 @@ class _DesignScreenState extends State<DesignScreen> {
                     items: foamCutAr,
                     onChanged: (v) => _set(() {
                       s.foamCut = v;
-                      if (v != FoamCut.none) _open = 1;
+                      if (v != FoamCut.none) {
+                        _open = 1;
+                        _sim.currentState?.setOpen(1);
+                      }
                     }),
                   ),
                   if (s.foamCut != FoamCut.none) ...[
@@ -315,12 +350,37 @@ class _DesignScreenState extends State<DesignScreen> {
                   ),
                   if (s.finish != Finish.none) ...[
                     const SizedBox(height: 10),
+                    Pick<FoilWhen>(
+                      label: 'متى تتم الطباعة',
+                      value: s.foilWhen,
+                      items: foilWhenAr,
+                      onChanged: (v) => _set(() => s.foilWhen = v),
+                    ),
+                    const SizedBox(height: 10),
                     TextFormField(
                       initialValue: s.logo,
                       decoration: const InputDecoration(
-                          labelText: 'نص الشعار (يظهر في الـ 3D)', isDense: true, border: OutlineInputBorder()),
+                          labelText: 'نص الشعار (إذا لم تضع صورة)', isDense: true, border: OutlineInputBorder()),
                       onChanged: (v) => _set(() => s.logo = v),
                     ),
+                    const SizedBox(height: 8),
+                    Row(children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _pickLogo,
+                          icon: const Icon(Icons.image_outlined),
+                          label: Text(s.logoImage.isEmpty ? 'صورة شعار الزبون' : 'تغيير صورة الشعار'),
+                        ),
+                      ),
+                      if (s.logoImage.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        IconButton(
+                          tooltip: 'حذف الصورة',
+                          onPressed: () => _set(() => s.logoImage = ''),
+                          icon: const Icon(Icons.delete_outline),
+                        ),
+                      ],
+                    ]),
                   ],
                 ]),
                 Section(title: 'الإكسسوارات (لكل علبة)', children: [

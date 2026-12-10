@@ -11,39 +11,101 @@ class Panel {
   double get areaCm2 => w * h * n;
 }
 
-List<Panel> panelsFor(BoxSpec s) {
+const double kTurn = 1.5; // rempli de l'habillage
+const double kTab = 1.5; // rabat d'angle
+
+/// Une boîte ouverte (fond + 4 murs), mesures intérieures.
+class Tray {
+  final String name;
+  final double l, w, h;
+  const Tray(this.name, this.l, this.w, this.h);
+}
+
+List<Tray> traysFor(BoxSpec s) {
   final t = boardOf(s.boardKey).thickness;
-  final l = s.l, w = s.w, h = s.h;
   switch (s.model) {
     case BoxModel.magnetic:
-      final lc = l + 2 * t + 0.6, wc = w + 2 * t + 0.6, hc = h + t + 0.3;
-      return [
-        Panel('قاعدة العلبة', l, w, 1, lined: true),
-        Panel('جدار طويل', l, h, 2, lined: true),
-        Panel('جدار قصير', w, h, 2, lined: true),
-        Panel('الغطاء العلوي', lc, wc, 1, lined: true),
-        Panel('الغطاء السفلي', lc, wc, 1),
-        Panel('الظهر', lc, hc, 1),
-        Panel('اللسان الأمامي (المغناطيس)', lc, hc, 1, lined: true),
-      ];
+      return [Tray('العلبة', s.l, s.w, s.h)];
     case BoxModel.lidBase:
-      final ll = l + 2 * t + 0.4, wl = w + 2 * t + 0.4, hl = s.lidH;
-      return [
-        Panel('قاعدة العلبة', l, w, 1, lined: true),
-        Panel('جدار طويل', l, h, 2, lined: true),
-        Panel('جدار قصير', w, h, 2, lined: true),
-        Panel('سطح الغطاء', ll, wl, 1, lined: true),
-        Panel('جدار الغطاء الطويل', ll, hl, 2, lined: true),
-        Panel('جدار الغطاء القصير', wl, hl, 2, lined: true),
-      ];
+      final hl = s.lidH.clamp(0.5, s.h + 0.3).toDouble();
+      return [Tray('القاعدة', s.l, s.w, s.h), Tray('الغطاء', s.l + 2 * t + 0.3, s.w + 2 * t + 0.3, hl)];
     case BoxModel.suitcase:
-      final d = w / 2;
-      return [
-        Panel('ظهر النصف', l, h, 2, lined: true),
-        Panel('جدار علوي وسفلي', l, d, 4, lined: true),
-        Panel('جدار جانبي', h, d, 4, lined: true),
-      ];
+      return [Tray('النصف الخلفي', s.l, s.h, s.w / 2), Tray('النصف الأمامي', s.l, s.h, s.w / 2)];
   }
+}
+
+/// Dimensions du boîtier extérieur du coffret aimanté.
+({double lc, double wc, double hc, double g}) caseDims(BoxSpec s) {
+  final t = boardOf(s.boardKey).thickness;
+  return (lc: s.l + 2 * t + 0.6, wc: s.w + 2 * t + 0.6, hc: s.h + 3 * t + 0.3, g: 2 * t + 0.3);
+}
+
+List<Panel> panelsFor(BoxSpec s) {
+  final t = boardOf(s.boardKey).thickness;
+  final trays = traysFor(s);
+  final multi = trays.length > 1;
+  final out = <Panel>[
+    for (final tr in trays) ...[
+      Panel(multi ? '${tr.name}: القاعدة' : 'القاعدة', tr.l, tr.w, 1, lined: true),
+      Panel(multi ? '${tr.name}: جدار طويل' : 'جدار طويل', tr.l + 2 * t, tr.h + t, 2, lined: true),
+      Panel(multi ? '${tr.name}: جدار قصير' : 'جدار قصير', tr.w, tr.h + t, 2, lined: true),
+    ],
+  ];
+  if (s.model == BoxModel.magnetic) {
+    final c = caseDims(s);
+    out.addAll([
+      Panel('قاعدة الغلاف', c.lc, c.wc, 1),
+      Panel('الظهر', c.lc, c.hc, 1),
+      Panel('الغطاء العلوي', c.lc, c.wc, 1, lined: true),
+      Panel('اللسان المغناطيسي', c.lc, c.hc, 1),
+    ]);
+  }
+  return out;
+}
+
+/// Patron d'habillage découpé au laser (contour, origine en haut à gauche).
+class Pattern {
+  final String name;
+  final double w, h;
+  final List<List<double>> outline;
+  const Pattern(this.name, this.w, this.h, this.outline);
+  double get areaCm2 {
+    var a = 0.0;
+    for (var i = 0; i < outline.length; i++) {
+      final p = outline[i], q = outline[(i + 1) % outline.length];
+      a += p[0] * q[1] - q[0] * p[1];
+    }
+    return a.abs() / 2;
+  }
+}
+
+Pattern crossPattern(String name, Tray tr, double t) {
+  final lo = tr.l + 2 * t, wo = tr.w + 2 * t, ho = tr.h + t;
+  final a = lo / 2, b = wo / 2, h = ho, r = kTurn, tb = kTab;
+  final pts = [
+    [a, b + h + r], [-a, b + h + r], [-a, b + h], [-a - tb, b + h], [-a - tb, b],
+    [-a - h - r, b], [-a - h - r, -b], [-a - tb, -b], [-a - tb, -b - h], [-a, -b - h],
+    [-a, -b - h - r], [a, -b - h - r], [a, -b - h], [a + tb, -b - h], [a + tb, -b],
+    [a + h + r, -b], [a + h + r, b], [a + tb, b], [a + tb, b + h], [a, b + h],
+  ];
+  final ox = a + h + r, oy = b + h + r;
+  return Pattern(name, 2 * ox, 2 * oy, [for (final p in pts) [p[0] + ox, p[1] + oy]]);
+}
+
+Pattern casePattern(BoxSpec s) {
+  final c = caseDims(s);
+  final w = c.lc + 2 * kTurn, h = 2 * c.wc + 3 * c.g + 2 * c.hc + 2 * kTurn, k = kTurn;
+  return Pattern('غلاف خارجي', w, h, [
+    [k, 0], [w - k, 0], [w, k], [w, h - k], [w - k, h], [k, h], [0, h - k], [0, k],
+  ]);
+}
+
+List<Pattern> patternsFor(BoxSpec s) {
+  final t = boardOf(s.boardKey).thickness;
+  return [
+    for (final tr in traysFor(s)) crossPattern('تغليف ${tr.name}', tr, t),
+    if (s.model == BoxModel.magnetic) casePattern(s),
+  ];
 }
 
 class QuoteLine {
@@ -81,9 +143,8 @@ Quote computeQuote(BoxSpec s, Prices p) {
   final qty = s.qty < 1 ? 1 : s.qty;
 
   final boardM2 = panels.fold<double>(0, (a, x) => a + x.areaCm2) / 10000;
-  // Habillage : chaque pièce + 1 cm de rempli sur chaque bord.
-  final coverM2 =
-      panels.fold<double>(0, (a, x) => a + (x.w + 2) * (x.h + 2) * x.n) / 10000;
+  // Habillage : surface réelle des patrons découpés au laser.
+  final coverM2 = patternsFor(s).fold<double>(0, (a, x) => a + x.areaCm2) / 10000;
   final liningM2 = s.lining
       ? panels.where((x) => x.lined).fold<double>(0, (a, x) => a + x.areaCm2) / 10000
       : 0.0;

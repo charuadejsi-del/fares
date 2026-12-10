@@ -10,6 +10,7 @@ import 'dxf.dart';
 import 'models.dart';
 import 'nesting.dart';
 import 'production.dart';
+import 'sim_view.dart';
 import 'widgets.dart';
 
 Future<List<CutPlan>> _plansAsync(BoxSpec s, int q, Prices p) =>
@@ -328,6 +329,15 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             Icon(full ? Icons.check_circle : Icons.radio_button_unchecked, color: full ? Colors.green : Colors.grey),
             const SizedBox(width: 8),
             Expanded(child: Text(stageAr[st]!, style: const TextStyle(fontWeight: FontWeight.bold))),
+            IconButton(
+              tooltip: 'شاهد طريقة العمل',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.play_circle_outline, color: Color(0xFFB8860B)),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => SimulatorScreen(
+                    spec: o.box, prices: widget.state.prices, start: stageSim[st] ?? '', qty: o.qty),
+              )),
+            ),
             InkWell(
               onTap: () async {
                 final v = await _ask('عدد القطع المنجزة', '$d', type: TextInputType.number);
@@ -538,9 +548,10 @@ class SheetPainter extends CustomPainter {
       if (!labels.contains(p.piece.label)) labels.add(p.piece.label);
       final c = _colors[labels.indexOf(p.piece.label) % _colors.length];
       final r = Rect.fromLTWH(p.x * k, p.y * k, p.w * k, p.h * k);
-      canvas.drawRect(r, Paint()..color = c);
-      canvas.drawRect(
-          r,
+      final path = Path()..addPolygon([for (final o in p.outline) Offset(o[0] * k, o[1] * k)], true);
+      canvas.drawPath(path, Paint()..color = c);
+      canvas.drawPath(
+          path,
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 0.8
