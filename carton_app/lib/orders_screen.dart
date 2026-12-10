@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -229,17 +230,67 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     if (ok == true) await widget.state.deductStock(o, needs);
   }
 
-  Future<void> _exportDxf(CutPlan pl) async {
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final dir = Directory('${(await getTemporaryDirectory()).path}/dxf');
-      if (!dir.existsSync()) dir.createSync(recursive: true);
-      final slug = switch (pl.job.stockKey) {
+  String _slug(CutPlan pl) => switch (pl.job.stockKey) {
         final k when k.startsWith('board') => 'carton',
         final k when k.startsWith('cover') => 'habillage',
         'lining_paper' => 'doublure',
         _ => 'mousse',
       };
+
+  void _zoomSheet(CutPlan pl, LayoutGroup g, int i) {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          appBar: AppBar(title: Text('${pl.job.title} — المخطط ${i + 1} (× ${g.count})')),
+          body: Column(children: [
+            Expanded(
+              child: InteractiveViewer(
+                maxScale: 10,
+                boundaryMargin: const EdgeInsets.all(80),
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: AspectRatio(
+                      aspectRatio: pl.job.sheetW / pl.job.sheetH,
+                      child: Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: CustomPaint(painter: SheetPainter(g.layout, detailed: true)),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text('ورقة ${fmtNum(pl.job.sheetW)}×${fmtNum(pl.job.sheetH)} سم • ${g.layout.placed.length} قطعة • '
+                  'استغلال ${(g.layout.efficiency * 100).round()}% • كبّر بإصبعين أو بعجلة الفأرة'),
+            ),
+          ]),
+        ),
+      ),
+    ));
+  }
+
+  Future<void> _exportDxf(CutPlan pl) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      if (Platform.isWindows) {
+        final folder = await getDirectoryPath(confirmButtonText: 'حفظ ملفات DXF هنا');
+        if (folder == null) return;
+        final groups = pl.result.groups;
+        for (var i = 0; i < groups.length; i++) {
+          final g = groups[i];
+          await File('$folder${Platform.pathSeparator}${o.number}-${_slug(pl)}-plan${i + 1}-x${g.count}.dxf')
+              .writeAsString(sheetToDxf(g.layout));
+        }
+        messenger.showSnackBar(SnackBar(content: Text('تم حفظ ${groups.length} ملف DXF في: $folder')));
+        return;
+      }
+      final dir = Directory('${(await getTemporaryDirectory()).path}/dxf');
+      if (!dir.existsSync()) dir.createSync(recursive: true);
+      final slug = _slug(pl);
       final files = <XFile>[];
       final groups = pl.result.groups;
       for (var i = 0; i < groups.length; i++) {
@@ -414,13 +465,17 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         Text('المخطط ${i + 1} — تقص ${groups[i].count} ورقة بهذا الشكل',
             style: const TextStyle(fontWeight: FontWeight.w600)),
         const SizedBox(height: 4),
-        AspectRatio(
-          aspectRatio: pl.job.sheetW / pl.job.sheetH,
-          child: Directionality(
-            textDirection: TextDirection.ltr,
-            child: CustomPaint(painter: SheetPainter(groups[i].layout)),
+        GestureDetector(
+          onTap: () => _zoomSheet(pl, groups[i], i),
+          child: AspectRatio(
+            aspectRatio: pl.job.sheetW / pl.job.sheetH,
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: CustomPaint(painter: SheetPainter(groups[i].layout)),
+            ),
           ),
         ),
+        const Text('اضغط على المخطط لتكبيره', style: TextStyle(fontSize: 11, color: Colors.black54)),
         const SizedBox(height: 10),
       ],
       if (groups.length > 6) Text('+ ${groups.length - 6} مخططات أخرى (موجودة في ملفات DXF)'),
@@ -428,7 +483,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         FilledButton.tonalIcon(
           onPressed: () => _exportDxf(pl),
           icon: const Icon(Icons.share),
-          label: const Text('تصدير DXF للّيزر'),
+          label: Text(Platform.isWindows ? 'حفظ ملفات DXF للّيزر' : 'تصدير DXF للّيزر'),
         ),
     ]);
   }
@@ -527,7 +582,8 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
 /// Dessin d'une feuille avec ses pièces.
 class SheetPainter extends CustomPainter {
   final SheetLayout s;
-  SheetPainter(this.s);
+  final bool detailed;
+  SheetPainter(this.s, {this.detailed = false});
 
   static const _colors = [
     Color(0xFFFFCC80), Color(0xFF90CAF9), Color(0xFFA5D6A7), Color(0xFFF48FB1),
@@ -560,14 +616,17 @@ class SheetPainter extends CustomPainter {
         canvas.drawRect(Rect.fromLTWH(h[0] * k, h[1] * k, h[2] * k, h[3] * k),
             Paint()..color = const Color(0xFF555555));
       }
-      if (r.width > 34 && r.height > 14) {
+      final fs = detailed ? (r.shortestSide * 0.16).clamp(6.0, 16.0) : 9.0;
+      if (r.width > 30 && r.height > 12) {
         final tp = TextPainter(
-          text: TextSpan(
-            text: '${fmtNum(p.piece.w)}×${fmtNum(p.piece.h)}',
-            style: const TextStyle(fontSize: 9, color: Colors.black87),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout(maxWidth: r.width);
+          text: TextSpan(children: [
+            if (detailed || r.height > 30)
+              TextSpan(text: '${p.piece.label}\n', style: TextStyle(fontSize: fs * 0.9, fontWeight: FontWeight.w600)),
+            TextSpan(text: '${fmtNum(p.piece.w)}×${fmtNum(p.piece.h)} سم', style: TextStyle(fontSize: fs)),
+          ], style: const TextStyle(color: Colors.black87)),
+          textAlign: TextAlign.center,
+          textDirection: TextDirection.rtl,
+        )..layout(maxWidth: r.width - 4);
         tp.paint(canvas, r.center - Offset(tp.width / 2, tp.height / 2));
       }
     }

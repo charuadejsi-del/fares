@@ -51,18 +51,39 @@ class HomePage extends StatelessWidget {
       HistoryScreen(state: state),
       SettingsScreen(state: state),
     ];
+    const dest = [
+      (Icons.view_in_ar, 'التصميم'),
+      (Icons.precision_manufacturing, 'الإنتاج'),
+      (Icons.inventory, 'المخزون'),
+      (Icons.history, 'السجل'),
+      (Icons.settings, 'الإعدادات'),
+    ];
+    final body = IndexedStack(index: state.tab, children: pages);
+    if (MediaQuery.of(context).size.width >= 900) {
+      return Scaffold(
+        appBar: AppBar(title: Text('Carton 3D — ${_titles[state.tab]}')),
+        body: Row(children: [
+          NavigationRail(
+            selectedIndex: state.tab,
+            onDestinationSelected: state.setTab,
+            labelType: NavigationRailLabelType.all,
+            destinations: [
+              for (final d in dest) NavigationRailDestination(icon: Icon(d.$1), label: Text(d.$2)),
+            ],
+          ),
+          const VerticalDivider(width: 1),
+          Expanded(child: body),
+        ]),
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: Text(_titles[state.tab])),
-      body: IndexedStack(index: state.tab, children: pages),
+      body: body,
       bottomNavigationBar: NavigationBar(
         selectedIndex: state.tab,
         onDestinationSelected: state.setTab,
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.view_in_ar), label: 'التصميم'),
-          NavigationDestination(icon: Icon(Icons.precision_manufacturing), label: 'الإنتاج'),
-          NavigationDestination(icon: Icon(Icons.inventory), label: 'المخزون'),
-          NavigationDestination(icon: Icon(Icons.history), label: 'السجل'),
-          NavigationDestination(icon: Icon(Icons.settings), label: 'الإعدادات'),
+        destinations: [
+          for (final d in dest) NavigationDestination(icon: Icon(d.$1), label: d.$2),
         ],
       ),
     );

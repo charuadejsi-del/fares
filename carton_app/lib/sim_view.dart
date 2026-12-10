@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
@@ -7,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_windows/webview_windows.dart' as win;
 
 import 'models.dart';
 import 'production.dart';
@@ -65,19 +67,50 @@ class SimView extends StatefulWidget {
 }
 
 class SimViewState extends State<SimView> {
-  late final WebViewController _c;
+  static final bool _isWin = Platform.isWindows;
+  WebViewController? _c; // Android
+  win.WebviewController? _w; // Windows (WebView2)
   bool _ready = false;
+  bool _winReady = false;
+  String? _error;
   Timer? _debounce;
   double _open = 0;
+  StreamSubscription? _sub;
 
   @override
   void initState() {
     super.initState();
-    _c = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(const Color(0xFFE9E4DC))
-      ..setNavigationDelegate(NavigationDelegate(onPageFinished: (_) => _init()))
-      ..loadFlutterAsset('assets/sim/index.html');
+    if (_isWin) {
+      _initWindows();
+    } else {
+      _c = WebViewController()
+        ..setJavaScriptMode(JavaScriptMode.unrestricted)
+        ..setBackgroundColor(const Color(0xFFE9E4DC))
+        ..setNavigationDelegate(NavigationDelegate(onPageFinished: (_) => _init()))
+        ..loadFlutterAsset('assets/sim/index.html');
+    }
+  }
+
+  Future<void> _initWindows() async {
+    final c = win.WebviewController();
+    _w = c;
+    try {
+      await c.initialize();
+      await c.setBackgroundColor(const Color(0xFFE9E4DC));
+      await c.setPopupWindowPolicy(win.WebviewPopupWindowPolicy.deny);
+      _sub = c.loadingState.listen((st) {
+        if (st == win.LoadingState.navigationCompleted) _init();
+      });
+      final exeDir = File(Platform.resolvedExecutable).parent.path;
+      final page = File('$exeDir${Platform.pathSeparator}data${Platform.pathSeparator}flutter_assets'
+          '${Platform.pathSeparator}assets${Platform.pathSeparator}sim${Platform.pathSeparator}index.html');
+      await c.loadUrl(Uri.file(page.path).toString());
+      if (mounted) setState(() => _winReady = true);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = 'تعذر تشغيل عارض الـ 3D (WebView2). ثبّت Microsoft Edge WebView2 Runtime ثم أعد فتح التطبيق.\n$e');
+      }
+    }
   }
 
   @override
@@ -89,7 +122,17 @@ class SimViewState extends State<SimView> {
   @override
   void dispose() {
     _debounce?.cancel();
+    _sub?.cancel();
+    _w?.dispose();
     super.dispose();
+  }
+
+  Future<void> _run(String js) async {
+    if (_isWin) {
+      await _w?.executeScript(js);
+    } else {
+      await _c?.runJavaScript(js);
+    }
   }
 
   String _json() => jsonEncode(jsonEncode(simPayload(widget.spec, widget.prices, counts: widget.counts)));
@@ -98,8 +141,8 @@ class SimViewState extends State<SimView> {
     if (_ready) return;
     _ready = true;
     try {
-      await _c.runJavaScript("app.init(${_json()}, '${widget.mode}', '${widget.start}')");
-      if (_open > 0) await _c.runJavaScript('app.setOpen($_open)');
+      await _run("app.init(${_json()}, '${widget.mode}', '${widget.start}')");
+      if (_open > 0) await _run('app.setOpen($_open)');
     } catch (e) {
       debugPrint('SimView init: $e');
     }
@@ -110,20 +153,22 @@ class SimViewState extends State<SimView> {
     if (!_ready) return;
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 250), () {
-      _c.runJavaScript('app.setSpec(${_json()})').catchError((_) {});
+      _run('app.setSpec(${_json()})').catchError((_) {});
     });
   }
 
   void setOpen(double v) {
     _open = v;
-    if (_ready) _c.runJavaScript('app.setOpen(${v.toStringAsFixed(3)})').catchError((_) {});
+    if (_ready) _run('app.setOpen(${v.toStringAsFixed(3)})').catchError((_) {});
   }
 
   /// Image PNG de la vue 3D (pour le devis).
   Future<Uint8List?> snapshot() async {
     if (!_ready) return null;
     try {
-      final r = await _c.runJavaScriptReturningResult('app.snapshot()');
+      final Object? r = _isWin
+          ? await _w!.executeScript('app.snapshot()')
+          : await _c!.runJavaScriptReturningResult('app.snapshot()');
       var s = r.toString();
       if (s.startsWith('"')) s = jsonDecode(s) as String;
       final i = s.indexOf(',');
@@ -136,8 +181,15 @@ class SimViewState extends State<SimView> {
 
   @override
   Widget build(BuildContext context) {
+    if (_error != null) {
+      return Center(child: Padding(padding: const EdgeInsets.all(16), child: Text(_error!, textAlign: TextAlign.center)));
+    }
+    if (_isWin) {
+      if (!_winReady || _w == null) return const Center(child: CircularProgressIndicator());
+      return win.Webview(_w!);
+    }
     return WebViewWidget(
-      controller: _c,
+      controller: _c!,
       gestureRecognizers: {Factory<OneSequenceGestureRecognizer>(() => EagerGestureRecognizer())},
     );
   }

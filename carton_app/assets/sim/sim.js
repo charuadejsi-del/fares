@@ -37,7 +37,7 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = T.SRGBColorSpace;
     renderer.toneMapping = T.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.0;
+    renderer.toneMappingExposure = 1.12;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.PCFSoftShadowMap;
     camera = new T.PerspectiveCamera(38, 1, 0.3, 6000);
@@ -84,7 +84,7 @@
     scene = new T.Scene();
     scene.background = new T.Color(0xe9e4dc);
     scene.environment = envTex;
-    scene.add(new T.HemisphereLight(0xffffff, 0x8a8070, 0.45));
+    scene.add(new T.HemisphereLight(0xffffff, 0x8a8070, 0.75));
     sun = new T.DirectionalLight(0xffffff, 1.7);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -94,6 +94,7 @@
     scene.add(sun.target);
     const table = new T.Mesh(new T.PlaneGeometry(4000, 4000), new T.MeshStandardMaterial({ color: 0xcdb99f, roughness: 0.88, envMapIntensity: 0.3 }));
     table.rotation.x = -HALF;
+    table.position.y = -0.12;
     table.receiveShadow = true;
     scene.add(table);
   }
@@ -118,11 +119,36 @@
     return new T.MeshStandardMaterial({ color: c, roughness: 0.6, envMapIntensity: 0.5 });
   }
 
+  function noiseTex(base, spread, n = 256) {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = n;
+    const x = cv.getContext('2d');
+    const d = x.createImageData(n, n);
+    let seed = 7;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (let i = 0; i < d.data.length; i += 4) {
+      const v = base + (rnd() - 0.5) * spread + (rnd() < 0.02 ? -spread : 0);
+      d.data[i] = d.data[i + 1] = d.data[i + 2] = clamp(v, 0, 255);
+      d.data[i + 3] = 255;
+    }
+    x.putImageData(d, 0, 0);
+    const t = new T.CanvasTexture(cv);
+    t.wrapS = t.wrapT = T.RepeatWrapping;
+    t.colorSpace = T.SRGBColorSpace;
+    return t;
+  }
+
+  function addEdges(m, color = 0x2b2a28, opacity = 0.45) {
+    const e = new T.LineSegments(new T.EdgesGeometry(m.geometry), new T.LineBasicMaterial({ color, transparent: true, opacity }));
+    m.add(e);
+    return e;
+  }
+
   function makeMaterials() {
     const std = (o) => new T.MeshStandardMaterial(Object.assign({ envMapIntensity: 0.45 }, o));
     const glue = () => std({ color: 0xfffbea, transparent: true, opacity: 0, roughness: 0.08, depthWrite: false });
     return {
-      board: std({ color: 0x8d8a83, roughness: 0.95 }),
+      board: std({ color: 0xffffff, map: noiseTex(150, 38), roughness: 0.95 }),
       cover: coverMat(hex(S.coverColor), S.coverKey),
       lining: std({ color: hex(S.liningColor), roughness: 0.75 }),
       glueCross: glue(),
@@ -365,6 +391,7 @@
 
     const bd = (label, w, h, p, q) => {
       const m = mesh(new T.BoxGeometry(w, t, h), M.board);
+      addEdges(m);
       st.add(m);
       return addPiece({ label, obj: m, row: 'board', w, h, thick: t, asmPos: p, asmQuat: q });
     };
@@ -593,6 +620,7 @@
     const lens = [t + PT, Math.max(0.4, TURN - t)];
     const addSeg = (grp, len, zc, label) => {
       const b = mesh(new T.BoxGeometry(Lc, t, len), M.board);
+      addEdges(b);
       b.position.set(0, t / 2, zc);
       grp.add(b);
       c.boards.push({ label, obj: b, row: 'board', w: Lc, h: len, thick: t });
@@ -642,14 +670,26 @@
 
     if (S.magnets > 0) {
       const mg = mesh(new T.CylinderGeometry(0.6, 0.6, 0.3, 20), M.metal);
-      mg.position.set(0, t + 0.15, -(g / 2 + Hc - 1.3));
+      mg.position.set(0, t - 0.1, -(g / 2 + Hc - 1.3));
       mg.visible = false;
       flap.add(mg);
       c.magnet = mg;
     }
 
+    c.linings = [];
+    if (S.lining) {
+      const ln = (grp, label, w, h, zc) => {
+        const m = mesh(new T.BoxGeometry(w, PT, h), M.lining, false);
+        m.position.set(0, t + PT / 2 + 0.005, zc);
+        grp.add(m);
+        c.linings.push({ label, obj: m, row: 'lining', w, h, thick: PT });
+      };
+      ln(top, 'بطانة الغطاء', Lc - 0.8, Wc - 0.8, -(g / 2 + Wc / 2));
+      ln(flap, 'بطانة اللسان', Lc - 0.8, Hc - 0.8, -(g / 2 + Hc / 2));
+    }
     cg.updateWorldMatrix(true, true);
     c.boards.forEach((b) => addPiece(b));
+    c.linings.forEach((b) => addPiece(b));
     const parts = c.papers.map((o) => capturePart(o, 'cover'));
     const len = 2 * Wc + 3 * g + 2 * Hc + 2 * TURN;
     const fc = cg.localToWorld(V(0, 0, -(Wc + 3 * g + 2 * Hc) / 2));
@@ -754,6 +794,112 @@
     world.productSize = Math.max(Lo, Wo, 2 * Ho) + 6;
   }
 
+  /** Tapis de coupe vert quadrillé (1 cm) sous la zone de montage : repère d'échelle. */
+  function addMat() {
+    const w = world;
+    let x0 = w.asmCenter.x - w.asmSize / 2, x1 = w.asmCenter.x + w.asmSize / 2;
+    let z0 = w.asmCenter.z - w.asmSize / 2, z1 = w.asmCenter.z + w.asmSize / 2;
+    const ps = w.productSize * 1.6;
+    x0 = Math.min(x0, w.productCenter.x - ps); x1 = Math.max(x1, w.productCenter.x + ps);
+    z0 = Math.min(z0, w.productCenter.z - ps); z1 = Math.max(z1, w.productCenter.z + ps);
+    if (w.cs) { z0 = Math.min(z0, w.cs.paperCenter.z - w.cs.len / 2 - 4); }
+    const W = Math.ceil(x1 - x0 + 8), H = Math.ceil(z1 - z0 + 8);
+    const ppc = Math.max(4, Math.min(16, Math.floor(2048 / Math.max(W, H))));
+    const cv = document.createElement('canvas');
+    cv.width = W * ppc;
+    cv.height = H * ppc;
+    const c = cv.getContext('2d');
+    c.fillStyle = '#2f6a50';
+    c.fillRect(0, 0, cv.width, cv.height);
+    for (let i = 0; i <= Math.max(W, H); i++) {
+      c.strokeStyle = i % 10 === 0 ? 'rgba(255,255,255,0.55)' : i % 5 === 0 ? 'rgba(255,255,255,0.32)' : 'rgba(255,255,255,0.13)';
+      c.lineWidth = i % 10 === 0 ? 2 : 1;
+      if (i <= W) { c.beginPath(); c.moveTo(i * ppc, 0); c.lineTo(i * ppc, cv.height); c.stroke(); }
+      if (i <= H) { c.beginPath(); c.moveTo(0, i * ppc); c.lineTo(cv.width, i * ppc); c.stroke(); }
+    }
+    c.fillStyle = 'rgba(255,255,255,0.7)';
+    c.font = Math.round(ppc * 1.6) + 'px sans-serif';
+    for (let i = 10; i < W; i += 10) c.fillText(String(i), i * ppc + 2, ppc * 2);
+    const tex = new T.CanvasTexture(cv);
+    tex.colorSpace = T.SRGBColorSpace;
+    tex.anisotropy = 8;
+    const mat = new T.Mesh(new T.PlaneGeometry(W, H), new T.MeshStandardMaterial({ map: tex, roughness: 0.9, envMapIntensity: 0.3 }));
+    mat.rotation.x = -HALF;
+    mat.position.set((x0 + x1) / 2, -0.1, (z0 + z1) / 2);
+    mat.receiveShadow = true;
+    scene.add(mat);
+  }
+
+  // ---------------------------------------------------------------- étiquettes
+  function textCanvas(lines, w = 512, h = 200, bg = null) {
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    const c = cv.getContext('2d');
+    if (bg) {
+      c.fillStyle = bg;
+      const r = 26;
+      c.beginPath();
+      c.moveTo(r, 0); c.lineTo(w - r, 0); c.quadraticCurveTo(w, 0, w, r); c.lineTo(w, h - r);
+      c.quadraticCurveTo(w, h, w - r, h); c.lineTo(r, h); c.quadraticCurveTo(0, h, 0, h - r); c.lineTo(0, r);
+      c.quadraticCurveTo(0, 0, r, 0); c.fill();
+    }
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.direction = 'rtl';
+    const n = lines.length;
+    lines.forEach((ln, i) => {
+      let fs = i === 0 ? 64 : 56;
+      c.font = (i === 0 ? '700 ' : '600 ') + fs + 'px sans-serif';
+      while (c.measureText(ln).width > w * 0.92 && fs > 14) { fs -= 4; c.font = (i === 0 ? '700 ' : '600 ') + fs + 'px sans-serif'; }
+      const y = h * (i + 0.5) / n;
+      if (!bg) { c.lineWidth = 10; c.strokeStyle = 'rgba(255,255,255,0.92)'; c.strokeText(ln, w / 2, y); }
+      c.fillStyle = bg ? '#fff' : '#1d1d1d';
+      c.fillText(ln, w / 2, y);
+    });
+    const t = new T.CanvasTexture(cv);
+    t.colorSpace = T.SRGBColorSpace;
+    t.anisotropy = 8;
+    return t;
+  }
+
+  /** Étiquette posée à plat sur une pièce de la feuille (nom + dimensions). */
+  function sheetLabel(it, c, topY) {
+    const p0 = it.pieces[0];
+    const name = p0.label || (it.row === 'cover' ? 'باترون التغليف' : '');
+    const tex = textCanvas([name, fmt(it.w) + ' × ' + fmt(it.h) + ' سم']);
+    const lw = Math.min(it.pw * 0.9, it.ph * 0.9 * 2.56);
+    const m = new T.Mesh(new T.PlaneGeometry(lw, lw / 2.56), new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+    m.rotation.x = -HALF;
+    m.position.set(c.x, topY + (p0.thick || PT) + 0.08, c.z);
+    m.renderOrder = 5;
+    m.visible = false;
+    scene.add(m);
+    it.label = m;
+  }
+
+  /** Bulle flottante au-dessus d'une pièce pendant le montage. */
+  function tag(p, on) {
+    if (!on) { if (p.tag) p.tag.visible = false; return; }
+    if (!p.tag) {
+      const tex = textCanvas([p.label || '', fmt(p.w) + ' × ' + fmt(p.h) + ' سم'], 512, 200, 'rgba(120,86,10,0.92)');
+      const sp = new T.Sprite(new T.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+      sp.renderOrder = 10;
+      const sw = clamp(world.productSize * 0.55, 9, 30);
+      sp.scale.set(sw, sw / 2.56, 1);
+      scene.add(sp);
+      p.tag = sp;
+    }
+    const wp = p.obj.getWorldPosition(V(0, 0, 0));
+    p.tag.position.set(wp.x, wp.y + clamp(world.productSize * 0.35, 4, 16), wp.z);
+    p.tag.visible = true;
+  }
+
+  function hideTransient() {
+    for (const it of world.items) if (it.label) it.label.visible = false;
+    for (const p of world.pieces) if (p.tag) p.tag.visible = false;
+  }
+
   // ---------------------------------------------------------------- feuilles & laser
   function packRow(items, SW, SH) {
     const MG = 1, G = 0.8;
@@ -806,7 +952,7 @@
       const sheets = packRow(items, SW, SH);
       const thick = r === 'board' ? S.t : r === 'foam' ? Math.min(S.foamThk, 5) : 0.08;
       const mat = r === 'board' ? M.board : r === 'foam' ? M.foam : r === 'lining' ? M.lining : M.cover;
-      const info = { sheets: [], loops: [], items, thick, z, x0, w: 0, h: 0 };
+      const info = { sheets: [], loops: [], items, thick, z, x0, w: 0, h: 0, bb: [1e9, -1e9, 1e9, -1e9] };
       let x = x0;
       for (const sh of sheets) {
         const m = mesh(new T.BoxGeometry(sh.w, thick, sh.h), mat, false);
@@ -818,6 +964,9 @@
         for (const it of sh.items) {
           const c = V(x + it.sx + it.pw / 2, 0, z - sh.h / 2 + it.sy + it.ph / 2);
           it.place(c, it.rot, thick);
+          sheetLabel(it, c, thick);
+          info.bb[0] = Math.min(info.bb[0], c.x - it.pw / 2); info.bb[1] = Math.max(info.bb[1], c.x + it.pw / 2);
+          info.bb[2] = Math.min(info.bb[2], c.z - it.ph / 2); info.bb[3] = Math.max(info.bb[3], c.z + it.ph / 2);
           for (const lp of it.loops(it.pw, it.ph, it.rot)) {
             info.loops.push({ item: it, pts: lp.map(([px, pz]) => V(c.x + px, thick + 0.03, c.z + pz)) });
           }
@@ -869,12 +1018,42 @@
         prev = pts[pts.length - 1];
         reveal.set(lp.item, lenAcc);
       }
-      const geo = new T.BufferGeometry();
-      geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-      const line = new T.LineSegments(geo, new T.LineBasicMaterial({ color: 0x2a1405 }));
+      const nSeg = pos.length / 6;
+      const lum = (c) => { const k = new T.Color(c); return 0.299 * k.r + 0.587 * k.g + 0.114 * k.b; };
+      const baseCol = r === 'board' ? 0x8d8a83 : r === 'foam' ? 0x3a3a3a : r === 'lining' ? hex(S.liningColor) : hex(S.coverColor);
+      const lineCol = lum(baseCol) < 0.35 ? 0xf2e6c9 : 0x1e0f04;
+      const lw = clamp(info.w / 260, 0.22, 0.6);
+      const line = new T.InstancedMesh(new T.BoxGeometry(1, 0.04, lw), new T.MeshBasicMaterial({ color: lineCol }), Math.max(nSeg, 1));
+      const mtx = new T.Matrix4(), qq = new T.Quaternion(), sc = V(1, 1, 1), up = V(0, 1, 0);
+      for (let k = 0; k < nSeg; k++) {
+        const a = V(pos[k * 6], pos[k * 6 + 1], pos[k * 6 + 2]), b = V(pos[k * 6 + 3], pos[k * 6 + 4], pos[k * 6 + 5]);
+        const d = b.clone().sub(a);
+        qq.setFromAxisAngle(up, -Math.atan2(d.z, d.x));
+        sc.set(d.length() + lw, 1, 1);
+        mtx.compose(a.clone().add(b).multiplyScalar(0.5), qq, sc);
+        line.setMatrixAt(k, mtx);
+      }
+      line.count = 0;
       line.visible = false;
+      line.frustumCulled = false;
       scene.add(line);
-      Object.assign(info, { path, total: Math.max(lenAcc, 1), line, reveal });
+      const trail = new T.Mesh(new T.BoxGeometry(1, 0.06, lw * 1.4), M.red);
+      trail.visible = false;
+      scene.add(trail);
+      // Banc de la machine laser : plateau nid d'abeille + rails.
+      const bed = new T.Group();
+      const bw = info.w + 10, bh = info.h + 10;
+      const plate = mesh(new T.BoxGeometry(bw, 1, bh), M.dark, false);
+      plate.position.set(info.center.x, -0.6, info.center.z);
+      bed.add(plate);
+      for (const sx of [-1, 1]) {
+        const rail = mesh(new T.BoxGeometry(3, 8, bh + 8), M.machine);
+        rail.position.set(info.center.x + sx * (bw / 2 + 1.5), 4, info.center.z);
+        bed.add(rail);
+      }
+      bed.visible = false;
+      scene.add(bed);
+      Object.assign(info, { path, total: Math.max(lenAcc, 1), line, trail, bed, nSeg, reveal });
     }
     // Presse à dorure à chaud.
     const press = new T.Group();
@@ -919,7 +1098,9 @@
     for (const r of Object.keys(w.rowInfo)) {
       const info = w.rowInfo[r];
       info.line.visible = false;
-      info.line.geometry.setDrawRange(0, 0);
+      info.line.count = 0;
+      info.trail.visible = false;
+      info.bed.visible = false;
     }
     w.laser.head.visible = false;
     w.laser.gantry.visible = false;
@@ -975,13 +1156,16 @@
       id: 'cut' + row[0].toUpperCase() + row.slice(1), title, text, dur: 8,
       view: () => {
         const info = world.rowInfo[row];
-        return { target: info.center.clone(), r: Math.max(info.w * 1.2, info.h * 1.8, 30), theta: -0.1, phi: 0.62 };
+        const b = info.bb, bw = b[1] - b[0], bh = b[3] - b[2];
+        return { target: V((b[0] + b[1]) / 2, 0, (b[2] + b[3]) / 2), r: Math.max(bw * 0.9, bh * 1.5, 22), theta: -0.1, phi: 0.6 };
       },
       apply(t) {
         const info = world.rowInfo[row];
         const on = t < 1;
         info.sheets.forEach((m) => { m.visible = on; });
         info.line.visible = on;
+        info.bed.visible = on;
+        info.trail.visible = false;
         const L = world.laser;
         L.head.visible = on && t > 0;
         L.gantry.visible = on && t > 0;
@@ -989,13 +1173,30 @@
         if (on) {
           const r = laserAt(info, t);
           L.head.position.copy(r.p);
-          L.gantry.scale.x = info.w + 10;
+          L.gantry.scale.x = info.w + 13;
           L.gantry.position.set(info.center.x, 11.5, r.p.z);
-          info.line.geometry.setDrawRange(0, r.verts);
+          const nDone = Math.min(info.nSeg, Math.floor(r.verts / 2));
+          info.line.count = nDone;
+          info.line.instanceMatrix.needsUpdate = true;
+          // Segment en cours : trait rouge du début du segment jusqu'à la tête.
+          const pk = info.path.find((q, j) => q.cut && q.vi / 2 === nDone + 1);
+          if (pk && t > 0) {
+            const j = info.path.indexOf(pk);
+            const a = info.path[j - 1].p, b = r.p;
+            const d = b.clone().sub(a);
+            if (d.length() > 0.05) {
+              info.trail.visible = true;
+              info.trail.position.copy(a).add(b).multiplyScalar(0.5);
+              info.trail.position.y += 0.02;
+              info.trail.rotation.set(0, -Math.atan2(d.z, d.x), 0);
+              info.trail.scale.set(d.length(), 1, 1);
+            }
+          }
           len = r.L;
         }
         for (const it of info.items) {
           const shown = !on || info.reveal.get(it) <= len + 1e-6;
+          if (it.label) it.label.visible = shown && t > 0;
           it.pieces.forEach((p) => {
             if (p === world.foam && p.obj.parent !== scene) return;
             p.obj.visible = shown;
@@ -1078,7 +1279,14 @@
     st.push({
       id: 'base', title: 'وضع القاعدة', dur: 4, view: asmView,
       text: () => trays.map((tr) => '• قاعدة ' + fmt(tr.L) + '×' + fmt(tr.W) + ' سم').join('\n') + '\nضع القاعدة على طاولة التجميع.',
-      apply(tt) { trays.forEach((tr, i) => { tr.boards[0].obj.visible = true; setPose(tr.boards[0], es(tt, i * 0.12, 0.75 + i * 0.12), 14); }); },
+      apply(tt) {
+        trays.forEach((tr, i) => {
+          const a = es(tt, i * 0.12, 0.75 + i * 0.12);
+          tr.boards[0].obj.visible = true;
+          setPose(tr.boards[0], a, 14);
+          tag(tr.boards[0], a > 0.02 && tt < 1);
+        });
+      },
     });
     st.push({
       id: 'walls', title: 'تركيب الجدران', dur: 7, view: asmView,
@@ -1090,7 +1298,9 @@
             tr.glueLines[k].visible = tt >= a0;
             const p = tr.boards[k + 1];
             p.obj.visible = true;
-            setPose(p, es(tt, a0 + 0.04, a0 + 0.3), 12);
+            const a = es(tt, a0 + 0.04, a0 + 0.3);
+            setPose(p, a, 12);
+            tag(p, a > 0.02 && tt < a0 + 0.42 && tt < 1);
           }
         });
       },
@@ -1135,7 +1345,12 @@
           cs.parts.forEach((p) => { p.obj.visible = true; setPose(p, a, 10); });
           M.glueCase.opacity = 0.6 * es(tt, 0.33, 0.45);
           if (foilBefore && tt > 0.32) { decalOpacity(w.logoTmp, 0); decalOpacity(w.logoFinal, 1); }
-          w.pieces.filter((p) => cs.boards.includes(p)).forEach((p, k) => { p.obj.visible = true; setPose(p, es(tt, 0.45 + k * 0.1, 0.62 + k * 0.1), 12); });
+          w.pieces.filter((p) => cs.boards.includes(p)).forEach((p, k) => {
+            p.obj.visible = true;
+            const a = es(tt, 0.45 + k * 0.1, 0.62 + k * 0.1);
+            setPose(p, a, 12);
+            tag(p, a > 0.02 && tt < 0.62 + k * 0.1 + 0.08);
+          });
           if (cs.magnet) { const m = es(tt, 0.9, 1); cs.magnet.visible = m > 0; cs.magnet.scale.setScalar(Math.max(m, 0.01)); }
         },
       });
@@ -1197,8 +1412,20 @@
         apply(tt) {
           trays.forEach((tr) => {
             const n = tr.linings.length;
-            tr.linings.forEach((p, k) => { p.obj.visible = true; setPose(p, es(tt, (k / n) * 0.8, (k / n) * 0.8 + 0.28), 10); });
+            tr.linings.forEach((p, k) => {
+              p.obj.visible = true;
+              const a = es(tt, (k / n) * 0.8, (k / n) * 0.8 + 0.28);
+              setPose(p, a, 10);
+              tag(p, trays.length === 1 && a > 0.02 && a < 1);
+            });
           });
+          if (w.cs) {
+            w.cs.linings.forEach((p, k) => {
+              p.obj.visible = true;
+              const a = es(tt, 0.75 + k * 0.1, 0.9 + k * 0.1);
+              setPose(p, a, 10);
+            });
+          }
         },
       });
     }
@@ -1314,7 +1541,7 @@
       },
     });
     st.push({
-      id: 'final', title: 'العلبة النهائية', dur: 6, view: () => prodView(2.3), final: true,
+      id: 'final', title: 'العلبة النهائية', dur: 6, view: () => prodView(1.9), final: true,
       text: () => 'العلبة جاهزة: ' + fmt(L) + '×' + fmt(W) + '×' + fmt(H) + ' سم من الداخل. الطلبية: ' + qty + ' علبة.',
       apply(tt) {
         w.holder.rotation.y = 0;
@@ -1335,6 +1562,7 @@
     else buildMagnetic();
     layoutSheets();
     buildLaser();
+    addMat();
     world.steps = makeSteps();
     buildDots();
   }
@@ -1344,6 +1572,7 @@
     i = clamp(i, 0, steps.length - 1);
     reset();
     for (let j = 0; j < i; j++) steps[j].apply(1);
+    hideTransient();
     steps[i].apply(t);
     stepIdx = i;
     stepT = t;
@@ -1369,6 +1598,7 @@
         stepIdx++;
         stepT = 0;
         const n = steps[stepIdx];
+        hideTransient();
         n.apply(0);
         const v = n.view();
         camG.target.copy(v.target);
@@ -1498,6 +1728,10 @@
     last = now;
     if (!world) return;
     if (mode === 'sim' && playing) advance(dt * speed);
+    if (world.laser && world.laser.head.visible) {
+      const gl = world.laser.head.children[3];
+      gl.scale.setScalar(0.75 + Math.random() * 0.6);
+    }
     updateCamera(dt);
     renderer.render(scene, camera);
   }

@@ -50,19 +50,71 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test
-      - run: flutter build apk --release --build-number=${{ github.run_number }}
+      - run: flutter build apk --release --build-name=1.1.${{ github.run_number }} --build-number=${{ github.run_number }}
       - name: Renommer l'APK
-        run: cp build/app/outputs/flutter-apk/app-release.apk Carton3D-v1.0.${{ github.run_number }}.apk
+        run: cp build/app/outputs/flutter-apk/app-release.apk Carton3D-v1.1.${{ github.run_number }}.apk
       - uses: actions/upload-artifact@v4
         with:
           name: carton-3d-apk
-          path: carton_app/Carton3D-v1.0.${{ github.run_number }}.apk
+          path: carton_app/Carton3D-v1.1.${{ github.run_number }}.apk
       - name: Release GitHub
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: carton3d-v1.0.${{ github.run_number }}
-          name: Carton 3D v1.0.${{ github.run_number }}
+          tag_name: carton3d-v1.1.${{ github.run_number }}
+          name: Carton 3D v1.1.${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           make_latest: false
-          body: Simulateur 3D + devis pour boîtes en carton rigide (branche app-carton-3d).
-          files: carton_app/Carton3D-v1.0.${{ github.run_number }}.apk
+          body: Carton 3D — Android (APK) et Windows 10/11 (installateur + version portable). Branche app-carton-3d.
+          files: carton_app/Carton3D-v1.1.${{ github.run_number }}.apk
+
+  windows:
+    needs: android
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: carton_app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Police arabe pour le PDF (Amiri)
+        run: |
+          mkdir -p assets/fonts
+          curl -fsSL -o assets/fonts/Amiri-Regular.ttf https://github.com/google/fonts/raw/main/ofl/amiri/Amiri-Regular.ttf
+      - name: Générer le projet Windows
+        run: |
+          flutter create --platforms=windows --org dz.fares --project-name carton_3d .
+          rm -f test/widget_test.dart
+          sed -i 's|L"carton_3d"|L"Carton 3D"|' windows/runner/main.cpp
+      - run: flutter pub get
+      - run: flutter build windows --release --build-name=1.1.${{ github.run_number }} --build-number=${{ github.run_number }}
+      - name: Bibliothèques Visual C++ à côté du programme
+        shell: pwsh
+        run: |
+          $rel = "build/windows/x64/runner/Release"
+          foreach ($d in "msvcp140.dll","vcruntime140.dll","vcruntime140_1.dll") { Copy-Item "C:/Windows/System32/$d" $rel -ErrorAction SilentlyContinue }
+          Compress-Archive -Path "$rel/*" -DestinationPath "Carton3D-Windows-portable-v1.1.${{ github.run_number }}.zip"
+      - name: Installateur (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc "/DAppVersion=1.1.${{ github.run_number }}" installer\carton.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: carton-3d-windows
+          path: |
+            carton_app/build/installer/*.exe
+            carton_app/Carton3D-Windows-portable-*.zip
+      - name: Ajouter à la release GitHub
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: carton3d-v1.1.${{ github.run_number }}
+          make_latest: false
+          files: |
+            carton_app/build/installer/*.exe
+            carton_app/Carton3D-Windows-portable-*.zip

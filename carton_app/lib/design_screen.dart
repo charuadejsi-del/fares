@@ -189,11 +189,8 @@ class _DesignScreenState extends State<DesignScreen> {
   Widget build(BuildContext context) {
     final q = computeQuote(s, widget.state.prices);
     final h = MediaQuery.of(context).size.height;
-    return Column(
-      children: [
-        SizedBox(
-          height: h * 0.38,
-          child: Stack(
+    final wide = MediaQuery.of(context).size.width >= 900;
+    final viewer = Stack(
             children: [
               Positioned.fill(
                 child: SimView(key: _sim, spec: s, prices: widget.state.prices),
@@ -208,9 +205,8 @@ class _DesignScreenState extends State<DesignScreen> {
                 ),
               ),
             ],
-          ),
-        ),
-        Material(
+          );
+    final openBar = Material(
           color: Theme.of(context).colorScheme.surfaceContainerHighest,
           child: Row(
             children: [
@@ -229,9 +225,8 @@ class _DesignScreenState extends State<DesignScreen> {
               const SizedBox(width: 12),
             ],
           ),
-        ),
-        Expanded(
-          child: KeyedSubtree(
+        );
+    final form = KeyedSubtree(
             key: ValueKey('${identityHashCode(s)}-${s.model.name}'),
             child: ListView(
               padding: const EdgeInsets.only(top: 6, bottom: 12),
@@ -434,8 +429,21 @@ class _DesignScreenState extends State<DesignScreen> {
                 ]),
               ],
             ),
-          ),
-        ),
+          );
+    if (wide) {
+      return Row(
+        children: [
+          Expanded(child: Column(children: [Expanded(child: viewer), openBar])),
+          const VerticalDivider(width: 1),
+          SizedBox(width: 470, child: Column(children: [Expanded(child: form), _summaryBar(q)])),
+        ],
+      );
+    }
+    return Column(
+      children: [
+        SizedBox(height: h * 0.38, child: viewer),
+        openBar,
+        Expanded(child: form),
         _summaryBar(q),
       ],
     );
