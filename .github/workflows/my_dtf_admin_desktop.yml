@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: [dtf-atelier]
-    paths: ['my_dtf_admin_desktop/**', '.github/workflows/my_dtf_admin_desktop.yml']
+    paths: ['my_dtf_admin_desktop/**', 'my_dtf_admin_v2/**', '.github/workflows/my_dtf_admin_desktop.yml']
 
 permissions:
   contents: write
@@ -26,6 +26,18 @@ jobs:
       - name: Numéro de version
         shell: bash
         run: npm version "1.1.${{ github.run_number }}" --no-git-tag-version --allow-same-version
+      - name: Compiler et valider le site indépendant embarqué
+        working-directory: my_dtf_admin_v2
+        shell: pwsh
+        run: |
+          npm install --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item -Path dist -Destination ../my_dtf_admin_desktop/site -Recurse -Force
+          if (!(Test-Path ../my_dtf_admin_desktop/site/index.html)) { exit 1 }
       - run: npm install --no-audit --no-fund
       - run: npm test
       - name: Script PrintExp - analyse et execution sous Windows PowerShell 5

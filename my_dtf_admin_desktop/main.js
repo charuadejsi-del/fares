@@ -2,7 +2,7 @@
 // (administrateur, gérant, designers, imprimeurs). Elle charge le site de l'équipe : toujours identique
 // au site et à jour sans réinstallation. En plus : téléchargements directs, PDF imprimables,
 // notifications Windows, icône près de l'horloge, démarrage avec Windows, mise à jour automatique.
-const { app, BrowserWindow, Menu, Tray, shell, nativeImage, session, Notification, dialog, globalShortcut, screen, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, Tray, shell, nativeImage, session, Notification, dialog, globalShortcut, screen, ipcMain, protocol } = require('electron');
 const { Collector } = require('./collector');
 const { execFile } = require('child_process');
 const path = require('path');
@@ -10,8 +10,28 @@ const fs = require('fs');
 
 const PKG = require('./package.json');
 // Adresse du site de l'installation : package.json → "mydtf"."appUrl".
-const URL = (PKG.mydtf || {}).appUrl || 'https://mydtf-admin-ancien.pages.dev/';
-const ORIGIN = new globalThis.URL(URL).origin;
+const REMOTE = 'https://mydtf-admin-ancien.pages.dev/';
+const ORIGIN = new globalThis.URL(REMOTE).origin;
+const SITE = path.join(__dirname,'site');
+const LOCAL = fs.existsSync(path.join(SITE,'index.html'));
+const URL = LOCAL ? 'app://mydtf-independent/' : REMOTE;
+const MIME = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.ico':'image/x-icon','.woff':'font/woff','.woff2':'font/woff2','.ttf':'font/ttf','.wasm':'application/wasm','.mp3':'audio/mpeg','.wav':'audio/wav'};
+if(LOCAL)protocol.registerSchemesAsPrivileged([{scheme:'app',privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:true,stream:true}}]);
+function serveSite(){
+ protocol.handle('app',async req=>{
+  try{
+   const u=new globalThis.URL(req.url);
+   if(u.hostname!=='mydtf-independent'||u.username||u.password||u.port)return new Response('',{status:403});
+   const part=decodeURIComponent(u.pathname);
+   if(part==='/__time')return new Response(JSON.stringify({t:Date.now()}),{headers:{'content-type':'application/json','cache-control':'no-store'}});
+   let f=path.resolve(SITE,'.'+(part==='/'?'/index.html':part));
+   if(!f.startsWith(SITE+path.sep))return new Response('',{status:403});
+   const st=await fs.promises.stat(f);
+   if(!st.isFile())return new Response('',{status:404});
+   return new Response(await fs.promises.readFile(f),{headers:{'content-type':MIME[path.extname(f).toLowerCase()]||'application/octet-stream','cache-control':'no-cache'}});
+  }catch(_){return new Response('',{status:404});}
+ });
+}
 const NAME = PKG.productName || 'My DTF';
 const ICON = path.join(__dirname, 'build', 'icon.png');
 const STATE = () => path.join(app.getPath('userData'), 'window.json');
@@ -24,7 +44,7 @@ app.setAppUserModelId('com.mydtf.desktop');
 
 function loadState() { try { return JSON.parse(fs.readFileSync(STATE(), 'utf8')); } catch (_) { return { width: 1360, height: 860 }; } }
 function saveState() { try { if (win && !win.isMinimized()) fs.writeFileSync(STATE(), JSON.stringify({ ...win.getBounds(), max: win.isMaximized(), zoom: win.webContents.getZoomFactor() })); } catch (_) {} }
-const inApp = url => url.startsWith(ORIGIN);
+const inApp = url => { try { const u=new globalThis.URL(url); return (LOCAL&&u.protocol==='app:'&&u.hostname==='mydtf-independent'&&!u.username&&!u.password&&!u.port)||u.origin===ORIGIN; } catch (_) { return false; } };
 function notify(title, body, onClick) {
   if (!Notification.isSupported()) return;
   const n = new Notification({ title, body, icon: ICON, silent: false });
@@ -107,7 +127,7 @@ function setupDownloads() {
 // Seule la page de l'équipe (même origine) reçoit les relevés ; elle les enregistre avec la session connectée.
 function setupCollector() {
   collector = new Collector(app, data => { if (win && !win.isDestroyed() && inApp(win.webContents.getURL())) win.webContents.send('collector:report', data); });
-  const fromApp = e => e.senderFrame && inApp(e.senderFrame.url);
+  const fromApp = e => e.senderFrame && e.sender === win?.webContents && e.senderFrame === e.sender.mainFrame && inApp(e.senderFrame.url);
   ipcMain.on('collector:ready', e => { if (fromApp(e)) collector.push(); });
   ipcMain.on('collector:ack', (e, keys) => { if (fromApp(e)) collector.ack(keys); });
   ipcMain.handle('collector:status', e => (fromApp(e) ? collector.status() : null));
@@ -189,6 +209,7 @@ function setupUpdates() {
 }
 
 app.whenReady().then(() => {
+  if(LOCAL)serveSite();
   // Notifications et téléchargements autorisés pour le site de l'équipe uniquement.
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(['notifications', 'clipboard-sanitized-write', 'fullscreen'].includes(perm) && inApp(wc.getURL())));
   // Premier lancement : démarrage avec Windows activé (désactivable depuis l'icône près de l'horloge).

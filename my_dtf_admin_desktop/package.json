@@ -30,7 +30,8 @@
       "preload.js",
       "offline.html",
       "build/icon.png",
-      "collector/**"
+      "collector/**",
+      "site/**"
     ],
     "win": {
       "target": "nsis",

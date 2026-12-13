@@ -60,12 +60,10 @@ export function loadBoard() {
   boardRequest = (async () => {
     try {
       const { sb } = await import('./sb.js');
-      const [{ data, error }, live, ids] = await Promise.all([
-        sb.rpc('dtf_machine_board'),
-        sb.from('dtf_machine_live').select('*'),
-        sb.from('dtf_machines').select('id,printexp_id,assigned_operator_id'),
-      ]);
+      const { data: bundle, error } = await sb.rpc('dtf_fast_board');
       if (error) throw error;
+      if (!bundle || !Array.isArray(bundle.rows) || !Array.isArray(bundle.live) || !Array.isArray(bundle.ids)) throw Error('Invalid machine board response');
+      const data = bundle.rows, live = {data:bundle.live}, ids = {data:bundle.ids};
       const previous = get(board) || [];
       const L = live.data || [], P = Object.fromEntries((ids.data || []).map(r => [r.id, r.printexp_id]));
       const rows = (data || []).map(x => {

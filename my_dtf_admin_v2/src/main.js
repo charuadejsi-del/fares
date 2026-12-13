@@ -1,5 +1,6 @@
 import './app.css';
 import { installRipple } from './lib/motion.js';
+import {installNumericInput} from './lib/numericInput.js';
 
 // Horloge de l'appareil décalée → la session paraît expirée en boucle (déconnexions, « rate limit »).
 // On aligne l'heure de l'application sur celle du serveur avant de démarrer Supabase.
@@ -22,6 +23,7 @@ async function syncClock() {
 }
 
 installRipple();
+installNumericInput();
 syncClock().then(async () => {
   const { default: App } = await import('./App.svelte');
   new App({ target: document.getElementById('app') });

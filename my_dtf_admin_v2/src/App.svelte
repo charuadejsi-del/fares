@@ -26,6 +26,7 @@
   import Chat from './views/Chat.svelte';
   import Settings from './views/Settings.svelte';
   import Account from './views/Account.svelte';
+  import NexusPayroll from './views/NexusPayroll.svelte';
   import Palette from './components/Palette.svelte';
 
   // Écrans : login | pinSetup | pinConfirm | clockIn | app | bye
@@ -48,11 +49,12 @@
     { id: 'perf', icon: 'trophy', t: 'الأداء', g: 'team', roles: ['admin', 'manager'] },
     { id: 'attendance', icon: 'clock', t: 'الحضور', g: 'team', roles: ['admin', 'manager'] },
     { id: 'team', icon: 'team', t: 'الفريق', g: 'team', roles: ['admin'] },
+    { id: 'payroll', icon: 'coins', t: 'أجور العمال', g: 'team', roles: ['admin'] },
     { id: 'settings', icon: 'settings', t: 'الإعدادات', g: 'tools', roles: ['admin'] },
-    { id: 'account', icon: 'user', t: 'حسابي', g: 'tools', roles: ['manager', 'designer', 'printer'] },
+    { id: 'account', icon: 'user', t: 'حسابي', g: 'tools', roles: ['admin', 'manager', 'designer', 'printer'] },
   ];
   const GROUPS = [['ws', 'الورشة'], ['biz', 'التجارة'], ['team', 'الفريق'], ['tools', 'أدوات']];
-  $: VIEWS = { dash: Control, orders: Orders, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, eco: EcoFactory, costs: Costs, stock: Stock, perf: Perf, attendance: Attendance, team: Team, chat: Chat, settings: Settings, account: Account };
+  $: VIEWS = { dash: Control, orders: Orders, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, eco: EcoFactory, costs: Costs, stock: Stock, perf: Perf, attendance: Attendance, team: Team, chat: Chat, settings: Settings, account: Account, payroll: NexusPayroll };
 
   $: nav = $me ? NAV.filter(n => n.roles.includes($me.role)) : [];
   $: mobileNav = nav.slice(0, 5);
@@ -68,14 +70,15 @@
     const { data: { session } } = await sb.auth.getSession();
     if (!session) { stage = 'login'; return; }
     try {
-      const p = await q(sb.from('dtf_profiles').select('*').eq('id', session.user.id).maybeSingle());
+      const bootData = await rpc('dtf_fast_boot');
+      const p = bootData.profile;
       if (!p || p.role === 'client' || !p.active) { await sb.auth.signOut(); loginErr = 'هذا الحساب ليس من فريق الورشة'; stage = 'login'; return; }
       me.set(p);
       startCollectorRelay();   // programme Windows : relevés PrintExp (lecture seule)
-      settings.set(await q(sb.from('dtf_settings').select('*').limit(1).maybeSingle()));
-      staff.set(await q(sb.from('dtf_profiles').select('id,full_name,role,active,phone').neq('role', 'client').order('full_name')));
+      settings.set(bootData.settings);
+      staff.set(bootData.staff || []);
       if (p.role === 'admin') return enter();
-      const st = (await rpc('dtf_pin_status'))[0];
+      const st = bootData.pin;
       if (st.clocked_in) { shift.set({ since: st.since, end: st.work_end }); return enter(); }
       shift.set({ since: null, end: st.work_end });
       stage = st.has_pin ? 'clockIn' : 'pinSetup';
@@ -111,6 +114,8 @@
     syncRoute();
     refreshBadges();
     askNotify();
+    channel?.unsubscribe();
+    clearInterval(beat);
     channel = sb.channel('admin-live')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_orders' }, e => { if (e.eventType === 'INSERT' && isMgr($me)) notify('طلبية جديدة رقم ' + e.new.code, (+e.new.billed_meters).toFixed(2) + ' م', 'o' + e.new.id); bump(); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'dtf_rolls' }, bump)
@@ -124,7 +129,7 @@
       .subscribe();
     clearInterval(pxBeat);
     loadBoard();
-    pxBeat = setInterval(() => { if (stage === 'app' && !document.hidden) loadBoard(); }, 10000);
+    pxBeat = setInterval(() => { if (stage === 'app' && !document.hidden) loadBoard(); }, 20000);
     beat = setInterval(() => { now = Date.now(); refreshBadges(); }, 60000);
   }
   let bt;

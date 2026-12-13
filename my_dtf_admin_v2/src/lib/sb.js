@@ -8,7 +8,7 @@ export const sb = createClient(
 );
 
 // Session perdue (jeton expiré / révoqué) : la requête part en « anon » → « permission denied ».
-const lostSession = e => e && (e.code === '42501' || e.code === 'PGRST301' || /permission denied|JWT/i.test(e.message || ''));
+const lostSession = e => e && (e.code === 'PGRST301' || /JWT expired|invalid JWT|JWT is expired|invalid token/i.test(e.message || ''));
 let healing = null;
 /** Tente de récupérer la session une seule fois (partagé entre les appels simultanés). */
 export async function heal() {
@@ -24,8 +24,12 @@ export const SESSION_LOST = 'انتهت جلستك — أعد الدخول بح�
 
 export async function rpc(fn, args = {}) {
   let { data, error } = await sb.rpc(fn, args);
-  if (error && lostSession(error) && await heal()) ({ data, error } = await sb.rpc(fn, args));
-  if (error && lostSession(error)) { window.dispatchEvent(new Event('mydtfsessionlost')); throw new Error(SESSION_LOST); }
+  // Never replay an ambiguous mutation.
+  if (error && lostSession(error)) {
+    const ok = await heal();
+    window.dispatchEvent(new Event(ok ? 'mydtfhealed' : 'mydtfsessionlost'));
+    if (!ok) throw new Error(SESSION_LOST);
+  }
   if (error) throw error;
   return data;
 }
