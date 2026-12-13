@@ -44,19 +44,28 @@ private fun nxM(n: Double) = String.format(Locale.FRANCE, "%,.3f م", n)
 fun IndependentNexusScreen(vm: ProViewModel) {
     val role = vm.role
     val manager = role in setOf("admin","manager")
+    var access by remember(vm.me?.id) { mutableStateOf<JsonObject?>(null) }
+    LaunchedEffect(vm.me?.id) {
+        while (true) {
+            try { access=Pro.nexusJson("dtf_nexus_access_me").obj() } catch(e:CancellationException){throw e} catch(_:Exception){access=null}
+            kotlinx.coroutines.delay(30000L)
+        }
+    }
+    fun allowed(cap:String)=role=="admin" || access?.str(cap)=="true"
     val sections = buildList {
         if (manager) {
-            add(NxSection("finance","الصندوق والموردون","finance"))
-            add(NxSection("counter","ديون العملاء","counter"))
-            add(NxSection("stock","استهلاك المخزون","stock"))
-            add(NxSection("eco","تقارير Eco","eco"))
+            if(allowed("finance")) { add(NxSection("finance","الصندوق والموردون","finance")); add(NxSection("counter","ديون العملاء","counter"));add(NxSection("eco","تقارير Eco","eco")) }
+            if(allowed("stock_report"))add(NxSection("stock","استهلاك المخزون","stock"))
+            add(NxSection("workforce","إنتاج العمال","workforce"))
         }
-        if (manager || role=="printer") add(NxSection("quality","الجودة والاسترجاع","quality"))
+        if ((manager || role=="printer") && allowed("quality")) add(NxSection("quality","الجودة والاسترجاع","quality"))
+        if(role=="admin"){add(NxSection("vaults","الخزنات","finance"));add(NxSection("permissions","الصلاحيات","permissions"))}
         if (role=="admin") add(NxSection("server","مراقبة الخادم","server"))
         if (role=="admin") add(NxSection("payroll","الأجور","payroll"))
         else add(NxSection("myPay","أجوري","account"))
     }
-    var section by remember(role) { mutableStateOf(sections.firstOrNull()?.id ?: "myPay") }
+    var section by remember(role,vm.me?.id) { mutableStateOf(sections.firstOrNull()?.id ?: "myPay") }
+    LaunchedEffect(sections.map{it.id}){if(sections.none{it.id==section}) section=sections.firstOrNull()?.id ?: "myPay"}
     var result by remember { mutableStateOf<JsonElement?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -64,12 +73,16 @@ fun IndependentNexusScreen(vm: ProViewModel) {
     val context = LocalContext.current
     val now = LocalDate.now(ZoneId.of("Africa/Algiers"))
     val month = now.withDayOfMonth(1)
-    LaunchedEffect(section,refresh,vm.me?.id) {
+    LaunchedEffect(section,refresh,vm.me?.id,sections.map{it.id}) {
         result=null;error=null;loading=true
+        if(sections.none{it.id==section}){loading=false;return@LaunchedEffect}
         val period=buildJsonObject { put("p_from",month.toString());put("p_to",now.toString()) }
         try {
             result=when(section){
                 "finance" -> Pro.nexusJson("dtf_nexus_finance_board")
+                "vaults" -> Pro.nexusJson("dtf_nexus_vault_board")
+                "permissions" -> Pro.nexusJson("dtf_nexus_access_board")
+                "workforce" -> Pro.nexusJson("dtf_nexus_workforce_report",period)
                 "counter" -> Pro.nexusJson("dtf_nexus_client_debts")
                 "stock" -> Pro.nexusJson("dtf_nexus_stock_report",period)
                 "eco" -> Pro.nexusJson("eco_nexus_report",period)
@@ -93,10 +106,10 @@ fun IndependentNexusScreen(vm: ProViewModel) {
                 context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://mydtf-admin-ancien.pages.dev/#"+route)))
             }){Text("إدارة من الموقع")}
         }
-        Text("عرض مباشر للبيانات. العمليات والتعديلات الكاملة من الموقع الآمن بحسابك.",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
+        Text("البيانات والصلاحيات من الخادم مباشرة. أكد العمليات الفعلية فقط.",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)
         if(loading)Text("جارٍ التحميل…")
         error?.let{Text(it,color=Lux.Danger)}
-        result?.let { value ->
+        result?.takeIf{sections.any{s->s.id==section}}?.let { value ->
             val data=value.obj()
             when(section){
                 "finance" -> {
@@ -105,11 +118,13 @@ fun IndependentNexusScreen(vm: ProViewModel) {
                     val suppliers=data["suppliers"].rows()
                     NxMetric("ديون الموردين",nxDa(suppliers.sumOf{it.number("debt")}))
                     suppliers.take(100).forEach{NxMetric(it.str("name"),nxDa(it.number("debt")))}
+                    NexusNativeActions("finance",data,role,vm.me?.id){refresh++}
                     data["cash"].rows().take(50).forEach{NxMetric(it.str("note"),nxDa(it.number("amount")))}
                 }
                 "counter" -> {
                     val debts=value.rows()
                     NxMetric("الديون الظاهرة",nxDa(debts.sumOf{it.number("debt")}))
+                    NexusNativeActions("counter",value,role,vm.me?.id){refresh++}
                     debts.take(100).forEach { NxMetric("MD"+it.str("code")+" · "+it.str("client"),nxDa(it.number("debt"))) }
                 }
                 "stock" -> {
@@ -131,8 +146,12 @@ fun IndependentNexusScreen(vm: ProViewModel) {
                     val orders=data["orders"].rows()
                     if(orders.isEmpty())NxMetric("الطلبيات","لا توجد طلبيات قيد الطباعة")
                     orders.forEach{ val p=it["progress"].obj(); NxMetric("MD"+it.str("code")+" · "+it.str("machine_name"),"صالح "+nxM(p.number("accepted_m"))+" / باقي "+nxM(p.number("remaining_m"))+" · مراجعة "+p.str("pending","0")) }
+                    NexusNativeActions("quality",data,role,vm.me?.id){refresh++}
                     data["runs"].rows().take(100).forEach{NxMetric(it.str("job_name"),nxM(it.number("reported_m"))+" · "+it.str("outcome"))}
                 }
+                "vaults" -> { data["vaults"].rows().forEach{NxMetric(it.str("name",it.str("id")),if(it.str("initialized_at")=="—") "غير مهيأة" else nxDa(it.number("balance")))};NexusNativeActions("vaults",data,role,vm.me?.id){refresh++} }
+                "permissions" -> NexusNativeActions("permissions",value,role,vm.me?.id){refresh++}
+                "workforce" -> value.rows().forEach{NxMetric(it.str("worker_name")+" · "+it.str("machine"),nxM(it.number("physical_m"))+" · "+String.format(Locale.FRANCE,"%.2f ساعة",it.number("elapsed_seconds")/3600))}
                 "server" -> {
                     NxMetric("اتصالات قاعدة البيانات",data.str("connections")+" / "+data.str("max_connections"))
                     NxMetric("استعلامات نشطة",data.str("active"))
@@ -149,14 +168,10 @@ fun IndependentNexusScreen(vm: ProViewModel) {
                 else -> {
                     // Detailed edits and payroll statements are on the authenticated web portal.
                     NxMetric("تقرير الأجور","عرض الفترة الحالية")
-                    val totals=data["totals"].obj()
-                    if(totals.isNotEmpty()){
-                        NxMetric("الأجر الإجمالي",nxDa(totals.number("gross")/100))
-                        NxMetric("التسبيقات",nxDa(totals.number("advance")/100))
-                        NxMetric("المدفوع",nxDa(totals.number("paid")/100))
-                    }else{
-                        NxMetric("الكشوف الفردية","افتح الموقع لعرض الكشوف وإدارتها")
-                    }
+                    NxMetric("الأجر الإجمالي",nxDa(data.number("gross")/100))
+                    NxMetric("التسبيقات",nxDa(data.number("advances")/100))
+                    NxMetric("المدفوع",nxDa(data.number("payments")/100))
+                    NxMetric("أيام تحتاج مراجعة",data.str("pending","0"))
                 }
             }
         }

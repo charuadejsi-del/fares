@@ -174,6 +174,7 @@ object Pro {
         sb.postgrest.rpc(fn, args).decodeAs<T>()
     private suspend fun exec(fn: String, args: JsonObject = buildJsonObject { }) { sb.postgrest.rpc(fn, args) }
     suspend fun nexusJson(fn: String, args: JsonObject = buildJsonObject { }): kotlinx.serialization.json.JsonElement = call(fn, args)
+    suspend fun nexusExecute(fn: String, args: JsonObject) = exec(fn, args)
 
     suspend fun signIn(email: String, password: String): StaffMe {
         sb.auth.signInWith(Email) { this.email = email; this.password = password }
