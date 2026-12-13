@@ -191,7 +191,7 @@ fun PrinterStation(vm: ProViewModel) {
                     LuxCard(Modifier.fillMaxWidth().staggerIn(i), highlight = true) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("طلبية ${o.code}", style = MaterialTheme.typography.titleMedium)
+                                Text("طلبية CMD${o.code}", style = MaterialTheme.typography.titleMedium)
                                 Text(m2(o.billedMeters) + " · " + (machines.firstOrNull { it.id == o.machineId }?.name ?: ""), color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                             }
                             LiveClock(o.printStartedAt ?: o.updatedAt, MaterialTheme.typography.headlineSmall)
@@ -212,7 +212,7 @@ fun PrinterStation(vm: ProViewModel) {
                 LuxCard(Modifier.fillMaxWidth().staggerIn(i), highlight = i == 0) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("طلبية ${o.code}", style = MaterialTheme.typography.titleMedium)
+                            Text("طلبية CMD${o.code}", style = MaterialTheme.typography.titleMedium)
                             Text("${o.clientName ?: ""} · ينتظر ${dur(minsSince(o.updatedAt))}", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                         }
                         Text(m2(o.billedMeters), color = Lux.GoldLight, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
@@ -425,7 +425,7 @@ fun DesignerDesk(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={}) {
             LuxCard(Modifier.fillMaxWidth().staggerIn(i), onClick = { open = o }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("طلبية ${o.code}", style = MaterialTheme.typography.titleMedium)
+                        Text("طلبية CMD${o.code}", style = MaterialTheme.typography.titleMedium)
                         Text("${o.clientName ?: ""} · تقديري ${com.mydtf.core.ltr("%.1f".format(o.estimatedLengthCm))} سم", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                     }
                     Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
@@ -457,7 +457,8 @@ fun DesignSheet(vm: ProViewModel, o: WorkOrder, onClose: () -> Unit) {
     LaunchedEffect(result) { if (len.isEmpty() && result != null) len = "%.1f".format(java.util.Locale.US, result.lengthCm) }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Lux.Night2) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("طلبية ${o.code}", style = MaterialTheme.typography.headlineSmall)
+            Text("طلبية CMD${o.code}", style = MaterialTheme.typography.headlineSmall)
+            Text("احتفظ بالرمز CMD${o.code} في اسم ملف الطباعة ليتم تتبع الطلبية تلقائياً.", color = Lux.Muted)
             o.clientNote?.let { Text("ملاحظة الزبون: $it", color = Lux.GoldLight) }
             result?.let { r ->
                 Text("ترتيب مقترح · ${com.mydtf.core.ltr("%.1f".format(r.lengthCm))} سم · امتلاء ${com.mydtf.core.ltr("${(r.fillRatio * 100).toInt()}%")}", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)

@@ -148,8 +148,15 @@
 {#if !o}
   {#if err}<p class="red">{err}</p>{:else}<div class="spinner"></div>{/if}
 {:else}
-  <div class="row between"><h2>طلبية {num(o.code)}</h2><button class="btn quiet sm" on:click={closeSheet} aria-label="إغلاق">إغلاق</button></div>
+  <div class="row between"><h2>طلبية <span class="ltr">CMD{o.code}</span></h2><button class="btn quiet sm" on:click={closeSheet} aria-label="إغلاق">إغلاق</button></div>
   <div class="row" style="margin:6px 0 14px"><Chip status={o.status} /><span class="faint small">{dt(o.created_at)}</span></div>
+  {#if ['in_design','ready_to_print','printing'].includes(o.status)}
+    <div class="card" style="margin-bottom:10px">
+      <div class="row between"><b class="ltr">CMD{o.code}</b><button class="btn quiet sm" on:click={async()=>{try{await navigator.clipboard.writeText('CMD'+o.code);toast('تم نسخ رقم الطلبية');}catch(e){toast('انسخ الرقم الظاهر يدوياً',true);}}}>نسخ رقم الملف</button></div>
+      <p class="faint small">احتفظ بهذا الرمز في اسم ملف الطباعة، مثال: Client_CMD{o.code}.prn. يبدأ التتبع تلقائياً عند قراءة PrintExp الموثوقة.</p>
+      {#if o.status==='printing' && o.nexus_cmd_target_m != null}<p class="small">المقبول: {m(o.nexus_cmd_accepted_m||0)} / {m(o.nexus_cmd_target_m)}{#if o.nexus_cmd_live_m!=null} · آخر قراءة للطبعة: {m(o.nexus_cmd_live_m)}{/if}</p>{/if}
+    </div>
+  {/if}
   {#if $me?.nexus_access?.files!==false}<ProductionFiles orderId={id}/>{/if}
 
   {#if mgr}

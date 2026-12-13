@@ -1,4 +1,5 @@
 <script>
+  import { onMount } from 'svelte';
   import { confetti } from '../lib/motion.js';
   import { sb, q, rpc, errMsg } from '../lib/sb.js';
   import { orders, liveTick, toast } from '../lib/store.js';
@@ -8,6 +9,13 @@
   import Icon from '../components/Icon.svelte';
   export let param;
   let o = null, ev = [], imgs = [], urls = {}, err = '', rating = null, stars = 0, comment = '', busy = false, report = '', showReport = false;
+  let clock = Date.now();
+  onMount(() => { const timer = setInterval(() => { clock = Date.now(); }, 10000); return () => clearInterval(timer); });
+  $: target = Number(o?.nexus_cmd_target_m || 0);
+  $: accepted = Math.max(0, Number(o?.nexus_cmd_accepted_m || 0));
+  $: fresh = o?.nexus_cmd_read_at && clock - Date.parse(o.nexus_cmd_read_at) < 45000 && clock - Date.parse(o.nexus_cmd_read_at) > -10000 && ['printing','paused'].includes(o.nexus_cmd_state);
+  $: live = fresh ? Math.max(0, Number(o?.nexus_cmd_live_m || 0)) : 0;
+  $: percent = target > 0 ? Math.min(100, Math.floor(100 * (accepted + live) / target)) : 0;
   async function load() {
     try {
       o = await q(sb.from('dtf_orders').select('*').eq('id', param).maybeSingle()) || $orders.find(x => x.id === param);
@@ -45,7 +53,7 @@
 
 {#if !o}{#if err}<div class="card empty">{err}</div>{:else}<div class="spinner"></div>{/if}
 {:else}
-  <div class="row between wrap" style="margin-bottom:12px"><h1>طلبية {num(o.code)}</h1><Chip status={o.status} /></div>
+  <div class="row between wrap" style="margin-bottom:12px"><h1>طلبية <span class="ltr">CMD{o.code}</span></h1><Chip status={o.status} /></div>
   <div class="grid two">
     <div class="col">
       <div class="card accent">
@@ -56,6 +64,15 @@
         {#if +o.amount_paid}<div class="kv"><span>المدفوع</span><b class="green">{da(o.amount_paid)}</b></div>{/if}
         {#if o.status === 'rejected' && o.reject_reason}<div class="notice bad small" style="margin-top:8px">سبب الرفض: {o.reject_reason}</div>{/if}
       </div>
+      {#if o.status === 'printing' && target > 0}
+        <div class="card"><div class="section-title">متابعة الطباعة</div>
+          <div class="row between"><b>{fresh ? (o.nexus_cmd_state==='paused' ? 'الطباعة متوقفة مؤقتاً' : 'الطباعة جارية') : o.nexus_cmd_state==='review' ? 'بانتظار مراجعة الطباعة' : 'بانتظار تحديث الطباعة'}</b><b class="ltr">{percent}%</b></div>
+          <progress style="width:100%;height:12px;accent-color:var(--accent)" value={percent} max="100" aria-label="تقدم الطباعة"></progress>
+          <div class="kv"><span>الأمتار المقبولة</span><b>{m(Math.min(accepted,target))} / {m(target)}</b></div>
+          {#if fresh && o.nexus_cmd_live_m!=null}<div class="kv"><span>الطبعة الحالية (غير مؤكدة بعد)</span><b>{m(live)}</b></div>{/if}
+          <div class="faint tiny">يتم تأكيد الاكتمال بعد التحقق من الأمتار الفعلية.</div>
+        </div>
+      {/if}
       {#if o.tracking_number}
         <div class="card"><div class="section-title">التوصيل — {o.carrier || ''}</div>
           <div class="kv"><span>رقم التتبّع</span><b class="ltr">{o.tracking_number}</b></div>

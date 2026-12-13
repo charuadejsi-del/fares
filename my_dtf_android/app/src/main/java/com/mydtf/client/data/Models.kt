@@ -60,6 +60,11 @@ data class Order(
     @SerialName("reject_reason") val rejectReason: String? = null,
     @SerialName("client_note") val clientNote: String? = null,
     @SerialName("created_at") val createdAt: String,
+    @SerialName("nexus_cmd_target_m") val cmdTargetM: Double? = null,
+    @SerialName("nexus_cmd_accepted_m") val cmdAcceptedM: Double? = null,
+    @SerialName("nexus_cmd_live_m") val cmdLiveM: Double? = null,
+    @SerialName("nexus_cmd_state") val cmdState: String? = null,
+    @SerialName("nexus_cmd_read_at") val cmdReadAt: String? = null,
 ) {
     val total: Double get() = printAmount + deliveryFee
 }

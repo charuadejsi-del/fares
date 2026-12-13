@@ -98,7 +98,7 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "رجوع", tint = Lux.Ivory) }
-            Text(order?.let { "طلبية #${it.code}" } ?: "الطلبية", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            Text(order?.let { "طلبية CMD${it.code}" } ?: "الطلبية", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             order?.let { StatusChip(it.status, Modifier.padding(end = 10.dp)) }
         }
         val o = order
@@ -124,6 +124,28 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
                 if (o.status == "rejected") o.rejectReason?.let { KeyValue("سبب الرفض", it, valueColor = Lux.Danger) }
             }
 
+            if (o.status == "printing" && (o.cmdTargetM ?: 0.0) > 0.0) {
+                var clock by remember(o.id) { mutableStateOf(System.currentTimeMillis()) }
+                LaunchedEffect(o.id) { while (true) { clock = System.currentTimeMillis(); kotlinx.coroutines.delay(10000) } }
+                val age = o.cmdReadAt?.let { runCatching { clock - java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
+                val fresh = age != null && age in -10000L..45000L && o.cmdState in setOf("printing","paused")
+                val target = o.cmdTargetM ?: 0.0
+                val accepted = (o.cmdAcceptedM ?: 0.0).coerceAtLeast(0.0)
+                val live = if (fresh) (o.cmdLiveM ?: 0.0).coerceAtLeast(0.0) else 0.0
+                val fraction = ((accepted + live) / target).coerceIn(0.0,1.0).toFloat()
+                SectionTitle("متابعة الطباعة")
+                LuxCard(Modifier.fillMaxWidth()) {
+                    Text(when { fresh && o.cmdState == "paused" -> "الطباعة متوقفة مؤقتاً"; fresh -> "الطباعة جارية"; o.cmdState == "review" -> "بانتظار مراجعة الطباعة"; else -> "بانتظار تحديث الطباعة" })
+                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(8.dp)).background(Lux.Surface2)) {
+                        Box(Modifier.fillMaxWidth(fraction).height(8.dp).background(Lux.Gold))
+                    }
+                    KeyValue("التقدم", "${(fraction * 100).toInt()}%")
+                    KeyValue("الأمتار المقبولة", "${meters(accepted.coerceAtMost(target))} / ${meters(target)}")
+                    if (fresh && o.cmdLiveM != null) KeyValue("الطبعة الحالية (غير مؤكدة)", meters(live))
+                    Text("يتم تأكيد الاكتمال بعد التحقق من الأمتار الفعلية.", style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
+                }
+            }
             // ---- suivi ----
             if (o.status != "rejected" && o.status != "cancelled") {
                 SectionTitle("مراحل الطلبية")
