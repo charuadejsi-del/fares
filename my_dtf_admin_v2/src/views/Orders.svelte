@@ -1,6 +1,6 @@
 <script>
   import { sb, q } from '../lib/sb.js';
-  import { liveTick, staffName, openSheet } from '../lib/store.js';
+  import { me, liveTick, staffName, openSheet } from '../lib/store.js';
   import { da, m, num, dur, minsSince, dt, STATUS } from '../lib/fmt.js';
   import Chip from '../components/Chip.svelte';
   import OrderSheet from './OrderSheet.svelte';
@@ -24,7 +24,7 @@
   const open = o => openSheet(OrderSheet, { id: o.id });
 </script>
 
-<div class="row wrap tools"><a class="btn" href="#counter">طلبية يدوية / الاستقبال</a>
+<div class="row wrap tools">{#if $me?.nexus_access?.finance!==false}<a class="btn" href="#counter">طلبية يدوية / الاستقبال</a>{/if}
   <input class="grow search" placeholder="ابحث برقم الطلبية أو اسم الزبون أو الهاتف" bind:value={search} />
   <button class="btn {showArchive ? '' : 'quiet'} sm" on:click={() => (showArchive = !showArchive)}>{showArchive ? 'الطلبيات المفتوحة' : 'الأرشيف'}</button>
 </div>

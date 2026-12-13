@@ -47,7 +47,7 @@
       <Kpi label="هامش قبل التكاليف الأخرى" value={da(ppm - d.cpm)} sub={ppm ? `سعر البيع ${da(ppm)}` : 'حدّد سعر المتر في الإعدادات'} />
     {/if}
   </div>
-  {#if mgr}<NexusStockReport/>{/if}
+  {#if mgr&&$me?.nexus_access?.stock_report!==false}<NexusStockReport/>{/if}
 {:else if tab==='supplies'}
   <div class="section-title" style="margin-top:18px">الحبر والبودرة</div>
   <Supplies />

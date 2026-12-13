@@ -26,3 +26,6 @@ Migration 041 : bucket privé dtf-production-files, versions d'origine, de desig
 
 ## Phase 5 — coffres et encaissement
 Migration 042: deux coffres non initialisés, transferts atomiques caisse/coffres, dépôts et retraits externes avec motif, protection contre les doubles requêtes et contre les soldes insuffisants. Les paiements fournisseurs et salaires en espèces sont prélevés sur la réception (transférer depuis un coffre au besoin). Commandes manuelles idempotentes. Les encaissements des retraits utilisent une méthode explicite; l'ancienne API de livraison refuse désormais les nouveaux montants de retrait sans cette méthode. Les APK mises à jour prennent en charge l'encaissement des retraits. Les anciens APK doivent être remplacés pour cette fonction.
+
+## Permissions et suivi du personnel
+Migration 043 : restrictions individuelles de finance, qualité, fichiers et rapports de stock sur les nouveaux RPC, sans élargir les rôles historiques. Rapport d'attribution selon les intervalles de prise en charge de machine existants; les cas sans preuve ou chevauchant une relève restent non attribués. Le changement de session par PIN seul et le découpage exact d'un passage au milieu de l'impression ne sont pas déployés.

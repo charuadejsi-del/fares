@@ -32,6 +32,8 @@
   import NexusCounter from './views/NexusCounter.svelte';
   import NexusServer from './views/NexusServer.svelte';
   import NexusFiles from './views/NexusFiles.svelte';
+  import NexusPermissions from './views/NexusPermissions.svelte';
+  import NexusWorkforce from './views/NexusWorkforce.svelte';
   import Palette from './components/Palette.svelte';
 
   // Écrans : login | pinSetup | pinConfirm | clockIn | app | bye
@@ -59,14 +61,17 @@
     { id: 'perf', icon: 'trophy', t: 'الأداء', g: 'team', roles: ['admin', 'manager'] },
     { id: 'attendance', icon: 'clock', t: 'الحضور', g: 'team', roles: ['admin', 'manager'] },
     { id: 'team', icon: 'team', t: 'الفريق', g: 'team', roles: ['admin'] },
+    { id: 'workforce', icon: 'team', t: 'إنتاج العمال', g: 'team', roles: ['admin','manager'] },
+    { id: 'permissions', icon: 'settings', t: 'صلاحيات Nexus', g: 'team', roles: ['admin'] },
     { id: 'payroll', icon: 'coins', t: 'أجور العمال', g: 'team', roles: ['admin'] },
     { id: 'settings', icon: 'settings', t: 'الإعدادات', g: 'tools', roles: ['admin'] },
     { id: 'account', icon: 'user', t: 'حسابي', g: 'tools', roles: ['admin', 'manager', 'designer', 'printer'] },
   ];
   const GROUPS = [['ws', 'الورشة'], ['biz', 'التجارة'], ['team', 'الفريق'], ['tools', 'أدوات']];
-  $: VIEWS = { dash: Control, orders: Orders, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, eco: EcoFactory, costs: Costs, stock: Stock, perf: Perf, attendance: Attendance, team: Team, chat: Chat, settings: Settings, account: Account, payroll: NexusPayroll, quality: NexusQuality, finance: NexusFinance, counter: NexusCounter, server: NexusServer, files: NexusFiles };
+  $: VIEWS = { dash: Control, orders: Orders, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, eco: EcoFactory, costs: Costs, stock: Stock, perf: Perf, attendance: Attendance, team: Team, chat: Chat, settings: Settings, account: Account, payroll: NexusPayroll, quality: NexusQuality, finance: NexusFinance, counter: NexusCounter, server: NexusServer, files: NexusFiles, permissions: NexusPermissions, workforce: NexusWorkforce };
 
-  $: nav = $me ? NAV.filter(n => n.roles.includes($me.role)) : [];
+  const nexusCaps={finance:'finance',counter:'finance',quality:'quality',files:'files'};
+  $: nav = $me ? NAV.filter(n => n.roles.includes($me.role) && (!nexusCaps[n.id] || $me.nexus_access?.[nexusCaps[n.id]]!==false)) : [];
   $: mobileNav = nav.slice(0, 5);
   let view = '';
   function syncRoute() {
@@ -81,7 +86,7 @@
     if (!session) { stage = 'login'; return; }
     try {
       const bootData = await rpc('dtf_fast_boot');
-      const p = bootData.profile;
+      const p = {...bootData.profile,nexus_access:bootData.access||{}};
       if (!p || p.role === 'client' || !p.active) { await sb.auth.signOut(); loginErr = 'هذا الحساب ليس من فريق الورشة'; stage = 'login'; return; }
       me.set(p);
       startCollectorRelay();   // programme Windows : relevés PrintExp (lecture seule)

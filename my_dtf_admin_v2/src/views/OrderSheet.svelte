@@ -150,7 +150,7 @@
 {:else}
   <div class="row between"><h2>طلبية {num(o.code)}</h2><button class="btn quiet sm" on:click={closeSheet} aria-label="إغلاق">إغلاق</button></div>
   <div class="row" style="margin:6px 0 14px"><Chip status={o.status} /><span class="faint small">{dt(o.created_at)}</span></div>
-  <ProductionFiles orderId={id}/>
+  {#if $me?.nexus_access?.files!==false}<ProductionFiles orderId={id}/>{/if}
 
   {#if mgr}
     <div class="card accent">
