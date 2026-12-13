@@ -7,6 +7,7 @@ const { Collector } = require('./collector');
 const { execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
+const { openLabel: openCarrierLabel } = require('./carrier-label');
 
 const PKG = require('./package.json');
 // Adresse du site de l'installation : package.json → "mydtf"."appUrl".
@@ -135,6 +136,7 @@ function setupCollector() {
   ipcMain.handle('collector:config', e => (fromApp(e) ? shell.openPath(collector.cfgFile) : null));
   ipcMain.handle('collector:reload', e => { if (fromApp(e)) collector.restart(); return fromApp(e) ? collector.status() : null; });
   ipcMain.handle('collector:version', e => (fromApp(e) ? app.getVersion() : null));
+  ipcMain.handle('carrier-label:open', (e, payload) => { if (!fromApp(e)) throw new Error('غير مسموح'); return openCarrierLabel(payload, app.getPath('userData')); });
   collector.start();
 }
 function printexpLabel() {

@@ -1,6 +1,7 @@
 <script>
   import { sb, q, rpc, signedUrls, errMsg, invokeDhd } from '../lib/sb.js';
   import ShipForm from './ShipForm.svelte';
+  import { reserveLabelWindow, closeLabelWindow, openCarrierLabel, labelMessage } from '../lib/carrierLabel.js';
   import { me, staff, staffName, settings, liveTick, toast, closeSheet, openModal } from '../lib/store.js';
   import { da, m, cm, size, num, dt, MODE, STATUS } from '../lib/fmt.js';
   import Chip from '../components/Chip.svelte';
@@ -31,7 +32,7 @@
   async function load() {
     try {
       if (mgr) {
-        o = await q(sb.from('dtf_orders').select('*,client:dtf_profiles!dtf_orders_client_id_fkey(full_name,phone,special_price)').eq('id', id).maybeSingle());
+        o = await q(sb.from('dtf_orders').select('*,client:dtf_profiles!dtf_orders_client_id_fkey(full_name,phone,special_price,wilaya,commune,address)').eq('id', id).maybeSingle());
         if (!o) { toast('هذه الطلبية لم تعد موجودة', true); closeSheet(); return; }
       } else {
         o = (await rpc('dtf_work_orders')).find(x => x.id === id) || null;
@@ -121,15 +122,14 @@
     hub: ['في المركز / المكتب', 'violet'], out: ['خرج للتوصيل', 'amber'], attempt: ['محاولة فاشلة', 'orange'], hold: ['معلّق', 'orange'],
     delivered: ['سُلّم', 'green'], returned: ['مرتجع', 'red'], cancelled: ['ملغى', 'gray'], unknown: ['—', 'gray'] };
   async function label() {
+    if (busy) return;
+    const popup = reserveLabelWindow();
     busy = true;
     try {
       const r = await invokeDhd({ action: 'label', order_id: o.id });
-      const bin = Uint8Array.from(atob(r.pdf), c => c.charCodeAt(0));
-      const u = URL.createObjectURL(new Blob([bin], { type: 'application/pdf' }));
-      const w = window.open(u, '_blank'); if (!w) { const a = document.createElement('a'); a.href = u; a.download = `${o.carrier}-${r.tracking}.pdf`; a.click(); }
-      setTimeout(() => URL.revokeObjectURL(u), 60000);
-    } catch (e) { toast(errMsg(e), true); }
-    busy = false;
+      toast(labelMessage(await openCarrierLabel(r, o.code, popup)));
+    } catch (e) { closeLabelWindow(popup); toast(errMsg(e), true); }
+    finally { busy = false; }
   }
   async function trackNow() { busy = true; try { const r = await invokeDhd({ action: 'track' }); toast(`حُدّثت الحالة (${r.updated} تغيير)`); liveTick.update(n => n + 1); } catch (e) { toast(errMsg(e), true); } busy = false; }
   async function cancelShip() {
@@ -211,8 +211,8 @@
       {:else if canFinish}
         <button class="btn lg block" disabled={busy} on:click={() => act('finish')}>انتهت الطباعة</button>
       {/if}
-      {#if mgr && o.status === 'printed' && o.delivery_mode !== 'pickup'}
-        <button class="btn lg block" disabled={busy} on:click={() => openModal(ShipForm, { o })}><Icon name="truck" size={18} />إرسال إلى شركة التوصيل</button>
+      {#if mgr && o.status === 'printed' && o.delivery_mode !== 'pickup' && !o.tracking_number}
+        <button class="btn lg block" disabled={busy} on:click={() => openModal(ShipForm, { o })}><Icon name="truck" size={18} />إنشاء وطباعة البوردرو</button>
         <button class="btn quiet sm" style="margin-top:8px" on:click={() => (manualShip = !manualShip)}>شركة أخرى / إدخال رقم التتبّع يدوياً</button>
         {#if manualShip}
           <div class="grid g2 stack"><div><label for="cr">شركة التوصيل</label><input id="cr" bind:value={carrier} /></div>
@@ -257,7 +257,7 @@
         </div>
         {#if ['Expedia', 'DHD'].includes(o.carrier)}
           <div class="acts">
-            <button class="btn ghost sm" disabled={busy} on:click={label}><Icon name="file" size={15} />الملصق</button>
+            <button class="btn ghost sm" disabled={busy} on:click={label}><Icon name="file" size={15} />طباعة البوردرو</button>
             <button class="btn quiet sm" disabled={busy} on:click={trackNow}><Icon name="refresh" size={15} />تحديث</button>
             {#if !o.ship_status || o.ship_status === 'created'}<button class="btn danger sm" disabled={busy} on:click={cancelShip}><Icon name="x" size={15} />إلغاء</button>{/if}
           </div>

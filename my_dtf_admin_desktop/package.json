@@ -9,7 +9,7 @@
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --win nsis --publish never",
-    "test": "node --test test/collector.test.js"
+    "test": "node --test test/collector.test.js test/carrier-label.test.js"
   },
   "dependencies": {
     "electron-updater": "6.3.9"
@@ -31,7 +31,8 @@
       "offline.html",
       "build/icon.png",
       "collector/**",
-      "site/**"
+      "site/**",
+      "carrier-label.js"
     ],
     "win": {
       "target": "nsis",

@@ -9,4 +9,5 @@ contextBridge.exposeInMainWorld('mydtfCollector', {
   openConfig: () => ipcRenderer.invoke('collector:config'),
   reload: () => ipcRenderer.invoke('collector:reload'),
   version: () => ipcRenderer.invoke('collector:version'),
+  openCarrierLabel: payload => ipcRenderer.invoke('carrier-label:open', payload),
 });
