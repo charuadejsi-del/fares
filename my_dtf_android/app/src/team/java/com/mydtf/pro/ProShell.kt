@@ -79,7 +79,7 @@ fun ProShell(vm: ProViewModel) {
         "printer" -> listOf(Tab("station","المهام",Icons.Rounded.Print),Tab("machines","آلتي",Icons.Rounded.Inventory2))
         "designer" -> listOf(Tab("desk","المهام",Icons.Rounded.Brush))
         else -> listOf(Tab("orders","الطلبيات",Icons.Rounded.ReceiptLong),Tab("tools","الورشة",Icons.Rounded.Inventory2))
-    } + listOf(Tab("teamchat","التواصل",Icons.Rounded.Chat),Tab("account","حسابي",Icons.Rounded.GridView))) + listOf(Tab("eco","Eco",Icons.Rounded.Print))
+    } + listOf(Tab("teamchat","التواصل",Icons.Rounded.Chat),Tab("account","حسابي",Icons.Rounded.GridView),Tab("nexus","Nexus",Icons.Rounded.ReceiptLong))) + listOf(Tab("eco","Eco",Icons.Rounded.Print))
     var sel by remember { mutableIntStateOf(0) }
     var askOut by remember { mutableStateOf(false) }
     var appearance by remember { mutableStateOf(false) }
@@ -118,7 +118,7 @@ fun ProShell(vm: ProViewModel) {
     val monitor = vm.foreground && vm.authReady && vm.role in setOf("admin","manager","printer") && (com.mydtf.client.ui.components.TitaniumPrefs.island || tabs.getOrNull(sel)?.id in listOf("control", "machines","station","home","tools"))
     val fastMonitor=tabs.getOrNull(sel)?.id in listOf("control","machines","station","home","tools")
     LaunchedEffect(monitor,fastMonitor) {
-        if (monitor) while (isActive) { vm.pollPrintExp(); delay(if(fastMonitor)3000L else 8000L) }
+        if (monitor) while (isActive) { vm.pollPrintExp(); delay(if(fastMonitor)10000L else 20000L) }
     }
     LaunchedEffect(monitor) {
         if (monitor) while (isActive) { vm.tickPrintExp(); delay(1000L) }
@@ -140,6 +140,7 @@ fun ProShell(vm: ProViewModel) {
                     "home" -> WorkforceHome(vm) { dest -> tabs.indexOfFirst { it.id == dest }.takeIf { it >= 0 }?.let { sel = it } }
                     "teamchat" -> WorkforceTeam(vm)
                     "account" -> WorkforceAccount(vm)
+                    "nexus" -> IndependentNexusScreen(vm)
                     "tools" -> WorkforceManagerTools(vm)
                     "station" -> PrinterStation(vm)
                     "desk" -> DesignerDesk(vm,target?.takeIf{it.first=="desk"}?.second){target=null}

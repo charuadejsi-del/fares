@@ -17,3 +17,6 @@ Migration 039 : registre indépendant des fournisseurs, achats, dettes et règle
 
 ## Phase 4 — intégration industrielle et financière
 Migration 040 : rapprochement de nouveaux relevés dont le nom commence par M/MD suivi du numéro exact, sur la même machine et après le démarrage; aucun historique auto-rattaché. Intégration atomique des nouvelles avances et paies en espèces dans la caisse, règlement partiel des retraits et suivi des dettes, commande manuelle de DTF avec client existant, rapports ECO et surveillance serveur. Le paiement d'une commande livrée par transporteur conserve l'ancien mécanisme. Les documents imprimés sont des relevés internes, pas des factures fiscales. Les relevés non reconnus restent à rapprocher explicitement. Les autres applications du projet ne sont pas modifiées.
+
+## Android indépendant
+Identifiants `com.mydtf.independent.client`, `.pro`, `.admin` pour éviter l'écrasement de debieb Graphic. L'ancien projet Firebase MY DTF est distinct, mais l'enregistrement des trois nouveaux identifiants doit être validé dans Firebase avant de certifier les notifications push. Les écrans natifs Nexus de consultation chargent les RPC autorisées et proposent un lien vers les actions complètes du portail authentifié. Le changement de compte par PIN sur poste de confiance n'est pas déployé.

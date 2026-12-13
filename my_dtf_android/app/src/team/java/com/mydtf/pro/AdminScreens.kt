@@ -113,6 +113,7 @@ private data class Section(val id: String, val label: String, val icon: ImageVec
 private val SECTIONS = listOf(
     Section("notifications", "الإشعارات", Icons.Rounded.Notifications, "النغمات والتنبيهات والسجل"),
     Section("health", "تشخيص النظام", Icons.Rounded.HealthAndSafety, "الاتصال بالحاسوب والطابعات"),
+    Section("nexus", "MY DTF NEXUS", Icons.Rounded.Payments, "الصندوق والأجور والجودة والتقارير"),
     Section("appearance", "المظهر", Icons.Rounded.Palette, "Nexus · Gold · AMOLED · White"),
     Section("printexp", "PrintExp", Icons.Rounded.Print, "مراقبة الطباعة والأمتار مباشرة"),
     Section("stock", "المخزون", Icons.Rounded.Inventory, "الرولوات، الحبر، البودرة"),
@@ -151,6 +152,7 @@ fun AdminMore(vm: ProViewModel, requested: String? = null, onHandled: () -> Unit
                     when (sec) {
                         "notifications" -> NexusNoticeScreen()
                         "health" -> NexusHealthScreen(vm)
+                        "nexus" -> IndependentNexusScreen(vm)
                         "appearance" -> NexusAppearanceScreen()
                         "printexp" -> PrintExpScreen(vm)
                         "stock" -> StockScreen(vm)
