@@ -275,7 +275,11 @@ private fun OrderMgrSheet(vm: ProViewModel, o: MgrOrder, onClose: () -> Unit) {
     var shipForm by remember { mutableStateOf(false) }
     var manual by remember { mutableStateOf(false) }
     var tracking by remember { mutableStateOf("") }
-    var paid by remember { mutableStateOf("%.0f".format(o.printAmount + o.deliveryFee)) }
+    var paid by remember(o.id) { mutableStateOf(String.format(java.util.Locale.US, "%.2f", if(o.deliveryMode=="pickup") (o.printAmount+o.deliveryFee-o.amountPaid).coerceAtLeast(0.0) else o.printAmount+o.deliveryFee)) }
+    var payMethod by remember(o.id) { mutableStateOf("cash") }
+    var paymentKey by remember(o.id) { mutableStateOf("") }
+    var paymentRequest by remember(o.id) { mutableStateOf("") }
+    var confirmPickup by remember(o.id) { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
     var ok by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -332,8 +336,16 @@ private fun OrderMgrSheet(vm: ProViewModel, o: MgrOrder, onClose: () -> Unit) {
                     if (o.trackingNumber != null) ShipBox(vm, o) { vm.refresh() }
                     val auto = o.status == "shipped" && o.carrier in API_CARRIERS
                     if (auto) Text("تتحوّل الطلبية إلى «سُلّمت» تلقائياً عندما تسلّمها شركة التوصيل. استعمل الزر أدناه فقط إذا سلّمتها بنفسك.", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
-                    LuxField(paid, { paid = it }, "المبلغ المقبوض (دج)", keyboard = KeyboardType.Number)
-                    if (auto) GhostButton("سُلّمت للزبون", { run { Pro.delivered(o.id, paid.replace(',', '.').toDoubleOrNull() ?: 0.0) } }, Modifier.fillMaxWidth(), Icons.Rounded.CheckCircle)
+                    LuxField(paid, { paid = it }, if(o.deliveryMode=="pickup") "المبلغ الجديد المقبوض (دج)" else "المبلغ المقبوض (دج)", keyboard = KeyboardType.Decimal)
+                    if(o.deliveryMode=="pickup") {
+                        Text("طريقة الدفع · النقد يتطلب صندوقاً مفتوحاً",color=Lux.Muted)
+                        Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) { listOf("cash" to "نقداً", "transfer" to "تحويل", "other" to "أخرى").forEach { (key,label) -> androidx.compose.material3.TextButton(onClick={payMethod=key}){Text(if(payMethod==key) "✓ "+label else label)} } }
+                        GoldButton("تأكيد التسليم", icon=Icons.Rounded.CheckCircle, success=ok, modifier=Modifier.fillMaxWidth(), onClick={confirmPickup=true})
+                        if(confirmPickup) {
+                            val n=paid.replace(',','.').toDoubleOrNull()
+                            androidx.compose.material3.AlertDialog(onDismissRequest={confirmPickup=false},title={Text("تأكيد التسديد")},text={Text("هل استلمت فعلاً "+paid+" دج؟")},confirmButton={androidx.compose.material3.TextButton(enabled=n!=null&&n.isFinite()&&n>=0&&n<=(o.printAmount+o.deliveryFee-o.amountPaid).coerceAtLeast(0.0),onClick={confirmPickup=false;val k=paid+"|"+payMethod;if(paymentKey!=k){paymentKey=k;paymentRequest=java.util.UUID.randomUUID().toString()};run{Pro.pickupPayment(o.id,n!!,payMethod,paymentRequest)}}){Text("تأكيد")}},dismissButton={androidx.compose.material3.TextButton(onClick={confirmPickup=false}){Text("إلغاء")}})
+                        }
+                    } else if (auto) GhostButton("سُلّمت للزبون", { run { Pro.delivered(o.id, paid.replace(',', '.').toDoubleOrNull() ?: 0.0) } }, Modifier.fillMaxWidth(), Icons.Rounded.CheckCircle)
                     else GoldButton("سُلّمت للزبون", icon = Icons.Rounded.CheckCircle, success = ok, modifier = Modifier.fillMaxWidth(),
                         onClick = { run { Pro.delivered(o.id, paid.replace(',', '.').toDoubleOrNull() ?: 0.0) } })
                 }

@@ -6,14 +6,14 @@
  import NexusHeader from '../components/NexusHeader.svelte';
  import NexusMetric from '../components/NexusMetric.svelte';
  import OrderSheet from './OrderSheet.svelte';
- let clients=[],debts=[],client='',length='',note='',search='',busy=false,error='',selected='',amount='',method='cash',request=null;
+ let clients=[],debts=[],client='',length='',note='',search='',busy=false,error='',selected='',amount='',method='cash',request=null,createRequest=null;
  const da=v=>Number(v||0).toLocaleString('fr-DZ',{maximumFractionDigits:2})+' دج';
  const parse=v=>{const s=decimalText(v);return /^\d+(?:\.\d{1,2})?$/.test(s)?Number(s):NaN};
  $: filtered=debts.filter(o=>String(o.code).includes(search)||o.client.toLowerCase().includes(search.toLowerCase()));
  $: current=debts.find(o=>o.id===selected);
  async function load(){const [a,b]=await Promise.all([q(sb.from('dtf_profiles').select('id,full_name,phone').eq('role','client').eq('active',true).order('full_name').limit(1000)),rpc('dtf_nexus_client_debts')]);clients=a||[];debts=b||[];}
  async function refresh(){if(busy)return;busy=true;error='';try{await load()}catch(e){error=errMsg(e)}finally{busy=false}}
- async function create(){if(busy||!client||!(parse(length)>0))return;busy=true;error='';try{if(!await confirmAction('إنشاء طلبية طباعة للاستلام من الورشة بطول '+parse(length)+' سم؟'))return;const id=await rpc('dtf_nexus_counter_create',{p_client:client,p_length_cm:parse(length),p_note:note.trim()});toast('تم إنشاء الطلبية');length='';note='';liveTick.update(n=>n+1);openSheet(OrderSheet,{id});}catch(e){error=errMsg(e)}finally{busy=false}}
+ async function create(){if(busy||!client||!(parse(length)>0))return;busy=true;error='';try{if(!await confirmAction('إنشاء طلبية طباعة للاستلام من الورشة بطول '+parse(length)+' سم؟'))return;const args={p_client:client,p_length_cm:parse(length),p_note:note.trim()};const k=JSON.stringify(args);if(createRequest?.k!==k)createRequest={k,id:crypto.randomUUID()};const id=await rpc('dtf_nexus_counter_create_v2',{...args,p_request:createRequest.id});createRequest=null;toast('تم إنشاء الطلبية');length='';note='';liveTick.update(n=>n+1);openSheet(OrderSheet,{id});}catch(e){error=errMsg(e)}finally{busy=false}}
  async function pay(){const n=parse(amount);if(busy||!current||!(n>0)||n>Number(current.debt))return;busy=true;error='';try{if(!await confirmAction('تأكيد مبلغ مستلم فعلاً '+da(n)+' للطلبية MD'+current.code+'؟'))return;const k=JSON.stringify([selected,n,method]);if(request?.k!==k)request={k,id:crypto.randomUUID()};await rpc('dtf_nexus_pickup_payment',{p_request:request.id,p_order:selected,p_amount:n,p_method:method,p_deliver:false});request=null;amount='';toast('تم تسجيل التسديد');liveTick.update(n=>n+1);await load();}catch(e){error=errMsg(e)}finally{busy=false}}
  function receipt(o){const w=window.open('','_blank');if(!w){error='اسمح بفتح نافذة الطباعة';return}w.opener=null;w.document.body.dir='rtl';w.document.body.style.cssText='font-family:Arial;padding:20px;line-height:1.6';for(const [t,v] of [['h2','MY DTF · MD'+o.code],['p','الزبون: '+o.client],['p','المجموع: '+da(o.total)],['p','المبلغ المدفوع: '+da(o.paid)],['p','الباقي: '+da(o.debt)],['p','كشف حساب داخلي — ليس فاتورة ضريبية']]){const el=w.document.createElement(t);el.textContent=v;w.document.body.appendChild(el)}w.print()}
  onMount(refresh);

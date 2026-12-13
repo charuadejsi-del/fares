@@ -23,3 +23,6 @@ Identifiants `com.mydtf.independent.client`, `.pro`, `.admin` pour éviter l'éc
 
 ## Fichiers de production
 Migration 041 : bucket privé dtf-production-files, versions d'origine, de design, d'incident et de correction sous le même numéro de commande. Les rôles et affectations contrôlent l'accès; les téléchargements utilisent une URL signée à durée courte. Une correction ouverte bloque le démarrage ou la fin de production sans effacer les mètres. Tests de droits et de configuration effectués avec rollback. L'envoi de vrais fichiers reste à valider sur un poste réel.
+
+## Phase 5 — coffres et encaissement
+Migration 042: deux coffres non initialisés, transferts atomiques caisse/coffres, dépôts et retraits externes avec motif, protection contre les doubles requêtes et contre les soldes insuffisants. Les paiements fournisseurs et salaires en espèces sont prélevés sur la réception (transférer depuis un coffre au besoin). Commandes manuelles idempotentes. Les encaissements des retraits utilisent une méthode explicite; l'ancienne API de livraison refuse désormais les nouveaux montants de retrait sans cette méthode. Les APK mises à jour prennent en charge l'encaissement des retraits. Les anciens APK doivent être remplacés pour cette fonction.

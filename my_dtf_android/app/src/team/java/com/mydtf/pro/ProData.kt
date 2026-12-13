@@ -216,6 +216,7 @@ object Pro {
     suspend fun shipped(order: String, carrier: String, tracking: String) =
         exec("dtf_mark_shipped", buildJsonObject { put("p_order", order); put("p_carrier", carrier); put("p_tracking", tracking) })
     suspend fun delivered(order: String, paid: Double) = exec("dtf_mark_delivered", buildJsonObject { put("p_order", order); put("p_amount_paid", paid) })
+    suspend fun pickupPayment(order: String, paid: Double, method: String, request: String) = exec("dtf_nexus_pickup_payment", buildJsonObject { put("p_order", order); put("p_amount", paid); put("p_method", method); put("p_request", request); put("p_deliver", true) })
     suspend fun setOpen(open: Boolean, note: String?) = exec("dtf_set_open", buildJsonObject { put("p_open", open); put("p_note", note) })
     suspend fun shop(): ShopState = sb.from("dtf_settings").select { filter { eq("id", 1) } }.decodeSingle()
     suspend fun supplies(): List<Supply> = runCatching { sb.from("dtf_supplies").select().decodeList<Supply>() }.getOrDefault(emptyList())

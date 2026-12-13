@@ -5,6 +5,8 @@
  import {confirmAction,decimalText} from '../lib/smartInput.js';
  import NexusHeader from '../components/NexusHeader.svelte';
  import NexusMetric from '../components/NexusMetric.svelte';
+ import Vaults from '../components/Vaults.svelte';
+ import {me} from '../lib/store.js';
  let data={session:null,cash:[],closed:[],suppliers:[]},loaded=false,busy=false,error='',tab='cash',selected='',history=null,historyError='',seq=0;
  let opening='',counted='',closeNote='',moveKind='income',moveAmount='',moveNote='';
  let name='',phone='',supplierNote='',kind='film',qty='',length='',total='',paid='0',method='cash',purchaseNote='',payment='',payMethod='cash',payNote='';
@@ -14,7 +16,7 @@
  const num=(v,d=2)=>{const s=decimalText(v);return new RegExp('^\\d+(?:\\.\\d{1,'+d+'})?$').test(s)?Number(s):NaN;};
  const positive=v=>Number.isFinite(v)&&v>0;
  const nonnegative=v=>Number.isFinite(v)&&v>=0;
- const labels={income:'دخول نقدي',expense:'مصروف',supplier:'تسديد مورد',film:'فيلم',ink:'حبر',powder:'بودرة',other:'أخرى'};
+ const labels={income:'دخول نقدي',expense:'مصروف',supplier:'تسديد مورد',transfer_in:'تحويل داخلي وارد',transfer_out:'تحويل داخلي صادر',film:'فيلم',ink:'حبر',powder:'بودرة',other:'أخرى'};
  const methodLabels={cash:'نقداً',transfer:'تحويل',other:'أخرى'};
  $: current=data.suppliers.find(x=>x.id===selected);
  $: debt=data.suppliers.reduce((s,x)=>s+Number(x.debt),0);
@@ -50,12 +52,13 @@
  {#if !loaded&&busy}<div class="spinner"></div>{/if}
  {#if loaded}
  <div class="nx-metrics"><NexusMetric label="رصيد الصندوق المفتوح" value={data.session?da(data.session.balance):'مغلق'}/><NexusMetric label="ديون الموردين المسجلة" value={da(debt)}/><NexusMetric label="الموردون" value={String(data.suppliers.length)}/></div>
- <div class="nx-tabs"><button class:on={tab==='cash'} on:click={()=>tab='cash'} disabled={busy}>الصندوق</button><button class:on={tab==='suppliers'} on:click={()=>tab='suppliers'} disabled={busy}>الموردون</button></div>
- {#if tab==='cash'}
+ <div class="nx-tabs"><button class:on={tab==='cash'} on:click={()=>tab='cash'} disabled={busy}>الصندوق</button><button class:on={tab==='suppliers'} on:click={()=>tab='suppliers'} disabled={busy}>الموردون</button>{#if $me?.role==='admin'}<button class:on={tab==='vaults'} on:click={()=>tab='vaults'} disabled={busy}>الخزنات</button>{/if}</div>
+ {#if tab==='vaults'&&$me?.role==='admin'}<Vaults/>
+ {:else if tab==='cash'}
   {#if !data.session}<div class="card finance-form"><h3>فتح الصندوق</h3><label>المبلغ النقدي الموجود فعلياً (دج)<input type="text" inputmode="decimal" bind:value={opening} disabled={busy}/></label><button class="btn ok" disabled={busy||!nonnegative(num(opening))} on:click={openCash}>فتح الصندوق</button></div>
   {:else}<div class="grid g2"><div class="card finance-form"><h3>تسجيل حركة نقدية</h3><label>النوع<select bind:value={moveKind} disabled={busy}><option value="income">دخول نقدي</option><option value="expense">مصروف نقدي</option></select></label><label>المبلغ (دج)<input type="text" inputmode="decimal" bind:value={moveAmount} disabled={busy}/></label><label>سبب الحركة<input bind:value={moveNote} maxlength="450" disabled={busy}/></label><button class="btn" disabled={busy||!positive(num(moveAmount))||moveNote.trim().length<3} on:click={addMove}>تسجيل</button></div>
   <div class="card finance-form"><h3>جرد وإغلاق الصندوق</h3><p>الافتتاح: {da(data.session.opening)} · الرصيد المتوقع: <b>{da(data.session.balance)}</b></p><label>المبلغ المعدود فعلياً<input type="text" inputmode="decimal" bind:value={counted} disabled={busy}/></label>{#if nonnegative(num(counted))}<p>الفرق: {da(num(counted)-Number(data.session.balance))}</p>{/if}<label>ملاحظة / سبب الفرق<input bind:value={closeNote} maxlength="450" disabled={busy}/></label><button class="btn quiet" disabled={busy||!nonnegative(num(counted))||(num(counted)!==Number(data.session.balance)&&closeNote.trim().length<3)} on:click={closeCash}>إغلاق الصندوق</button></div></div>
-  <div class="card"><h3>آخر حركات الصندوق</h3><div class="nx-table"><table><thead><tr><th>الوقت</th><th>النوع</th><th>المبلغ</th><th>السبب</th></tr></thead><tbody>{#each data.cash as c}<tr><td>{dt(c.at)}</td><td>{labels[c.kind]}</td><td class={c.kind==='income'?'green':'red'}>{c.kind==='income'?'+':'−'}{da(c.amount)}</td><td>{c.note}</td></tr>{:else}<tr><td colspan="4">لا توجد حركات</td></tr>{/each}</tbody></table></div></div>{/if}
+  <div class="card"><h3>آخر حركات الصندوق</h3><div class="nx-table"><table><thead><tr><th>الوقت</th><th>النوع</th><th>المبلغ</th><th>السبب</th></tr></thead><tbody>{#each data.cash as c}<tr><td>{dt(c.at)}</td><td>{labels[c.kind]}</td><td class={['income','transfer_in'].includes(c.kind)?'green':'red'}>{['income','transfer_in'].includes(c.kind)?'+':'−'}{da(c.amount)}</td><td>{c.note}</td></tr>{:else}<tr><td colspan="4">لا توجد حركات</td></tr>{/each}</tbody></table></div></div>{/if}
   <div class="card"><h3>سجل الإغلاقات</h3><div class="nx-table"><table><thead><tr><th>الإغلاق</th><th>المتوقع</th><th>المعدود</th><th>الفرق</th><th>السبب</th></tr></thead><tbody>{#each data.closed as s}<tr><td>{dt(s.closed_at)}</td><td>{da(s.expected)}</td><td>{da(s.counted)}</td><td>{da(Number(s.counted)-Number(s.expected))}</td><td>{s.close_note}</td></tr>{:else}<tr><td colspan="5">لا توجد إغلاقات</td></tr>{/each}</tbody></table></div></div>
  {:else}
  <div class="grid finance-grid"><div class="card finance-form"><h3>إضافة مورد</h3><label>الاسم<input bind:value={name} maxlength="160" disabled={busy}/></label><label>الهاتف<input type="tel" bind:value={phone} maxlength="80" disabled={busy}/></label><label>ملاحظة<input bind:value={supplierNote} maxlength="450" disabled={busy}/></label><button class="btn" disabled={busy||name.trim().length<2} on:click={saveSupplier}>إضافة</button><h3>الموردون</h3>{#each data.suppliers as s (s.id)}<button class="supplier" class:chosen={selected===s.id} disabled={busy} on:click={()=>selected=s.id}><b>{s.name}</b><span>{da(s.debt)}</span></button>{:else}<p class="muted">لا يوجد مورد مسجل</p>{/each}</div>
