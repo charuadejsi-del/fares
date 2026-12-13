@@ -101,3 +101,36 @@ jobs:
         with:
           name: atelier-broderie-windows-installateur
           path: broderie_app/build/installer/*.exe
+
+  release:
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: atelier-broderie-android
+          path: out/android
+      - uses: actions/download-artifact@v4
+        with:
+          name: atelier-broderie-windows-installateur
+          path: out/windows
+      - name: Publier la release Warchati (liens de téléchargement directs)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(grep -m1 '^version:' broderie_app/pubspec.yaml | sed -E 's/version:\s*([0-9.]+).*/\1/')
+          mkdir -p dist
+          cp out/android/app-release.apk "dist/Warchati-v$V.apk"
+          for f in out/windows/*.exe; do cp "$f" "dist/Warchati-Windows-v$V-Setup.exe"; done
+          TAG="warchati-v$V"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "Warchati v$V" --notes "Warchati v$V — APK Android et installateur Windows."
+          fi

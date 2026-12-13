@@ -831,7 +831,8 @@ class FormDialog extends StatelessWidget {
           ),
         ),
         actions: [
-          TextButton(onPressed: busy ? null : () => Navigator.pop(context, false), child: Text('Annuler'.tr)),
+          // Ferme sans valeur : chaque dialogue attend son propre type (String, bool…), un `false` fixe faisait planter « Annuler ».
+          TextButton(onPressed: busy ? null : () => Navigator.pop(context), child: Text('Annuler'.tr)),
           FilledButton(
             onPressed: busy ? null : onSave,
             child: busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : Text('Enregistrer'.tr),
