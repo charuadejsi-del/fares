@@ -76,7 +76,7 @@
 
     <div class="col">
       {#if mine.length}
-        <div class="row between wrap"><div class="section-title">قيد الطباعة عندي</div><a href="#quality" class="btn quiet sm">الأمتار الصالحة والاسترجاع</a></div>
+        <div class="row between wrap"><div class="section-title">قيد الطباعة عندي</div><a href="#quality" class="btn quiet sm">الأمتار الصالحة والاسترجاع</a><a href="#files" class="btn quiet sm">إرسال ملف للتصحيح</a></div>
         {#each mine as o (o.id)}
           <div class="tile live">
             <Thumbs list={th[o.id]} max={3} h={58} />

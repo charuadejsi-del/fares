@@ -31,6 +31,7 @@
   import NexusFinance from './views/NexusFinance.svelte';
   import NexusCounter from './views/NexusCounter.svelte';
   import NexusServer from './views/NexusServer.svelte';
+  import NexusFiles from './views/NexusFiles.svelte';
   import Palette from './components/Palette.svelte';
 
   // Écrans : login | pinSetup | pinConfirm | clockIn | app | bye
@@ -47,6 +48,7 @@
     { id: 'work', icon: 'machine', t: 'محطة الطباعة', g: 'ws', roles: ['printer'] },
     { id: 'machines', icon: 'machine', t: 'آلات DTF', g: 'ws', roles: ['admin', 'manager', 'printer'] },
     { id: 'quality', icon: 'check', t: 'الجودة والاسترجاع', g: 'ws', roles: ['admin', 'manager', 'printer'] },
+    { id: 'files', icon: 'orders', t: 'ملفات الإنتاج والتصحيح', g: 'ws', roles: ['admin', 'manager', 'designer', 'printer'] },
     { id: 'eco', icon: 'machine', t: 'Eco-Solvent', g: 'ws', roles: ['admin','manager','printer','designer'] },
     { id: 'stock', icon: 'stock', t: 'المخزون', g: 'biz', roles: ['admin', 'manager', 'printer'] },
     { id: 'finance', icon: 'coins', t: 'الصندوق والمورّدون', g: 'biz', roles: ['admin', 'manager'] },
@@ -62,7 +64,7 @@
     { id: 'account', icon: 'user', t: 'حسابي', g: 'tools', roles: ['admin', 'manager', 'designer', 'printer'] },
   ];
   const GROUPS = [['ws', 'الورشة'], ['biz', 'التجارة'], ['team', 'الفريق'], ['tools', 'أدوات']];
-  $: VIEWS = { dash: Control, orders: Orders, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, eco: EcoFactory, costs: Costs, stock: Stock, perf: Perf, attendance: Attendance, team: Team, chat: Chat, settings: Settings, account: Account, payroll: NexusPayroll, quality: NexusQuality, finance: NexusFinance, counter: NexusCounter, server: NexusServer };
+  $: VIEWS = { dash: Control, orders: Orders, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, eco: EcoFactory, costs: Costs, stock: Stock, perf: Perf, attendance: Attendance, team: Team, chat: Chat, settings: Settings, account: Account, payroll: NexusPayroll, quality: NexusQuality, finance: NexusFinance, counter: NexusCounter, server: NexusServer, files: NexusFiles };
 
   $: nav = $me ? NAV.filter(n => n.roles.includes($me.role)) : [];
   $: mobileNav = nav.slice(0, 5);

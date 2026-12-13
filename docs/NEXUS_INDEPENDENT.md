@@ -20,3 +20,6 @@ Migration 040 : rapprochement de nouveaux relevés dont le nom commence par M/MD
 
 ## Android indépendant
 Identifiants `com.mydtf.independent.client`, `.pro`, `.admin` pour éviter l'écrasement de debieb Graphic. L'ancien projet Firebase MY DTF est distinct, mais l'enregistrement des trois nouveaux identifiants doit être validé dans Firebase avant de certifier les notifications push. Les écrans natifs Nexus de consultation chargent les RPC autorisées et proposent un lien vers les actions complètes du portail authentifié. Le changement de compte par PIN sur poste de confiance n'est pas déployé.
+
+## Fichiers de production
+Migration 041 : bucket privé dtf-production-files, versions d'origine, de design, d'incident et de correction sous le même numéro de commande. Les rôles et affectations contrôlent l'accès; les téléchargements utilisent une URL signée à durée courte. Une correction ouverte bloque le démarrage ou la fin de production sans effacer les mètres. Tests de droits et de configuration effectués avec rollback. L'envoi de vrais fichiers reste à valider sur un poste réel.

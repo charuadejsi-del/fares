@@ -8,6 +8,7 @@
   import Icon from '../components/Icon.svelte';
   import { nest } from '../lib/nest.js';
   import {confirmAction,decimalText} from '../lib/smartInput.js';
+  import ProductionFiles from '../components/ProductionFiles.svelte';
   import { board, loadBoard, myMachine } from '../lib/store.js';
 
   export let id;
@@ -149,6 +150,7 @@
 {:else}
   <div class="row between"><h2>طلبية {num(o.code)}</h2><button class="btn quiet sm" on:click={closeSheet} aria-label="إغلاق">إغلاق</button></div>
   <div class="row" style="margin:6px 0 14px"><Chip status={o.status} /><span class="faint small">{dt(o.created_at)}</span></div>
+  <ProductionFiles orderId={id}/>
 
   {#if mgr}
     <div class="card accent">
