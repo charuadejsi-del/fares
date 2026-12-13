@@ -27,6 +27,7 @@
   import Settings from './views/Settings.svelte';
   import Account from './views/Account.svelte';
   import NexusPayroll from './views/NexusPayroll.svelte';
+  import NexusQuality from './views/NexusQuality.svelte';
   import Palette from './components/Palette.svelte';
 
   // Écrans : login | pinSetup | pinConfirm | clockIn | app | bye
@@ -42,6 +43,7 @@
     { id: 'work', icon: 'design', t: 'مكتب التصميم', g: 'ws', roles: ['designer'] },
     { id: 'work', icon: 'machine', t: 'محطة الطباعة', g: 'ws', roles: ['printer'] },
     { id: 'machines', icon: 'machine', t: 'آلات DTF', g: 'ws', roles: ['admin', 'manager', 'printer'] },
+    { id: 'quality', icon: 'check', t: 'الجودة والاسترجاع', g: 'ws', roles: ['admin', 'manager', 'printer'] },
     { id: 'eco', icon: 'machine', t: 'Eco-Solvent', g: 'ws', roles: ['admin','manager','printer','designer'] },
     { id: 'stock', icon: 'stock', t: 'المخزون', g: 'biz', roles: ['admin', 'manager', 'printer'] },
     { id: 'costs', icon: 'coins', t: 'التكاليف والأرباح', g: 'biz', roles: ['admin'] },
@@ -54,7 +56,7 @@
     { id: 'account', icon: 'user', t: 'حسابي', g: 'tools', roles: ['admin', 'manager', 'designer', 'printer'] },
   ];
   const GROUPS = [['ws', 'الورشة'], ['biz', 'التجارة'], ['team', 'الفريق'], ['tools', 'أدوات']];
-  $: VIEWS = { dash: Control, orders: Orders, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, eco: EcoFactory, costs: Costs, stock: Stock, perf: Perf, attendance: Attendance, team: Team, chat: Chat, settings: Settings, account: Account, payroll: NexusPayroll };
+  $: VIEWS = { dash: Control, orders: Orders, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, eco: EcoFactory, costs: Costs, stock: Stock, perf: Perf, attendance: Attendance, team: Team, chat: Chat, settings: Settings, account: Account, payroll: NexusPayroll, quality: NexusQuality };
 
   $: nav = $me ? NAV.filter(n => n.roles.includes($me.role)) : [];
   $: mobileNav = nav.slice(0, 5);

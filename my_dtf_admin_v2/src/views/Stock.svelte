@@ -8,10 +8,14 @@
   import Supplies from '../components/Supplies.svelte';
   import Waste from './Waste.svelte';
   import BuyRolls from './BuyRolls.svelte';
+  import NexusStockReport from '../components/NexusStockReport.svelte';
 
-  let d = null;
+  let d = null, tab = 'overview', loading = false, error = '';
   $: mgr = ['admin', 'manager'].includes($me?.role);
   async function load() {
+    if(loading)return;
+    loading=true;error='';
+    try {
     const [s, rolls, , moves] = await Promise.all([
       q(sb.from('dtf_stock_summary').select('*').limit(1).maybeSingle()),
       q(sb.from('dtf_rolls').select('*').order('code', { ascending: false }).limit(200)),
@@ -20,6 +24,7 @@
     ]);
     const bought = rolls.reduce((a, r) => a + +r.unit_price, 0), boughtM = rolls.reduce((a, r) => a + +r.length_m, 0);
     d = { s, rolls, moves, cpm: boughtM ? bought / boughtM : 0 };
+    }catch(e){error=e.message||'تعذّر تحميل المخزون';}finally{loading=false;}
   }
   $: $liveTick, load();
   $: ppm = +($settings?.price_per_meter || 0);
@@ -29,17 +34,24 @@
   const KIND = { print: 'طباعة', waste: 'هدر', adjust: 'تعديل' };
 </script>
 
-{#if !d}<div class="spinner"></div>{:else}
+<div class="row between wrap" style="margin-bottom:12px"><div><h2>NEXUS STOCK</h2><p class="muted small">مخزون DTF · المواد والاستهلاك الفعلي</p></div><button class="btn quiet" on:click={load} disabled={loading}>تحديث</button></div>
+<div class="nx-tabs" style="margin-bottom:12px">{#each [['overview','نظرة عامة'],['film','الفيلم والرولوات'],['supplies','الحبر والبودرة'],['history','الحركات']] as t}<button class:on={tab===t[0]} on:click={()=>tab=t[0]}>{t[1]}</button>{/each}</div>
+{#if error}<p class="notice red">{error}</p>{/if}
+{#if !d}{#if loading}<div class="spinner"></div>{/if}{:else}
+{#if tab==='overview'}
   <div class="grid g4">
     <Kpi label="الفيلم المتبقي" value={m(d.s.total_remaining_m, 1)} sub="{d.s.rolls_in_stock} رولو احتياطي" />
     <Kpi label="على الآلات" value={m(d.s.active_remaining_m, 1)} sub="{num(machs.filter(x => x.roll_code).length)} رولو مركّب" warn={machs.some(x => x.roll_code && +x.roll_remaining <= +x.alert_m)} />
     {#if mgr}
-      <Kpi label="تكلفة المتر" value={da(d.cpm)} sub="متوسط سعر الشراء" />
-      <Kpi label="ربح المتر" value={da(ppm - d.cpm)} sub={ppm ? `سعر البيع ${da(ppm)}` : 'حدّد سعر المتر في الإعدادات'} />
+      <Kpi label="تكلفة المتر" value={da(d.cpm)} sub="متوسط الرولوات المعروضة" />
+      <Kpi label="هامش قبل التكاليف الأخرى" value={da(ppm - d.cpm)} sub={ppm ? `سعر البيع ${da(ppm)}` : 'حدّد سعر المتر في الإعدادات'} />
     {/if}
   </div>
+  {#if mgr}<NexusStockReport/>{/if}
+{:else if tab==='supplies'}
   <div class="section-title" style="margin-top:18px">الحبر والبودرة</div>
   <Supplies />
+{:else if tab==='film'}
   <div class="section-title" style="margin-top:18px">الفيلم</div>
   <div class="grid split">
     <div class="card">
@@ -71,6 +83,7 @@
       {#if !d.rolls.length}<div class="empty">لم يُسجَّل أي شراء بعد</div>{/if}
     </div>
   </div>
+{:else if tab==='history'}
   <div class="card table-wrap" style="margin-top:12px">
     <div class="section-title">حركات الفيلم</div>
     <table>
@@ -81,6 +94,7 @@
     </table>
     {#if !d.moves.length}<div class="empty">لا توجد حركات بعد</div>{/if}
   </div>
+{/if}
 {/if}
 
 <style>
