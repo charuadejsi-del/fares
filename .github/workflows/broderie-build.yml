@@ -51,6 +51,7 @@ jobs:
           grep -q 'android.permission.INTERNET' $M || sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' $M
           grep -q 'android.permission.CAMERA' $M || sed -i 's|<application|<uses-permission android:name="android.permission.CAMERA"/>\n    <application|' $M
           sed -i 's|android:label="[^"]*"|android:label="Warchati"|' $M
+          grep -q 'android.intent.action.DIAL' $M || sed -i 's|<application|<queries>\n        <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent>\n        <intent><action android:name="android.intent.action.DIAL"/><data android:scheme="tel"/></intent>\n        <intent><action android:name="android.intent.action.SENDTO"/><data android:scheme="mailto"/></intent>\n    </queries>\n    <application|' $M
       - name: Désactiver lintVital (plante sur les plugins tiers, ex. url_launcher)
         run: |
           F=android/build.gradle.kts; [ -f $F ] || F=android/build.gradle
@@ -107,6 +108,7 @@ jobs:
 
   release:
     needs: [android, windows]
+    if: github.ref == 'refs/heads/broderie-flutter'
     runs-on: ubuntu-latest
     permissions:
       contents: write

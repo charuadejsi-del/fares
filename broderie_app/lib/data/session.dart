@@ -266,6 +266,8 @@ class AtelierSession extends ChangeNotifier {
     } catch (_) {
       proprietaire = false;
     }
+    // Le propriétaire de la plateforme voit les montants (packs, encaissements).
+    if (proprietaire && membre == null) masquerMontants = false;
     loaded = true;
     notifyListeners();
   }
