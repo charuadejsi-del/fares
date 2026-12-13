@@ -34,8 +34,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "::warning::Secrets Cloudflare indisponibles; publication Pages non effectuée."
-            exit 0
+            echo "::error::Secrets Cloudflare indisponibles; publication Pages non effectuée."
+            exit 1
           fi
           npx --yes wrangler@3 pages deploy dist --project-name mydtf-admin-ancien --branch main --commit-hash "$GITHUB_SHA" --commit-dirty=true
       - name: Publier sur la branche dtf-admin-dist
