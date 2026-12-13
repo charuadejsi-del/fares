@@ -2,6 +2,7 @@
  import {onMount,onDestroy} from 'svelte';
  import {sb,rpc,q,errMsg} from '../lib/sb.js';
  import {me,staff} from '../lib/store.js';
+ import EcoNexusReport from '../components/EcoNexusReport.svelte';
  let priceDrafts={},data={machines:[],materials:[],rolls:[],orders:[],runs:[],moves:[]},busy=false,error='',loaded=false,timer,alive=true,tab='live';
  let newMachine={name:'',key:'ECO-02',width:180},maintenance={machine:'',title:'',due:''},expense={category:'ink',amount:'',date:new Date().toISOString().slice(0,10),note:'',order:''},special={client:'',material:'',price:''},quality={},nest={width:150,designW:40,designH:50,qty:10,gap:1},edit=null,roll={label:'',material:'',width:150,length:50,cost:0,supplier:''}, material={name:'',price:''}, mount={}, confirmMeters={},kind={},linkedOrder={},notes={},stepMachine={},stepDesigner={},finance={},clientList=[],newOrder={client:'',material:'',width:100,length:100,qty:1,note:'',finish:''},newFile=null;
  const states={new:'جديدة',design:'التصميم',approval:'موافقة الزبون',ready:'جاهزة للطباعة',printing:'طباعة',finishing:'تشطيبات',ready_pickup:'جاهزة للتسليم',delivered:'سُلّمت',cancelled:'ملغاة'};
@@ -17,7 +18,7 @@
  const mat=id=>data.materials.find(x=>x.id===id)?.name||'—';
  async function load(){if(busy||!alive)return;try{const v=await rpc('eco_board');if(alive){data=v;loaded=true;}}catch(e){if(alive)error=errMsg(e)}}
  async function act(fn,args){if(busy)return;busy=true;error='';try{await rpc(fn,args);return true}catch(e){error=errMsg(e);return false}finally{busy=false;await load()}}
- onMount(()=>{load();timer=setInterval(load,5000);if(manager)q(sb.from('dtf_profiles').select('id,full_name').eq('role','client').eq('active',true).order('full_name').limit(500)).then(x=>clientList=x).catch(()=>{})});
+ onMount(()=>{load();timer=setInterval(()=>{if(!document.hidden&&tab==='live')load()},20000);if(manager)q(sb.from('dtf_profiles').select('id,full_name').eq('role','client').eq('active',true).order('full_name').limit(500)).then(x=>clientList=x).catch(()=>{})});
  onDestroy(()=>{alive=false;clearInterval(timer)});
  function fresh(l){return !!l&&Date.now()-Date.parse(l.read_at)<45000&&Date.now()-Date.parse(l.updated_at)<45000}
  function active(l){return fresh(l)&&l.connection==='connected'&&['printing','paused'].includes(l.activity)}
@@ -35,8 +36,8 @@
  async function saveFinance(o){const f=finance[o.id];await act('eco_order_finance',{p_id:o.id,p_extra:+f.extra,p_paid:+f.paid,p_due:f.due||null,p_priority:+f.priority})}
 </script>
 <section class="eco">
- <div class="card hero"><h2>NEXUS X V8 · ECO-SOLVENT</h2><p class="muted">قسم مستقل عن DTF · المتر المربع للبيع / المتر الطولي للرولو</p><a href="#machines">آلات DTF ←</a></div>
- <div class="row wrap tabs">{#each [['live','المراقبة'],['orders','الطلبيات'],['stock','المواد والرولو'],['runs','سجل الطبعات'],['finance','الحسابات'],['maintenance','الصيانة'],['nest','ترتيب التصميم']] as [id,label]}{#if manager||['live','orders','runs','maintenance','nest'].includes(id)}<button class="btn {tab===id?'':'quiet'}" on:click={()=>tab=id}>{label}</button>{/if}{/each}<button class="btn quiet" on:click={load}>تحديث</button></div>
+ <div class="card hero"><h2>MY DTF NEXUS · ECO-SOLVENT</h2><p class="muted">قسم مستقل عن DTF · المتر المربع للبيع / المتر الطولي للرولو</p><a href="#machines">آلات DTF ←</a></div>
+ <div class="row wrap tabs">{#each [['live','المراقبة'],['orders','الطلبيات'],['stock','المواد والرولو'],['runs','سجل الطبعات'],['finance','الحسابات'],['report','التقارير'],['maintenance','الصيانة'],['nest','ترتيب التصميم']] as [id,label]}{#if manager||['live','orders','runs','maintenance','nest'].includes(id)}<button class="btn {tab===id?'':'quiet'}" on:click={()=>{tab=id;load()}}>{label}</button>{/if}{/each}<button class="btn quiet" on:click={load}>تحديث</button></div>
  {#if error}<div class="notice bad">{error}</div>{/if}
  {#if !loaded}<p class="muted">جارٍ تحميل القسم...</p>{:else if tab==='live'}
  {#if manager}<div class="card"><h3>إضافة آلة Eco-Solvent</h3><div class="gridform"><label>الاسم<input bind:value={newMachine.name}/></label><label>المعرّف<input bind:value={newMachine.key} dir="ltr"/></label><label>العرض سم<input type="number" bind:value={newMachine.width}/></label></div><button class="btn" disabled={busy||!newMachine.name.trim()||!newMachine.key.trim()} on:click={saveNewMachine}>إضافة</button></div>{/if}
@@ -52,6 +53,8 @@
  {#if edit?.id===m.id}<div class="gridform">
  <label>الاسم<input bind:value={edit.name}/></label><label>العرض سم<input type="number" bind:value={edit.width_cm}/></label><label>تحقق من العرض<input type="checkbox" bind:checked={edit.width_verified}/></label><label>اسم الكمبيوتر (hostname)<input dir="ltr" bind:value={edit.collector}/></label><label>الموديل<input bind:value={edit.model}/></label><label>الرأس<input bind:value={edit.printhead}/></label><label>عدد الرؤوس<input type="number" min="1" max="16" bind:value={edit.heads}/></label><label>العامل<select bind:value={edit.operator_id}><option value={null}>بدون عامل</option>{#each $staff.filter(x=>x.role==='printer'&&x.active) as w}<option value={w.id}>{w.full_name}</option>{/each}</select></label><button class="btn" disabled={busy} on:click={saveMachine}>حفظ</button><button class="btn quiet" on:click={()=>edit=null}>إلغاء</button></div>{/if}{/if}</div>
  {:else}<div class="card">لا توجد آلة Eco-Solvent معيّنة لك.</div>{/each}
+ {:else if tab==='report'&&manager}
+ <EcoNexusReport/>
  {:else if tab==='stock'&&manager}
  <div class="card"><h3>المواد والأسعار دج/م²</h3>{#each data.materials as t (t.id)}<div class="row wrap"><b class="grow">{t.name}</b><input aria-label="سعر المادة" type="number" min="0" value={Object.prototype.hasOwnProperty.call(priceDrafts,t.id)?priceDrafts[t.id]:t.price_m2??''} on:input={e=>{priceDrafts={...priceDrafts,[t.id]:e.currentTarget.value}}} style="max-width:140px" placeholder="غير محدد"/><button class="btn sm" disabled={busy} on:click={()=>saveMaterial(t)}>حفظ</button></div>{/each}
  <div class="row wrap"><input placeholder="مادة جديدة" bind:value={material.name}/><input type="number" placeholder="السعر" bind:value={material.price}/><button class="btn" disabled={!material.name.trim()||busy} on:click={()=>saveMaterial({name:material.name,price_m2:material.price})}>إضافة</button></div></div>

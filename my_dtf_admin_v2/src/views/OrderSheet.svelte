@@ -7,6 +7,7 @@
   import FilmCanvas from '../components/FilmCanvas.svelte';
   import Icon from '../components/Icon.svelte';
   import { nest } from '../lib/nest.js';
+  import {confirmAction,decimalText} from '../lib/smartInput.js';
   import { board, loadBoard, myMachine } from '../lib/store.js';
 
   export let id;
@@ -18,6 +19,7 @@
   }
   let o = null, imgs = [], thumbs = {}, full = {}, ev = [], issues = [], busy = false, err = '';
   let queueMachine = null, queuePriority = 0, queueInit = null;
+  let paymentMethod='cash', paymentRequest=null;
   let designerSel = '', finalLen = '', carrier = '', tracking = '', paid = '', reason = '', machineSel = '', load2 = {};
   const REJECT = ['الصور غير واضحة أو بدقّة ضعيفة', 'المقاسات غير مناسبة للطباعة', 'الصورة تحتاج خلفية شفافة', 'محتوى غير مسموح بطباعته'];
 
@@ -60,7 +62,7 @@
       if (['ready_to_print', 'printing'].includes(o.status) && !$board) loadBoard();
       if(o.status==='ready_to_print' && mgr && queueInit!==o.id){queueMachine=o.machine_id||null;queuePriority=+(o.industrial_priority||0);queueInit=o.id;}
       if (!designerSel) designerSel = o.designer_id || designers[0]?.id || '';
-      if (!paid && o.print_amount != null) paid = String(+o.print_amount + +o.delivery_fee);
+      if (!paid && o.print_amount != null) paid = String(o.delivery_mode==='pickup'?Math.max(0,+o.print_amount + +o.delivery_fee - +o.amount_paid):+o.print_amount + +o.delivery_fee);
     } catch (e) { err = errMsg(e); }
   }
   $: id, $liveTick, load();
@@ -102,7 +104,12 @@
         if (!tracking.trim()) throw new Error('أدخل رقم التتبّع');
         await rpc('dtf_mark_shipped', { p_order: id, p_carrier: carrier.trim() || 'أخرى', p_tracking: tracking.trim() }); toast('سُلّمت إلى شركة التوصيل');
       } else if (kind === 'deliver') {
-        await rpc('dtf_mark_delivered', { p_order: id, p_amount_paid: +paid || 0 }); toast('تم التسليم');
+        if(o.delivery_mode==='pickup'){
+          const n=decimalText(paid);if(!/^\d+(?:\.\d{1,2})?$/.test(n))throw Error('أدخل مبلغاً صحيحاً');const amount=Number(n);
+          if(!await confirmAction('تأكيد تسليم الطلبية وتسجيل مبلغ فعلي '+da(amount)+'؟')){busy=false;return;}
+          const k=JSON.stringify([id,amount,paymentMethod]);if(paymentRequest?.k!==k)paymentRequest={k,id:crypto.randomUUID()};
+          await rpc('dtf_nexus_pickup_payment',{p_request:paymentRequest.id,p_order:id,p_amount:amount,p_method:paymentMethod,p_deliver:true});paymentRequest=null;
+        }else await rpc('dtf_mark_delivered', { p_order: id, p_amount_paid: +paid || 0 }); toast('تم التسليم');
       }
       liveTick.update(n => n + 1);
     } catch (e) { err = errMsg(e); }
@@ -209,7 +216,7 @@
           <p class="faint small" style="margin-top:12px">تتحوّل الطلبية إلى «سُلّمت» تلقائياً عندما تسلّمها شركة التوصيل. استعمل الزر أدناه فقط إذا سلّمتها بنفسك.</p>
         {/if}
         <label for="pd">المبلغ المدفوع</label>
-        <input id="pd" inputmode="numeric" dir="ltr" bind:value={paid} />
+        <input id="pd" inputmode="decimal" dir="ltr" bind:value={paid} />{#if o.delivery_mode==='pickup'}<p class="muted small">المبلغ الجديد فقط. التسديد النقدي يتطلب صندوقاً مفتوحاً.</p><select bind:value={paymentMethod}><option value="cash">نقداً</option><option value="transfer">تحويل</option><option value="other">أخرى</option></select>{/if}
         <button class="btn block {o.tracking_number ? 'quiet' : ''}" style="margin-top:8px" disabled={busy} on:click={() => act('deliver')}><Icon name="check" size={17} />تم التسليم والدفع</button>
       {/if}
     </div>

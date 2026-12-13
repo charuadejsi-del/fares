@@ -29,6 +29,8 @@
   import NexusPayroll from './views/NexusPayroll.svelte';
   import NexusQuality from './views/NexusQuality.svelte';
   import NexusFinance from './views/NexusFinance.svelte';
+  import NexusCounter from './views/NexusCounter.svelte';
+  import NexusServer from './views/NexusServer.svelte';
   import Palette from './components/Palette.svelte';
 
   // Écrans : login | pinSetup | pinConfirm | clockIn | app | bye
@@ -48,6 +50,8 @@
     { id: 'eco', icon: 'machine', t: 'Eco-Solvent', g: 'ws', roles: ['admin','manager','printer','designer'] },
     { id: 'stock', icon: 'stock', t: 'المخزون', g: 'biz', roles: ['admin', 'manager', 'printer'] },
     { id: 'finance', icon: 'coins', t: 'الصندوق والمورّدون', g: 'biz', roles: ['admin', 'manager'] },
+    { id: 'counter', icon: 'orders', t: 'الاستقبال والديون', g: 'biz', roles: ['admin', 'manager'] },
+    { id: 'server', icon: 'control', t: 'مراقبة الخادم', g: 'tools', roles: ['admin'] },
     { id: 'costs', icon: 'coins', t: 'التكاليف والأرباح', g: 'biz', roles: ['admin'] },
     { id: 'chat', icon: 'chat', t: 'الدردشة', g: 'biz', roles: ['admin', 'manager'] },
     { id: 'perf', icon: 'trophy', t: 'الأداء', g: 'team', roles: ['admin', 'manager'] },
@@ -58,7 +62,7 @@
     { id: 'account', icon: 'user', t: 'حسابي', g: 'tools', roles: ['admin', 'manager', 'designer', 'printer'] },
   ];
   const GROUPS = [['ws', 'الورشة'], ['biz', 'التجارة'], ['team', 'الفريق'], ['tools', 'أدوات']];
-  $: VIEWS = { dash: Control, orders: Orders, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, eco: EcoFactory, costs: Costs, stock: Stock, perf: Perf, attendance: Attendance, team: Team, chat: Chat, settings: Settings, account: Account, payroll: NexusPayroll, quality: NexusQuality, finance: NexusFinance };
+  $: VIEWS = { dash: Control, orders: Orders, work: $me?.role === 'printer' ? Printer : Designer, machines: Machines, eco: EcoFactory, costs: Costs, stock: Stock, perf: Perf, attendance: Attendance, team: Team, chat: Chat, settings: Settings, account: Account, payroll: NexusPayroll, quality: NexusQuality, finance: NexusFinance, counter: NexusCounter, server: NexusServer };
 
   $: nav = $me ? NAV.filter(n => n.roles.includes($me.role)) : [];
   $: mobileNav = nav.slice(0, 5);

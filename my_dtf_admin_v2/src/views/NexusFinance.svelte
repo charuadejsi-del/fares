@@ -45,7 +45,7 @@
 </script>
 <div class="nx" dir="rtl">
  <NexusHeader title="NEXUS FINANCE" sub="الصندوق · الموردون · المشتريات والديون" icon="coins" code="FINANCE"><button class="btn quiet" disabled={busy} on:click={refresh}>تحديث</button></NexusHeader>
- <div class="notice small">الصندوق الجديد يتابع الحركات اليدوية والمشتريات والتسديدات النقدية عبر هذا القسم فقط. المدفوعات القديمة للطلبيات والأجور ليست مرتبطة به تلقائياً. سجّل فقط الأموال الفعلية ولا تُعد إدخال نفس المشتريات من صفحة المخزون.</div>
+ <div class="notice small">الصندوق يتابع الحركات اليدوية والمشتريات وتسديدات الموردين، وأجور العمال وتسديدات الاستقبال النقدية الجديدة. الأرصدة القديمة لا تُرحّل تلقائياً. لا تُعد تسجيل الحركات نفسها.</div>
  {#if error}<p class="notice red" role="alert">{error}</p>{/if}
  {#if !loaded&&busy}<div class="spinner"></div>{/if}
  {#if loaded}

@@ -24,7 +24,7 @@
   const open = o => openSheet(OrderSheet, { id: o.id });
 </script>
 
-<div class="row wrap tools">
+<div class="row wrap tools"><a class="btn" href="#counter">طلبية يدوية / الاستقبال</a>
   <input class="grow search" placeholder="ابحث برقم الطلبية أو اسم الزبون أو الهاتف" bind:value={search} />
   <button class="btn {showArchive ? '' : 'quiet'} sm" on:click={() => (showArchive = !showArchive)}>{showArchive ? 'الطلبيات المفتوحة' : 'الأرشيف'}</button>
 </div>

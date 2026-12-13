@@ -47,7 +47,7 @@
 </script>
 <div class="nx" dir="rtl">
  <NexusHeader title="NEXUS PAYROLL PRO" sub="مركز إدارة أجور العمال بالساعة · الحضور والتسبيقات والتسديدات" icon="wallet" code="PAYROLL PRO"><span class="nx-preview">سجل الأجور</span><a class="btn quiet" href="#team"><Icon name="team" size={18}/> الفريق</a></NexusHeader>
- <div class="notice small">سجل الأجور مستقل حالياً عن الخزينة العامة. لا تُحتسب التسبيقات مرتين.</div><div class="notice small"><b>سجل الأجور الفعلي — جميع العمال بالساعة.</b> الحسابات والتسبيقات والدفعات محفوظة في الخادم. لا يتم تحويل الأموال آلياً؛ سجّل فقط ما دفعته فعلاً. تُحسب التدفقات النقدية من سجل الدفع والتسبيق، ولا يُعدّل الحضور الأصلي.</div>
+ <div class="notice small">التسبيقات والتسديدات النقدية الجديدة تُخصم من الصندوق المفتوح آلياً. التحويلات لا تغيّر الرصيد النقدي.</div><div class="notice small"><b>سجل الأجور الفعلي — جميع العمال بالساعة.</b> الحسابات والتسبيقات والدفعات محفوظة في الخادم. لا يتم تحويل الأموال آلياً؛ سجّل فقط ما دفعته فعلاً. تُحسب التدفقات النقدية من سجل الدفع والتسبيق، ولا يُعدّل الحضور الأصلي.</div>
  {#if err}<div class="notice red" role="alert">{err}</div>{/if}{#if !serverReady}<button class="btn quiet" on:click={refreshLedger}>إعادة تحميل سجل الأجور</button>{/if}
  <section class="payroll-overview card">
   <div class="row between wrap"><div><h2>ملخص الأجور</h2><p class="muted small">إجماليات الورشة للفترة المحددة · الحساب من الخادم</p></div><div class="row wrap"><input aria-label="بداية الفترة" type="date" bind:value={from}/><input aria-label="نهاية الفترة" type="date" bind:value={to} max={dateKey()}/></div></div>

@@ -9,7 +9,7 @@
  const fmt=v=>Number(v||0).toLocaleString('fr-DZ',{maximumFractionDigits:3})+' م';
  const labels={completed:'اكتملت',cancelled:'أُلغيت',failed:'فشلت'};
  const candidates=r=>data.orders.filter(o=>o.machine_id===r.machine_id&&new Date(r.started_at)>=new Date(o.print_started_at));
- const accepted=r=>{const v=decimalText(valid[r.id]??'');return /^\d+(?:\.\d{1,3})?$/.test(v)?Number(v):NaN;};
+ const accepted=(r,values=valid)=>{const v=decimalText(values[r.id]??'');return /^\d+(?:\.\d{1,3})?$/.test(v)?Number(v):NaN;};
  async function load(){if(busy)return;busy=true;error='';try{data=await rpc('dtf_nexus_quality_board');loaded=true;}catch(e){error=errMsg(e);}finally{busy=false;}}
  async function link(r){const id=selection[r.id];if(busy||!id||!candidates(r).some(o=>o.id===id))return;
  const o=data.orders.find(o=>o.id===id);
@@ -26,7 +26,7 @@
 </script>
 <div class="nx" dir="rtl">
  <NexusHeader title="NEXUS INDUSTRIAL" sub="الجودة · الأمتار الصالحة · الاسترجاع" icon="machine" code="QUALITY"><button class="btn quiet" disabled={busy} on:click={load}>تحديث</button></NexusHeader>
- <div class="notice small">اربط كل طبعة فعلية بالطلبية الصحيحة على نفس الآلة. يبدأ التحقق الإلزامي من الأمتار بعد ربط أول طبعة. سجلات PrintExp القديمة لا تُربط تلقائياً. تقييم الجودة مستقل عن خصم المخزون.</div>
+ <div class="notice small">تُربط الطبعات الجديدة تلقائياً عند تطابق اسم الملف MD أو M مع رقم الطلبية والآلة ووقت البدء. اربط الأسماء الأخرى يدوياً. يبدأ التحقق بعد أول ربط؛ السجلات القديمة محفوظة. تقييم الجودة مستقل عن خصم المخزون.</div>
  {#if error}<p class="notice red" role="alert">{error}</p>{/if}
  {#if !loaded&&busy}<div class="spinner"></div>{/if}
  <div class="nx-metrics"><NexusMetric label="قيد الطباعة" value={String(data.orders.length)}/><NexusMetric label="قيد متابعة الجودة" value={String(data.orders.filter(o=>o.tracked).length)}/><NexusMetric label="تنتظر الربط" value={String(data.runs.filter(r=>!r.order_id).length)}/></div>
@@ -44,7 +44,7 @@
  {:else}<p>الطلبية <b>MD{r.order_code}</b></p>
  {#if r.needs_review}<p class="notice warn small">يجب مراجعة سجل PrintExp من صفحة الآلات قبل تقييم الجودة.</p>
  {:else if r.accepted_m!=null}<div class="grid g2"><div class="green">صالح {fmt(r.accepted_m)}</div><div class="amber">غير صالح {fmt(r.waste_m)}</div></div><p class="muted small">{r.reason}</p>
- {:else}<div class="row wrap"><button class="btn quiet sm" on:click={()=>valid[r.id]='0'}>كلها فاسدة</button><button class="btn quiet sm" on:click={()=>valid[r.id]=String(r.reported_m)}>كلها صالحة</button></div><label>الأمتار الصالحة</label><input type="text" inputmode="decimal" dir="ltr" bind:value={valid[r.id]}/><label>السبب</label><input maxlength="450" bind:value={reason[r.id]} placeholder="مثال: توقف الآلة أو جزء صالح"/><button class="btn ok" disabled={busy||!Number.isFinite(accepted(r))||accepted(r)>Number(r.reported_m)||!(reason[r.id]||'').trim()||reason[r.id].trim().length<3} on:click={()=>assess(r)}>تأكيد الجودة</button>{/if}{/if}
+ {:else}<div class="row wrap"><button class="btn quiet sm" on:click={()=>valid[r.id]='0'}>كلها فاسدة</button><button class="btn quiet sm" on:click={()=>valid[r.id]=String(r.reported_m)}>كلها صالحة</button></div><label>الأمتار الصالحة</label><input type="text" inputmode="decimal" dir="ltr" bind:value={valid[r.id]}/><label>السبب</label><input maxlength="450" bind:value={reason[r.id]} placeholder="مثال: توقف الآلة أو جزء صالح"/><button class="btn ok" disabled={busy||!Number.isFinite(accepted(r,valid))||accepted(r,valid)>Number(r.reported_m)||!(reason[r.id]||'').trim()||reason[r.id].trim().length<3} on:click={()=>assess(r)}>تأكيد الجودة</button>{/if}{/if}
  </div>{:else}<div class="card empty">لا توجد طبعات حديثة مطابقة لطلبيات قيد الطباعة.</div>{/each}
 </div>
 <style>.q-order,.q-run{display:grid;gap:10px}.q-order progress{width:100%;accent-color:var(--green)}.q-run input,.q-run select{min-width:0}.q-run b{overflow-wrap:anywhere}</style>
