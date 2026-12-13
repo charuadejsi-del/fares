@@ -172,6 +172,7 @@ fun IndependentNexusScreen(vm: ProViewModel) {
                     NxMetric("التسبيقات",nxDa(data.number("advances")/100))
                     NxMetric("المدفوع",nxDa(data.number("payments")/100))
                     NxMetric("أيام تحتاج مراجعة",data.str("pending","0"))
+                    NexusNativePayroll(vm,month.toString(),now.toString()){refresh++}
                 }
             }
         }

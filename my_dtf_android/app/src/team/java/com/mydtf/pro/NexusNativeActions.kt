@@ -32,6 +32,15 @@ fun NexusNativeActions(section:String,value:JsonElement,role:String,owner:String
     var amount by remember(section,owner){mutableStateOf("")}
     var note by remember(section,owner){mutableStateOf("")}
     var method by remember(section,owner){mutableStateOf("cash")}
+    var qty by remember(section,owner){mutableStateOf("")}
+    var length by remember(section,owner){mutableStateOf("")}
+    var paid by remember(section,owner){mutableStateOf("")}
+    var purchaseKind by remember(section,owner){mutableStateOf("film")}
+    var supplierName by remember(section,owner){mutableStateOf("")}
+    var phone by remember(section,owner){mutableStateOf("")}
+    var clients by remember(section,owner){mutableStateOf<List<StaffLite>>(emptyList())}
+    var query by remember(section,owner){mutableStateOf("")}
+    LaunchedEffect(section,owner){if(section=="counter")try{clients=Pro.nexusClients()}catch(e:CancellationException){throw e}catch(_:Exception){clients=emptyList()}}
     var busy by remember(section,owner){mutableStateOf(false)}
     var error by remember(section,owner){mutableStateOf("")}
     var pending by remember(section,owner){mutableStateOf<Action?>(null)}
@@ -39,8 +48,8 @@ fun NexusNativeActions(section:String,value:JsonElement,role:String,owner:String
     val scope=rememberCoroutineScope()
     val session=data["session"].asObj()
     val modeOptions=when(section){
-        "finance" -> if(session.field("id").isEmpty()) listOf("open" to "فتح الصندوق","supplier" to "تسديد مورد") else listOf("income" to "إدخال نقدي","expense" to "مصروف","close" to "إغلاق الصندوق","supplier" to "تسديد مورد")
-        "counter" -> listOf("debt" to "تسديد دين")
+        "finance" -> (if(session.field("id").isEmpty()) listOf("open" to "فتح الصندوق") else listOf("income" to "إدخال نقدي","expense" to "مصروف","close" to "إغلاق الصندوق"))+listOf("supplier" to "تسديد مورد","newSupplier" to "مورد جديد","purchase" to "شراء مواد")
+        "counter" -> listOf("debt" to "تسديد دين","manual" to "طلبية يدوية")
         "quality" -> listOf("link" to "ربط طبعة","assess" to "تقييم الأمتار")
         "vaults" -> listOf("init" to "تهيئة خزنة","transfer" to "تحويل مالي")
         "permissions" -> listOf("access" to "تعديل صلاحية")
@@ -49,19 +58,20 @@ fun NexusNativeActions(section:String,value:JsonElement,role:String,owner:String
     if(modeOptions.isEmpty())return
     val actualKind=kind.takeIf{k->modeOptions.any{it.first==k}} ?: modeOptions.first().first
     val items=when(section){
-        "finance" -> if(actualKind=="supplier")data["suppliers"].asRows().filter{it.num("debt")>0} else emptyList()
-        "counter","permissions" -> value.asRows()
+        "finance" -> if(actualKind=="supplier")data["suppliers"].asRows().filter{it.num("debt")>0} else if(actualKind=="purchase")data["suppliers"].asRows().filter{it.field("active")=="true"} else emptyList()
+        "counter" -> if(actualKind=="manual")clients.map{c->buildJsonObject{put("id",c.id);put("name",c.fullName)}}else value.asRows()
+        "permissions" -> value.asRows()
         "quality" -> data["runs"].asRows().filter{if(actualKind=="link")it.field("order_id").isEmpty() else it.field("order_id").isNotEmpty()&&it.field("accepted_m").isEmpty()&&it.field("needs_review")!="true"}
         "vaults" -> data["vaults"].asRows()
         else -> emptyList()
     }
     val item=items.firstOrNull{it.field("id")==selected}
     val choices=items.map{it.field("id") to when(section){
-        "counter" -> "MD"+it.field("code")+" · "+it.field("client")+" · "+it.field("debt")+" دج"
+        "counter" -> if(actualKind=="manual")it.field("name")else "MD"+it.field("code")+" · "+it.field("client")+" · "+it.field("debt")+" دج"
         "quality" -> it.field("job_name")+" · "+it.field("reported_m")+" م"
         else -> it.field("name").ifBlank{it.field("id")}
     }}
-    fun reset(){selected="";second="";amount="";note="";error=""}
+    fun reset(){selected="";second="";amount="";note="";error="";qty="";length="";paid="";supplierName="";phone="";query=""}
     fun action():Action? {
         val n=decimal(amount,if(section=="quality")3 else 2)
         val reason=note.trim()
@@ -70,10 +80,15 @@ fun NexusNativeActions(section:String,value:JsonElement,role:String,owner:String
             "finance" -> when(actualKind){
                 "open" -> n?.let{Action("dtf_nexus_cash_open",buildJsonObject{put("p_opening",it)})}
                 "close" -> n?.let{Action("dtf_nexus_cash_close",buildJsonObject{put("p_session",session.field("id"));put("p_counted",it);put("p_note",reason)},false)}
+                "newSupplier" -> if(supplierName.trim().length in 2..100)Action("dtf_nexus_supplier_save",buildJsonObject{put("p_id",JsonNull);put("p_name",supplierName.trim());put("p_phone",phone.trim());put("p_note",reason)},false)else null
+                "purchase" -> {
+                    val q=decimal(qty,3);val len=decimal(length,3);val a=decimal(paid)
+                    if(item!=null&&q!=null&&q>0&&n!=null&&n>0&&a!=null&&a<=n&&reason.length>=3&&(purchaseKind!="film"||(q%1.0==0.0&&len!=null&&len>0)))Action("dtf_nexus_supplier_purchase",buildJsonObject{put("p_supplier",selected);put("p_kind",purchaseKind);put("p_qty",q);put("p_length",len?:0.0);put("p_total",n);put("p_paid",a);put("p_method",method);put("p_note",reason)})else null
+                }
                 "supplier" -> if(item!=null&&n!=null&&n>0&&n<=item.num("debt")&&reason.length>=3)Action("dtf_nexus_supplier_pay",buildJsonObject{put("p_supplier",selected);put("p_amount",n);put("p_method",method);put("p_note",reason)})else null
                 else -> if(n!=null&&n>0&&reason.length>=3)Action("dtf_nexus_cash_move",buildJsonObject{put("p_kind",actualKind);put("p_amount",n);put("p_note",reason)})else null
             }
-            "counter" -> if(item!=null&&n!=null&&n>0&&n<=item.num("debt"))Action("dtf_nexus_pickup_payment",buildJsonObject{put("p_order",selected);put("p_amount",n);put("p_method",method);put("p_deliver",false)})else null
+            "counter" -> if(actualKind=="manual"){if(item!=null&&n!=null&&n>0&&n<=100000)Action("dtf_nexus_counter_create_v2",buildJsonObject{put("p_client",selected);put("p_length_cm",n);put("p_note",reason)})else null}else if(item!=null&&n!=null&&n>0&&n<=item.num("debt"))Action("dtf_nexus_pickup_payment",buildJsonObject{put("p_order",selected);put("p_amount",n);put("p_method",method);put("p_deliver",false)})else null
             "quality" -> if(item==null)null else if(actualKind=="link"){
                 if(data["orders"].asRows().none{it.field("id")==second&&it.field("machine_id")==item.field("machine_id")})null else Action("dtf_nexus_quality_link",buildJsonObject{put("p_run",selected);put("p_order",second)},false)
             }else if(n!=null&&n<=item.num("reported_m")&&reason.length>=3)Action("dtf_nexus_quality_assess",buildJsonObject{put("p_run",selected);put("p_accepted",n);put("p_reason",reason)})else null
@@ -87,7 +102,11 @@ fun NexusNativeActions(section:String,value:JsonElement,role:String,owner:String
     LuxCard(Modifier.fillMaxWidth()){
         Text("العمليات",style=MaterialTheme.typography.titleMedium)
         NxChoose(modeOptions,actualKind,!busy){kind=it;reset()}
-        if(choices.isNotEmpty())NxChoose(choices,selected,!busy){selected=it;second=""}
+        if(choices.size>12)OutlinedTextField(query,{query=it},label={Text("بحث")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth())
+        if(choices.isNotEmpty()){
+            choices.firstOrNull{it.first==selected}?.let{Text(it.second,color=Lux.GoldLight)}
+            NxChoose(choices.filter{it.second.contains(query,ignoreCase=true)}.take(20),selected,!busy){selected=it;second=""}
+        }
         if(section=="quality"&&actualKind=="link"&&item!=null){
             NxChoose(data["orders"].asRows().filter{it.field("machine_id")==item.field("machine_id")}.map{it.field("id") to ("MD"+it.field("code"))},second,!busy){second=it}
         }
@@ -97,9 +116,19 @@ fun NexusNativeActions(section:String,value:JsonElement,role:String,owner:String
             NxChoose(listOf("finance" to "المالية","stock_report" to "المخزون","quality" to "الجودة","files" to "الملفات").filter{when(it.first){"finance","stock_report"->r=="manager";"quality"->r in listOf("manager","printer");else->r in listOf("manager","printer","designer")}},second,!busy){second=it}
             NxChoose(listOf("allow" to "تفعيل","deny" to "تعطيل"),method,!busy){method=it}
         }
-        if(section!="permissions"&&!(section=="quality"&&actualKind=="link"))OutlinedTextField(amount,{amount=it},label={Text(if(section=="quality")"الأمتار الصالحة" else "المبلغ بالدينار")},enabled=!busy,singleLine=true,modifier=Modifier.fillMaxWidth())
-        if(section=="counter"||actualKind=="supplier")NxChoose(listOf("cash" to "نقداً","transfer" to "تحويل","other" to "أخرى"),method,!busy){method=it}
-        if(actualKind in listOf("income","expense","close","supplier","assess","transfer"))OutlinedTextField(note,{note=it.take(350)},label={Text("السبب / ملاحظة")},enabled=!busy,modifier=Modifier.fillMaxWidth())
+        if(actualKind=="newSupplier"){
+            OutlinedTextField(supplierName,{supplierName=it.take(100)},label={Text("اسم المورد")},enabled=!busy,singleLine=true,modifier=Modifier.fillMaxWidth())
+            OutlinedTextField(phone,{phone=it.take(40)},label={Text("الهاتف")},enabled=!busy,singleLine=true,modifier=Modifier.fillMaxWidth())
+        }
+        if(actualKind=="purchase"){
+            NxChoose(listOf("film" to "رولو","ink" to "حبر (لتر)","powder" to "بودرة (كغ)","other" to "أخرى"),purchaseKind,!busy){purchaseKind=it}
+            OutlinedTextField(qty,{qty=it},label={Text("الكمية")},enabled=!busy,singleLine=true,modifier=Modifier.fillMaxWidth())
+            if(purchaseKind=="film")OutlinedTextField(length,{length=it},label={Text("طول كل رولو بالمتر")},enabled=!busy,singleLine=true,modifier=Modifier.fillMaxWidth())
+            OutlinedTextField(paid,{paid=it},label={Text("المبلغ المدفوع فعلاً")},enabled=!busy,singleLine=true,modifier=Modifier.fillMaxWidth())
+        }
+        if(section!="permissions"&&actualKind!="newSupplier"&&!(section=="quality"&&actualKind=="link"))OutlinedTextField(amount,{amount=it},label={Text(when{section=="quality"->"الأمتار الصالحة";actualKind=="manual"->"طول التصميم بالسم";actualKind=="purchase"->"إجمالي الشراء بالدينار";else->"المبلغ بالدينار"})},enabled=!busy,singleLine=true,modifier=Modifier.fillMaxWidth())
+        if((section=="counter"&&actualKind=="debt")||actualKind in listOf("supplier","purchase"))NxChoose(listOf("cash" to "نقداً","transfer" to "تحويل","other" to "أخرى"),method,!busy){method=it}
+        if(actualKind in listOf("income","expense","close","supplier","assess","transfer","manual","purchase","newSupplier"))OutlinedTextField(note,{note=it.take(350)},label={Text("السبب / ملاحظة")},enabled=!busy,modifier=Modifier.fillMaxWidth())
         if(error.isNotEmpty())Text(error,color=Lux.Danger)
         Button(onClick={pending=action()},enabled=!busy&&owner!=null&&action()!=null){Text(if(busy)"جارٍ الحفظ…" else "مراجعة وتأكيد")}
     }
