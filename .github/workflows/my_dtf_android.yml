@@ -1,76 +1,155 @@
-# My DTF — application client Android native (Kotlin + Jetpack Compose)
+# MY DTF NEXUS independent Android release channel.
 name: My DTF — Android natif
 
 on:
   workflow_dispatch:
   push:
-    branches: [dtf-atelier]
+    branches: [dtf-atelier, fix/nexus-stable-updates]
     paths: ['my_dtf_android/**', '.github/workflows/my_dtf_android.yml']
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: mydtf-independent-android-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  build:
+  validate:
+    if: github.ref == 'refs/heads/fix/nexus-stable-updates'
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: my_dtf_android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - run: gradle :core:test :app:assembleClientDebug :app:assembleProDebug :app:assembleAdminDebug --no-daemon
+
+  build:
+    if: github.ref == 'refs/heads/dtf-atelier'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: my_dtf_android
     env:
       BUILD_NUMBER: ${{ github.run_number }}
-      HAS_KS: ${{ secrets.MYDTF_KEYSTORE_B64 != '' }}
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
 
-      # Clé de signature : secret GitHub si présent, sinon clé debug conservée en cache
-      # (même signature d'une version à l'autre → mise à jour sans désinstaller).
-      - name: Clé de signature (secret)
-        if: env.HAS_KS == 'true'
+      - name: Restore existing permanent signing key (never generate a replacement)
         env:
-          KS: ${{ secrets.MYDTF_KEYSTORE_B64 }}
+          KS_B64: ${{ secrets.MYDTF_KEYSTORE_B64 }}
+          KS_PASSWORD: ${{ secrets.MYDTF_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.MYDTF_KEY_ALIAS }}
+          KS_KEY_PASSWORD: ${{ secrets.MYDTF_KEY_PASSWORD }}
         run: |
-          echo "$KS" | base64 -d > $RUNNER_TEMP/release.jks
-          echo "MYDTF_KEYSTORE=$RUNNER_TEMP/release.jks" >> $GITHUB_ENV
-          echo "MYDTF_KEYSTORE_PASSWORD=${{ secrets.MYDTF_KEYSTORE_PASSWORD }}" >> $GITHUB_ENV
-          echo "MYDTF_KEY_ALIAS=${{ secrets.MYDTF_KEY_ALIAS }}" >> $GITHUB_ENV
-          echo "MYDTF_KEY_PASSWORD=${{ secrets.MYDTF_KEYSTORE_PASSWORD }}" >> $GITHUB_ENV
+          set -euo pipefail
+          if [ -z "$KS_B64" ] || [ -z "$KS_PASSWORD" ] || [ -z "$KS_ALIAS" ]; then
+            echo "::error::Missing original MY DTF signing key. Publication blocked; never create a replacement automatically."
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$KS_B64" | base64 --decode > "$RUNNER_TEMP/mydtf-release.jks"
+          test -s "$RUNNER_TEMP/mydtf-release.jks"
+          {
+            printf 'MYDTF_KEYSTORE=%s\n' "$RUNNER_TEMP/mydtf-release.jks"
+            printf 'MYDTF_KEYSTORE_PASSWORD=%s\n' "$KS_PASSWORD"
+            printf 'MYDTF_KEY_ALIAS=%s\n' "$KS_ALIAS"
+            printf 'MYDTF_KEY_PASSWORD=%s\n' "${KS_KEY_PASSWORD:-$KS_PASSWORD}"
+          } >> "$GITHUB_ENV"
 
-      - name: Clé debug persistante
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: mydtf-debug-keystore-v1
-
-      - name: Tests du cœur (imbrication, prix, wilayas)
+      - name: Core tests
         run: gradle :core:test --no-daemon
 
-      - name: APK
+      - name: Build all three signed APKs
         run: |
           gradle :app:assembleClientRelease :app:assembleProRelease :app:assembleAdminRelease --no-daemon
           cp app/build/outputs/apk/client/release/app-client-release.apk My-DTF.apk
           cp app/build/outputs/apk/pro/release/app-pro-release.apk My-DTF-Pro.apk
           cp app/build/outputs/apk/admin/release/app-admin-release.apk My-DTF-Admin.apk
 
-      - name: Release GitHub
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: my-dtf-android-v1.0.${{ github.run_number }}
-          name: My DTF Android v1.0.${{ github.run_number }}
-          target_commitish: ${{ github.sha }}
-          body: |
-            My-DTF.apk : application des clients.
-            My-DTF-Pro.apk : application de l'équipe (gérant, designer, imprimeur).
-            My-DTF-Admin.apk : application de l'administrateur (tout le site d'administration).
-          files: |
-            my_dtf_android/My-DTF.apk
-            my_dtf_android/My-DTF-Pro.apk
-            my_dtf_android/My-DTF-Admin.apk
+      - name: Verify APK identity, signer and increasing version against latest published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          previous=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' | grep -E '^my-dtf-android-v1[.]0[.][0-9]+$' | sort -V | tail -n1)
+          test -n "$previous"
+          old_number="${previous##*.}"
+          if [ "$BUILD_NUMBER" -le "$old_number" ]; then
+            echo "::error::Build number must exceed the last published release."
+            exit 1
+          fi
+          old_dir="$RUNNER_TEMP/previous-apks"
+          mkdir -p "$old_dir"
+          gh release download "$previous" --repo "$GITHUB_REPOSITORY" --pattern 'My-DTF*.apk' --dir "$old_dir"
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n1)
+          aapt2="$(dirname "$apksigner")/aapt2"
+          test -x "$apksigner"
+          test -x "$aapt2"
+          fingerprint() {
+            local certs
+            certs=$("$apksigner" verify --print-certs "$1" | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p')
+            [[ "$certs" =~ ^[0-9a-fA-F]{64}$ ]]
+            printf '%s\n' "$certs"
+          }
+          identity() {
+            "$aapt2" dump badging "$1" | sed -n "s/^package: name='\([^']*\)' versionCode='\([^']*\)'.*/\1 \2/p"
+          }
+          common=""
+          for spec in 'My-DTF.apk:client' 'My-DTF-Pro.apk:pro' 'My-DTF-Admin.apk:admin'; do
+            apk="${spec%%:*}"
+            role="${spec##*:}"
+            expected="com.mydtf.independent.$role"
+            old_cert=$(fingerprint "$old_dir/$apk")
+            new_cert=$(fingerprint "$apk")
+            if [ "$old_cert" != "$new_cert" ]; then
+              echo "::error::Original signing certificate mismatch for $role. Existing installations cannot be updated."
+              exit 1
+            fi
+            if [ -n "$common" ] && [ "$common" != "$new_cert" ]; then
+              echo "::error::APK flavors do not share one signing certificate."
+              exit 1
+            fi
+            common="$new_cert"
+            read -r old_id old_code <<< "$(identity "$old_dir/$apk")"
+            read -r new_id new_code <<< "$(identity "$apk")"
+            if [ "$old_id" != "$expected" ] || [ "$new_id" != "$expected" ] || [ "$new_code" != "$BUILD_NUMBER" ] || [ "$new_code" -le "$old_code" ]; then
+              echo "::error::APK identity/version mismatch for $role."
+              exit 1
+            fi
+            echo "Verified $role: same certificate and package, increasing version."
+          done
+
+      - name: Publish immutable release, then update discovery manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="my-dtf-android-v1.0.$BUILD_NUMBER"
+          gh release create "$tag" My-DTF.apk My-DTF-Pro.apk My-DTF-Admin.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "My DTF Android v1.2.$BUILD_NUMBER" --notes "Client, Pro, Admin — signature and package IDs verified against previous release." --latest=false
+          printf '{"schema":1,"channel":"mydtf-independent","versionCode":%s,"tag":"%s"}\n' "$BUILD_NUMBER" "$tag" > android-update.json
+          if ! gh release view my-dtf-android-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create my-dtf-android-latest --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "My DTF Android — canal stable" --notes "Update discovery manifest for independent MY DTF only." --latest=false
+          fi
+          gh release upload my-dtf-android-latest android-update.json --repo "$GITHUB_REPOSITORY" --clobber
+
+      - name: Remove signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/mydtf-release.jks"

@@ -63,6 +63,11 @@ class ProActivity : ComponentActivity() {
         setIntent(intent)
         intent.getStringExtra(NexusAlerts.ROUTE)?.takeIf{com.mydtf.client.BuildConfig.ADMIN||it in setOf("machines","eco")}?.let{NexusAlerts.destination.value=it}
     }
+    override fun onResume() {
+        super.onResume()
+        com.mydtf.client.update.NexusUpdate.check(this)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)

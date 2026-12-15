@@ -35,7 +35,7 @@ android {
     }
 
     signingConfigs {
-        // Clé de signature stable fournie par le CI (secret), sinon clé debug.
+        // Clé de signature de production stable fournie par le CI.
         val ks = System.getenv("MYDTF_KEYSTORE")
         if (ks != null && file(ks).exists()) {
             create("release") {
@@ -78,7 +78,8 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            // A release must never silently fall back to a different signing key.
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 
