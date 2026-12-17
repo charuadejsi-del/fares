@@ -11,16 +11,18 @@
  let clients=[],debts=[],client='',length='',note='',search='',busy=false,error='',selected='',amount='',method='cash',request=null,createRequest=null;
  let newClient=false, fullName='',phone='',email='',password='',showPassword=false,verified=false,clientSearch='',createdAccount='',lastOrder='',unit='m';
  $: visibleClients=clients.filter(c=>!clientSearch.trim()||[c.full_name,c.phone].some(v=>String(v||'').toLowerCase().includes(clientSearch.trim().toLowerCase()))||c.id===client);
+ let serviceConfigs=[];
  let service='dtf',photos=[],photoDraft=null,uploadProgress='',fileInput;
  const mimeExt={'image/png':'png','image/jpeg':'jpg','image/webp':'webp'};
  $: items=photos.map(p=>({id:p.id,width_cm:parse(p.w),height_cm:parse(p.h),quantity:parse(p.qty)}));
  $: copies=items.reduce((n,i)=>n+(Number.isFinite(i.quantity)?i.quantity:0),0);
  $: photoValid=items.length>0&&copies<=2000&&items.every(i=>i.width_cm>0&&i.width_cm<=9999&&i.height_cm>0&&i.height_cm<=9999&&Number.isInteger(i.quantity)&&i.quantity>=1&&i.quantity<=1000);
- $: film=photoValid&&$settings?nest(items,+$settings.film_width_cm||58,+$settings.gap_cm||0,$settings.allow_rotation!==false):null;
+ $: serviceCfg=service==='dtf'?$settings:serviceConfigs.find(r=>r.id===service);
+ $: film=photoValid&&serviceCfg&&+serviceCfg.film_width_cm>0?nest(items,+serviceCfg.film_width_cm,+serviceCfg.gap_cm||0,serviceCfg.allow_rotation!==false):null;
  $: imgMeta=Object.fromEntries(photos.map((p,i)=>[p.id,{url:p.url,index:i}]));
  $: lengthCm=photos.length?film&&!film.error?Math.ceil(film.length*100-1e-8)/100:NaN:parse(length)*(unit==='m'?100:1);
  $: chosen=clients.find(c=>c.id===client);
- $: preview=service==='dtf'&&$settings&&lengthCm>0?makeQuote(lengthCm,$settings,newClient?null:chosen?.special_price):null;
+ $: preview=serviceCfg&&lengthCm>0&&+serviceCfg.price_per_meter>0&&serviceCfg.min_order_amount!=null?makeQuote(lengthCm,serviceCfg,service==='dtf'&&!newClient?chosen?.special_price:null):null;
  function makeQuote(cm,cfg,special){let m=cm/100;const step=+cfg.meter_rounding_step;if(step>0)m=Math.ceil(m/step-1e-9)*step;const tier=[...(cfg.price_tiers||[])].sort((a,b)=>+b.min_m-+a.min_m).find(t=>+t.min_m<=m+1e-9);const ppm=+(special??tier?.price??cfg.price_per_meter);return {m:Math.round(m*1000)/1000,ppm,total:Math.round(Math.max(m*ppm,+cfg.min_order_amount))};}
  function pickFiles(files){error='';for(const file of Array.from(files||[])){if(photos.length>=40){error='40 صورة كحد أقصى';break;}if(!mimeExt[file.type]||!file.size||file.size>41943040){error='PNG / JPG / WEBP — 40 MB maximum par image';continue;}const p={id:crypto.randomUUID(),file,url:URL.createObjectURL(file),w:'',h:'',qty:'1',ratio:0,lock:true};photos=[...photos,p];const im=new Image();im.onload=()=>{if(!photos.includes(p))return;p.ratio=im.naturalHeight/im.naturalWidth;if(!p.w&&!p.h){p.w='10';p.h=String(Math.max(.01,Math.round(1000*p.ratio)/100));}photos=[...photos];};im.onerror=()=>{removePhoto(p);error='صورة غير صالحة';};im.src=p.url;}}
  function editPhoto(p,key,value){p[key]=value;const v=parse(value);if(p.lock&&p.ratio>0&&v>0){if(key==='w')p.h=String(Math.max(.01,Math.round(v*p.ratio*100)/100));if(key==='h')p.w=String(Math.max(.01,Math.round(v/p.ratio*100)/100));}photos=[...photos];}
@@ -70,7 +72,7 @@
  }
  async function pay(){const n=parse(amount);if(busy||!current||!(n>0)||n>Number(current.debt))return;busy=true;error='';try{if(!await confirmAction('تأكيد مبلغ مستلم فعلاً '+da(n)+' للطلبية MD'+current.code+'؟'))return;const k=JSON.stringify([selected,n,method]);if(request?.k!==k)request={k,id:crypto.randomUUID()};await rpc('dtf_nexus_pickup_payment',{p_request:request.id,p_order:selected,p_amount:n,p_method:method,p_deliver:false});request=null;amount='';toast('تم تسجيل التسديد');liveTick.update(n=>n+1);await load();}catch(e){error=errMsg(e)}finally{busy=false}}
  function receipt(o){const w=window.open('','_blank');if(!w){error='اسمح بفتح نافذة الطباعة';return}w.opener=null;w.document.body.dir='rtl';w.document.body.style.cssText='font-family:Arial;padding:20px;line-height:1.6';for(const [t,v] of [['h2','MY DTF · MD'+o.code],['p','الزبون: '+o.client],['p','المجموع: '+da(o.total)],['p','المبلغ المدفوع: '+da(o.paid)],['p','الباقي: '+da(o.debt)],['p','كشف حساب داخلي — ليس فاتورة ضريبية']]){const el=w.document.createElement(t);el.textContent=v;w.document.body.appendChild(el)}w.print()}
- onMount(refresh);
+ onMount(async()=>{await refresh();if($me?.role==='admin'){try{serviceConfigs=await q(sb.from('dtf_print_service_config').select('*').order('name'))||[];}catch(e){error=errMsg(e);}}});
 </script>
 <div class="nx" dir="rtl"><NexusHeader title="NEXUS COUNTER" sub="الاستقبال · الطلبيات اليدوية · تسديد الديون" icon="orders" code="COUNTER"><button class="btn quiet" disabled={busy} on:click={refresh}>تحديث</button></NexusHeader>
 {#if error}<p class="notice red">{error}</p>{/if}
@@ -89,16 +91,16 @@
 <label>الزبون الموجود<select bind:value={client} disabled={busy}><option value="">اختر الزبون</option>{#each visibleClients as c}<option value={c.id}>{c.full_name} · {c.phone||''}</option>{/each}</select></label>
 {/if}
 <div class="section-title">02 · نوع الطباعة</div>
-<div class="service-grid"><button class:active={service==='dtf'} disabled={busy} on:click={()=>service='dtf'}><b>DTF</b><small>الطباعة على النسيج</small></button><button class:active={service==='uv'} disabled={busy} on:click={()=>service='uv'}><b>UV DTF</b><small>يتطلب ضبط السعر والآلة</small></button></div>
-{#if service==='uv'}<div class="notice">لا يمكن تسجيل UV DTF قبل ضبط تعريفة الخدمة وعرض الفيلم وربط الآلة.</div>{/if}
+<div class="service-grid"><button class:active={service==='dtf'} disabled={busy} on:click={()=>service='dtf'}><b>DTF</b><small>الطباعة على النسيج</small></button>{#each serviceConfigs as cfg (cfg.id)}<button class:active={service===cfg.id} disabled={busy} on:click={()=>service=cfg.id}><b>{cfg.name}</b><small>{cfg.price_per_meter==null?'السعر غير محدد':cfg.price_per_meter+' دج / م'}</small></button>{/each}</div>
+{#if service!=='dtf'}<div class="notice">معاينة المقاسات والسعر فقط. تفعيل الطلبية يتطلب ربط مسار الإنتاج. <a href="#settings">إعدادات الخدمات</a></div>{/if}
 {#if $me?.role==='admin'}<div class="section-title">03 · صور الزبون والمقاسات</div>
 <input bind:this={fileInput} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden on:change={e=>{pickFiles(e.currentTarget.files);e.currentTarget.value=''}}/>
 <button class="upload-zone" disabled={busy} on:click={()=>fileInput.click()} on:dragover|preventDefault on:drop|preventDefault={e=>{if(!busy)pickFiles(e.dataTransfer.files)}}><strong>＋ إضافة عدة صور / سحب وإفلات</strong><small>PNG · JPG · WEBP | 40 MB / image · 40 images</small></button>
 {#each photos as p,i (p.id)}<div class="photo-card"><img src={p.url} alt=""/><div class="photo-info"><div class="row between"><b class="filename">{i+1}. {p.file.name}</b><button class="btn quiet sm" disabled={busy} on:click={()=>removePhoto(p)}>حذف</button></div><div class="photo-fields"><label>العرض (سم)<input inputmode="decimal" value={p.w} disabled={busy} on:input={e=>editPhoto(p,'w',e.currentTarget.value)}/></label><label>الطول (سم)<input inputmode="decimal" value={p.h} disabled={busy} on:input={e=>editPhoto(p,'h',e.currentTarget.value)}/></label><label>الكمية<input inputmode="numeric" value={p.qty} disabled={busy} on:input={e=>editPhoto(p,'qty',e.currentTarget.value)}/></label></div><label class="check"><input type="checkbox" bind:checked={p.lock} disabled={busy}/> الحفاظ على النسبة</label></div></div>{/each}
-{#if photos.length&&!photoValid}<p class="red">تحقق من المقاسات والكميات (2000 نسخة كحد أقصى).</p>{:else if film?.error}<p class="red">إحدى الصور أعرض من الفيلم.</p>{:else if film&&film.length&&service==='dtf'}<div class="film-preview"><div class="row between"><b>ترتيب الصور على الفيلم</b><span>{photos.length} صور · {copies} نسخة</span></div><FilmCanvas result={film} images={imgMeta} height={250}/></div>{/if}
+{#if photos.length&&!photoValid}<p class="red">تحقق من المقاسات والكميات (2000 نسخة كحد أقصى).</p>{:else if film?.error}<p class="red">إحدى الصور أعرض من الفيلم.</p>{:else if film&&film.length}<div class="film-preview"><div class="row between"><b>ترتيب الصور على الفيلم</b><span>{photos.length} صور · {copies} نسخة</span></div><FilmCanvas result={film} images={imgMeta} height={250}/></div>{/if}
 {/if}
 {#if !photos.length}<div class="row"><label style="flex:1">طول التصميم<input inputmode="decimal" bind:value={length} disabled={busy}/></label><label>الوحدة<select bind:value={unit} disabled={busy}><option value="m">متر</option><option value="cm">سم</option></select></label></div>{/if}
-{#if preview}<div class="price-panel"><div><small>الأمتار المحسوبة</small><b>{preview.m} m</b></div><div><small>سعر المتر</small><b>{da(preview.ppm)}</b></div><div><small>المجموع التقديري</small><strong>{da(preview.total)}</strong></div><p>السعر النهائي يحسب في الخادم حسب تعريفة الزبون.</p></div>{/if}
+{#if preview}<div class="price-panel"><div><small>الأمتار المحسوبة</small><b>{preview.m} m</b></div><div><small>سعر المتر</small><b>{da(preview.ppm)}</b></div><div><small>المجموع التقديري</small><strong>{da(preview.total)}</strong></div><p>{service==='dtf'?'السعر النهائي يحسب في الخادم حسب تعريفة الزبون.':'معاينة حسب سعر الخدمة المسجل؛ لا يمكن حفظ الطلبية بعد.'}</p></div>{/if}
 {#if uploadProgress}<p>رفع الصور: {uploadProgress}</p>{/if}
 <label>ملاحظة<textarea maxlength="450" bind:value={note} disabled={busy}></textarea></label>
 <button class="btn" disabled={busy||service!=='dtf'||!(lengthCm>0&&lengthCm<=100000)||(newClient?!validAccount:!client)} on:click={create}>{newClient?'إنشاء الحساب والطلبية':'إنشاء الطلبية'}</button>
