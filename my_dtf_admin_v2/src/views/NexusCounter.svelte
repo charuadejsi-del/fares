@@ -9,6 +9,7 @@
  import {nest} from '../lib/nest.js';
  import FilmCanvas from '../components/FilmCanvas.svelte';
  let clients=[],debts=[],client='',length='',note='',search='',busy=false,error='',selected='',amount='',method='cash',request=null,createRequest=null;
+ let guest=false,guestRequest=null,delivery='pickup',rates=[],communes=[],wilayaCode='',commune='',address='',shipName='',shipPhone='',shipLoading=false,shipSeq=0;
  let newClient=false, fullName='',phone='',email='',password='',showPassword=false,verified=false,clientSearch='',createdAccount='',lastOrder='',unit='m';
  $: visibleClients=clients.filter(c=>!clientSearch.trim()||[c.full_name,c.phone].some(v=>String(v||'').toLowerCase().includes(clientSearch.trim().toLowerCase()))||c.id===client);
  let serviceConfigs=[];
@@ -22,15 +23,15 @@
  $: imgMeta=Object.fromEntries(photos.map((p,i)=>[p.id,{url:p.url,index:i}]));
  $: lengthCm=photos.length?film&&!film.error?Math.ceil(film.length*100-1e-8)/100:NaN:parse(length)*(unit==='m'?100:1);
  $: chosen=clients.find(c=>c.id===client);
- $: preview=serviceCfg&&lengthCm>0&&+serviceCfg.price_per_meter>0&&serviceCfg.min_order_amount!=null?makeQuote(lengthCm,serviceCfg,service==='dtf'&&!newClient?chosen?.special_price:null):null;
+ $: preview=serviceCfg&&lengthCm>0&&+serviceCfg.price_per_meter>0&&serviceCfg.min_order_amount!=null?makeQuote(lengthCm,serviceCfg,service==='dtf'&&!newClient&&!guest?chosen?.special_price:null):null;
  function makeQuote(cm,cfg,special){let m=cm/100;const step=+cfg.meter_rounding_step;if(step>0)m=Math.ceil(m/step-1e-9)*step;const tier=[...(cfg.price_tiers||[])].sort((a,b)=>+b.min_m-+a.min_m).find(t=>+t.min_m<=m+1e-9);const ppm=+(special??tier?.price??cfg.price_per_meter);return {m:Math.round(m*1000)/1000,ppm,total:Math.round(Math.max(m*ppm,+cfg.min_order_amount))};}
  function pickFiles(files){error='';for(const file of Array.from(files||[])){if(photos.length>=40){error='40 صورة كحد أقصى';break;}if(!mimeExt[file.type]||!file.size||file.size>41943040){error='PNG / JPG / WEBP — 40 MB maximum par image';continue;}const p={id:crypto.randomUUID(),file,url:URL.createObjectURL(file),w:'',h:'',qty:'1',ratio:0,lock:true};photos=[...photos,p];const im=new Image();im.onload=()=>{if(!photos.includes(p))return;p.ratio=im.naturalHeight/im.naturalWidth;if(!p.w&&!p.h){p.w='10';p.h=String(Math.max(.01,Math.round(1000*p.ratio)/100));}photos=[...photos];};im.onerror=()=>{removePhoto(p);error='صورة غير صالحة';};im.src=p.url;}}
  function editPhoto(p,key,value){p[key]=value;const v=parse(value);if(p.lock&&p.ratio>0&&v>0){if(key==='w')p.h=String(Math.max(.01,Math.round(v*p.ratio*100)/100));if(key==='h')p.w=String(Math.max(.01,Math.round(v/p.ratio*100)/100));}photos=[...photos];}
  function removePhoto(p){URL.revokeObjectURL(p.url);photos=photos.filter(x=>x!==p);}
  function clearPhotos(){photos.forEach(p=>URL.revokeObjectURL(p.url));photos=[];photoDraft=null;}
  onDestroy(()=>photos.forEach(p=>URL.revokeObjectURL(p.url)));
- async function createWithPhotos(){
- const key=JSON.stringify([client,lengthCm,note.trim(),items]);
+ async function createWithPhotos(ship){
+ const key=JSON.stringify([client,lengthCm,note.trim(),items,ship]);
  if(photoDraft?.key!==key)photoDraft={key,id:crypto.randomUUID(),uploaded:new Set()};
  const d=photoDraft;
  const manifest=[];
@@ -39,9 +40,22 @@
  if(!d.uploaded.has(path)){const {error:e}=await sb.storage.from('dtf-images').upload(path,p.file,{upsert:false,contentType:p.file.type});
  if(e){const {data:list,error:le}=await sb.storage.from('dtf-images').list(prefix,{search:name,limit:20});if(le||!list?.some(x=>x.name===name&&Number(x.metadata?.size)===p.file.size))throw e;}d.uploaded.add(path);}
  manifest.push({storage_path:path,width_cm:it.width_cm,height_cm:it.height_cm,quantity:it.quantity});}
- return await rpc('dtf_nexus_counter_images',{p_request:d.id,p_client:client,p_length_cm:lengthCm,p_note:note.trim(),p_images:manifest});
+ return await rpc('dtf_nexus_counter_fulfillment',{p_request:d.id,p_client:client,p_length_cm:lengthCm,p_note:note.trim(),p_images:manifest,p_delivery:ship});
  }
 
+ $: guestValid=fullName.trim().length>=2&&validPhone(phone);
+ $: rate=rates.find(r=>String(r.wilaya_code)===String(wilayaCode));
+ $: deliveryFee=delivery==='pickup'?0:rate?(delivery==='home'?rate.home:rate.desk):null;
+ $: availableCommunes=communes.filter(c=>delivery!=='stopdesk'||c.has_desk);
+ $: recipient=shipName.trim()||((newClient||guest)?fullName.trim():chosen?.full_name||'');
+ $: recipientPhone=shipPhone.trim()||((newClient||guest)?phone.trim():chosen?.phone||'');
+ $: deliveryValid=delivery==='pickup'||(!shipLoading&&rate&&deliveryFee!=null&&availableCommunes.some(c=>c.name===commune)&&recipient.trim().length>=2&&validPhone(recipientPhone)&&(delivery==='stopdesk'||address.trim()));
+ function validPhone(v){return /^(0|\\+213|00213|213)[567]\\d{8}$/.test(String(v||'').replace(/[\\s().-]/g,''));}
+ function chooseMode(m){newClient=m==='new';guest=m==='guest';client='';shipName='';shipPhone='';if(!guest)guestRequest=null;}
+ function resetDelivery(){delivery='pickup';wilayaCode='';commune='';communes=[];address='';shipName='';shipPhone='';shipSeq++;shipLoading=false;}
+ async function loadRates(){rates=await q(sb.from('dtf_ship_rates').select('wilaya_code,name,home,desk,carrier').eq('carrier','dhd').order('wilaya_code'))||[];}
+ async function loadCommunes(){const seq=++shipSeq;commune='';communes=[];if(!wilayaCode){shipLoading=false;return;}shipLoading=true;try{const rows=await q(sb.from('dtf_ship_communes').select('name,has_desk').eq('carrier','dhd').eq('wilaya_code',Number(wilayaCode)).order('name'));if(seq===shipSeq)communes=rows||[];}catch(e){if(seq===shipSeq)error=errMsg(e);}finally{if(seq===shipSeq)shipLoading=false;}}
+ function deliveryPayload(){return delivery==='pickup'?{mode:'pickup'}:{mode:delivery,carrier:'dhd',wilaya_code:Number(wilayaCode),commune,address:delivery==='home'?address.trim():'',name:recipient,phone:recipientPhone};}
  $: validAccount=fullName.trim().length>=2&&phone.replace(/\D/g,'').length>=9&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())&&password.length>=12&&verified;
  function generatePassword(){password=Array.from(crypto.getRandomValues(new Uint8Array(24)),x=>x.toString(16).padStart(2,'0')).join('')+'!Aa1';showPassword=true;}
  function clearCredentials(){password='';showPassword=false;createdAccount='';}
@@ -49,24 +63,26 @@
  const parse=v=>{const s=decimalText(v);return /^\d+(?:\.\d{1,2})?$/.test(s)?Number(s):NaN};
  $: filtered=debts.filter(o=>String(o.code).includes(search)||o.client.toLowerCase().includes(search.toLowerCase()));
  $: current=debts.find(o=>o.id===selected);
- async function load(){const [a,b]=await Promise.all([q(sb.from('dtf_profiles').select('id,full_name,phone,special_price').eq('role','client').eq('active',true).order('full_name').limit(1000)),rpc('dtf_nexus_client_debts')]);clients=a||[];debts=b||[];}
- async function refresh(){if(busy)return;busy=true;error='';try{await load()}catch(e){error=errMsg(e)}finally{busy=false}}
+ async function load(){const [a,b]=await Promise.all([q(sb.from('dtf_profiles').select('id,full_name,phone,special_price').eq('role','client').eq('active',true).eq('is_guest',false).order('full_name').limit(1000)),rpc('dtf_nexus_client_debts')]);clients=a||[];debts=b||[];}
+ async function refresh(){if(busy)return;busy=true;error='';try{await Promise.all([load(),loadRates()])}catch(e){error=errMsg(e)}finally{busy=false}}
  async function create(){
- if(busy||service!=='dtf'||!(lengthCm>0&&lengthCm<=100000)||(photos.length&&$me?.role!=='admin')||(!newClient&&!client)||(newClient&&(!validAccount||$me?.role!=='admin')))return;
+ if(busy||service!=='dtf'||!(lengthCm>0&&lengthCm<=100000)||(photos.length&&$me?.role!=='admin')||(!newClient&&!guest&&!client)||(newClient&&(!validAccount||$me?.role!=='admin'))||(guest&&!guestValid)||!deliveryValid)return;
  busy=true;error='';lastOrder='';
  try{
- if(!await confirmAction('إنشاء طلبية طباعة للاستلام من الورشة بطول '+lengthCm+' سم؟'+(newClient?' سيتم إنشاء حساب زبون أيضاً.':'')))return;
+ const ship=deliveryPayload();
+ if(!await confirmAction('إنشاء طلبية طباعة بطول '+lengthCm+' سم — '+(delivery==='pickup'?'استلام في الورشة':delivery==='home'?'توصيل إلى المنزل':'استلام من مكتب التوصيل')+'؟'+(newClient?' سيتم إنشاء حساب زبون أيضاً.':'')))return;
+ if(guest){const k=JSON.stringify([fullName.trim(),phone.trim()]);if(guestRequest?.k!==k)guestRequest={k,id:crypto.randomUUID()};client=await rpc('dtf_nexus_counter_guest',{p_id:guestRequest.id,p_name:fullName.trim(),p_phone:phone.trim()});}
  if(newClient){
  const account=await invokeAdmin({full_name:fullName.trim(),phone:phone.trim(),email:email.trim(),password,email_verified:verified},'dtf-nexus-counter-client');
  client=account.id;
  clients=[...clients,{id:client,full_name:fullName.trim(),phone:phone.trim()}].filter((c,i,a)=>a.findIndex(x=>x.id===c.id)===i);
  createdAccount=email.trim();newClient=false;verified=false;fullName='';phone='';email='';showPassword=false;
  }
- const args={p_client:client,p_length_cm:lengthCm,p_note:note.trim()};
+ const args={p_client:client,p_length_cm:lengthCm,p_note:note.trim(),p_images:null,p_delivery:ship};
  const k=JSON.stringify(args);
  if(createRequest?.k!==k)createRequest={k,id:crypto.randomUUID()};
- const id=photos.length?await createWithPhotos():await rpc('dtf_nexus_counter_create_v2',{...args,p_request:createRequest.id});
- createRequest=null;clearPhotos();lastOrder=id;toast('تم إنشاء الطلبية');length='';note='';liveTick.update(n=>n+1);
+ const id=photos.length?await createWithPhotos(ship):await rpc('dtf_nexus_counter_fulfillment',{...args,p_request:createRequest.id});
+ createRequest=null;clearPhotos();if(guest){guest=false;guestRequest=null;client='';fullName='';phone='';}resetDelivery();lastOrder=id;toast('تم إنشاء الطلبية');length='';note='';liveTick.update(n=>n+1);
  if(!createdAccount)openSheet(OrderSheet,{id});
  }catch(e){error=(createdAccount?'تم إنشاء الحساب. تحقق من الطلبية وأعد المحاولة دون إنشاء حساب جديد. ':'')+errMsg(e)}finally{busy=false;uploadProgress=''}
  }
@@ -77,19 +93,29 @@
 <div class="nx" dir="rtl"><NexusHeader title="NEXUS COUNTER" sub="الاستقبال · الطلبيات اليدوية · تسديد الديون" icon="orders" code="COUNTER"><button class="btn quiet" disabled={busy} on:click={refresh}>تحديث</button></NexusHeader>
 {#if error}<p class="notice red">{error}</p>{/if}
 <div class="nx-metrics"><NexusMetric label="الديون الظاهرة (حتى 500 طلبية)" value={da(debts.reduce((s,o)=>s+Number(o.debt),0))}/><NexusMetric label="طلبيات غير مسددة" value={String(debts.length)}/></div>
-<div class="card form"><h3>NEXUS ORDER CENTER · طلبية يدوية للطباعة</h3><div class="section-title">01 · الزبون</div><p class="muted">الطلبية تدخل نفس مسار التصميم والطباعة. السعر حسب إعدادات الزبون. لا تُنشأ خدمة توصيل.</p>
-{#if $me?.role==='admin'}<div class="row wrap"><button class="btn {newClient?'quiet':''}" disabled={busy} on:click={()=>{newClient=false}}>زبون موجود</button><button class="btn {newClient?'':'quiet'}" disabled={busy||!!createdAccount} on:click={()=>{newClient=true;client=''}}>زبون جديد + حساب</button></div>{/if}
-{#if newClient}
+<div class="card form"><h3>NEXUS ORDER CENTER · طلبية يدوية للطباعة</h3><div class="section-title">01 · الزبون</div><p class="muted">الطلبية تدخل نفس مسار التصميم والطباعة. اختر حساب الزبون أو طلبية بدون حساب، ثم طريقة الاستلام.</p>
+<div class="row wrap"><button class="btn {newClient||guest?'quiet':''}" disabled={busy} on:click={()=>chooseMode('existing')}>زبون لديه حساب</button>{#if $me?.role==='admin'}<button class="btn {newClient?'':'quiet'}" disabled={busy||!!createdAccount} on:click={()=>chooseMode('new')}>زبون جديد + حساب</button>{/if}<button class="btn {guest?'':'quiet'}" disabled={busy} on:click={()=>chooseMode('guest')}>زبون بدون حساب</button></div>
+{#if newClient||guest}
 <label>الاسم الكامل<input bind:value={fullName} maxlength="120" disabled={busy} autocomplete="off"/></label>
 <label>الهاتف<input dir="ltr" inputmode="tel" bind:value={phone} maxlength="30" disabled={busy} autocomplete="off"/></label>
-<label>البريد الإلكتروني<input dir="ltr" type="email" bind:value={email} maxlength="254" disabled={busy} autocomplete="off"/></label>
+{#if newClient}<label>البريد الإلكتروني<input dir="ltr" type="email" bind:value={email} maxlength="254" disabled={busy} autocomplete="off"/></label>
 <label>كلمة السر (12 حرفاً على الأقل)<input dir="ltr" type={showPassword?'text':'password'} value={password} on:input={e=>password=e.currentTarget.value} disabled={busy} autocomplete="new-password"/></label>
 <div class="row wrap"><button class="btn quiet" disabled={busy} on:click={generatePassword}>توليد كلمة سر قوية</button><button class="btn quiet" disabled={busy} on:click={()=>showPassword=!showPassword}>{showPassword?'إخفاء':'إظهار'}</button></div>
-<label class="check"><input type="checkbox" bind:checked={verified} disabled={busy}/> تأكدت من ملكية الزبون لهذا البريد وموافقته على إنشاء الحساب. سلّم كلمة السر للزبون مباشرة وبشكل آمن.</label>
+<label class="check"><input type="checkbox" bind:checked={verified} disabled={busy}/> تأكدت من ملكية الزبون لهذا البريد وموافقته على إنشاء الحساب. سلّم كلمة السر للزبون مباشرة وبشكل آمن.</label>{:else}<p class="muted">يُحفظ الاسم والهاتف فقط دون إنشاء حساب دخول.</p>{/if}
 {:else}
 <label>البحث عن الزبون<input placeholder="الاسم أو الهاتف" bind:value={clientSearch} disabled={busy}/></label>
 <label>الزبون الموجود<select bind:value={client} disabled={busy}><option value="">اختر الزبون</option>{#each visibleClients as c}<option value={c.id}>{c.full_name} · {c.phone||''}</option>{/each}</select></label>
 {/if}
+<div class="section-title">طريقة الاستلام</div>
+<div class="row wrap">{#each [['pickup','استلام في الورشة'],['home','توصيل إلى المنزل'],['stopdesk','استلام من مكتب التوصيل']] as m}<button class="btn {delivery===m[0]?'':'quiet'}" disabled={busy} on:click={()=>{delivery=m[0];if(!availableCommunes.some(c=>c.name===commune))commune='';}}>{m[1]}</button>{/each}</div>
+{#if delivery!=='pickup'}
+<label>اسم المستلم<input bind:value={shipName} placeholder={recipient} maxlength="120" disabled={busy}/></label>
+<label>هاتف المستلم<input bind:value={shipPhone} placeholder={recipientPhone} inputmode="tel" dir="ltr" disabled={busy}/></label>
+<label>الولاية<select bind:value={wilayaCode} on:change={loadCommunes} disabled={busy}><option value="">اختر الولاية</option>{#each rates as r}<option value={String(r.wilaya_code)}>{r.wilaya_code} · {r.name}</option>{/each}</select></label>
+<label>البلدية<select bind:value={commune} disabled={busy||shipLoading||!wilayaCode}><option value="">{shipLoading?'تحميل…':'اختر البلدية'}</option>{#each availableCommunes as c}<option value={c.name}>{c.name}</option>{/each}</select></label>
+{#if delivery==='home'}<label>العنوان الكامل<input bind:value={address} maxlength="250" disabled={busy}/></label>{/if}
+<p>{deliveryFee==null?'اختر ولاية ذات تعريفة توصيل متاحة':'مصاريف التوصيل: '+da(deliveryFee)}</p>
+{:else}<p class="muted">استلام في الورشة — دون مصاريف التوصيل.</p>{/if}
 <div class="section-title">02 · نوع الطباعة</div>
 <div class="service-grid"><button class:active={service==='dtf'} disabled={busy} on:click={()=>service='dtf'}><b>DTF</b><small>الطباعة على النسيج</small></button>{#each serviceConfigs as cfg (cfg.id)}<button class:active={service===cfg.id} disabled={busy} on:click={()=>service=cfg.id}><b>{cfg.name}</b><small>{cfg.price_per_meter==null?'السعر غير محدد':cfg.price_per_meter+' دج / م'}</small></button>{/each}</div>
 {#if service!=='dtf'}<div class="notice">معاينة المقاسات والسعر فقط. تفعيل الطلبية يتطلب ربط مسار الإنتاج. <a href="#settings">إعدادات الخدمات</a></div>{/if}
@@ -100,10 +126,10 @@
 {#if photos.length&&!photoValid}<p class="red">تحقق من المقاسات والكميات (2000 نسخة كحد أقصى).</p>{:else if film?.error}<p class="red">إحدى الصور أعرض من الفيلم.</p>{:else if film&&film.length}<div class="film-preview"><div class="row between"><b>ترتيب الصور على الفيلم</b><span>{photos.length} صور · {copies} نسخة</span></div><FilmCanvas result={film} images={imgMeta} height={250}/></div>{/if}
 {/if}
 {#if !photos.length}<div class="row"><label style="flex:1">طول التصميم<input inputmode="decimal" bind:value={length} disabled={busy}/></label><label>الوحدة<select bind:value={unit} disabled={busy}><option value="m">متر</option><option value="cm">سم</option></select></label></div>{/if}
-{#if preview}<div class="price-panel"><div><small>الأمتار المحسوبة</small><b>{preview.m} m</b></div><div><small>سعر المتر</small><b>{da(preview.ppm)}</b></div><div><small>المجموع التقديري</small><strong>{da(preview.total)}</strong></div><p>{service==='dtf'?'السعر النهائي يحسب في الخادم حسب تعريفة الزبون.':'معاينة حسب سعر الخدمة المسجل؛ لا يمكن حفظ الطلبية بعد.'}</p></div>{/if}
+{#if preview}<div class="price-panel"><div><small>الأمتار المحسوبة</small><b>{preview.m} m</b></div><div><small>سعر المتر</small><b>{da(preview.ppm)}</b></div><div><small>المجموع التقديري مع التوصيل</small><strong>{deliveryFee==null?'—':da(preview.total+Number(deliveryFee))}</strong></div><p>{service==='dtf'?'السعر النهائي يحسب في الخادم حسب تعريفة الزبون.':'معاينة حسب سعر الخدمة المسجل؛ لا يمكن حفظ الطلبية بعد.'}</p></div>{/if}
 {#if uploadProgress}<p>رفع الصور: {uploadProgress}</p>{/if}
 <label>ملاحظة<textarea maxlength="450" bind:value={note} disabled={busy}></textarea></label>
-<button class="btn" disabled={busy||service!=='dtf'||!(lengthCm>0&&lengthCm<=100000)||(newClient?!validAccount:!client)} on:click={create}>{newClient?'إنشاء الحساب والطلبية':'إنشاء الطلبية'}</button>
+<button class="btn" disabled={busy||service!=='dtf'||!(lengthCm>0&&lengthCm<=100000)||(newClient?!validAccount:guest?!guestValid:!client)||!deliveryValid} on:click={create}>{newClient?'إنشاء الحساب والطلبية':'إنشاء الطلبية'}</button>
 {#if createdAccount}<div class="notice"><b>تم إنشاء حساب الزبون: {createdAccount}</b><p>سلّم بيانات الدخول مباشرة للزبون. لا يتم إرسال كلمة السر بالبريد.</p>{#if showPassword}<p class="ltr">{password}</p>{/if}<div class="row wrap"><button class="btn quiet" on:click={()=>showPassword=!showPassword}>{showPassword?'إخفاء كلمة السر':'إظهار كلمة السر'}</button><button class="btn quiet" on:click={clearCredentials}>تم التسليم — مسح كلمة السر</button></div></div>{/if}
 {#if lastOrder}<button class="btn ok" on:click={()=>openSheet(OrderSheet,{id:lastOrder})}>فتح الطلبية</button>{/if}
 </div>
