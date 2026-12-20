@@ -2,9 +2,9 @@
   import { CONFIG } from './config.js';
   import { askNotify, notify } from './lib/notify.js';
   import { onMount } from 'svelte';
-  import { sb, rpc, q, errMsg } from './lib/sb.js';
+  import { sb, rpc, q, errMsg, signOutDevice } from './lib/sb.js';
   import { startCollectorRelay } from './lib/collector.js';
-  import { me, settings, staff, shift, badges, liveTick, tv, toast, openModal, closeSheet, isMgr, loadBoard } from './lib/store.js';
+  import { me, settings, staff, shift, badges, liveTick, tv, toast, openModal, closeModal, closeSheet, isMgr, loadBoard } from './lib/store.js';
   import { ROLE, time, dur, minsSince } from './lib/fmt.js';
   import Toast from './components/Toast.svelte';
   import Overlays from './components/Overlays.svelte';
@@ -38,7 +38,8 @@
 
   // Écrans : login | pinSetup | pinConfirm | clockIn | app | bye
   let stage = 'loading';
-  let loginErr = '';
+  let loginErr = '', loginNotice = '', leaving = false;
+  try { loginNotice = sessionStorage.getItem('mydtf.logout.notice') || ''; sessionStorage.removeItem('mydtf.logout.notice'); } catch (_) {}
   let email = '', password = '', busy = false;
   let pinErr = '', firstPin = '';
   let pad;
@@ -101,7 +102,7 @@
   }
 
   async function login() {
-    busy = true; loginErr = '';
+    busy = true; loginErr = ''; loginNotice = '';
     const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
     busy = false;
     if (error) { loginErr = errMsg(error); return; }
@@ -175,13 +176,31 @@
     const d = new Date(now); d.setHours(h, mn - 15, 0, 0);
     return now >= +d;
   })();
-  function beforeUnload(e) { if ($shift?.since) { e.preventDefault(); e.returnValue = ''; } }
+  function beforeUnload(e) { if ($shift?.since && !leaving) { e.preventDefault(); e.returnValue = ''; } }
 
-  async function logout() {
-    if ($shift?.since && !confirm('لم تسجّل خروجك من العمل بعد. هل تريد الخروج من الحساب دون تسجيل الخروج؟')) return;
-    await sb.auth.signOut(); location.hash = ''; location.reload();
+  async function logout({ force = false, notice = '' } = {}) {
+    if (leaving) return;
+    if (!force && $shift?.since && !confirm('لم تسجّل خروجك من العمل بعد. هل تريد الخروج من الحساب دون تسجيل الخروج؟')) return;
+    leaving = true;
+    channel?.unsubscribe(); clearInterval(beat); clearInterval(pxBeat); clearTimeout(bt);
+    closeSheet(); closeModal(); palOpen = false; bellOpen = false; moreOpen = false;
+    stage = 'loading';
+    try {
+      const result = await signOutDevice();
+      if (!result.serverRevoked) notice = (notice ? notice + ' — ' : '') + 'تم الخروج من هذا الجهاز، لكن تعذّر تأكيد إلغاء الجلسة على الخادم';
+      try { if (notice) sessionStorage.setItem('mydtf.logout.notice', notice); } catch (_) {}
+      shift.set(null); me.set(null); password = ''; email = ''; firstPin = '';
+      location.hash = ''; location.reload();
+    } catch (_) {
+      // Do not display the previous account or pretend the logout succeeded.
+      leaving = false; stage = 'logoutBlocked';
+    }
   }
-  function bye(e) { stage = 'bye'; byeInfo = e.detail; channel?.unsubscribe(); clearInterval(beat); clearInterval(pxBeat); }
+  function bye(e) {
+    byeInfo = e.detail;
+    const notice = 'سُجّل خروجك من العمل على الساعة ' + time(byeInfo?.clock_out);
+    logout({ force: true, notice });
+  }
   let byeInfo = null;
   let moreOpen = false;
 
@@ -210,7 +229,7 @@
   }
 </script>
 
-<svelte:window on:mydtfsessionlost={() => { if (stage === 'app') { loginErr = 'انتهت جلستك — أعد الدخول بحسابك'; channel?.unsubscribe(); clearInterval(pxBeat); clearInterval(beat); stage = 'login'; } }} on:mydtfhealed={() => liveTick.update(n => n + 1)} on:hashchange={syncRoute} on:beforeunload={beforeUnload} on:keydown={keys} />
+<svelte:window on:mydtfsessionlost={() => { if (['app','clockIn','pinSetup','pinConfirm'].includes(stage)) logout({ force: true, notice: 'انتهت جلستك — أعد الدخول بحسابك. لم يُغيّر سجل الحضور إلا بعد تأكيد الخادم.' }); }} on:mydtfhealed={() => liveTick.update(n => n + 1)} on:hashchange={syncRoute} on:beforeunload={beforeUnload} on:keydown={keys} />
 
 {#if stage === 'loading'}
   <div class="center"><div class="spinner"></div></div>
@@ -225,15 +244,16 @@
       <input id="em" type="email" dir="ltr" autocomplete="username" required bind:value={email} />
       <label for="pw">كلمة السر</label>
       <input id="pw" type="password" dir="ltr" autocomplete="current-password" required bind:value={password} />
+      {#if loginNotice}<p class="muted small" role="status">{loginNotice}</p>{/if}
       <p class="red small err">{loginErr}</p>
       <button class="btn lg block" disabled={busy}>{busy ? '...' : 'دخول'}</button>
     </form>
   </div>
 
 {:else if stage === 'pinSetup'}
-  <div class="center"><PinPad bind:this={pad} title="اختر رمزك السري" subtitle="من 4 إلى 6 أرقام، تستعمله كل يوم عند الدخول وعند الخروج" error={pinErr} initial={firstName[0]} on:submit={onPinSetup} /></div>
+  <div class="center"><PinPad bind:this={pad} title="اختر رمزك السري" subtitle="من 4 إلى 6 أرقام، تستعمله كل يوم عند الدخول وعند الخروج" error={pinErr} initial={firstName[0]} on:submit={onPinSetup}><button class="btn quiet sm" on:click={logout}>الخروج من الحساب</button></PinPad></div>
 {:else if stage === 'pinConfirm'}
-  <div class="center"><PinPad bind:this={pad} title="أعد كتابة الرمز للتأكيد" initial={firstName[0]} on:submit={onPinConfirm} /></div>
+  <div class="center"><PinPad bind:this={pad} title="أعد كتابة الرمز للتأكيد" initial={firstName[0]} on:submit={onPinConfirm}><button class="btn quiet sm" on:click={logout}>الخروج من الحساب</button></PinPad></div>
 {:else if stage === 'clockIn'}
   <div class="center">
     <PinPad bind:this={pad} title="{greeting} {firstName}" subtitle="أدخل رمزك السري لتسجيل بداية العمل" initial={firstName[0]} on:submit={onClockIn}>
@@ -241,11 +261,11 @@
     </PinPad>
   </div>
 
-{:else if stage === 'bye'}
+{:else if stage === 'logoutBlocked'}
   <div class="center"><div class="card auth">
-    <h2>إلى اللقاء {firstName}</h2>
-    <p class="muted" style="margin:8px 0 18px">سُجّل خروجك على الساعة {time(byeInfo?.clock_out)} · مدّة العمل اليوم {dur((new Date(byeInfo?.clock_out) - new Date(byeInfo?.clock_in)) / 60000)}</p>
-    <button class="btn block" on:click={() => location.reload()}>دخول جديد</button>
+    <h2>تعذّر إغلاق الجلسة</h2>
+    <p class="muted" style="margin:8px 0 18px">تم حجب واجهة الحساب السابق. حاول تسجيل الخروج مجددًا.</p>
+    <button class="btn block" on:click={() => logout({ force: true })}>إعادة محاولة تسجيل الخروج</button>
   </div></div>
 
 {:else}
