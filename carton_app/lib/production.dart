@@ -18,7 +18,7 @@ const Map<Stage, String> stageAr = {
   Stage.delivery: 'التسليم',
 };
 
-bool hasAccessories(BoxSpec s) => s.magnets + s.hinges + s.wheels + s.clasps + s.handles > 0;
+bool hasAccessories(BoxSpec s) => s.magnets + s.hinges + s.wheels + s.clasps + s.handles + s.ribbon > 0;
 
 List<Stage> stagesFor(BoxSpec s) => [
       Stage.cutBoard,
@@ -116,6 +116,7 @@ const Map<String, (String, String)> stockItems = {
   'wheel': ('عجلات', 'قطعة'),
   'clasp': ('أقفال', 'قطعة'),
   'handle': ('مقابض', 'قطعة'),
+  'ribbon': ('شريط السحب', 'قطعة'),
 };
 
 /// Besoins en stock d'une commande (feuilles d'après le plan de découpe).
@@ -133,6 +134,7 @@ Map<String, double> stockNeeds(BoxSpec s, int qty, List<CutPlan> plans) {
   add('wheel', s.wheels);
   add('clasp', s.clasps);
   add('handle', s.handles);
+  add('ribbon', s.ribbon);
   return n;
 }
 

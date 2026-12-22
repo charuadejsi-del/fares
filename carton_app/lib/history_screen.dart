@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app_state.dart';
+import 'theme.dart';
 import 'models.dart';
 
 class HistoryScreen extends StatelessWidget {
@@ -14,7 +15,7 @@ class HistoryScreen extends StatelessWidget {
       return const Center(
         child: Padding(
           padding: EdgeInsets.all(24),
-          child: Text('لا يوجد devis بعد.\nكل devis تنشئه يُحفظ هنا تلقائياً.', textAlign: TextAlign.center),
+          child: Text('لا توجد عروض أسعار بعد.\nكل عرض تنشئه يُحفظ هنا، ويمكنك فتحه من جديد.', textAlign: TextAlign.center),
         ),
       );
     }
@@ -28,13 +29,13 @@ class HistoryScreen extends StatelessWidget {
           title: Text(r.client.isEmpty ? 'بدون اسم' : r.client),
           subtitle: Text('${r.summary}\n${r.number} • ${two(r.date.day)}/${two(r.date.month)}/${r.date.year} • ${r.qty} قطعة'),
           isThreeLine: true,
-          trailing: Text('${fmtDA(r.total)} دج', style: const TextStyle(fontWeight: FontWeight.bold)),
+          trailing: Text('${fmtDA(r.total)} دج', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.copperSoft)),
           onTap: () => state.openSpec(BoxSpec.fromMap(r.spec)),
           onLongPress: () async {
             final ok = await showDialog<bool>(
               context: ctx,
               builder: (c) => AlertDialog(
-                title: const Text('حذف هذا الـ devis من السجل؟'),
+                title: const Text('حذف هذا العرض من السجل؟'),
                 actions: [
                   TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('إلغاء')),
                   FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('حذف')),

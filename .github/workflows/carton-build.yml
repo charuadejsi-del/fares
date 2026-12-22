@@ -39,6 +39,8 @@ jobs:
           rm -f test/widget_test.dart
       - name: Nom de l'application
         run: sed -i 's|android:label="[^"]*"|android:label="Carton 3D"|' android/app/src/main/AndroidManifest.xml
+      - name: Icône de l'application
+        run: cp -r branding/mipmap-* android/app/src/main/res/
       - name: Désactiver lintVital
         run: |
           F=android/build.gradle.kts; [ -f $F ] || F=android/build.gradle
@@ -50,22 +52,22 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test
-      - run: flutter build apk --release --build-name=1.1.${{ github.run_number }} --build-number=${{ github.run_number }}
+      - run: flutter build apk --release --build-name=2.0.${{ github.run_number }} --build-number=${{ github.run_number }}
       - name: Renommer l'APK
-        run: cp build/app/outputs/flutter-apk/app-release.apk Carton3D-v1.1.${{ github.run_number }}.apk
+        run: cp build/app/outputs/flutter-apk/app-release.apk Carton3D-v2.0.${{ github.run_number }}.apk
       - uses: actions/upload-artifact@v4
         with:
           name: carton-3d-apk
-          path: carton_app/Carton3D-v1.1.${{ github.run_number }}.apk
+          path: carton_app/Carton3D-v2.0.${{ github.run_number }}.apk
       - name: Release GitHub
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: carton3d-v1.1.${{ github.run_number }}
-          name: Carton 3D v1.1.${{ github.run_number }}
+          tag_name: carton3d-v2.0.${{ github.run_number }}
+          name: Carton 3D v2.0.${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           make_latest: false
           body: Carton 3D — Android (APK) et Windows 10/11 (installateur + version portable). Branche app-carton-3d.
-          files: carton_app/Carton3D-v1.1.${{ github.run_number }}.apk
+          files: carton_app/Carton3D-v2.0.${{ github.run_number }}.apk
 
   windows:
     needs: android
@@ -96,21 +98,22 @@ jobs:
           # webview_windows utilise encore <experimental/coroutine> (refusé par défaut par MSVC récent).
           sed -i '/^project(/a add_compile_definitions(_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)' windows/CMakeLists.txt
           grep -n "SILENCE" windows/CMakeLists.txt
+          cp branding/app_icon.ico windows/runner/resources/app_icon.ico
       - run: flutter pub get
       - name: flutter build windows
-        run: flutter build windows --release --build-name=1.1.${{ github.run_number }} --build-number=${{ github.run_number }}
+        run: flutter build windows --release --build-name=2.0.${{ github.run_number }} --build-number=${{ github.run_number }}
       - name: Bibliothèques Visual C++ à côté du programme
         shell: pwsh
         run: |
           $rel = "build/windows/x64/runner/Release"
           foreach ($d in "msvcp140.dll","vcruntime140.dll","vcruntime140_1.dll") { Copy-Item "C:/Windows/System32/$d" $rel -ErrorAction SilentlyContinue }
-          Compress-Archive -Path "$rel/*" -DestinationPath "Carton3D-Windows-portable-v1.1.${{ github.run_number }}.zip"
+          Compress-Archive -Path "$rel/*" -DestinationPath "Carton3D-Windows-portable-v2.0.${{ github.run_number }}.zip"
       - name: Installateur (Inno Setup)
         shell: pwsh
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
-          & $iscc "/DAppVersion=1.1.${{ github.run_number }}" installer\carton.iss
+          & $iscc "/DAppVersion=2.0.${{ github.run_number }}" installer\carton.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
@@ -121,7 +124,7 @@ jobs:
       - name: Ajouter à la release GitHub
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: carton3d-v1.1.${{ github.run_number }}
+          tag_name: carton3d-v2.0.${{ github.run_number }}
           make_latest: false
           files: |
             carton_app/build/installer/*.exe

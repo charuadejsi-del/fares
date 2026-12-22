@@ -6,6 +6,7 @@ import 'history_screen.dart';
 import 'orders_screen.dart';
 import 'settings_screen.dart';
 import 'stock_screen.dart';
+import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,10 +24,7 @@ class CartonApp extends StatelessWidget {
     return MaterialApp(
       title: 'Carton 3D',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorSchemeSeed: const Color(0xFFB8860B),
-        useMaterial3: true,
-      ),
+      theme: buildTheme(),
       builder: (context, child) => Directionality(textDirection: TextDirection.rtl, child: child!),
       home: ListenableBuilder(
         listenable: state,
@@ -40,7 +38,7 @@ class HomePage extends StatelessWidget {
   final AppState state;
   const HomePage({super.key, required this.state});
 
-  static const _titles = ['محاكي العلب 3D', 'الطلبيات والإنتاج', 'المخزون', 'سجل الـ devis', 'الأسعار والإعدادات'];
+  static const _titles = ['محاكي العلب 3D', 'الطلبيات والإنتاج', 'المخزون', 'سجل العروض', 'الأسعار والإعدادات'];
 
   @override
   Widget build(BuildContext context) {
@@ -53,10 +51,10 @@ class HomePage extends StatelessWidget {
     ];
     const dest = [
       (Icons.view_in_ar, 'التصميم'),
-      (Icons.precision_manufacturing, 'الإنتاج'),
-      (Icons.inventory, 'المخزون'),
+      (Icons.precision_manufacturing_outlined, 'الإنتاج'),
+      (Icons.inventory_2_outlined, 'المخزون'),
       (Icons.history, 'السجل'),
-      (Icons.settings, 'الإعدادات'),
+      (Icons.tune, 'الإعدادات'),
     ];
     final body = IndexedStack(index: state.tab, children: pages);
     if (MediaQuery.of(context).size.width >= 900) {
@@ -71,7 +69,6 @@ class HomePage extends StatelessWidget {
               for (final d in dest) NavigationRailDestination(icon: Icon(d.$1), label: Text(d.$2)),
             ],
           ),
-          const VerticalDivider(width: 1),
           Expanded(child: body),
         ]),
       );

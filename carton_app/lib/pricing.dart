@@ -18,8 +18,13 @@ const double kTab = 1.5; // rabat d'angle
 class Tray {
   final String name;
   final double l, w, h;
-  const Tray(this.name, this.l, this.w, this.h);
+  final bool lined; // reçoit la doublure intérieure
+  const Tray(this.name, this.l, this.w, this.h, {this.lined = true});
 }
+
+/// Jeu total entre une boîte et celle qui coulisse dessus (papier compris).
+/// Les tissus et le simili sont plus épais que le papier.
+double slip(BoxSpec s) => (s.coverKey == 'cover_velvet' || s.coverKey == 'cover_leather') ? 0.6 : 0.4;
 
 List<Tray> traysFor(BoxSpec s) {
   final t = boardOf(s.boardKey).thickness;
@@ -28,16 +33,36 @@ List<Tray> traysFor(BoxSpec s) {
       return [Tray('العلبة', s.l, s.w, s.h)];
     case BoxModel.lidBase:
       final hl = s.lidH.clamp(0.5, s.h + 0.3).toDouble();
-      return [Tray('القاعدة', s.l, s.w, s.h), Tray('الغطاء', s.l + 2 * t + 0.3, s.w + 2 * t + 0.3, hl)];
+      return [Tray('القاعدة', s.l, s.w, s.h), Tray('الغطاء', s.l + 2 * t + slip(s) - 0.1, s.w + 2 * t + slip(s) - 0.1, hl)];
     case BoxModel.suitcase:
       return [Tray('النصف الخلفي', s.l, s.h, s.w / 2), Tray('النصف الأمامي', s.l, s.h, s.w / 2)];
+    case BoxModel.drawer:
+      // Le fourreau est une boîte profonde montée sur son dos : sa « hauteur » est la profondeur.
+      return [
+        Tray('الدرج', s.l, s.w, s.h),
+        Tray('الغلاف المنزلق', s.l + 2 * t + slip(s), s.h + t + slip(s) - 0.1, s.w + 2 * t + 0.1, lined: false),
+      ];
+    case BoxModel.shoulder:
+      // Fond et couvercle de même taille ; la gorge dépasse et guide le couvercle.
+      final lp = s.l + 2 * t + slip(s) - 0.1, wp = s.w + 2 * t + slip(s) - 0.1;
+      final hl = s.lidH.clamp(1.0, s.h < 3 ? 1.0 : s.h - 1).toDouble();
+      final hb = s.h + t - hl + 0.1;
+      final out = (hl - 0.4) < 2 ? (hl - 0.4) : 2.0; // partie visible de la gorge
+      return [
+        Tray('القاعدة', lp, wp, hb, lined: false),
+        Tray('الرقبة الداخلية', s.l, s.w, hb - t + out),
+        Tray('الغطاء', lp, wp, hl),
+      ];
   }
 }
 
 /// Dimensions du boîtier extérieur du coffret aimanté.
+/// Le dos + ses deux charnières doivent faire juste la hauteur de la boîte
+/// (tray + base + couvercle + 2 mm), sinon le couvercle reste en l'air.
 ({double lc, double wc, double hc, double g}) caseDims(BoxSpec s) {
   final t = boardOf(s.boardKey).thickness;
-  return (lc: s.l + 2 * t + 0.6, wc: s.w + 2 * t + 0.6, hc: s.h + 3 * t + 0.3, g: 2 * t + 0.3);
+  final g = 2 * t + 0.15;
+  return (lc: s.l + 2 * t + 0.6, wc: s.w + 2 * t + 0.2, hc: s.h + 3 * t + 0.35 - g, g: g);
 }
 
 List<Panel> panelsFor(BoxSpec s) {
@@ -46,9 +71,9 @@ List<Panel> panelsFor(BoxSpec s) {
   final multi = trays.length > 1;
   final out = <Panel>[
     for (final tr in trays) ...[
-      Panel(multi ? '${tr.name}: القاعدة' : 'القاعدة', tr.l, tr.w, 1, lined: true),
-      Panel(multi ? '${tr.name}: جدار طويل' : 'جدار طويل', tr.l + 2 * t, tr.h + t, 2, lined: true),
-      Panel(multi ? '${tr.name}: جدار قصير' : 'جدار قصير', tr.w, tr.h + t, 2, lined: true),
+      Panel(multi ? '${tr.name}: القاعدة' : 'القاعدة', tr.l, tr.w, 1, lined: tr.lined),
+      Panel(multi ? '${tr.name}: جدار طويل' : 'جدار طويل', tr.l + 2 * t, tr.h + t, 2, lined: tr.lined),
+      Panel(multi ? '${tr.name}: جدار قصير' : 'جدار قصير', tr.w, tr.h + t, 2, lined: tr.lined),
     ],
   ];
   if (s.model == BoxModel.magnetic) {
@@ -176,7 +201,8 @@ Quote computeQuote(BoxSpec s, Prices p) {
       s.hinges * p['hinge'] +
       s.wheels * p['wheel'] +
       s.clasps * p['clasp'] +
-      s.handles * p['handle'];
+      s.handles * p['handle'] +
+      s.ribbon * p['ribbon'];
 
   final labor = p['labor_${s.model.name}'];
 

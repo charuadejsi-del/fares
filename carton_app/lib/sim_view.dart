@@ -11,12 +11,15 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_windows/webview_windows.dart' as win;
 
 import 'models.dart';
+import 'pricing.dart';
 import 'production.dart';
 
 /// Données envoyées au moteur 3D (assets/sim/sim.js).
 Map<String, dynamic> simPayload(BoxSpec s, Prices p, {Map<String, int>? counts}) => {
       ...s.toMap(),
       't': boardOf(s.boardKey).thickness,
+      'trays': [for (final t in traysFor(s)) {'l': t.l, 'w': t.w, 'h': t.h}],
+      'cs': _cs(s),
       'sheets': {
         'board': [p['sheet_board_w'], p['sheet_board_h']],
         'cover': [p['sheet_cover_w'], p['sheet_cover_h']],
@@ -24,6 +27,11 @@ Map<String, dynamic> simPayload(BoxSpec s, Prices p, {Map<String, int>? counts})
       },
       'counts': counts,
     };
+
+Map<String, double> _cs(BoxSpec s) {
+  final c = caseDims(s);
+  return {'lc': c.lc, 'wc': c.wc, 'hc': c.hc, 'g': c.g};
+}
 
 /// Nombre de feuilles par matière pour toute la commande (d'après le plan de découpe).
 Map<String, int> sheetCounts(List<CutPlan> plans) {
@@ -85,7 +93,7 @@ class SimViewState extends State<SimView> {
     } else {
       _c = WebViewController()
         ..setJavaScriptMode(JavaScriptMode.unrestricted)
-        ..setBackgroundColor(const Color(0xFFE9E4DC))
+        ..setBackgroundColor(const Color(0xFF17191D))
         ..setNavigationDelegate(NavigationDelegate(onPageFinished: (_) => _init()))
         ..loadFlutterAsset('assets/sim/index.html');
     }
@@ -96,7 +104,7 @@ class SimViewState extends State<SimView> {
     _w = c;
     try {
       await c.initialize();
-      await c.setBackgroundColor(const Color(0xFFE9E4DC));
+      await c.setBackgroundColor(const Color(0xFF17191D));
       await c.setPopupWindowPolicy(win.WebviewPopupWindowPolicy.deny);
       _sub = c.loadingState.listen((st) {
         if (st == win.LoadingState.navigationCompleted) _init();
@@ -230,10 +238,13 @@ class _SimulatorScreenState extends State<SimulatorScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        appBar: AppBar(title: Text('محاكي التصنيع — ${modelAr[s.model]}')),
+        appBar: AppBar(title: Text('تصنيع ${modelAr[s.model]}')),
         body: !_loaded
             ? const Center(child: CircularProgressIndicator())
-            : SimView(spec: s, prices: widget.prices, mode: 'sim', start: widget.start, counts: _counts),
+            : SafeArea(
+                top: false,
+                child: SimView(spec: s, prices: widget.prices, mode: 'sim', start: widget.start, counts: _counts),
+              ),
       ),
     );
   }

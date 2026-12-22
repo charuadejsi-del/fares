@@ -26,7 +26,7 @@ String designation(BoxSpec s) {
     '${modelFr[s.model]} - ${fmtNum(s.l)} x ${fmtNum(s.w)} x ${fmtNum(s.h)} cm (dimensions intérieures)',
     'Structure ${boardOf(s.boardKey).fr}, habillage ${coverOf(s.coverKey).fr}',
     if (s.lining) 'Intérieur doublé',
-    if (s.model == BoxModel.lidBase) 'Hauteur du couvercle : ${fmtNum(s.lidH)} cm',
+    if (s.model == BoxModel.lidBase || s.model == BoxModel.shoulder) 'Hauteur du couvercle : ${fmtNum(s.lidH)} cm',
     if (s.foamCut != FoamCut.none) '${foamCutFr[s.foamCut]} (épaisseur ${fmtNum(s.foamThk)} cm)',
     if (s.finish != Finish.none) finishFr[s.finish]!,
   ];
@@ -36,6 +36,7 @@ String designation(BoxSpec s) {
     if (s.wheels > 0) '${s.wheels} roue(s)',
     if (s.clasps > 0) '${s.clasps} fermoir(s)',
     if (s.handles > 0) '${s.handles} poignée(s)',
+    if (s.ribbon > 0) 'ruban de tirage',
   ];
   if (acc.isNotEmpty) parts.add('Accessoires : ${acc.join(', ')}');
   return parts.join('\n');
@@ -62,7 +63,8 @@ Future<Uint8List> buildQuotePdf({
     ),
   );
 
-  const accent = PdfColor.fromInt(0xFF1F2937);
+  const accent = PdfColor.fromInt(0xFF1B1E22);
+  const copper = PdfColor.fromInt(0xFFC25A1E);
   final unit = quote.unitPrice.roundToDouble();
   String two(int v) => v.toString().padLeft(2, '0');
   final dateStr = '${two(date.day)}/${two(date.month)}/${date.year}';
@@ -96,7 +98,7 @@ Future<Uint8List> buildQuotePdf({
               ]),
               pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
                 pw.Text('DEVIS',
-                    style: pw.TextStyle(fontSize: 26, fontWeight: pw.FontWeight.bold, color: accent)),
+                    style: pw.TextStyle(fontSize: 26, fontWeight: pw.FontWeight.bold, color: copper)),
                 pw.Text('N° $number', style: const pw.TextStyle(fontSize: 10)),
                 pw.Text('Date : $dateStr', style: const pw.TextStyle(fontSize: 10)),
                 pw.Text('Validité : 15 jours', style: const pw.TextStyle(fontSize: 10)),
@@ -164,9 +166,9 @@ Future<Uint8List> buildQuotePdf({
             alignment: pw.Alignment.centerRight,
             child: pw.Container(
               padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              color: PdfColors.grey200,
+              color: copper,
               child: pw.Text('TOTAL : ${fmtDA(quote.total)} DA',
-                  style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
+                  style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold, color: PdfColors.white)),
             ),
           ),
           pw.SizedBox(height: 16),

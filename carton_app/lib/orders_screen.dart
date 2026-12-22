@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'app_state.dart';
+import 'theme.dart';
 import 'dxf.dart';
 import 'models.dart';
 import 'nesting.dart';
@@ -24,12 +25,12 @@ String fmtDate(DateTime? d) {
 }
 
 Color statusColor(Order o) => o.delivered
-    ? Colors.green
+    ? C.ok
     : o.late
-        ? Colors.red
+        ? C.bad
         : o.started
-            ? Colors.orange
-            : Colors.blueGrey;
+            ? C.copperSoft
+            : C.muted;
 
 class OrdersScreen extends StatefulWidget {
   final AppState state;
@@ -59,10 +60,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
           child: Row(children: [
-            _stat('جارية', active.length, Colors.orange),
-            _stat('متأخرة', late, Colors.red),
-            _stat('هذا الأسبوع', week, Colors.blue),
-            _stat('مسلّمة', all.length - active.length, Colors.green),
+            _stat('جارية', active.length, C.copperSoft),
+            _stat('متأخرة', late, C.bad),
+            _stat('هذا الأسبوع', week, C.info),
+            _stat('مسلّمة', all.length - active.length, C.ok),
           ]),
         ),
         Padding(
@@ -94,7 +95,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     final b = o.box;
                     final cur = o.current;
                     return Card(
-                      margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                      margin: const EdgeInsets.fromLTRB(16, 5, 16, 5),
                       child: InkWell(
                         onTap: () => Navigator.of(context).push(MaterialPageRoute(
                             builder: (_) => OrderDetailScreen(state: widget.state, order: o))),
@@ -109,8 +110,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
                                       style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                                 ),
                                 Chip(
-                                  label: Text(o.status, style: const TextStyle(color: Colors.white, fontSize: 12)),
+                                  label: Text(o.status, style: const TextStyle(fontWeight: FontWeight.w700, color: C.ink, fontSize: 12)),
                                   backgroundColor: statusColor(o),
+                                  side: BorderSide.none,
                                   visualDensity: VisualDensity.compact,
                                 ),
                               ]),
@@ -214,7 +216,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                     padding: const EdgeInsets.symmetric(vertical: 3),
                     child: Text(
                       '${item?.$1 ?? e.key}: ${fmtNum(e.value)} ${item?.$2 ?? ''} (عندك ${fmtNum(have)})${short ? ' ⚠️ ناقص ${fmtNum(e.value - have)}' : ''}',
-                      style: TextStyle(color: short ? Colors.red : null),
+                      style: TextStyle(color: short ? C.bad : null),
                     ),
                   );
                 }),
@@ -344,7 +346,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             Row(children: [
               Expanded(child: Text('التقدم: ${(o.progress * 100).round()}%', style: const TextStyle(fontWeight: FontWeight.bold))),
               Chip(
-                label: Text(o.status, style: const TextStyle(color: Colors.white)),
+                label: Text(o.status, style: const TextStyle(fontWeight: FontWeight.w700, color: C.ink)),
                 backgroundColor: statusColor(o),
               ),
             ]),
@@ -371,19 +373,19 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     final full = d >= o.qty;
     final worker = o.workers[st.name] ?? '';
     return Card(
-      margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-      color: full ? Colors.green.withValues(alpha: 0.08) : null,
+      margin: const EdgeInsets.fromLTRB(16, 5, 16, 5),
+      color: full ? C.ok.withValues(alpha: 0.08) : null,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
-            Icon(full ? Icons.check_circle : Icons.radio_button_unchecked, color: full ? Colors.green : Colors.grey),
+            Icon(full ? Icons.check_circle : Icons.radio_button_unchecked, color: full ? C.ok : C.muted),
             const SizedBox(width: 8),
             Expanded(child: Text(stageAr[st]!, style: const TextStyle(fontWeight: FontWeight.bold))),
             IconButton(
               tooltip: 'شاهد طريقة العمل',
               visualDensity: VisualDensity.compact,
-              icon: const Icon(Icons.play_circle_outline, color: Color(0xFFB8860B)),
+              icon: const Icon(Icons.play_circle_outline, color: C.copperSoft),
               onPressed: () => Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => SimulatorScreen(
                     spec: o.box, prices: widget.state.prices, start: stageSim[st] ?? '', qty: o.qty),
@@ -457,7 +459,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           child: Text(
             '⚠️ ${r.oversize.length} قطعة أكبر من الورقة (${r.oversize.first.label} '
             '${fmtNum(r.oversize.first.w)}×${fmtNum(r.oversize.first.h)} سم). كبّر مقاس الورقة في الإعدادات.',
-            style: const TextStyle(color: Colors.red),
+            style: const TextStyle(color: C.bad),
           ),
         ),
       const SizedBox(height: 8),
@@ -475,7 +477,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             ),
           ),
         ),
-        const Text('اضغط على المخطط لتكبيره', style: TextStyle(fontSize: 11, color: Colors.black54)),
+        const Text('اضغط على المخطط لتكبيره', style: TextStyle(fontSize: 11, color: C.muted)),
         const SizedBox(height: 10),
       ],
       if (groups.length > 6) Text('+ ${groups.length - 6} مخططات أخرى (موجودة في ملفات DXF)'),
@@ -504,7 +506,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           Text('سعر القطعة: ${fmtDA(o.unitPrice)} دج × ${o.qty}'),
           Text('المجموع: ${fmtDA(o.total)} دج', style: const TextStyle(fontWeight: FontWeight.bold)),
           Text('العربون: ${fmtDA(o.deposit)} دج'),
-          Text('الباقي: ${fmtDA(rest)} دج', style: TextStyle(color: rest > 0 ? Colors.red : Colors.green)),
+          Text('الباقي: ${fmtDA(rest)} دج', style: TextStyle(color: rest > 0 ? C.bad : C.ok)),
           const SizedBox(height: 6),
           Wrap(spacing: 8, children: [
             OutlinedButton(
@@ -551,7 +553,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         Padding(
           padding: const EdgeInsets.all(12),
           child: OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
+            style: OutlinedButton.styleFrom(foregroundColor: C.bad),
             onPressed: () async {
               final nav = Navigator.of(context);
               final ok = await showDialog<bool>(
@@ -586,19 +588,19 @@ class SheetPainter extends CustomPainter {
   SheetPainter(this.s, {this.detailed = false});
 
   static const _colors = [
-    Color(0xFFFFCC80), Color(0xFF90CAF9), Color(0xFFA5D6A7), Color(0xFFF48FB1),
-    Color(0xFFCE93D8), Color(0xFFFFF59D), Color(0xFF80CBC4), Color(0xFFBCAAA4),
+    Color(0xFFF2A877), Color(0xFFE9DCC9), Color(0xFF9FC3B4), Color(0xFFB9C6DA),
+    Color(0xFFD9B26F), Color(0xFFC79A84), Color(0xFFCBD0D6), Color(0xFFE2BFA6),
   ];
 
   @override
   void paint(Canvas canvas, Size size) {
     final k = size.width / s.w;
-    canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFFEEEEEE));
+    canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF3B414A));
     canvas.drawRect(
         Offset.zero & size,
         Paint()
           ..style = PaintingStyle.stroke
-          ..color = Colors.black54);
+          ..color = C.muted);
     final labels = <String>[];
     for (final p in s.placed) {
       if (!labels.contains(p.piece.label)) labels.add(p.piece.label);
@@ -611,7 +613,7 @@ class SheetPainter extends CustomPainter {
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 0.8
-            ..color = Colors.red.shade700);
+            ..color = C.ink);
       for (final h in p.holes) {
         canvas.drawRect(Rect.fromLTWH(h[0] * k, h[1] * k, h[2] * k, h[3] * k),
             Paint()..color = const Color(0xFF555555));

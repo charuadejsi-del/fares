@@ -7,11 +7,14 @@ import 'package:image_picker/image_picker.dart';
 import 'package:printing/printing.dart';
 
 import 'app_state.dart';
+import 'box_art.dart';
+import 'expert_screen.dart';
 import 'models.dart';
 import 'pdf_quote.dart';
 import 'pricing.dart';
 import 'production.dart';
 import 'sim_view.dart';
+import 'theme.dart';
 import 'widgets.dart';
 
 class DesignScreen extends StatefulWidget {
@@ -207,11 +210,11 @@ class _DesignScreenState extends State<DesignScreen> {
             ],
           );
     final openBar = Material(
-          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          color: C.surface,
           child: Row(
             children: [
               const SizedBox(width: 12),
-              const Icon(Icons.inventory_2_outlined, size: 20),
+              const Icon(Icons.inventory_2_outlined, size: 20, color: C.muted),
               Expanded(
                 child: Slider(
                   value: _open,
@@ -231,24 +234,59 @@ class _DesignScreenState extends State<DesignScreen> {
             child: ListView(
               padding: const EdgeInsets.only(top: 6, bottom: 12),
               children: [
-                Section(title: 'الموديل', children: [
-                  SegmentedButton<BoxModel>(
-                    segments: const [
-                      ButtonSegment(value: BoxModel.magnetic, label: Text('مغناطيسية'), icon: Icon(Icons.menu_book)),
-                      ButtonSegment(value: BoxModel.lidBase, label: Text('قاعدة وغطاء'), icon: Icon(Icons.inbox)),
-                      ButtonSegment(value: BoxModel.suitcase, label: Text('حقيبة'), icon: Icon(Icons.luggage)),
-                    ],
-                    selected: {s.model},
-                    showSelectedIcon: false,
-                    onSelectionChanged: (v) => _set(() {
-                      s.model = v.first;
-                      s.applyModelDefaults();
-                      _open = 0;
-                      _sim.currentState?.setOpen(0);
-                    }),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+                  child: Material(
+                    color: C.copper,
+                    borderRadius: BorderRadius.circular(18),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ExpertScreen(state: widget.state))),
+                      child: const Padding(
+                        padding: EdgeInsets.all(16),
+                        child: Row(children: [
+                          Icon(Icons.add_a_photo_outlined, size: 30, color: C.onCopper),
+                          SizedBox(width: 14),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text('عندك علبة تريد مثلها؟',
+                                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.onCopper)),
+                              Text('صوّرها وقِسها، والخبير يخبرك كيف تُصنع وكم تحتاج',
+                                  style: TextStyle(fontSize: 13.5, height: 1.5, color: C.onCopper)),
+                            ]),
+                          ),
+                        ]),
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: 6),
-                  Text(modelAr[s.model]!, textAlign: TextAlign.center),
+                ),
+                Section(title: 'الموديل', children: [
+                  SizedBox(
+                    height: 132,
+                    child: ListView(scrollDirection: Axis.horizontal, children: [
+                      for (final m in modelShortAr.keys)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 8),
+                          child: SizedBox(
+                            width: 118,
+                            child: ChoiceTile(
+                              selected: s.model == m,
+                              title: modelShortAr[m]!,
+                              art: BoxArt(modelArt[m]!, height: 66),
+                              onTap: () {
+                                if (s.model == m) return;
+                                _set(() {
+                                  s.model = m;
+                                  s.applyModelDefaults();
+                                  _open = 0;
+                                  _sim.currentState?.setOpen(0);
+                                });
+                              },
+                            ),
+                          ),
+                        ),
+                    ]),
+                  ),
                 ]),
                 Section(title: 'المقاسات الداخلية (سم)', children: [
                   Row(children: [
@@ -268,7 +306,7 @@ class _DesignScreenState extends State<DesignScreen> {
                         child: NumField(
                             label: 'الارتفاع', value: s.h, onChanged: (v) => _set(() => s.h = v.clamp(1, 300)))),
                   ]),
-                  if (s.model == BoxModel.lidBase) ...[
+                  if (s.model == BoxModel.lidBase || s.model == BoxModel.shoulder) ...[
                     const SizedBox(height: 10),
                     NumField(
                         label: 'ارتفاع الغطاء',
@@ -355,7 +393,7 @@ class _DesignScreenState extends State<DesignScreen> {
                     TextFormField(
                       initialValue: s.logo,
                       decoration: const InputDecoration(
-                          labelText: 'نص الشعار (إذا لم تضع صورة)', isDense: true, border: OutlineInputBorder()),
+                          labelText: 'نص الشعار (إذا لم تضع صورة)', isDense: true),
                       onChanged: (v) => _set(() => s.logo = v),
                     ),
                     const SizedBox(height: 8),
@@ -380,6 +418,8 @@ class _DesignScreenState extends State<DesignScreen> {
                 ]),
                 Section(title: 'الإكسسوارات (لكل علبة)', children: [
                   Stepper2(label: 'زوج مغناطيس', value: s.magnets, onChanged: (v) => _set(() => s.magnets = v)),
+                  if (s.model == BoxModel.drawer)
+                    Stepper2(label: 'شريط سحب', value: s.ribbon, max: 1, onChanged: (v) => _set(() => s.ribbon = v)),
                   Stepper2(label: 'مفصلات', value: s.hinges, onChanged: (v) => _set(() => s.hinges = v)),
                   Stepper2(label: 'عجلات', value: s.wheels, max: 8, onChanged: (v) => _set(() => s.wheels = v)),
                   Stepper2(label: 'أقفال', value: s.clasps, onChanged: (v) => _set(() => s.clasps = v)),
@@ -388,14 +428,14 @@ class _DesignScreenState extends State<DesignScreen> {
                 Section(title: 'الزبون والكمية', children: [
                   TextFormField(
                     initialValue: s.client,
-                    decoration: const InputDecoration(labelText: 'اسم الزبون', isDense: true, border: OutlineInputBorder()),
+                    decoration: const InputDecoration(labelText: 'اسم الزبون', isDense: true),
                     onChanged: (v) => s.client = v,
                   ),
                   const SizedBox(height: 10),
                   TextFormField(
                     initialValue: s.clientPhone,
                     keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(labelText: 'هاتف الزبون', isDense: true, border: OutlineInputBorder()),
+                    decoration: const InputDecoration(labelText: 'هاتف الزبون', isDense: true),
                     onChanged: (v) => s.clientPhone = v,
                   ),
                   const SizedBox(height: 10),
@@ -434,7 +474,6 @@ class _DesignScreenState extends State<DesignScreen> {
       return Row(
         children: [
           Expanded(child: Column(children: [Expanded(child: viewer), openBar])),
-          const VerticalDivider(width: 1),
           SizedBox(width: 470, child: Column(children: [Expanded(child: form), _summaryBar(q)])),
         ],
       );
@@ -450,10 +489,8 @@ class _DesignScreenState extends State<DesignScreen> {
   }
 
   Widget _summaryBar(Quote q) {
-    final cs = Theme.of(context).colorScheme;
     return Material(
-      elevation: 8,
-      color: cs.surface,
+      color: C.surface,
       child: SafeArea(
         top: false,
         child: Padding(
@@ -465,9 +502,10 @@ class _DesignScreenState extends State<DesignScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text('سعر القطعة: ${fmtDA(q.unitPrice)} دج'),
-                    Text('المجموع (${q.qty}): ${fmtDA(q.total)} دج',
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    Text('${fmtDA(q.unitPrice)} دج للقطعة', maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: C.copperSoft)),
+                    Text('${q.qty} قطعة: ${fmtDA(q.total)} دج', maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 13, color: C.muted)),
                   ],
                 ),
               ),
@@ -488,7 +526,7 @@ class _DesignScreenState extends State<DesignScreen> {
                 icon: _busy
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.picture_as_pdf),
-                label: const Text('Devis PDF'),
+                label: const Text('PDF'),
               ),
             ],
           ),

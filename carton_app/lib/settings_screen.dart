@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app_state.dart';
+import 'theme.dart';
 import 'models.dart';
 import 'widgets.dart';
 
@@ -67,16 +68,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
         padding: const EdgeInsets.only(bottom: 90),
         children: [
           Section(title: 'معلومات الورشة (تظهر في الـ devis)', children: [
-            TextField(controller: _name, decoration: const InputDecoration(labelText: 'اسم الورشة', border: OutlineInputBorder(), isDense: true)),
+            TextField(controller: _name, decoration: const InputDecoration(labelText: 'اسم الورشة', isDense: true)),
             const SizedBox(height: 10),
-            TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'الهاتف', border: OutlineInputBorder(), isDense: true)),
+            TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'الهاتف', isDense: true)),
             const SizedBox(height: 10),
-            TextField(controller: _addr, decoration: const InputDecoration(labelText: 'العنوان', border: OutlineInputBorder(), isDense: true)),
+            TextField(controller: _addr, decoration: const InputDecoration(labelText: 'العنوان', isDense: true)),
           ]),
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Text('الأسعار أدناه افتراضية وتقريبية، عدّلها حسب أسعارك الحقيقية.',
-                style: TextStyle(color: Colors.black54)),
+                style: TextStyle(color: C.muted)),
           ),
           for (final sec in sections)
             Section(title: sec, children: [

@@ -1,18 +1,30 @@
 import 'dart:convert';
 
-/// Les trois modèles de boîtes rigides de l'atelier.
-enum BoxModel { magnetic, lidBase, suitcase }
+/// Les modèles de boîtes rigides de l'atelier.
+enum BoxModel { magnetic, lidBase, suitcase, drawer, shoulder }
 
 const Map<BoxModel, String> modelAr = {
   BoxModel.magnetic: 'علبة مغناطيسية (كتاب)',
   BoxModel.lidBase: 'علبة بقاعدة وغطاء',
   BoxModel.suitcase: 'حقيبة كرتونية',
+  BoxModel.drawer: 'علبة بدرج منزلق',
+  BoxModel.shoulder: 'علبة برقبة داخلية',
+};
+
+const Map<BoxModel, String> modelShortAr = {
+  BoxModel.magnetic: 'مغناطيسية',
+  BoxModel.lidBase: 'قاعدة وغطاء',
+  BoxModel.drawer: 'درج منزلق',
+  BoxModel.shoulder: 'رقبة داخلية',
+  BoxModel.suitcase: 'حقيبة',
 };
 
 const Map<BoxModel, String> modelFr = {
   BoxModel.magnetic: 'Coffret rigide aimanté (type livre)',
   BoxModel.lidBase: 'Boîte rigide fond + couvercle',
   BoxModel.suitcase: 'Valise en carton rigide',
+  BoxModel.drawer: 'Boîte rigide à tiroir (fourreau coulissant)',
+  BoxModel.shoulder: 'Boîte rigide à gorge (fond, gorge et couvercle)',
 };
 
 /// Difficulté de découpe de la mousse.
@@ -126,9 +138,13 @@ const List<PriceField> priceFields = [
   PriceField('wheel', 'عجلة', 'دج/قطعة', 200, 'الإكسسوارات'),
   PriceField('clasp', 'قفل', 'دج/قطعة', 180, 'الإكسسوارات'),
   PriceField('handle', 'مقبض', 'دج/قطعة', 250, 'الإكسسوارات'),
+  PriceField('ribbon', 'شريط السحب', 'دج/قطعة', 30, 'الإكسسوارات'),
   PriceField('labor_magnetic', 'يد عاملة: علبة مغناطيسية', 'دج/علبة', 250, 'اليد العاملة'),
   PriceField('labor_lidBase', 'يد عاملة: علبة بقاعدة وغطاء', 'دج/علبة', 200, 'اليد العاملة'),
   PriceField('labor_suitcase', 'يد عاملة: حقيبة', 'دج/علبة', 1500, 'اليد العاملة'),
+  PriceField('labor_drawer', 'يد عاملة: علبة بدرج', 'دج/علبة', 300, 'اليد العاملة'),
+  PriceField('labor_shoulder', 'يد عاملة: علبة برقبة', 'دج/علبة', 350, 'اليد العاملة'),
+  PriceField('glue_gsm', 'استهلاك الغراء (لحساب الكمية)', 'غ/م²', 150, 'التغليف'),
   PriceField('waste_pct', 'نسبة الضياع في المواد', '%', 15, 'الربح'),
   PriceField('margin_pct', 'هامش الربح', '%', 30, 'الربح'),
   PriceField('sheet_board_w', 'ورقة الكرتون: الطول', 'سم', 100, 'القص بالليزر (مقاسات الأوراق)'),
@@ -219,6 +235,7 @@ class BoxSpec {
   int wheels;
   int clasps;
   int handles;
+  int ribbon;
   int qty;
   String client;
   String clientPhone;
@@ -248,6 +265,7 @@ class BoxSpec {
     this.wheels = 0,
     this.clasps = 0,
     this.handles = 0,
+    this.ribbon = 0,
     this.qty = 100,
     this.client = '',
     this.clientPhone = '',
@@ -261,6 +279,7 @@ class BoxSpec {
 
   /// Mesures et accessoires par défaut quand on change de modèle.
   void applyModelDefaults() {
+    ribbon = 0;
     switch (model) {
       case BoxModel.magnetic:
         l = 12; w = 9; h = 8; lidH = 3;
@@ -280,6 +299,18 @@ class BoxSpec {
         coverKey = 'cover_paper'; coverColor = 0xFFE8541E;
         finish = Finish.whitePrint; foamCut = FoamCut.none;
         qty = 10;
+      case BoxModel.drawer:
+        l = 16; w = 11; h = 5; lidH = 3; ribbon = 1;
+        magnets = 0; hinges = 0; wheels = 0; clasps = 0; handles = 0;
+        coverKey = 'cover_paper'; coverColor = 0xFF0F5132;
+        finish = Finish.goldFoil; foamCut = FoamCut.none;
+        qty = 100;
+      case BoxModel.shoulder:
+        l = 14; w = 14; h = 9; lidH = 4;
+        magnets = 0; hinges = 0; wheels = 0; clasps = 0; handles = 0;
+        coverKey = 'cover_paper'; coverColor = 0xFF1B3A6B;
+        finish = Finish.silverFoil; foamCut = FoamCut.none;
+        qty = 100;
     }
   }
 
@@ -293,7 +324,7 @@ class BoxSpec {
         'finish': finish.name, 'logo': logo,
         'foilWhen': foilWhen.name, 'cornerMethod': cornerMethod.name, 'logoImage': logoImage,
         'magnets': magnets, 'hinges': hinges, 'wheels': wheels,
-        'clasps': clasps, 'handles': handles,
+        'clasps': clasps, 'handles': handles, 'ribbon': ribbon,
         'qty': qty, 'client': client, 'clientPhone': clientPhone,
       };
 
@@ -319,7 +350,7 @@ class BoxSpec {
       cornerMethod: e(CornerMethod.values, 'cornerMethod', CornerMethod.tape),
       logoImage: (m['logoImage'] ?? '') as String,
       magnets: i('magnets', 0), hinges: i('hinges', 0), wheels: i('wheels', 0),
-      clasps: i('clasps', 0), handles: i('handles', 0),
+      clasps: i('clasps', 0), handles: i('handles', 0), ribbon: i('ribbon', 0),
       qty: i('qty', 1),
       client: (m['client'] ?? '') as String,
       clientPhone: (m['clientPhone'] ?? '') as String,
@@ -374,13 +405,14 @@ class QuoteRecord {
       );
 }
 
-/// Format « 12 345 » pour les montants en DA.
+/// Format « 12 345 » pour les montants en DA. L'espace insécable garde l'ordre
+/// des chiffres dans un texte arabe (sinon « 1 045 » s'affiche « 045 1 »).
 String fmtDA(double v) {
   final n = v.round();
   final s = n.abs().toString();
   final b = StringBuffer();
   for (var i = 0; i < s.length; i++) {
-    if (i > 0 && (s.length - i) % 3 == 0) b.write(' ');
+    if (i > 0 && (s.length - i) % 3 == 0) b.write('\u00A0');
     b.write(s[i]);
   }
   return '${n < 0 ? '-' : ''}$b';

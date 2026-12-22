@@ -40,7 +40,7 @@ void main() {
   });
 
   test('format des montants', () {
-    expect(fmtDA(1234567), '1 234 567');
+    expect(fmtDA(1234567), '1\u00A0234\u00A0567');
     expect(fmtDA(950), '950');
   });
 }

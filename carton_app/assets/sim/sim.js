@@ -10,6 +10,7 @@
   const TURN = 1.5;    // rempli (pliage vers l'intérieur)
   const TAB = 1.5;     // rabat d'angle
   const HALF = Math.PI / 2;
+  const BG = 0x17191d;     // fond du studio
 
   const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
   const seg = (t, a, b) => clamp((t - a) / (b - a));
@@ -51,7 +52,7 @@
   function makeEnv() {
     const pm = new T.PMREMGenerator(renderer);
     const sc = new T.Scene();
-    sc.background = new T.Color(0x8f8a82);
+    sc.background = new T.Color(0x4a4d52);
     const g = new T.BoxGeometry(1, 1, 1);
     const add = (c, x, y, z, sx, sy, sz) => {
       const m = new T.Mesh(g, new T.MeshBasicMaterial({ color: c }));
@@ -60,9 +61,10 @@
       sc.add(m);
     };
     add(0xffffff, 0, 9, 0, 12, 0.2, 12);
-    add(0xfff1d6, 10, 3, -4, 0.2, 7, 7);
-    add(0xd9e6ff, -10, 4, 3, 0.2, 6, 9);
-    add(0x4d4943, 0, -5, 0, 40, 0.2, 40);
+    add(0xffd9b8, 10, 3, -4, 0.2, 8, 8);
+    add(0xe4ecff, -10, 4, 3, 0.2, 7, 10);
+    add(0xffffff, 0, 3, -10, 10, 5, 0.2);
+    add(0x25272b, 0, -5, 0, 40, 0.2, 40);
     const rt = pm.fromScene(sc, 0.04);
     pm.dispose();
     return rt.texture;
@@ -82,19 +84,20 @@
       });
     }
     scene = new T.Scene();
-    scene.background = new T.Color(0xe9e4dc);
+    scene.background = new T.Color(BG);
+    scene.fog = null;
     scene.environment = envTex;
-    scene.add(new T.HemisphereLight(0xffffff, 0x8a8070, 0.75));
-    sun = new T.DirectionalLight(0xffffff, 1.7);
+    scene.add(new T.HemisphereLight(0xffffff, 0x3a3d42, 0.9));
+    sun = new T.DirectionalLight(0xfff4ea, 2.3);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.02;
     scene.add(sun);
     scene.add(sun.target);
-    const table = new T.Mesh(new T.PlaneGeometry(4000, 4000), new T.MeshStandardMaterial({ color: 0xcdb99f, roughness: 0.88, envMapIntensity: 0.3 }));
+    const table = new T.Mesh(new T.PlaneGeometry(4000, 4000), new T.MeshStandardMaterial({ color: 0x24272c, roughness: 0.9, envMapIntensity: 0.3 }));
     table.rotation.x = -HALF;
-    table.position.y = -0.12;
+    table.position.y = -0.6;
     table.receiveShadow = true;
     scene.add(table);
   }
@@ -162,6 +165,7 @@
       accent: std({ color: 0xc9302c, roughness: 0.5 }),
       rubber: std({ color: 0x1c1c1c, roughness: 0.9 }),
       plastic: std({ color: 0x9ea3a8, roughness: 0.55 }),
+      ribbon: std({ color: 0xd9a066, roughness: 0.35, side: T.DoubleSide }),
       red: new T.MeshBasicMaterial({ color: 0xff2a1a }),
       glow: new T.MeshBasicMaterial({ color: 0xff7a40, transparent: true, opacity: 0.85 }),
       heat: std({ color: 0xb8860b, metalness: 0.9, roughness: 0.3, envMapIntensity: 1 }),
@@ -237,7 +241,7 @@
     const metal = S.finish !== 'whitePrint';
     const col = S.finish === 'goldFoil' ? 0xdcb24c : S.finish === 'silverFoil' ? 0xeef1f4 : 0xf6f6f1;
     const mat = new T.MeshStandardMaterial({ color: col, metalness: metal ? 1 : 0, roughness: metal ? (S.finish === 'silverFoil' ? 0.38 : 0.24) : 0.55,
-      envMapIntensity: metal ? 1.8 : 0.5, alphaMap: info.tex, transparent: true, opacity: 0, depthWrite: false,
+      envMapIntensity: metal ? 1.8 : 0.5, emissive: col, emissiveIntensity: metal ? 0.28 : 0.1, alphaMap: info.tex, transparent: true, opacity: 0, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -4 });
     info.mats.push(mat);
     const m = mesh(new T.PlaneGeometry(1, 1), mat, false);
@@ -387,7 +391,7 @@
     parent.add(g);
     const st = new T.Group();
     g.add(st);
-    const tr = { name, g, st, L, W, H, Lo, Wo, Ho, t, g0: pos.clone(), boards: [], linings: [], glueLines: [], tapes: [], beads: [], acc: [] };
+    const tr = { name, title: opts.title || '', g, st, L, W, H, Lo, Wo, Ho, t, g0: pos.clone(), boards: [], linings: [], glueLines: [], tapes: [], beads: [], acc: [] };
 
     const bd = (label, w, h, p, q) => {
       const m = mesh(new T.BoxGeometry(w, t, h), M.board);
@@ -434,7 +438,7 @@
     }
 
     // Doublure intérieure.
-    if (S.lining) {
+    if (S.lining && opts.lining !== false) {
       const ln = (label, w, h, p, q) => {
         const m = mesh(new T.BoxGeometry(w, PT, h), M.lining, false);
         g.add(m);
@@ -508,7 +512,7 @@
       if (d.tabs) {
         for (const sx of [1, -1]) {
           const pv = new T.Group();
-          pv.position.set(sx * d.w / 2, 0, 0);
+          pv.position.set(sx * (d.w / 2 + PT / 2), 0, 0);
           ch.pivots[0].add(pv);
           const m = mesh(new T.BoxGeometry(TAB, PT, Ho), M.cover);
           m.position.set(sx * TAB / 2, 0, Ho / 2);
@@ -534,7 +538,7 @@
       f.ch.pivots[0].rotation.x = -HALF * (i < 2 ? fb : lr);
       f.ch.pivots[1].rotation.x = -HALF * cap;
       f.ch.pivots[2].rotation.x = -HALF * inner;
-      f.tabs.forEach((tb) => { tb.pv.rotation.z = -tb.sx * HALF * tabs; });
+      f.tabs.forEach((tb) => { tb.pv.rotation.z = tb.sx * HALF * tabs; /* rabat vers l'intérieur */ });
     });
   }
 
@@ -615,7 +619,7 @@
   }
 
   function makeCase(cg, tr) {
-    const t = S.t, Lc = tr.Lo + 0.6, Wc = tr.Wo + 0.6, Hc = tr.H + 3 * t + 0.3, g = 2 * t + 0.3;
+    const t = S.t, { lc: Lc, wc: Wc, hc: Hc, g } = S.cs; // calculé par pricing.dart (mêmes cotes que la découpe)
     const c = { cg, Lc, Wc, Hc, g, t, papers: [], strips: [], boards: [] };
     const lens = [t + PT, Math.max(0.4, TURN - t)];
     const addSeg = (grp, len, zc, label) => {
@@ -651,25 +655,44 @@
       c.strips.push({ ch, end: true });
       c.papers.push(root);
     };
+    // Le papier est continu : il couvre aussi les charnières entre les plaques.
+    const hinge = (grp, zc) => {
+      const m = mesh(new T.BoxGeometry(Lc + 2 * PT, PT, g / 2 + PT), M.cover);
+      m.position.set(0, -PT / 2, zc);
+      grp.add(m);
+      c.papers.push(m);
+    };
     addSeg(cg, Wc, 0, 'قاعدة الغلاف');
+    hinge(cg, -(Wc / 2 + g / 4));
     addEnd(cg, V(0, -PT / 2, Wc / 2), 0);
     const spine = new T.Group();
     spine.position.set(0, 0, -(Wc / 2 + g / 2));
     cg.add(spine);
     addSeg(spine, Hc, -(g / 2 + Hc / 2), 'الظهر');
+    hinge(spine, -g / 4);
+    hinge(spine, -(g * 0.75 + Hc));
     const top = new T.Group();
     top.position.set(0, 0, -(g + Hc));
     spine.add(top);
     c.topPaper = addSeg(top, Wc, -(g / 2 + Wc / 2), 'الغطاء العلوي');
+    hinge(top, -g / 4);
+    hinge(top, -(g * 0.75 + Wc));
     const flap = new T.Group();
     flap.position.set(0, 0, -(g + Wc));
     top.add(flap);
+    hinge(flap, -g / 4);
     addSeg(flap, Hc, -(g / 2 + Hc / 2), 'اللسان المغناطيسي');
     addEnd(flap, V(0, -PT / 2, -(g / 2 + Hc)), Math.PI);
     Object.assign(c, { spine, top, flap });
 
     if (S.magnets > 0) {
-      const mg = mesh(new T.CylinderGeometry(0.6, 0.6, 0.3, 20), M.metal);
+      const mg = new T.Group();
+      const n = clamp(S.magnets, 1, 6);
+      for (let i = 0; i < n; i++) {
+        const m = mesh(new T.CylinderGeometry(0.6, 0.6, 0.3, 20), M.metal);
+        m.position.x = n === 1 ? 0 : (i / (n - 1) - 0.5) * Lc * 0.7;
+        mg.add(m);
+      }
       mg.position.set(0, t - 0.1, -(g / 2 + Hc - 1.3));
       mg.visible = false;
       flap.add(mg);
@@ -704,15 +727,15 @@
   function buildLidBase() {
     const L = S.l, W = S.w, H = S.h, t = S.t;
     const Lo = L + 2 * t, Wo = W + 2 * t;
-    const Li = Lo + 0.3, Wi = Wo + 0.3, Hl = Math.max(0.5, Math.min(S.lidH, H + 0.3));
+    const Li = S.trays[1].l, Wi = S.trays[1].w, Hl = S.trays[1].h;
     const crossW = Lo + 2 * (H + t + TURN);
     const lidCrossW = Li + 2 * t + 2 * (Hl + t + TURN);
     const sp = crossW / 2 + lidCrossW / 2 + 10;
     const holder = new T.Group();
     scene.add(holder);
     world.holder = holder;
-    const base = makeTray('base', L, W, H, holder, V(0, 0, 0));
-    const lid = makeTray('lid', Li, Wi, Hl, holder, V(sp, 0, 0));
+    const base = makeTray('base', L, W, H, holder, V(0, 0, 0), { title: 'العلبة' });
+    const lid = makeTray('lid', Li, Wi, Hl, holder, V(sp, 0, 0), { title: 'الغطاء' });
     world.trays.push(base, lid);
     world.base = base;
     world.lid = lid;
@@ -735,6 +758,68 @@
     world.asmSize = sp + Math.max(crossW, lidCrossW);
     world.productCenter = V(0, H / 2, 0);
     world.productSize = Math.max(Lo, Wo, H) + 5;
+  }
+
+  /** Tiroir : une boîte ouverte qui coulisse dans un fourreau (monté debout sur son dos). */
+  function buildDrawer() {
+    const [a, b] = S.trays, t = S.t;
+    const holder = new T.Group();
+    scene.add(holder);
+    world.holder = holder;
+    const wa = a.l + 2 * t + 2 * (a.h + t + TURN), wb = b.l + 2 * t + 2 * (b.h + t + TURN);
+    const sp = wa / 2 + wb / 2 + 8;
+    const base = makeTray('tray', a.l, a.w, a.h, holder, V(0, 0, 0), { title: 'الدرج' });
+    const sleeve = makeTray('sleeve', b.l, b.w, b.h, holder, V(sp, 0, 0), { title: 'الغلاف المنزلق (واقف على ظهره)', lining: false });
+    world.trays.push(base, sleeve);
+    world.base = base;
+    world.sleeve = sleeve;
+    trayFoam(base, base);
+    const face = sleeve.cross.flaps[1].ch.meshes[0];
+    world.logoTmp = makeDecal(face, sleeve.Lo, sleeve.Ho, true, Math.PI);
+    world.logoFinal = makeDecal(face, sleeve.Lo, sleeve.Ho, false, Math.PI);
+    world.sleevePos = V(0, sleeve.Wo / 2 + PT, -(base.Wo / 2) - t - 2 * PT);
+    world.trayY = t + 3 * PT;
+    if (S.ribbon > 0) {
+      const m = mesh(new T.TorusGeometry(0.95, 0.07, 8, 28), M.ribbon);
+      m.scale.set(1, 1, 5);
+      const g = new T.Group();
+      m.rotation.set(0, HALF, 0);
+      g.add(m);
+      g.position.set(0, base.Ho * 0.52, base.Wo / 2 + 0.75);
+      g.visible = false;
+      base.g.add(g);
+      world.acc.push(g);
+    }
+    world.asmCenter = V(sp / 2, a.h / 2, 0);
+    world.asmSize = sp + Math.max(wa, wb);
+    world.productCenter = V(0, sleeve.Wo / 2, 0);
+    world.productSize = Math.max(sleeve.Lo, base.Wo, sleeve.Wo) + 5;
+  }
+
+  /** Boîte à gorge : fond et couvercle de même taille, réunis par une boîte intérieure qui dépasse. */
+  function buildShoulder() {
+    const [a, b, c] = S.trays, t = S.t;
+    const holder = new T.Group();
+    scene.add(holder);
+    world.holder = holder;
+    const cw = (x) => x.l + 2 * t + 2 * (x.h + t + TURN);
+    const x1 = cw(a) / 2 + cw(b) / 2 + 6, x2 = x1 + cw(b) / 2 + cw(c) / 2 + 6;
+    const base = makeTray('base', a.l, a.w, a.h, holder, V(0, 0, 0), { title: 'القاعدة', lining: false });
+    const neck = makeTray('neck', b.l, b.w, b.h, holder, V(x1, 0, 0), { title: 'الرقبة الداخلية' });
+    const lid = makeTray('lid', c.l, c.w, c.h, holder, V(x2, 0, 0), { title: 'الغطاء' });
+    world.trays.push(base, neck, lid);
+    world.base = base;
+    world.neck = neck;
+    world.lid = lid;
+    trayFoam(neck, neck);
+    world.logoTmp = makeDecal(lid.cross.center, lid.Lo, lid.Wo, true);
+    world.logoFinal = makeDecal(lid.cross.center, lid.Lo, lid.Wo, false);
+    world.neckY = t + 2 * PT;
+    world.lidClosedY = base.Ho + lid.Ho + 3 * PT;
+    world.asmCenter = V(x2 / 2, a.h / 2, 0);
+    world.asmSize = x2 + cw(a) / 2 + cw(c) / 2;
+    world.productCenter = V(0, world.lidClosedY / 2, 0);
+    world.productSize = Math.max(base.Lo, base.Wo, world.lidClosedY) + 5;
   }
 
   function buildSuitcase() {
@@ -810,17 +895,27 @@
     cv.width = W * ppc;
     cv.height = H * ppc;
     const c = cv.getContext('2d');
-    c.fillStyle = '#2f6a50';
+    const cx = ((mode === 'sim' ? w.asmCenter.x : w.productCenter.x) - (x0 + x1) / 2 + W / 2) * ppc;
+    const cz = (w.productCenter.z - (z0 + z1) / 2 + H / 2) * ppc;
+    const rad = mode === 'sim' ? Math.max(cv.width, cv.height) * 0.62 : w.productSize * 1.9 * ppc;
+    const gr = c.createRadialGradient(cx, cz, 0, cx, cz, rad);
+    gr.addColorStop(0, '#6a6f78');
+    gr.addColorStop(0.45, '#474b53');
+    gr.addColorStop(1, '#24272c');
+    c.fillStyle = gr;
     c.fillRect(0, 0, cv.width, cv.height);
-    for (let i = 0; i <= Math.max(W, H); i++) {
-      c.strokeStyle = i % 10 === 0 ? 'rgba(255,255,255,0.55)' : i % 5 === 0 ? 'rgba(255,255,255,0.32)' : 'rgba(255,255,255,0.13)';
-      c.lineWidth = i % 10 === 0 ? 2 : 1;
-      if (i <= W) { c.beginPath(); c.moveTo(i * ppc, 0); c.lineTo(i * ppc, cv.height); c.stroke(); }
-      if (i <= H) { c.beginPath(); c.moveTo(0, i * ppc); c.lineTo(cv.width, i * ppc); c.stroke(); }
+    if (mode === 'sim') { // tapis de coupe gradué : seulement dans le simulateur
+      for (let i = 0; i <= Math.max(W, H); i++) {
+        if (i % 5) continue;
+        c.strokeStyle = i % 10 === 0 ? 'rgba(240,150,92,0.5)' : 'rgba(255,255,255,0.12)';
+        c.lineWidth = i % 10 === 0 ? 2 : 1;
+        if (i <= W) { c.beginPath(); c.moveTo(i * ppc, 0); c.lineTo(i * ppc, cv.height); c.stroke(); }
+        if (i <= H) { c.beginPath(); c.moveTo(0, i * ppc); c.lineTo(cv.width, i * ppc); c.stroke(); }
+      }
+      c.fillStyle = 'rgba(255,205,170,0.9)';
+      c.font = Math.round(ppc * 1.6) + 'px sans-serif';
+      for (let i = 10; i < W; i += 10) c.fillText(String(i), i * ppc + 2, ppc * 2);
     }
-    c.fillStyle = 'rgba(255,255,255,0.7)';
-    c.font = Math.round(ppc * 1.6) + 'px sans-serif';
-    for (let i = 10; i < W; i += 10) c.fillText(String(i), i * ppc + 2, ppc * 2);
     const tex = new T.CanvasTexture(cv);
     tex.colorSpace = T.SRGBColorSpace;
     tex.anisotropy = 8;
@@ -1144,8 +1239,11 @@
       w.cs.top.rotation.x = HALF - 1.95 * v;
     } else if (w.lid) {
       const lid = w.lid, base = w.base;
-      lid.g.position.set(0, w.lidClosedY + v * (base.H * 0.75 + lid.H + 3), -v * base.W * 0.25);
+      const up = w.neck ? lid.H + 5 : base.H * 0.75 + lid.H + 3;
+      lid.g.position.set(0, w.lidClosedY + v * up, -v * base.W * (w.neck ? 0.45 : 0.25));
       lid.g.rotation.set(Math.PI - v * 0.4, 0, 0);
+    } else if (w.sleeve) {
+      w.base.g.position.set(0, w.trayY, v * w.base.Wo * 0.72);
     } else if (w.pivot) {
       w.pivot.rotation.z = Math.PI - v * 1.75;
     }
@@ -1215,7 +1313,7 @@
     const foilBefore = S.finish !== 'none' && S.foilWhen === 'before';
     const foilAfter = S.finish !== 'none' && S.foilWhen !== 'before';
     const foilName = { goldFoil: 'الذهبية', silverFoil: 'الفضية', whitePrint: 'البيضاء (سيريغرافي)' }[S.finish] || '';
-    const asmView = () => ({ target: w.asmCenter.clone(), r: w.asmSize * 1.25 + 20, theta: -0.55, phi: 0.92 });
+    const asmView = () => ({ target: w.asmCenter.clone(), r: w.asmSize * 1.02 + 10, theta: -0.55, phi: 0.92 });
     const prodView = (r = 2.6) => ({ target: w.productCenter.clone(), r: w.productSize * r + 12, theta: -0.7, phi: 1.0 });
     const pieceList = (row) => {
       const counts = {};
@@ -1279,7 +1377,7 @@
 
     st.push({
       id: 'base', title: 'وضع القاعدة', dur: 4, view: asmView,
-      text: () => trays.map((tr) => '• قاعدة ' + fmt(tr.L) + '×' + fmt(tr.W) + ' سم').join('\n') + '\nضع القاعدة على طاولة التجميع.',
+      text: () => trays.map((tr) => '• ' + (tr.title ? tr.title + ': ' : '') + 'قاعدة ' + fmt(tr.L) + '×' + fmt(tr.W) + ' سم').join('\n') + '\nضع القاعدة على طاولة التجميع.',
       apply(tt) {
         trays.forEach((tr, i) => {
           const a = es(tt, i * 0.12, 0.75 + i * 0.12);
@@ -1291,7 +1389,7 @@
     });
     st.push({
       id: 'walls', title: 'تركيب الجدران', dur: 7, view: asmView,
-      text: () => 'ضع خط غراء على حافة القاعدة ثم أوقف الجدار عليها:\n' + trays.map((tr) => '• جداران طويلان ' + fmt(tr.Lo) + '×' + fmt(tr.Ho) + ' وجداران قصيران ' + fmt(tr.W) + '×' + fmt(tr.Ho) + ' سم').join('\n') + '\nالجدران الطويلة تغطي حافة الجدران القصيرة.',
+      text: () => 'ضع خط غراء على حافة القاعدة ثم أوقف الجدار عليها:\n' + trays.map((tr) => '• ' + (tr.title ? tr.title + ': ' : '') + 'جداران طويلان ' + fmt(tr.Lo) + '×' + fmt(tr.Ho) + ' وجداران قصيران ' + fmt(tr.W) + '×' + fmt(tr.Ho) + ' سم').join('\n') + '\nالجدران الطويلة تغطي حافة الجدران القصيرة.',
       apply(tt) {
         trays.forEach((tr) => {
           for (let k = 0; k < 4; k++) {
@@ -1448,6 +1546,49 @@
         },
       });
       if (foilAfter && w.logoFinal) st.push(pressStep('foilAfter', 'الطباعة ' + foilName + ' على العلبة', () => 'العلبة مغلفة: ضعها تحت الآلة والغطاء للأعلى، والقالب الساخن يطبع الشعار.', () => w.logoFinal));
+    } else if (w.sleeve) {
+      const sl = w.sleeve, base = trays[0], out = base.Wo * 1.35;
+      if (w.acc.length) {
+        st.push({
+          id: 'acc', title: 'تركيب شريط السحب', dur: 4, view: () => ({ target: V(0, base.Ho / 2, 0), r: w.productSize * 2.4 + 12, theta: -0.35, phi: 1.05 }),
+          text: () => 'مرّر الشريط في شق صغير وسط واجهة الدرج والصق طرفيه من الداخل، قبل لصق بطانة الواجهة.',
+          apply(tt) { const a = es(tt, 0.1, 0.7); w.acc.forEach((m) => { m.visible = a > 0; m.scale.setScalar(Math.max(a, 0.01)); }); },
+        });
+      }
+      st.push({
+        id: 'join', title: 'إدخال الدرج في الغلاف', dur: 7, view: () => Object.assign(prodView(3), { theta: -0.6 }),
+        text: () => 'ضع الغلاف على جنبه الطويل بحيث تكون فتحته للأمام، ثم أدخل الدرج. يجب أن ينزلق بنعومة: الفراغ ' + fmt((sl.L - base.Lo) * 10) + ' مم في العرض.',
+        apply(tt) {
+          const a = es(tt, 0, 0.5), b = es(tt, 0.5, 0.95);
+          sl.g.position.lerpVectors(sl.g0, w.sleevePos, a);
+          sl.g.position.y += Math.sin(Math.PI * a) * (sl.Ho * 0.8 + 6);
+          sl.g.rotation.x = HALF * a;
+          base.g.position.set(0, w.trayY * es(tt, 0, 0.3), lerp(out * es(tt, 0, 0.3), 0, b));
+        },
+      });
+      if (foilAfter && w.logoFinal) st.push(pressStep('foilAfter', 'الطباعة ' + foilName + ' على الغلاف', () => 'أبقِ الدرج داخل الغلاف ليسنده، ثم اطبع الشعار على الوجه العلوي.', () => w.logoFinal));
+    } else if (w.neck) {
+      const neck = w.neck, lid = w.lid;
+      st.push({
+        id: 'join', title: 'لصق الرقبة داخل القاعدة', dur: 6, view: () => prodView(3),
+        text: () => 'ضع الغراء على قاع القاعدة وجوانبها من الداخل، ثم أنزل الرقبة حتى القاع. يجب أن تبرز ' + fmt((neck.H + S.t - w.base.H) * 10) + ' مم فوق الحافة.',
+        apply(tt) {
+          const up = w.base.Ho + neck.Ho + 5;
+          const a1 = es(tt, 0, 0.3), a2 = es(tt, 0.3, 0.65), a3 = es(tt, 0.65, 1);
+          neck.g.position.set(lerp(neck.g0.x, 0, a2), lerp(up * a1, w.neckY, a3), 0);
+        },
+      });
+      st.push({
+        id: 'lidOn', title: 'قلب الغطاء وإنزاله على الرقبة', dur: 6, view: () => prodView(3),
+        text: () => 'اقلب الغطاء (' + fmt(lid.Lo) + '×' + fmt(lid.Wo) + ' سم) وأنزله على الرقبة بدون غراء. حافته تلتقي مع حافة القاعدة تماماً.',
+        apply(tt) {
+          const up = w.lidClosedY + lid.H + 8;
+          const a1 = es(tt, 0, 0.3), a2 = es(tt, 0.3, 0.75), a3 = es(tt, 0.75, 1);
+          lid.g.position.set(lerp(lid.g0.x, 0, a2), lerp(lerp(0, up, a1), w.lidClosedY, a3), 0);
+          lid.g.rotation.set(Math.PI * es(tt, 0.15, 0.6), 0, 0);
+        },
+      });
+      if (foilAfter && w.logoFinal) st.push(pressStep('foilAfter', 'الطباعة ' + foilName + ' على الغطاء', () => 'ضع العلبة تحت الآلة، والقالب الساخن يطبع الشعار على الغطاء.', () => w.logoFinal));
     } else if (w.lid) {
       if (w.acc.length) {
         st.push({
@@ -1559,6 +1700,8 @@
     world = { trays: [], pieces: [], items: [], sheets: [], acc: [], openState: 0 };
     world.logo = makeLogo();
     if (S.model === 'lidBase') buildLidBase();
+    else if (S.model === 'drawer') buildDrawer();
+    else if (S.model === 'shoulder') buildShoulder();
     else if (S.model === 'suitcase') buildSuitcase();
     else buildMagnetic();
     layoutSheets();
@@ -1648,6 +1791,13 @@
     sc.updateProjectionMatrix();
   }
 
+  /** Distance minimale : la caméra ne doit jamais entrer dans la boîte. */
+  function minR() {
+    if (!world) return 10;
+    const st = mode === 'sim' && world.steps ? world.steps[stepIdx].id : 'final';
+    return /^(raw|cut)/.test(st) ? 14 : world.productSize * (mode === 'sim' ? 0.85 : 1.05);
+  }
+
   function setupControls(el) {
     const pts = new Map();
     let pinch0 = 0, r0 = 0;
@@ -1673,13 +1823,13 @@
       } else if (pts.size === 2 && pinch0 > 0) {
         const [a, b] = [...pts.values()];
         const d = Math.hypot(a.x - b.x, a.y - b.y);
-        camS.r = clamp(r0 * pinch0 / Math.max(d, 1), 5, 3000);
+        camS.r = clamp(r0 * pinch0 / Math.max(d, 1), minR(), 1500);
       }
     });
     const up = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch0 = 0; };
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
-    el.addEventListener('wheel', (e) => { userCam = true; camS.r = clamp(camS.r * (1 + e.deltaY * 0.001), 5, 3000); e.preventDefault(); }, { passive: false });
+    el.addEventListener('wheel', (e) => { userCam = true; camS.r = clamp(camS.r * (1 + e.deltaY * 0.001), minR(), 1500); e.preventDefault(); }, { passive: false });
     el.addEventListener('dblclick', () => { userCam = false; });
   }
 
@@ -1700,10 +1850,10 @@
     if (mode !== 'sim' || !world) return;
     const s = world.steps[stepIdx];
     document.getElementById('barIn').style.width = Math.round(stepT * 100) + '%';
-    document.getElementById('bPlay').textContent = playing ? '⏸' : '▶';
+    document.getElementById('bPlay').className = playing ? 'main on' : 'main';
     if (full || lastText !== stepIdx) {
       lastText = stepIdx;
-      document.getElementById('stepNum').textContent = (stepIdx + 1) + '/' + world.steps.length + ' — ';
+      document.getElementById('stepNum').textContent = (stepIdx + 1) + ' / ' + world.steps.length;
       document.getElementById('stepTitle').textContent = s.title;
       document.getElementById('stepText').textContent = typeof s.text === 'function' ? s.text() : s.text;
       const dots = document.getElementById('dots').children;
@@ -1725,7 +1875,7 @@
 
   function loop(now) {
     requestAnimationFrame(loop);
-    const dt = Math.min(0.05, (now - last) / 1000 || 0.016);
+    const dt = clamp((now - last) / 1000 || 0.016, 0, 0.05);
     last = now;
     if (!world) return;
     if (mode === 'sim' && playing) advance(dt * speed);
@@ -1739,12 +1889,23 @@
 
   function parse(p) { return typeof p === 'string' ? JSON.parse(p) : p; }
 
+  /** Recule la caméra quand la boîte s'ouvre pour que le couvercle reste visible. */
+  function frameFinal() {
+    const w = world, k = w.lid || w.cs ? 1 : w.pivot ? 0.8 : 0.35;
+    camG.r = (w.productSize * 1.9 + 12) * (1 + 0.42 * openV * k);
+    camG.target.copy(w.productCenter);
+    if (w.lid || w.cs) camG.target.y += w.productSize * 0.28 * openV;
+    if (w.pivot) camG.target.x += w.productSize * 0.25 * openV;
+    if (w.sleeve) camG.target.z += w.base.Wo * 0.3 * openV;
+  }
+
   function showFinal() {
     goTo(world.steps.length - 1, 0);
     const v = world.steps[world.steps.length - 1].view();
+    frameFinal();
     if (!userCam) {
-      camS.target.copy(v.target);
-      camS.r = v.r;
+      camS.target.copy(camG.target);
+      camS.r = camG.r;
     }
   }
 
@@ -1785,7 +1946,9 @@
     },
     setOpen(v) {
       openV = clamp(Number(v) || 0);
-      if (world && mode === 'final') setOpen(openV);
+      if (!world || mode !== 'final') return;
+      setOpen(openV);
+      frameFinal();
     },
     goTo(i, t) { goTo(i, t || 0); },
     _w() { return world; },
