@@ -1,0 +1,12 @@
+# Site Netlify séparé de la vitrine : « Base directory » = dtf-studio
+[build]
+  publish = "."
+  command = ""
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    # Nécessaires au calcul sur plusieurs cœurs du processeur
+    Cross-Origin-Opener-Policy = "same-origin"
+    Cross-Origin-Embedder-Policy = "require-corp"

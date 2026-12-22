@@ -1,0 +1,161 @@
+const $ = id => document.getElementById(id);
+const view = $('view'), ctx = view.getContext('2d'), stage = $('stage');
+const worker = new Worker('./worker.js', { type: 'module' });
+const HINTS = {
+  pan: 'Glissez pour déplacer, molette ou deux doigts pour zoomer.',
+  wand: 'Cliquez sur un reste de fond pour le retirer, ou sur un trou pour le reboucher.',
+  erase: 'Peignez ce qui doit devenir transparent.',
+  restore: 'Peignez ce qui a été retiré par erreur.',
+};
+let file = null, img = null, original = null, showOriginal = false, busy = false;
+let zoom = 1, ox = 0, oy = 0, stroke = null, toastTimer = 0;
+const pointers = new Map();
+const tool = () => document.querySelector('input[name=tool]:checked').value;
+const textile = () => document.querySelector('input[name=bg]:checked').value;
+
+const pattern = (() => { const c = document.createElement('canvas'); c.width = c.height = 20; const x = c.getContext('2d'); x.fillStyle = '#8b8f98'; x.fillRect(0, 0, 20, 20); x.fillStyle = '#7b7f88'; x.fillRect(0, 0, 10, 10); x.fillRect(10, 10, 10, 10); return ctx.createPattern(c, 'repeat'); })();
+
+function draw() {
+  const r = devicePixelRatio || 1, W = Math.round(stage.clientWidth * r), H = Math.round(stage.clientHeight * r);
+  if (view.width !== W || view.height !== H) { view.width = W; view.height = H; }
+  ctx.setTransform(r, 0, 0, r, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  if (!img) return;
+  const w = img.width * zoom, h = img.height * zoom;
+  ctx.fillStyle = textile() === 'grid' ? pattern : textile();
+  ctx.fillRect(ox, oy, w, h);
+  ctx.imageSmoothingEnabled = zoom < 2; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(showOriginal ? original : img, ox, oy, w, h);
+  if (stroke) {
+    ctx.strokeStyle = ctx.fillStyle = tool() === 'erase' ? 'rgba(255,70,70,.55)' : 'rgba(70,220,120,.55)';
+    ctx.lineWidth = +$('size').value; ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.beginPath();
+    stroke.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](ox + x * zoom, oy + y * zoom));
+    if (stroke.length === 1) ctx.lineTo(ox + stroke[0][0] * zoom + .01, oy + stroke[0][1] * zoom);
+    ctx.stroke();
+  }
+}
+function fit() {
+  zoom = Math.min((stage.clientWidth - 32) / img.width, (stage.clientHeight - 32) / img.height);
+  ox = (stage.clientWidth - img.width * zoom) / 2; oy = (stage.clientHeight - img.height * zoom) / 2;
+}
+function zoomAt(x, y, f) {
+  const z = Math.min(8, Math.max(0.03, zoom * f));
+  ox = x - (x - ox) * z / zoom; oy = y - (y - oy) * z / zoom; zoom = z; draw();
+}
+function setBusy(on, label = '', value = 0) {
+  busy = on; $('busy').hidden = !on; $('busyText').textContent = label;
+  if (value > 0 && value < 1) $('bar').value = value; else $('bar').removeAttribute('value');
+  view.classList.toggle('busy', on);
+  $('tools').disabled = on || !img; $('redo').disabled = on || !file;
+}
+function toast(text) { $('toast').textContent = text; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, 7000); }
+function ask(type, data = {}, transfer = []) { setBusy(true, 'Un instant…'); worker.postMessage({ type, ...data }, transfer); }
+
+async function open(f) {
+  if (busy || !f) return;
+  let bitmap;
+  try { bitmap = await createImageBitmap(f); } catch { return toast('Ce fichier ne peut pas être lu. Choisissez une image PNG, JPG ou WebP.'); }
+  const side = +$('side').value, big = Math.max(bitmap.width, bitmap.height);
+  if (big * 4 < side) toast(`Petite image (${bitmap.width} × ${bitmap.height} px) : elle sera agrandie quatre fois au maximum.`);
+  file = f; img = original = null; $('drop').hidden = true; draw();
+  ask('load', { bitmap, side, ai: $('ai').value === '1' }, [bitmap]);
+}
+
+function printSize() {
+  const cm = +$('cm').value;
+  if (!img || !(cm > 0)) { $('dims').textContent = 'Indiquez une largeur en centimètres.'; $('save').disabled = true; return 0; }
+  let px = Math.round(cm / 2.54 * 300);
+  if (Math.abs(px - img.width) <= 6) px = img.width; // arrondi au millimètre
+  const h = Math.round(px * img.height / img.width), ok = px * h <= 6e7;
+  $('save').disabled = !ok;
+  $('dims').textContent = !ok ? 'Trop grand pour être créé ici. Réduisez la largeur.'
+    : `${cm.toLocaleString('fr')} × ${(h / 300 * 2.54).toFixed(1).replace('.', ',')} cm, soit ${px} × ${h} px.` + (px > img.width * 1.05 ? ' Plus grand que l’image préparée : le rendu sera moins net.' : '');
+  return px;
+}
+
+worker.onmessage = ({ data: d }) => {
+  if (d.type === 'progress') return setBusy(true, d.label, d.value);
+  if (d.type === 'result') {
+    const first = !!d.original;
+    img?.close(); img = d.result;
+    if (first) { original = d.original; fit(); $('cm').value = (img.width / 300 * 2.54).toFixed(1); }
+    $('tol').value = d.tolerance; $('tolOut').textContent = d.tolerance;
+    $('tol').disabled = d.bg === 'transparent';
+    $('bgType').textContent = { damier: 'damier détecté', noir: 'noir détecté', uni: 'uni détecté', couleur: 'couleur unie détectée', transparent: 'déjà transparent' }[d.bg];
+    setBusy(false); $('undo').disabled = !d.canUndo; printSize(); draw();
+  }
+  if (d.type === 'notice') { setBusy(false); toast(d.text); }
+  if (d.type === 'error') {
+    setBusy(false); if (!img) $('drop').hidden = false;
+    toast('Le traitement a échoué. Essayez une taille plus légère ou la méthode Rapide. (' + d.text + ')');
+  }
+  if (d.type === 'file') {
+    setBusy(false);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(d.blob);
+    a.download = file.name.replace(/\.[^.]+$/, '') + `_DTF_${d.w}x${d.h}_300dpi.png`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+};
+worker.onerror = e => { setBusy(false); toast('Le moteur n’a pas pu démarrer. Ouvrez le logiciel par son adresse web, pas en double-cliquant sur le fichier.'); console.error(e.message); };
+
+$('file').onchange = e => { open(e.target.files[0]); e.target.value = ''; };
+$('redo').onclick = () => open(file);
+$('undo').onclick = () => ask('undo');
+$('save').onclick = () => { const width = printSize(); if (width) ask('export', { width }); };
+$('cm').oninput = printSize;
+for (const id of ['tol', 'smooth']) {
+  $(id).oninput = () => $(id + 'Out').textContent = $(id).value;
+  $(id).onchange = () => ask('settings', { tolerance: +$('tol').value, smooth: +$('smooth').value });
+}
+$('compare').onclick = () => { showOriginal = !showOriginal; $('compare').textContent = showOriginal ? 'Voir le résultat' : 'Voir l’original'; draw(); };
+document.querySelectorAll('input[name=bg]').forEach(i => i.onchange = draw);
+function toolChanged() { const t = tool(); $('hint').textContent = HINTS[t]; $('sizeRow').hidden = t !== 'erase' && t !== 'restore'; view.style.cursor = t === 'pan' ? 'grab' : 'crosshair'; }
+document.querySelectorAll('input[name=tool]').forEach(i => i.onchange = toolChanged); toolChanged();
+
+stage.ondragover = e => { e.preventDefault(); stage.classList.add('over'); };
+stage.ondragleave = () => stage.classList.remove('over');
+stage.ondrop = e => { e.preventDefault(); stage.classList.remove('over'); open(e.dataTransfer.files[0]); };
+addEventListener('paste', e => { const f = [...e.clipboardData.files][0]; if (f) open(f); });
+
+const at = e => { const b = view.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+const toImage = ([x, y]) => [(x - ox) / zoom, (y - oy) / zoom];
+view.onpointerdown = e => {
+  if (!img) return;
+  view.setPointerCapture(e.pointerId); pointers.set(e.pointerId, at(e));
+  if (pointers.size > 1) { stroke = null; draw(); return; }
+  const t = tool(), p = toImage(at(e));
+  if (e.button === 1) return;
+  if (t === 'erase' || t === 'restore') { stroke = [p]; draw(); }
+};
+view.onpointermove = e => {
+  if (!pointers.has(e.pointerId)) return;
+  const prev = pointers.get(e.pointerId), now = at(e);
+  if (pointers.size === 2) {
+    const other = [...pointers].find(([id]) => id !== e.pointerId)[1];
+    const a = Math.hypot(prev[0] - other[0], prev[1] - other[1]), b = Math.hypot(now[0] - other[0], now[1] - other[1]);
+    ox += (now[0] - prev[0]) / 2; oy += (now[1] - prev[1]) / 2;
+    zoomAt((now[0] + other[0]) / 2, (now[1] + other[1]) / 2, b / Math.max(1, a));
+  } else if (stroke) { stroke.push(toImage(now)); draw(); }
+  else if (tool() === 'pan' || e.buttons === 4) { ox += now[0] - prev[0]; oy += now[1] - prev[1]; draw(); }
+  pointers.set(e.pointerId, now);
+};
+view.onpointerup = view.onpointercancel = e => {
+  if (!pointers.delete(e.pointerId) || pointers.size) return;
+  if (e.type === 'pointercancel') { stroke = null; return draw(); }
+  if (stroke) {
+    ask('brush', { points: stroke, radius: +$('size').value / 2 / zoom, restore: tool() === 'restore' });
+    stroke = null;
+  } else if (tool() === 'wand' && e.button === 0) {
+    const [x, y] = toImage(at(e)).map(Math.floor);
+    if (x >= 0 && y >= 0 && x < img.width && y < img.height) ask('wand', { x, y });
+  }
+};
+view.addEventListener('wheel', e => { e.preventDefault(); if (img) zoomAt(...at(e), Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !busy && !$('undo').disabled && img) { e.preventDefault(); ask('undo'); }
+  if (img && e.target === view) { if (e.key === '+') zoomAt(stage.clientWidth / 2, stage.clientHeight / 2, 1.25); if (e.key === '-') zoomAt(stage.clientWidth / 2, stage.clientHeight / 2, 0.8); if (e.key === '0') { fit(); draw(); } }
+});
+new ResizeObserver(draw).observe(stage);
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
