@@ -76,6 +76,7 @@ class SimView extends StatefulWidget {
 
 class SimViewState extends State<SimView> {
   static final bool _isWin = Platform.isWindows;
+  static final bool _test = Platform.environment.containsKey('FLUTTER_TEST'); // pas de WebView en test
   WebViewController? _c; // Android
   win.WebviewController? _w; // Windows (WebView2)
   bool _ready = false;
@@ -88,6 +89,7 @@ class SimViewState extends State<SimView> {
   @override
   void initState() {
     super.initState();
+    if (_test) return;
     if (_isWin) {
       _initWindows();
     } else {
@@ -189,6 +191,7 @@ class SimViewState extends State<SimView> {
 
   @override
   Widget build(BuildContext context) {
+    if (_test) return const ColoredBox(color: Color(0xFF2A2E34));
     if (_error != null) {
       return Center(child: Padding(padding: const EdgeInsets.all(16), child: Text(_error!, textAlign: TextAlign.center)));
     }

@@ -52,6 +52,12 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: carton-3d-ecrans
+          path: carton_app/build/shots
+          if-no-files-found: ignore
       - run: flutter build apk --release --build-name=2.0.${{ github.run_number }} --build-number=${{ github.run_number }}
       - name: Renommer l'APK
         run: cp build/app/outputs/flutter-apk/app-release.apk Carton3D-v2.0.${{ github.run_number }}.apk
