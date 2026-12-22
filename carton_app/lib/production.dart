@@ -89,6 +89,9 @@ List<CutJob> cutJobs(BoxSpec s, int qty, Prices p) {
   return jobs;
 }
 
+/// Tissu ou papier qui a un sens : ses pièces ne sont pas tournées.
+bool hasGrain(String stockKey, Prices p) => p['grain_$stockKey'] > 0;
+
 class CutPlan {
   final CutJob job;
   final NestResult result;
@@ -97,7 +100,8 @@ class CutPlan {
 
 List<CutPlan> computePlans(BoxSpec s, int qty, Prices p) => [
       for (final j in cutJobs(s, qty, p))
-        CutPlan(j, nestOrder(j.perBox, j.qty, j.sheetW, j.sheetH, gap: p['laser_gap'], margin: p['sheet_margin'])),
+        CutPlan(j, nestOrder(j.perBox, j.qty, j.sheetW, j.sheetH,
+            gap: p['laser_gap'], margin: p['sheet_margin'], rotate: !hasGrain(j.stockKey, p))),
     ];
 
 /// Articles du stock : clé → (libellé, unité).

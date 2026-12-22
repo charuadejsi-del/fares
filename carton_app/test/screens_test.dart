@@ -138,7 +138,7 @@ void main() {
 
   testWidgets('rendement par feuille', (t) async {
     phone(t);
-    await t.pumpWidget(_wrap(YieldScreen(state: AppState(), spec: BoxSpec.defaults(BoxModel.magnetic))));
+    await t.pumpWidget(_wrap(YieldScreen(state: AppState(), spec: BoxSpec.defaults(BoxModel.drawer))));
     for (var i = 0; i < 40 && find.byType(SegmentedButton<bool>).evaluate().isEmpty; i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 250)));
       await t.pump();

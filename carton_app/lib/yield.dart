@@ -86,7 +86,7 @@ Yield yieldOf(CutJob j, SheetFormat f, Prices p, {bool quick = false, int qty = 
 
 /// Rendement de chaque matière, au format des réglages sauf indication contraire.
 List<Yield> yieldsFor(BoxSpec s, Prices p, {Map<String, SheetFormat> formats = const {}, int qty = 0}) => [
-      for (final j in cutJobs(s, 1, p)) yieldOf(j, formats[j.stockKey] ?? SheetFormat(j.sheetW, j.sheetH), p, qty: qty),
+      for (final j in cutJobs(s, 1, p)) yieldOf(j, formats[j.stockKey] ?? SheetFormat(j.sheetW, j.sheetH, rotate: !hasGrain(j.stockKey, p)), p, qty: qty),
     ];
 
 class SavingTip {

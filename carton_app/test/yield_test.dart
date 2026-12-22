@@ -78,6 +78,14 @@ void main() {
     }
   });
 
+  test('sens du tissu : aucune pièce tournée dans le plan de coupe', () {
+    final q = Prices.defaults()..values['grain_cover_velvet'] = 1;
+    final s = BoxSpec.defaults(BoxModel.magnetic);
+    final pl = computePlans(s, 20, q).firstWhere((e) => e.job.stockKey == 'cover_velvet');
+    expect(pl.result.sheets.expand((e) => e.placed).any((e) => e.rotated), isFalse);
+    expect(yieldsFor(s, q).firstWhere((e) => e.key == 'cover_velvet').format.rotate, isFalse);
+  });
+
   test('cas simple vérifiable à la main', () {
     // carré de 10 cm, feuille de 41,5 : (41,5 − 1 + 0,3) / 10,3 = 3,96 → 3 × 3
     expect(maxBoxes(const [Piece('c', 10, 10)], 41.5, 41.5).n, 9);

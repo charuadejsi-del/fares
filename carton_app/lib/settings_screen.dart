@@ -19,6 +19,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final _phone = TextEditingController(text: widget.state.workshop.phone);
   late final _addr = TextEditingController(text: widget.state.workshop.address);
   int _gen = 0;
+  late Prices _seen = widget.state.prices;
 
   @override
   void dispose() {
@@ -58,6 +59,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Un autre écran a changé les formats : on repart des valeurs à jour.
+    if (!identical(_seen, widget.state.prices)) {
+      _seen = widget.state.prices;
+      _p = Map.of(_seen.values);
+      _gen++;
+    }
     final sections = <String>[];
     for (final f in priceFields) {
       if (!sections.contains(f.section)) sections.add(f.section);

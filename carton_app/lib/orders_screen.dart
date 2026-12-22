@@ -626,7 +626,7 @@ class SheetPainter extends CustomPainter {
             if (detailed || r.height > 30)
               TextSpan(text: '${p.piece.label}\n', style: TextStyle(fontSize: fs * 0.9, fontWeight: FontWeight.w600)),
             TextSpan(text: '${fmtNum(p.piece.w)}×${fmtNum(p.piece.h)} سم', style: TextStyle(fontSize: fs)),
-          ], style: const TextStyle(color: Colors.black87)),
+          ], style: const TextStyle(fontFamily: 'Plex', color: Colors.black87)),
           textAlign: TextAlign.center,
           textDirection: TextDirection.rtl,
         )..layout(maxWidth: r.width - 4);

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'app_state.dart';
 import 'models.dart';
 import 'orders_screen.dart' show SheetPainter;
+import 'production.dart' show hasGrain;
 import 'theme.dart';
 import 'widgets.dart';
 import 'yield.dart';
@@ -140,10 +141,8 @@ class _YieldScreenState extends State<YieldScreen> {
     super.initState();
     for (final key in [s.boardKey, s.coverKey, 'lining_paper', 'foam_m2']) {
       final g = _group(key);
-      _choice[key] = _Choice(p['sheet_${g}_w'], p['sheet_${g}_h'], p['roll_w'], p['roll_cut']);
+      _choice[key] = _Choice(p['sheet_${g}_w'], p['sheet_${g}_h'], p['roll_w'], p['roll_cut'])..rotate = !hasGrain(key, p);
     }
-    // Le velours a un sens : tourner une pièce change sa teinte.
-    if (s.coverKey == 'cover_velvet') _choice[s.coverKey]!.rotate = false;
     _go();
   }
 
@@ -249,8 +248,14 @@ class _YieldScreenState extends State<YieldScreen> {
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('القماش له اتجاه (لا تدوّر القطع)'),
+          subtitle: y.key == 'cover_velvet'
+              ? const Text('المخمل يتغير لونه إذا دارت القطعة. فعّله إذا لاحظت ذلك.', style: TextStyle(color: C.muted))
+              : null,
           value: !c.rotate,
-          onChanged: (v) => _change(() => c.rotate = !v),
+          onChanged: (v) {
+            _change(() => c.rotate = !v);
+            widget.state.savePrices(Prices(Map.of(p.values)..['grain_${y.key}'] = v ? 1 : 0));
+          },
         ),
       const SizedBox(height: 10),
       if (y.five == 0)
