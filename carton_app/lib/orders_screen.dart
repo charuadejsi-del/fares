@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' as math;
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
@@ -620,17 +621,22 @@ class SheetPainter extends CustomPainter {
             Paint()..color = const Color(0xFF555555));
       }
       final fs = detailed ? (r.shortestSide * 0.16).clamp(6.0, 16.0) : 9.0;
-      if (r.width > 30 && r.height > 12) {
+      // Nom + mesures, sinon mesures seules, sinon rien : le texte ne sort jamais de la pièce.
+      for (final full in const [true, false]) {
         final tp = TextPainter(
           text: TextSpan(children: [
-            if (detailed || r.height > 30)
+            if (full)
               TextSpan(text: '${p.piece.label}\n', style: TextStyle(fontSize: fs * 0.9, fontWeight: FontWeight.w600)),
-            TextSpan(text: '${fmtNum(p.piece.w)}×${fmtNum(p.piece.h)} سم', style: TextStyle(fontSize: fs)),
-          ], style: const TextStyle(fontFamily: 'Plex', color: Colors.black87)),
+            TextSpan(text: '${fmtNum(p.piece.w)}×${fmtNum(p.piece.h)}', style: TextStyle(fontSize: fs)),
+          ], style: const TextStyle(fontFamily: 'Plex', height: 1.25, color: Colors.black87)),
           textAlign: TextAlign.center,
           textDirection: TextDirection.rtl,
-        )..layout(maxWidth: r.width - 4);
-        tp.paint(canvas, r.center - Offset(tp.width / 2, tp.height / 2));
+        )..layout(maxWidth: math.max(1, r.width - 3));
+        final lines = tp.computeLineMetrics().length;
+        if (tp.height <= r.height - 2 && lines <= (full ? 3 : 1)) {
+          tp.paint(canvas, r.center - Offset(tp.width / 2, tp.height / 2));
+          break;
+        }
       }
     }
   }
