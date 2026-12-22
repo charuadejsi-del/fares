@@ -159,7 +159,8 @@ class NestResult {
   }
 }
 
-NestResult nest(List<Piece> pieces, double sheetW, double sheetH, {double gap = 0.3, double margin = 0.5, bool rotate = true}) {
+NestResult nest(List<Piece> pieces, double sheetW, double sheetH,
+    {double gap = 0.3, double margin = 0.5, bool rotate = true, bool sort = true}) {
   final usableW = sheetW - 2 * margin, usableH = sheetH - 2 * margin;
   final oversize = <Piece>[];
   final ok = <Piece>[];
@@ -167,7 +168,7 @@ NestResult nest(List<Piece> pieces, double sheetW, double sheetH, {double gap = 
     final fits = (p.w <= usableW && p.h <= usableH) || (rotate && p.h <= usableW && p.w <= usableH);
     (fits ? ok : oversize).add(p);
   }
-  ok.sort((a, b) {
+  if (sort) ok.sort((a, b) {
     final c = math.max(b.w, b.h).compareTo(math.max(a.w, a.h));
     return c != 0 ? c : (b.w * b.h).compareTo(a.w * a.h);
   });
@@ -192,7 +193,7 @@ NestResult nest(List<Piece> pieces, double sheetW, double sheetH, {double gap = 
 /// Placement qui tient compte de la forme : les pièces entrent dans les creux
 /// des croix d'habillage. « En bas à gauche » avec positions de contact.
 NestResult nestShapes(List<Piece> pieces, double sheetW, double sheetH,
-    {double gap = 0.3, double margin = 0.5, bool rotate = true}) {
+    {double gap = 0.3, double margin = 0.5, bool rotate = true, bool sort = true}) {
   final x1 = sheetW - margin, y1 = sheetH - margin;
   final oversize = <Piece>[], ok = <Piece>[];
   for (final p in pieces) {
@@ -200,7 +201,7 @@ NestResult nestShapes(List<Piece> pieces, double sheetW, double sheetH,
     final b = rotate && p.h <= x1 - margin + 1e-9 && p.w <= y1 - margin + 1e-9;
     (a || b ? ok : oversize).add(p);
   }
-  ok.sort((a, b) {
+  if (sort) ok.sort((a, b) {
     final c = b.area.compareTo(a.area);
     return c != 0 ? c : a.label.compareTo(b.label);
   });
@@ -272,11 +273,27 @@ NestResult nestShapes(List<Piece> pieces, double sheetW, double sheetH,
   return NestResult(sheetW, sheetH, sheets, oversize);
 }
 
+/// Ordre « gros d'abord » légèrement brouillé (déterministe pour une graine donnée).
+List<Piece> shuffledBySize(List<Piece> l, int seed) {
+  final rnd = math.Random(seed);
+  final noise = 0.15 + 0.12 * (seed % 5);
+  final k = {for (final p in l.toSet()) p: 0.0};
+  k.updateAll((p, _) => (seed.isEven ? math.max(p.w, p.h) * 20 : p.area) * (1 + (rnd.nextDouble() - 0.5) * 2 * noise));
+  final idx = [for (var i = 0; i < l.length; i++) (k[l[i]]! * (seed % 3 == 0 ? 1 : 1 + (rnd.nextDouble() - 0.5) * noise), i)]
+    ..sort((a, b) => b.$1 != a.$1 ? b.$1.compareTo(a.$1) : a.$2.compareTo(b.$2));
+  return [for (final e in idx) l[e.$2]];
+}
+
 /// Meilleur des deux placements pour [qty] fois le jeu de pièces d'une boîte.
 NestResult nestBoxes(List<Piece> perBox, int qty, double sheetW, double sheetH,
     {double gap = 0.3, double margin = 0.5, bool rotate = true}) {
   List<Piece> rep(int n) => [for (var i = 0; i < n; i++) ...perBox];
-  final a = nest(rep(qty), sheetW, sheetH, gap: gap, margin: margin, rotate: rotate);
+  var a = nest(rep(qty), sheetW, sheetH, gap: gap, margin: margin, rotate: rotate);
+  // Plusieurs ordres de pose : on garde celui qui prend le moins de feuilles.
+  for (var k = 0; k < (qty * perBox.length > 1500 ? 2 : 8) && a.sheetCount > 1; k++) {
+    final r = nest(shuffledBySize(rep(qty), k), sheetW, sheetH, gap: gap, margin: margin, rotate: rotate, sort: false);
+    if (r.sheetCount < a.sheetCount) a = r;
+  }
   final shaped = perBox.where((p) => p.parts.isNotEmpty).length;
   if (shaped == 0) return a;
   // Par lots : au-delà, on répète le même placement (calcul rapide, plans identiques).

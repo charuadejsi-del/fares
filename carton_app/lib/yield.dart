@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'models.dart';
 import 'nesting.dart';
-import 'pricing.dart';
 import 'production.dart';
 
 /// « كم علبة تخرج من الورقة » : rendement par matière, d'après le placement réel.
@@ -25,6 +24,7 @@ class Yield {
   final double boxArea; // cm² réels par boîte
   final SheetLayout? layout;
   final double cost; // matière par boîte, chutes comprises (DA) ; 0 si rien ne tient
+  final int order; // feuilles pour toute la commande (placement complet)
   final Piece? tooBig;
   const Yield({
     required this.title,
@@ -36,6 +36,7 @@ class Yield {
     required this.boxArea,
     required this.layout,
     required this.cost,
+    this.order = 0,
     this.tooBig,
   });
 
@@ -45,8 +46,6 @@ class Yield {
   /// Part de la matière perdue (0…1).
   double get waste => average == 0 ? 1 : (1 - average * boxArea / (format.w * format.h)).clamp(0.0, 1.0);
 
-  /// Feuilles (ou longueurs de rouleau) pour [qty] boîtes, au rendement moyen.
-  int sheetsFor(int qty) => average == 0 ? 0 : (qty / average).ceil();
 }
 
 /// Nombre maximal de boîtes complètes dans [sheets] feuilles.
@@ -72,18 +71,29 @@ class Yield {
       hi = mid;
     }
   }
-  // Le placement n'est pas parfaitement monotone : on tente encore un peu plus.
-  for (var n = lo + 2; n <= math.min(cap, lo + 2); n++) {
-    final r = fit(n);
-    if (r != null) {
-      lo = n;
-      best = r;
+  // On cherche une boîte de plus avec d'autres ordres de pose.
+  final shaped = perBox.any((q) => q.parts.isNotEmpty);
+  while (sheets == 1 && lo < cap) {
+    final n = lo + 1;
+    final all = [for (var i = 0; i < n; i++) ...perBox];
+    final tries = (4000 ~/ all.length).clamp(6, 120);
+    NestResult? ok;
+    for (var k = 0; k < tries && ok == null; k++) {
+      final o = shuffledBySize(all, k);
+      var r = nest(o, w, h, gap: gap, margin: margin, rotate: rotate, sort: false);
+      if (r.sheetCount > 1 && shaped) {
+        r = nestShapes(o, w, h, gap: gap, margin: margin, rotate: rotate, sort: false);
+      }
+      if (r.oversize.isEmpty && r.sheetCount == 1) ok = r;
     }
+    if (ok == null) break;
+    lo = n;
+    best = ok;
   }
   return (n: lo, best: best);
 }
 
-Yield yieldOf(CutJob j, SheetFormat f, Prices p, {bool quick = false}) {
+Yield yieldOf(CutJob j, SheetFormat f, Prices p, {bool quick = false, int qty = 0}) {
   final gap = p['laser_gap'], mg = p['sheet_margin'];
   final one = maxBoxes(j.perBox, f.w, f.h, gap: gap, margin: mg, rotate: f.rotate);
   final m2 = quick || (f.w == 100 && f.h == 100)
@@ -112,13 +122,18 @@ Yield yieldOf(CutJob j, SheetFormat f, Prices p, {bool quick = false}) {
     boxArea: area,
     layout: one.best?.sheets.first,
     cost: avg == 0 ? 0 : f.m2 * p[j.stockKey] / avg,
+    order: qty == 0 || big != null
+        ? 0
+        : math.min(
+            nestBoxes(j.perBox, qty, f.w, f.h, gap: gap, margin: mg, rotate: f.rotate).sheetCount,
+            one.n == 0 ? 1 << 30 : (qty / one.n).ceil()),
     tooBig: big,
   );
 }
 
 /// Rendement de chaque matière, au format des réglages sauf indication contraire.
-List<Yield> yieldsFor(BoxSpec s, Prices p, {Map<String, SheetFormat> formats = const {}}) => [
-      for (final j in cutJobs(s, 1, p)) yieldOf(j, formats[j.stockKey] ?? SheetFormat(j.sheetW, j.sheetH), p),
+List<Yield> yieldsFor(BoxSpec s, Prices p, {Map<String, SheetFormat> formats = const {}, int qty = 0}) => [
+      for (final j in cutJobs(s, 1, p)) yieldOf(j, formats[j.stockKey] ?? SheetFormat(j.sheetW, j.sheetH), p, qty: qty),
     ];
 
 class SavingTip {

@@ -13,8 +13,8 @@ import 'yield.dart';
 
 typedef YieldData = ({List<Yield> yields, double waste});
 
-Future<YieldData> _calc(BoxSpec s, Prices p, Map<String, SheetFormat> f) => Isolate.run(() {
-      final y = yieldsFor(s, p, formats: f);
+Future<YieldData> _calc(BoxSpec s, Prices p, Map<String, SheetFormat> f, {int qty = 0}) => Isolate.run(() {
+      final y = yieldsFor(s, p, formats: f, qty: qty);
       return (yields: y, waste: realWastePct(y, p));
     });
 
@@ -167,7 +167,7 @@ class _YieldScreenState extends State<YieldScreen> {
     final f = {for (final e in _choice.entries) e.key: e.value.format};
     final pr = Prices(Map.of(p.values)), sp = s.clone();
     try {
-      final d = await _calc(sp, pr, f);
+      final d = await _calc(sp, pr, f, qty: sp.qty);
       if (!mounted || id != _run) return;
       setState(() {
         _data = d;
@@ -208,7 +208,7 @@ class _YieldScreenState extends State<YieldScreen> {
   Widget _card(Yield y) {
     final c = _choice[y.key]!, f = y.format;
     final unit = f.roll ? 'قطعة' : 'ورقة';
-    final n = y.sheetsFor(s.qty);
+    final n = y.order;
     final g = _group(y.key);
     final same = p['sheet_${g}_w'] == f.w && p['sheet_${g}_h'] == f.h;
     return Section(title: y.title, children: [
@@ -269,7 +269,7 @@ class _YieldScreenState extends State<YieldScreen> {
         if (f.roll) _stat('في المتر الطولي من اللفّة', 'حوالي ${fmtNum(y.average * 100 / f.h)}'),
         _stat('الضائع', '${(y.waste * 100).round()}%', color: y.waste > 0.35 ? C.bad : C.text),
         _stat('تكلفة المادة للعلبة', '${fmtDA(y.cost)} دج'),
-        _stat('لطلبية ${s.qty} علبة', f.roll ? '${(n * f.h / 100).toStringAsFixed(1)} م من اللفّة' : 'حوالي $n ورقة'),
+        _stat('لطلبية ${s.qty} علبة', f.roll ? '${(n * f.h / 100).toStringAsFixed(1)} م من اللفّة' : '$n ورقة'),
       ],
       if (y.layout != null) ...[
         const SizedBox(height: 12),

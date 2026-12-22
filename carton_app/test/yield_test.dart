@@ -91,6 +91,8 @@ void main() {
       final sw = Stopwatch()..start();
       final y = yieldsFor(s, p);
       final t1 = sw.elapsedMilliseconds;
+      // ignore: avoid_print
+      print('MOYENNE ${m.name} ${[for (final e in y) '${e.key}:${e.boxes}/${e.five}/${e.perM2}'].join(' ')}');
       for (final t in savingTips(s, p, y)) {
         expect(t.after, greaterThan(t.before));
         expect(t.from - t.to, lessThanOrEqualTo(1.001));
