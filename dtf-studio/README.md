@@ -10,8 +10,10 @@ Prépare une image pour l’impression DTF : agrandissement ×4 par IA, retrait 
 
 Limites : le fond doit être à peu près uniforme (pas de photo prise dans une pièce ou un paysage). Sur fond blanc, les blancs enfermés dans le dessin sont conservés : utiliser **Zone** pour les retirer.
 
-## Mettre en ligne (Netlify)
-Créer un **nouveau** site, distinct de la vitrine, à partir de ce dépôt avec *Base directory* = `dtf-studio`. Aucune compilation. Le navigateur propose ensuite d’installer le logiciel ; il s’ouvre hors ligne après la deuxième visite avec une image traitée.
+## En ligne
+https://fares-dtf-studio.netlify.app (projet Netlify `fares-dtf-studio`, distinct de la vitrine). Le navigateur propose de l’installer ; il s’ouvre hors ligne après la deuxième visite avec une image traitée.
+
+Le site a été déployé à la main : un envoi sur GitHub ne le met pas à jour. Pour l’automatiser, relier ce dépôt au projet Netlify avec *Base directory* = `dtf-studio`, sans commande de compilation.
 
 ## Lancer sur un ordinateur
 Avec Python 3 : `python serve.py`, puis ouvrir http://localhost:8080. Double-cliquer sur `index.html` ne fonctionne pas.

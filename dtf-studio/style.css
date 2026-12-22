@@ -2,17 +2,18 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0}
-body{display:grid;grid-template-columns:minmax(0,1fr) 316px;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{display:grid;grid-template-columns:316px minmax(0,1fr);background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 #stage{position:relative;overflow:hidden;min-height:0}
 #view{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;outline-offset:-3px}
 #view.busy{pointer-events:none}
 #drop{position:absolute;inset:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;border:2px dashed var(--line);border-radius:12px;cursor:pointer;padding:16px}
 #drop strong{font-size:22px}
 #stage.over #drop,#drop:hover{border-color:var(--ink)}
-#busy,#toast{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;width:min(380px,calc(100% - 32px))}
+#busy,#toast{position:absolute;left:50%;bottom:80px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;width:min(380px,calc(100% - 32px))}
 #busy progress{display:block;width:100%;margin-top:8px;accent-color:var(--ink)}
 #toast{border-color:var(--ink)}
-aside{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;padding:16px 18px 24px}
+/* Panneau à gauche : l'hébergeur affiche son badge en bas à droite. */
+aside{order:-1;background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:16px 18px 24px}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
 h1{font-size:18px;margin:0;white-space:nowrap}
 h2{font-size:14px;margin:0 0 8px;font-weight:650}
@@ -42,4 +43,4 @@ input[type=number]{width:96px;text-align:right}
 .swatches input:checked+span{outline:2px solid var(--ink);outline-offset:2px}
 .grid{background:repeating-conic-gradient(#8b8f98 0 25%,#6d717a 0 50%) 0 0/16px 16px}
 :focus-visible,input:focus-visible+span,.button:has(+input:focus-visible){outline:2px solid var(--ink);outline-offset:2px}
-@media(max-width:760px){body{grid-template-columns:1fr;grid-template-rows:52dvh minmax(0,1fr)}aside{border-left:0;border-top:1px solid var(--line)}}
+@media(max-width:760px){body{grid-template-columns:1fr;grid-template-rows:52dvh minmax(0,1fr)}aside{order:0;border-right:0;border-top:1px solid var(--line);padding-bottom:88px}#busy,#toast{bottom:16px}}
