@@ -93,7 +93,8 @@ class Pattern {
   final String name;
   final double w, h;
   final List<List<double>> outline;
-  const Pattern(this.name, this.w, this.h, this.outline);
+  final List<List<double>> parts; // rectangles dont l'union est le patron
+  const Pattern(this.name, this.w, this.h, this.outline, {this.parts = const []});
   double get areaCm2 {
     var a = 0.0;
     for (var i = 0; i < outline.length; i++) {
@@ -114,7 +115,11 @@ Pattern crossPattern(String name, Tray tr, double t) {
     [a + h + r, -b], [a + h + r, b], [a + tb, b], [a + tb, b + h], [a, b + h],
   ];
   final ox = a + h + r, oy = b + h + r;
-  return Pattern(name, 2 * ox, 2 * oy, [for (final p in pts) [p[0] + ox, p[1] + oy]]);
+  return Pattern(name, 2 * ox, 2 * oy, [for (final p in pts) [p[0] + ox, p[1] + oy]], parts: [
+    [ox - a, 0, lo, 2 * oy],
+    [0, oy - b, 2 * ox, wo],
+    [ox - a - tb, r, lo + 2 * tb, 2 * (b + h)],
+  ]);
 }
 
 Pattern casePattern(BoxSpec s) {

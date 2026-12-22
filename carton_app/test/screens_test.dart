@@ -12,6 +12,7 @@ import 'package:carton_3d/models.dart';
 import 'package:carton_3d/pricing.dart';
 import 'package:carton_3d/production.dart';
 import 'package:carton_3d/theme.dart';
+import 'package:carton_3d/yield_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -132,6 +133,22 @@ void main() {
     await t.dragFrom(box.topLeft + Offset(box.width * .8, box.height * .35), const Offset(-30, 10));
     await _shot(t, 'cage');
     expect(pts[1].dx, lessThan(.8));
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('rendement par feuille', (t) async {
+    phone(t);
+    await t.pumpWidget(_wrap(YieldScreen(state: AppState(), spec: BoxSpec.defaults(BoxModel.magnetic))));
+    for (var i = 0; i < 40 && find.byType(SegmentedButton<bool>).evaluate().isEmpty; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 250)));
+      await t.pump();
+    }
+    await _shot(t, 'yield0');
+    for (var i = 1; i < 6; i++) {
+      await t.drag(find.byType(ListView).first, const Offset(0, -560));
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 700)));
+      await _shot(t, 'yield$i');
+    }
     expect(t.takeException(), isNull);
   });
 

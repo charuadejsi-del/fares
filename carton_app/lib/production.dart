@@ -39,11 +39,11 @@ class CutJob {
   final String title;
   final String stockKey;
   final double sheetW, sheetH;
-  final List<Piece> pieces;
-  const CutJob(this.title, this.stockKey, this.sheetW, this.sheetH, this.pieces);
+  final List<Piece> perBox;
+  final int qty;
+  const CutJob(this.title, this.stockKey, this.sheetW, this.sheetH, this.perBox, this.qty);
+  int get pieceCount => perBox.length * qty;
 }
-
-List<Piece> _repeat(List<Piece> perBox, int qty) => [for (var i = 0; i < qty; i++) ...perBox];
 
 List<CutJob> cutJobs(BoxSpec s, int qty, Prices p) {
   final panels = panelsFor(s);
@@ -56,7 +56,7 @@ List<CutJob> cutJobs(BoxSpec s, int qty, Prices p) {
       for (var i = 0; i < x.n; i++) Piece(x.name, x.w, x.h),
   ];
   final cover = <Piece>[
-    for (final pt in patternsFor(s)) Piece(pt.name, pt.w, pt.h, outline: pt.outline),
+    for (final pt in patternsFor(s)) Piece(pt.name, pt.w, pt.h, outline: pt.outline, parts: pt.parts),
   ];
   final lining = <Piece>[
     if (s.lining)
@@ -65,9 +65,9 @@ List<CutJob> cutJobs(BoxSpec s, int qty, Prices p) {
   ];
 
   final jobs = <CutJob>[
-    CutJob('الكرتون الرمادي', s.boardKey, bw, bh, _repeat(board, qty)),
-    CutJob('ورق التغليف', s.coverKey, cw, ch, _repeat(cover, qty)),
-    if (lining.isNotEmpty) CutJob('البطانة', 'lining_paper', cw, ch, _repeat(lining, qty)),
+    CutJob('الكرتون الرمادي', s.boardKey, bw, bh, board, qty),
+    CutJob('ورق التغليف', s.coverKey, cw, ch, cover, qty),
+    if (lining.isNotEmpty) CutJob('البطانة', 'lining_paper', cw, ch, lining, qty),
   ];
 
   if (s.foamCut != FoamCut.none) {
@@ -84,7 +84,7 @@ List<CutJob> cutJobs(BoxSpec s, int qty, Prices p) {
       }
     }
     jobs.add(CutJob('الإسفنج', 'foam_m2', fw, fh,
-        _repeat([Piece('إسفنج', a, b, holes: holes)], qty)));
+        [Piece('إسفنج', a, b, holes: holes)], qty));
   }
   return jobs;
 }
@@ -97,7 +97,7 @@ class CutPlan {
 
 List<CutPlan> computePlans(BoxSpec s, int qty, Prices p) => [
       for (final j in cutJobs(s, qty, p))
-        CutPlan(j, nest(j.pieces, j.sheetW, j.sheetH, gap: p['laser_gap'], margin: p['sheet_margin'])),
+        CutPlan(j, nestBoxes(j.perBox, j.qty, j.sheetW, j.sheetH, gap: p['laser_gap'], margin: p['sheet_margin'])),
     ];
 
 /// Articles du stock : clé → (libellé, unité).

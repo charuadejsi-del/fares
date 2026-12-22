@@ -10,6 +10,7 @@ import 'production.dart';
 import 'sim_view.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'yield_screen.dart';
 
 Future<List<CutPlan>> _plans(BoxSpec s, Prices p) => Isolate.run(() => computePlans(s, s.qty, p));
 
@@ -137,6 +138,7 @@ class _ExpertResultScreenState extends State<ExpertResultScreen> {
                               : const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator())),
                     ),
                   ]),
+                  YieldSummary(state: widget.state, spec: s),
                   Section(title: 'كيف تُصنع', children: [_numbered(makingGuide(s))]),
                   if (r.warnings.isNotEmpty)
                     Section(title: 'انتبه قبل القص', children: [

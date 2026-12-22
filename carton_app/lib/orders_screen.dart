@@ -453,7 +453,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     final groups = r.groups;
     return Section(title: pl.job.title, children: [
       Text('${r.sheetCount} ورقة ${fmtNum(pl.job.sheetW)}×${fmtNum(pl.job.sheetH)} سم • '
-          '${pl.job.pieces.length} قطعة • استغلال ${(r.efficiency * 100).round()}%'),
+          '${pl.job.pieceCount} قطعة • استغلال ${(r.efficiency * 100).round()}%'),
       if (r.oversize.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 6),

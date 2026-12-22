@@ -16,6 +16,7 @@ import 'production.dart';
 import 'sim_view.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'yield_screen.dart';
 
 class DesignScreen extends StatefulWidget {
   final AppState state;
@@ -315,6 +316,7 @@ class _DesignScreenState extends State<DesignScreen> {
                         onChanged: (v) => _set(() => s.lidH = v.clamp(0.5, 300))),
                   ],
                 ]),
+                YieldSummary(state: widget.state, spec: s),
                 Section(title: 'المواد', children: [
                   Pick<String>(
                     label: 'الكرتون الرمادي',
