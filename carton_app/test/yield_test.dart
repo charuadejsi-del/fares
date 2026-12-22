@@ -63,7 +63,9 @@ void main() {
       final s = BoxSpec.defaults(m);
       final sw = Stopwatch()..start();
       for (final j in cutJobs(s, 100, p)) {
-        final r = nestBoxes(j.perBox, 100, j.sheetW, j.sheetH);
+        final r = nestOrder(j.perBox, 100, j.sheetW, j.sheetH);
+        final one = maxBoxes(j.perBox, j.sheetW, j.sheetH).n;
+        if (one > 0) expect(r.sheetCount, lessThanOrEqualTo((100 / one).ceil()));
         final old = nest([for (var i = 0; i < 100; i++) ...j.perBox], j.sheetW, j.sheetH);
         check(r, 0.3, 0.5);
         expect(r.sheets.fold<int>(0, (a, e) => a + e.placed.length) + r.oversize.length, 100 * j.perBox.length);

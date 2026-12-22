@@ -97,7 +97,7 @@ class CutPlan {
 
 List<CutPlan> computePlans(BoxSpec s, int qty, Prices p) => [
       for (final j in cutJobs(s, qty, p))
-        CutPlan(j, nestBoxes(j.perBox, j.qty, j.sheetW, j.sheetH, gap: p['laser_gap'], margin: p['sheet_margin'])),
+        CutPlan(j, nestOrder(j.perBox, j.qty, j.sheetW, j.sheetH, gap: p['laser_gap'], margin: p['sheet_margin'])),
     ];
 
 /// Articles du stock : clé → (libellé, unité).

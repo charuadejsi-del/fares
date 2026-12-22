@@ -325,3 +325,62 @@ NestResult nestBoxes(List<Piece> perBox, int qty, double sheetW, double sheetH,
   }
   return b.sheetCount < a.sheetCount ? b : a;
 }
+
+/// Nombre maximal de boîtes complètes dans [sheets] feuilles.
+({int n, NestResult? best}) maxBoxes(List<Piece> perBox, double w, double h,
+    {int sheets = 1, double gap = 0.3, double margin = 0.5, bool rotate = true}) {
+  final area = perBox.fold<double>(0, (a, p) => a + p.area);
+  if (area <= 0) return (n: 0, best: null);
+  final cap = math.min(400, (w * h * sheets / area).floor());
+  NestResult? fit(int n) {
+    final r = nestBoxes(perBox, n, w, h, gap: gap, margin: margin, rotate: rotate);
+    return r.oversize.isEmpty && r.sheetCount <= sheets ? r : null;
+  }
+
+  var lo = 0, hi = cap + 1;
+  NestResult? best;
+  while (hi - lo > 1) {
+    final mid = lo == 0 && hi > 8 ? hi ~/ 2 : (lo + hi) ~/ 2;
+    final r = fit(mid);
+    if (r != null) {
+      lo = mid;
+      best = r;
+    } else {
+      hi = mid;
+    }
+  }
+  // On cherche une boîte de plus avec d'autres ordres de pose.
+  final shaped = perBox.any((q) => q.parts.isNotEmpty);
+  while (sheets == 1 && lo < cap) {
+    final n = lo + 1;
+    final all = [for (var i = 0; i < n; i++) ...perBox];
+    final tries = (4000 ~/ all.length).clamp(6, 120);
+    NestResult? ok;
+    for (var k = 0; k < tries && ok == null; k++) {
+      final o = shuffledBySize(all, k);
+      var r = nest(o, w, h, gap: gap, margin: margin, rotate: rotate, sort: false);
+      if (r.sheetCount > 1 && shaped) {
+        r = nestShapes(o, w, h, gap: gap, margin: margin, rotate: rotate, sort: false);
+      }
+      if (r.oversize.isEmpty && r.sheetCount == 1) ok = r;
+    }
+    if (ok == null) break;
+    lo = n;
+    best = ok;
+  }
+  return (n: lo, best: best);
+}
+
+/// Plan d'une commande : placement global, ou meilleure feuille répétée si elle en prend moins.
+NestResult nestOrder(List<Piece> perBox, int qty, double sheetW, double sheetH,
+    {double gap = 0.3, double margin = 0.5, bool rotate = true}) {
+  final a = nestBoxes(perBox, qty, sheetW, sheetH, gap: gap, margin: margin, rotate: rotate);
+  if (a.oversize.isNotEmpty || a.sheetCount <= 1) return a;
+  final m = maxBoxes(perBox, sheetW, sheetH, gap: gap, margin: margin, rotate: rotate);
+  if (m.best == null || (qty / m.n).ceil() >= a.sheetCount) return a;
+  final rest = qty % m.n;
+  return NestResult(sheetW, sheetH, [
+    for (var i = 0; i < qty ~/ m.n; i++) ...m.best!.sheets,
+    if (rest > 0) ...nestBoxes(perBox, rest, sheetW, sheetH, gap: gap, margin: margin, rotate: rotate).sheets,
+  ], const []);
+}
