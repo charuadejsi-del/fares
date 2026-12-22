@@ -58,14 +58,25 @@ jobs:
           name: carton-3d-ecrans
           path: carton_app/build/shots
           if-no-files-found: ignore
-      - run: flutter build apk --release --build-name=2.0.${{ github.run_number }} --build-number=${{ github.run_number }}
+      - name: Planche des écrans dans le journal (essais)
+        if: ${{ always() && contains(github.event.head_commit.message, '[essai]') }}
+        run: |
+          sudo apt-get install -y -qq imagemagick >/dev/null
+          cd build/shots
+          montage $(ls *.png | sort -V) -tile 6x -geometry 400x+6+6 -background '#555' -quality 72 /tmp/p.jpg
+          echo DEBUT; base64 -w 4000 /tmp/p.jpg; echo FIN
+      - if: ${{ !contains(github.event.head_commit.message, '[essai]') }}
+        run: flutter build apk --release --build-name=2.0.${{ github.run_number }} --build-number=${{ github.run_number }}
       - name: Renommer l'APK
+        if: ${{ !contains(github.event.head_commit.message, '[essai]') }}
         run: cp build/app/outputs/flutter-apk/app-release.apk Carton3D-v2.0.${{ github.run_number }}.apk
       - uses: actions/upload-artifact@v4
+        if: ${{ !contains(github.event.head_commit.message, '[essai]') }}
         with:
           name: carton-3d-apk
           path: carton_app/Carton3D-v2.0.${{ github.run_number }}.apk
       - name: Release GitHub
+        if: ${{ !contains(github.event.head_commit.message, '[essai]') }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: carton3d-v2.0.${{ github.run_number }}
@@ -77,6 +88,7 @@ jobs:
 
   windows:
     needs: android
+    if: ${{ !contains(github.event.head_commit.message, '[essai]') }}
     runs-on: windows-latest
     defaults:
       run:
