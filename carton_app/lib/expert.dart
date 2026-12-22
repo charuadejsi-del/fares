@@ -189,6 +189,10 @@ ExpertResult analyzeBox(ExpertInput i, Prices p) {
       break;
     }
   }
+  if (m == BoxModel.drawer) {
+    final pt = patternsFor(s).last;
+    warn.add('ورق الغلاف محسوب قطعة واحدة (${fmtNum(pt.w)}×${fmtNum(pt.h)} سم). إذا غلّفته بشريط حول الجوانب وقطعة منفصلة للخلف، تستهلك أوراقاً أقل من العدد المكتوب.');
+  }
   if (m == BoxModel.drawer && i.coverKey == 'cover_velvet') {
     warn.add('المخمل يحتك داخل الغلاف. الأفضل: مخمل للغلاف وورق للدرج، أو اصنع نموذجاً أولاً.');
   }

@@ -64,9 +64,9 @@ ThemeData buildTheme() {
       fillColor: C.field,
       labelStyle: const TextStyle(color: C.muted),
       floatingLabelStyle: const TextStyle(color: C.copperSoft),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-      focusedBorder: OutlineInputBorder(
+      border: UnderlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+      enabledBorder: UnderlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+      focusedBorder: UnderlineInputBorder(
           borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: C.copper, width: 1.6)),
     ),
     filledButtonTheme: FilledButtonThemeData(

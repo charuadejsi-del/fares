@@ -43,7 +43,7 @@ class _NumFieldState extends State<NumField> {
       textDirection: TextDirection.ltr,
       decoration: InputDecoration(
         labelText: widget.label,
-        suffixText: widget.suffix,
+        suffixText: widget.suffix == null ? null : ' ${widget.suffix}',
         isDense: true,
       ),
       onChanged: (t) {

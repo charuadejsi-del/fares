@@ -163,6 +163,7 @@ class _ExpertScreenState extends State<ExpertScreen> {
         ..showSnackBar(SnackBar(content: Text(p)));
       return;
     }
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     if (_i < _pages.length - 1) {
       setState(() => _i++);
       return;

@@ -79,6 +79,8 @@ class _ArtPainter extends CustomPainter {
     _o = Offset(size.width / 2, size.height * 0.56);
     switch (art) {
       case Art.magnetic:
+        _k *= .86;
+        _o += Offset(0, size.height * .13);
         // couvercle ouvert vers l'arrière, puis la boîte
         _face([(-1, -.8, .55), (1, -.8, .55), (1, -1.35, 1.75), (-1, -1.35, 1.75)], _in);
         _face([(-1, -1.35, 1.75), (1, -1.35, 1.75), (1, -.95, 1.95), (-1, -.95, 1.95)], _top);

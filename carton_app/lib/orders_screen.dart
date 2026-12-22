@@ -134,6 +134,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
   Widget _stat(String label, int n, Color c) => Expanded(
         child: Card(
+          margin: const EdgeInsets.symmetric(horizontal: 4),
           color: c.withValues(alpha: 0.12),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
