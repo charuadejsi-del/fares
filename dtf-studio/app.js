@@ -8,6 +8,7 @@ const HINTS = {
   restore: 'Peignez ce qui a été retiré par erreur.',
 };
 let file = null, img = null, original = null, showOriginal = false, busy = false;
+let doubts = [], doubtMap = null, current = -1, layer = null;
 let zoom = 1, ox = 0, oy = 0, stroke = null, toastTimer = 0;
 const pointers = new Map();
 const tool = () => document.querySelector('input[name=tool]:checked').value;
@@ -26,6 +27,9 @@ function draw() {
   ctx.fillRect(ox, oy, w, h);
   ctx.imageSmoothingEnabled = zoom < 2; ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(showOriginal ? original : img, ox, oy, w, h);
+  if (layer && current >= 0 && !showOriginal) {
+    ctx.imageSmoothingEnabled = true; ctx.globalAlpha = 0.75; ctx.drawImage(layer, ox, oy, w, h); ctx.globalAlpha = 1;
+  }
   if (stroke) {
     ctx.strokeStyle = ctx.fillStyle = tool() === 'erase' ? 'rgba(255,70,70,.55)' : 'rgba(70,220,120,.55)';
     ctx.lineWidth = +$('size').value; ctx.lineCap = ctx.lineJoin = 'round';
@@ -39,6 +43,38 @@ function fit() {
   zoom = Math.min((stage.clientWidth - 32) / img.width, (stage.clientHeight - 32) / img.height);
   ox = (stage.clientWidth - img.width * zoom) / 2; oy = (stage.clientHeight - img.height * zoom) / 2;
 }
+/** Colore les zones à vérifier : la zone en cours en vif, les autres en léger. */
+function paintDoubts() {
+  $('review').hidden = !doubts.length;
+  if (!doubts.length) { layer = null; current = -1; return; }
+  const { w, h, data } = doubtMap, px = new ImageData(w, h), z = current >= 0 ? doubts[current] : null;
+  for (let i = 0; i < data.length; i++) {
+    const k = data[i] - 1;
+    if (k < 0) continue;
+    px.data.set(k === current ? [255, 40, 200, 255] : [255, 40, 200, 90], i * 4);
+  }
+  layer = document.createElement('canvas'); layer.width = w; layer.height = h; layer.getContext('2d').putImageData(px, 0, 0);
+  $('reviewCount').textContent = z ? `${current + 1} sur ${doubts.length}` : `${doubts.length} zone${doubts.length > 1 ? 's' : ''}`;
+  $('nextZone').textContent = z ? 'Suivante' : 'Commencer';
+  $('asArt').disabled = $('asBg').disabled = $('prevZone').disabled = !z;
+  $('asArt').setAttribute('aria-pressed', !!z && !z.remove); $('asBg').setAttribute('aria-pressed', !!z && z.remove);
+}
+function goTo(i) {
+  if (i >= doubts.length) { current = -1; fit(); }
+  else {
+    current = Math.max(0, i);
+    const z = doubts[current], bw = z.x1 - z.x0, bh = z.y1 - z.y0, W = stage.clientWidth, H = stage.clientHeight;
+    zoom = Math.min(1.5, W / Math.max(bw * 2.2, img.width / 5), H / Math.max(bh * 2.2, img.height / 5));
+    ox = W / 2 - (z.x0 + bw / 2) * zoom; oy = H / 2 - (z.y0 + bh / 2) * zoom;
+  }
+  paintDoubts(); draw();
+}
+function answer(remove) {
+  const z = doubts[current], next = current + 1;
+  if (z.remove === remove) return goTo(next);
+  afterResult = () => goTo(next); ask('zone', { id: z.id, remove });
+}
+let afterResult = null;
 function zoomAt(x, y, f) {
   const z = Math.min(8, Math.max(0.03, zoom * f));
   ox = x - (x - ox) * z / zoom; oy = y - (y - oy) * z / zoom; zoom = z; draw();
@@ -59,7 +95,7 @@ async function open(f) {
   const side = +$('side').value, big = Math.max(bitmap.width, bitmap.height);
   if (big * 4 < side) toast(`Petite image (${bitmap.width} × ${bitmap.height} px) : elle sera agrandie quatre fois au maximum.`);
   file = f; img = original = null; $('drop').hidden = true; draw();
-  ask('load', { bitmap, side, ai: $('ai').value === '1' }, [bitmap]);
+  ask('load', { bitmap, side, ai: $('ai').value === '1', smart: $('smart').value === '1', blackCloth: $('cloth').value === '1' }, [bitmap]);
 }
 
 function printSize() {
@@ -81,9 +117,12 @@ worker.onmessage = ({ data: d }) => {
     img?.close(); img = d.result;
     if (first) { original = d.original; fit(); $('cm').value = (img.width / 300 * 2.54).toFixed(1); }
     $('tol').value = d.tolerance; $('tolOut').textContent = d.tolerance;
-    $('tol').disabled = d.bg === 'transparent';
-    $('bgType').textContent = { damier: 'damier détecté', noir: 'noir détecté', uni: 'uni détecté', couleur: 'couleur unie détectée', transparent: 'déjà transparent' }[d.bg];
-    setBusy(false); $('undo').disabled = !d.canUndo; printSize(); draw();
+    $('tol').disabled = d.bg === 'transparent' || d.bg === 'photo';
+    $('bgType').textContent = { damier: 'damier détecté', noir: 'noir détecté', uni: 'uni détecté', couleur: 'couleur unie détectée', photo: 'décor réel détecté', transparent: 'déjà transparent' }[d.bg];
+    doubts = d.doubts.zones; doubtMap = d.doubts.map;
+    if (first || current >= doubts.length) current = -1;
+    setBusy(false); $('undo').disabled = !d.canUndo; printSize(); paintDoubts(); draw();
+    const then = afterResult; afterResult = null; then?.();
   }
   if (d.type === 'notice') { setBusy(false); toast(d.text); }
   if (d.type === 'error') {
@@ -104,10 +143,21 @@ $('redo').onclick = () => open(file);
 $('undo').onclick = () => ask('undo');
 $('save').onclick = () => { const width = printSize(); if (width) ask('export', { width }); };
 $('cm').oninput = printSize;
+const applySettings = () => ask('settings', { tolerance: +$('tol').value, smooth: +$('smooth').value, blackCloth: $('cloth').value === '1' });
 for (const id of ['tol', 'smooth']) {
   $(id).oninput = () => $(id + 'Out').textContent = $(id).value;
-  $(id).onchange = () => ask('settings', { tolerance: +$('tol').value, smooth: +$('smooth').value });
+  $(id).onchange = applySettings;
 }
+$('cloth').onchange = () => {
+  const black = $('cloth').value === '1';
+  $('clothHint').hidden = !black;
+  document.querySelector(`input[name=bg][value="${black ? '#0b0b0c' : 'grid'}"]`).checked = true;
+  applySettings();
+};
+$('asArt').onclick = () => answer(false);
+$('asBg').onclick = () => answer(true);
+$('prevZone').onclick = () => goTo(current - 1);
+$('nextZone').onclick = () => goTo(current + 1);
 $('compare').onclick = () => { showOriginal = !showOriginal; $('compare').textContent = showOriginal ? 'Voir le résultat' : 'Voir l’original'; draw(); };
 document.querySelectorAll('input[name=bg]').forEach(i => i.onchange = draw);
 function toolChanged() { const t = tool(); $('hint').textContent = HINTS[t]; $('sizeRow').hidden = t !== 'erase' && t !== 'restore'; view.style.cursor = t === 'pan' ? 'grab' : 'crosshair'; }
@@ -157,5 +207,8 @@ addEventListener('keydown', e => {
   if (img && e.target === view) { if (e.key === '+') zoomAt(stage.clientWidth / 2, stage.clientHeight / 2, 1.25); if (e.key === '-') zoomAt(stage.clientWidth / 2, stage.clientHeight / 2, 0.8); if (e.key === '0') { fit(); draw(); } }
 });
 new ResizeObserver(draw).observe(stage);
+
+// Le modèle de reconnaissance demande environ 1,5 Go de mémoire : désactivé d'office sur téléphone.
+if (matchMedia('(pointer: coarse)').matches || (navigator.deviceMemory || 8) < 4) $('smart').value = '0';
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});

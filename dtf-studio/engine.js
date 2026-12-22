@@ -39,6 +39,9 @@ export function detectBackground(rgba, w, h) {
       return { type: 'damier', a: all[0].c, b: all[all.length - 1].c, tolerance: 30 };
     }
   }
+  let close = 0;
+  for (const b of bins.values()) if (dist([b[1] / b[0], b[2] / b[0], b[3] / b[0]], main) < 40) close += b[0];
+  if (close < total * 0.35) return { type: 'photo', a: main, b: main, tolerance: 20 }; // décor réel, pas un fond uni
   if (lum(...main) < 24) return { type: 'noir', a: main, b: main, tolerance: 9 };
   const saturated = Math.max(...main) - Math.min(...main) > 60;
   return { type: saturated ? 'couleur' : 'uni', a: main, b: main, tolerance: saturated ? 45 : 18 };
@@ -142,41 +145,248 @@ export function distanceIn(mask, w, h, value, edgeIsOutside = false) {
   return d;
 }
 
+/** Fond noir : réunit les parties noires séparées par un trait presque invisible (contour d'une ancienne découpe). */
+function joinFaintLines(like, bright, w, h, r) {
+  const n = w * h, out = distanceIn(like, w, h, 0), wide = new Uint8Array(n);
+  for (let i = 0; i < n; i++) wide[i] = like[i] || out[i] <= r ? 1 : 0;
+  const d = distanceIn(wide, w, h, 1);
+  for (let i = 0; i < n; i++) if (!like[i] && bright[i] <= 46 && d[i] > r) like[i] = 1;
+}
+
 /**
- * Premier détourage : fond relié aux bords + poches enfermées qui sont à coup sûr du fond.
- * k = facteur d'échelle des réglages (1 pour une image agrandie ×4).
+ * Noir resté collé au fond (halo, ombre portée, intervalle entre deux lettres), par morceau.
+ * open = 1 si on peut l'enlever ; 0 s'il contient un vrai volume sombre, donc un objet : chaussure, cheveux, tissu.
  */
-export function autoMask(an, bg, tolerance, k) {
-  const { w, h, dist, bright, R, G, B } = an, n = w * h, like = new Uint8Array(n);
-  for (let i = 0; i < n; i++) like[i] = dist[i] <= tolerance ? 1 : 0;
-  const c = components(like, w, h, 1), m = c.count + 1, drop = new Uint8Array(m);
-  const sum = new Float64Array(m), lo = new Int32Array(m), hi = new Int32Array(m), radius = new Uint8Array(m);
-  const depth = distanceIn(like, w, h, 1);
-  const inner = new Int32Array(m), over = new Int32Array(m), gap = new Float64Array(m); // hors bords, où les tons se mélangent
-  const la = lum(...bg.a), lb = lum(...bg.b), t1 = la + (lb - la) * 0.35, t2 = la + (lb - la) * 0.65;
+function darkLeftovers(an, wideLabels, removed, ai) {
+  const { w, h, bright } = an, n = w * h, u = Math.sqrt(n) / 1000, rest = new Uint8Array(n);
+  for (let i = 0; i < n; i++) rest[i] = bright[i] <= 46 && !removed[wideLabels[i]] ? 1 : 0;
+  const c = solidZones(rest, w, h, distanceIn(rest, w, h, 1), 1.7 * u), m = c.count + 1, { labels } = c;
+  const body = new Int32Array(m), seen = new Float64Array(m), p = ai && aiAt(ai, w, h);
+  for (let i = 0; i < n; i++) rest[i] = labels[i] && bright[i] >= 14 ? 1 : 0;
+  const d = distanceIn(rest, w, h, 1), limit = 2.5 * u * 3;
+  for (let i = 0; i < n; i++) if (labels[i]) { if (d[i] >= limit) body[labels[i]]++; if (p) seen[labels[i]] += p(i); }
+  const open = new Uint8Array(m);
+  for (let l = 1; l < m; l++) open[l] = body[l] < 6 * u * u && !(p && seen[l] / c.area[l] > 0.6) ? 1 : 0;
+  return { labels, open };
+}
+
+/** Fond clair : interstices étroits (entre des mèches, des doigts). Retirés seulement si le modèle y voit du fond. */
+function paleLeftovers(like, wideLabels, w, h, ai) {
+  const n = w * h, rest = new Uint8Array(n), p = aiAt(ai, w, h);
+  for (let i = 0; i < n; i++) rest[i] = like[i] && !wideLabels[i] ? 1 : 0;
+  const { labels, count, area } = components(rest, w, h, 1), seen = new Float64Array(count + 1), open = new Uint8Array(count + 1);
+  for (let i = 0; i < n; i++) if (labels[i]) seen[labels[i]] += p(i);
+  for (let l = 1; l <= count; l++) open[l] = seen[l] < area[l] * 0.3 ? 1 : 0;
+  return { labels, open };
+}
+
+/** Masque correspondant aux décisions en cours (0 = retiré, 1 = gardé, 2 = objet protégé). */
+export function buildMask(seg, w, h) {
+  if (seg.fixed) return seg.fixed.slice();
+  const { labels, zones, crevices, rescue } = seg, n = w * h, mask = new Uint8Array(n), drop = new Uint8Array(zones.length);
+  for (const z of zones) drop[z.id] = z.id && z.remove ? 1 : 0;
+  for (let i = 0; i < n; i++) mask[i] = drop[labels[i]] ? 0 : 1;
+  if (crevices) openCrevices(mask, crevices, w, h);
+  if (rescue) for (let i = 0; i < n; i++) if (rescue[i]) mask[i] = 2;
+  return mask;
+}
+
+/** Zones à faire confirmer, de la plus grande à la plus petite. */
+export const doubts = seg => seg.zones.filter(z => z.id && !z.border && z.doubt).sort((p, q) => q.area - p.area).slice(0, 10);
+
+/** Retire les passages ouverts reliés à une zone déjà retirée. */
+function openCrevices(mask, crevices, w, h) {
+  const { labels, open } = crevices, n = w * h, state = open.slice(), stack = [];
   for (let i = 0; i < n; i++) {
-    const l = c.labels[i];
+    if (mask[i]) continue;
+    const x = i % w;
+    for (const j of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < n && mask[j] === 1 && state[labels[j]] === 1) { state[labels[j]] = 2; }
+  }
+  for (let i = 0; i < n; i++) if (state[labels[i]] === 2) mask[i] = 0;
+}
+
+/** Lecture du plan de reconnaissance des objets (0..1) à la position d'un pixel final. */
+export const aiAt = (ai, w, h) => i => ai.data[(((i / w | 0) * ai.h / h) | 0) * ai.w + ((i % w) * ai.w / w | 0)];
+
+/** Le modèle se trompe sur les planches chargées, et cela se voit : sa réponse devient floue. On ne l'écoute que s'il est net. */
+export function aiIsReliable(ai) {
+  let clear = 0, blurry = 0;
+  for (const v of ai.data) if (v >= 0.9) clear++; else if (v > 0.1) blurry++;
+  return clear > ai.data.length * 0.02 && blurry < clear * 0.5;
+}
+
+/**
+ * Premier détourage : zones trouvées, avec leur décision remove (retirée) et doubt (à faire confirmer).
+ * En cas d'hésitation on garde, et on le signale. Voir buildMask pour obtenir le masque.
+ */
+export function segment(an, bg, tolerance, { source = null, ai = null } = {}) {
+  const { w, h, dist, R, G, B } = an, n = w * h, u = Math.sqrt(n) / 1000;
+  if (bg.type === 'photo') {
+    const fixed = new Uint8Array(n).fill(1);
+    if (ai) for (let y = 0, i = 0; y < h; y++) {
+      const fy = Math.max(0, Math.min(ai.h - 1.001, (y + 0.5) * ai.h / h - 0.5)), y0 = fy | 0, ty = fy - y0;
+      for (let x = 0; x < w; x++, i++) {
+        const fx = Math.max(0, Math.min(ai.w - 1.001, (x + 0.5) * ai.w / w - 0.5)), x0 = fx | 0, tx = fx - x0, q = y0 * ai.w + x0, d = ai.data;
+        fixed[i] = (d[q] * (1 - tx) + d[q + 1] * tx) * (1 - ty) + (d[q + ai.w] * (1 - tx) + d[q + ai.w + 1] * tx) * ty >= 0.5 ? 1 : 0;
+      }
+    }
+    return { fixed, zones: [], aiUsed: !!ai };
+  }
+  const like = new Uint8Array(n);
+  for (let i = 0; i < n; i++) like[i] = dist[i] <= tolerance ? 1 : 0;
+  if (bg.type === 'noir') joinFaintLines(like, an.bright, w, h, Math.round(1.3 * u * 3));
+  const depth = distanceIn(like, w, h, 1), ambiguous = bg.type === 'noir' || bg.type === 'uni';
+  const c = ambiguous ? solidZones(like, w, h, depth, (bg.type === 'noir' ? 3 : 2) * u) : components(like, w, h, 1);
+  const zones = describeZones(an, bg, c, depth, source), m = c.count + 1, { labels } = c;
+
+  if (bg.type === 'damier') { // les deux gris doivent être présents et purs, sinon c'est un gris du dessin
+    const inner = new Int32Array(m), lo = new Int32Array(m), hi = new Int32Array(m), over = new Int32Array(m), gap = new Float64Array(m);
+    const la = lum(...bg.a), lb = lum(...bg.b), t1 = la + (lb - la) * 0.35, t2 = la + (lb - la) * 0.65, edge = Math.min(250, 2.6 * u);
+    for (let i = 0; i < n; i++) {
+      const l = labels[i];
+      if (!l || depth[i] < edge) continue;
+      const v = lum(R[i], G[i], B[i]);
+      inner[l]++; gap[l] += dist[i];
+      if (v > lb + 14) over[l]++; else if (v < t1) lo[l]++; else if (v > t2) hi[l]++;
+    }
+    const mean = new Float64Array(m);
+    for (let i = 0; i < n; i++) if (labels[i]) mean[labels[i]] += dist[i];
+    for (const z of zones) { const k = inner[z.id]; z.remove = z.border || (k >= 5 * u * u && gap[z.id] < k * 6 && over[z.id] < k * 0.08 && lo[z.id] > k * 0.12 && hi[z.id] > k * 0.12); }
+    // Éclats de damier pris dans un bord déchiqueté : petits, gris neutres et tout près du fond retiré.
+    const gone = new Uint8Array(n);
+    for (let i = 0; i < n; i++) gone[i] = labels[i] && zones[labels[i]].remove ? 1 : 0;
+    const away = distanceIn(gone, w, h, 0);
+    for (let i = 0; i < n; i++) { const z = zones[labels[i]]; if (labels[i] && away[i] < 5 * u * 3) z.close = true; }
+    for (const z of zones) if (!z.remove && z.close && z.share < 0.25 && over[z.id] <= inner[z.id] * 0.15 && mean[z.id] / z.area < 14) z.remove = true;
+  } else if (bg.type === 'couleur') for (const z of zones) z.remove = z.border || z.share > 0.016;
+
+  let trusted = !!ai && aiIsReliable(ai);
+  if (ambiguous) {
+    const sum = new Float64Array(m), score = z => (z.radius / 6.5) * (z.pure / 0.5);
+    if (trusted) {
+      const p = aiAt(ai, w, h);
+      for (let i = 0; i < n; i++) if (labels[i]) sum[labels[i]] += p(i);
+      // Contre-vérification sur les grands intervalles évidents entre objets.
+      let sure = 0, wrong = 0;
+      if (bg.type === 'noir') for (const z of zones) if (!z.border && z.thin < 0.45 && z.spread >= 75 && score(z) >= 2) { sure += z.area; wrong += sum[z.id]; }
+      if (wrong > sure * 0.4) trusted = false;
+    }
+    for (const z of zones) {
+      if (z.border) { z.remove = true; continue; }
+      const seen = trusted ? sum[z.id] / Math.max(1, z.area) : -1, outlined = z.thin >= 0.93 || (z.thin >= 0.45 && z.pure < 0.6);
+      const q = score(z);
+      if (outlined) z.remove = false; // logo évidé : l'intérieur fait partie du dessin
+      else if (bg.type === 'noir') {
+        const inDarkObject = z.gloom > 0.45 && !(seen >= 0 && seen < 0.5); // panneau noir d'une chaussure, creux d'un vêtement
+        z.remove = q >= (z.thin < 0.45 ? 1.3 : 2.5) && z.spread >= 75 && !inDarkObject && !(seen > 0.9);
+        z.doubt = z.remove ? seen > 0.5 : (q >= 0.9 && z.share >= 0.25) || z.share >= 0.6;
+      } else {
+        z.remove = seen >= 0 && seen < 0.1 && q >= 1.3;
+        z.doubt = !z.remove && q >= 1.3 && !(seen > 0.9);
+      }
+      if (z.share < 0.12) z.doubt = false;
+    }
+  }
+  const drop = new Uint8Array(m);
+  for (const z of zones) drop[z.id] = z.id && z.remove ? 1 : 0;
+  const crevices = bg.type === 'noir' ? darkLeftovers(an, labels, drop, trusted ? ai : null) : bg.type === 'uni' && trusted ? paleLeftovers(like, labels, w, h, ai) : null;
+  const seg = { labels, crevices, zones, rescue: null, aiUsed: trusted };
+  // Objet de la couleur du fond, avalé par le fond extérieur (chaussure noire sur noir, chemise blanche sur blanc).
+  if (trusted && ambiguous) {
+    const mask = buildMask(seg, w, h);
+    const p = aiAt(ai, w, h), body = new Uint8Array(n);
+    for (let i = 0; i < n; i++) body[i] = !mask[i] && p(i) > 0.9 ? 1 : 0;
+    const d = distanceIn(body, w, h, 1), core = new Uint8Array(n), r = Math.min(250, Math.round(8 * u * 3));
+    for (let i = 0; i < n; i++) core[i] = d[i] >= r ? 1 : 0;
+    const back = distanceIn(core, w, h, 0);
+    for (let i = 0; i < n; i++) body[i] = body[i] && back[i] <= r + 3 ? 1 : 0;
+    seg.rescue = body;
+  }
+  return seg;
+}
+
+/**
+ * Zones de fond possibles, sans passer par les fissures : une zone doit être assez large pour
+ * laisser passer un disque de rayon « gap ». Évite que le fond s'infiltre dans un objet mal fermé.
+ */
+export function solidZones(like, w, h, depth, gap) {
+  const n = w * h, core = new Uint8Array(n), limit = Math.min(250, Math.max(3, Math.round(gap * 3)));
+  for (let i = 0; i < n; i++) core[i] = depth[i] >= limit ? 1 : 0;
+  const c = components(core, w, h, 1), { labels } = c;
+  let front = [];
+  for (let i = 0; i < n; i++) if (labels[i] && depth[i] < limit + 4) front.push(i);
+  for (let s = 0, max = Math.ceil(gap * 1.5) + 1; s < max && front.length; s++) {
+    const next = [];
+    for (const i of front) {
+      const l = labels[i], x = i % w;
+      const put = j => { if (like[j] && !labels[j]) { labels[j] = l; c.area[l]++; next.push(j); } };
+      if (x) put(i - 1); if (x < w - 1) put(i + 1); if (i >= w) put(i - w); if (i < n - w) put(i + w);
+    }
+    front = next;
+  }
+  for (let x = 0; x < w; x++) { c.border[labels[x]] = 1; c.border[labels[n - 1 - x]] = 1; }
+  for (let y = 0; y < h; y++) { c.border[labels[y * w]] = 1; c.border[labels[y * w + w - 1]] = 1; }
+  c.border[0] = 0;
+  return c;
+}
+
+/**
+ * Mesure chaque zone enfermée ressemblant au fond. Unité u = 1/1000 de la taille moyenne de l'image.
+ * radius : plus grand cercle inscrit · thin : part du contour qui n'est qu'un trait fin (logo évidé)
+ * spread : variété des couleurs autour · gloom : part de matière sombre autour · pure : part strictement identique au fond dans la source.
+ */
+export function describeZones(an, bg, c, depth, source) {
+  const { w, h, R, G, B, dist, bright } = an, n = w * h, m = c.count + 1, u = Math.sqrt(n) / 1000, { labels } = c;
+  const zone = Array.from({ length: m }, (_, id) => ({ id, area: c.area[id], border: !!c.border[id], x: 0, y: 0, x0: w, y0: h, x1: 0, y1: 0, radius: 0, thin: 0, spread: 0, gloom: 0, pure: 0 }));
+  const core = new Int32Array(m), same = new Int32Array(m), minCore = Math.min(250, 5 * u);
+  const ca = bg.a, cb = bg.b;
+  for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
+    const l = labels[i];
     if (!l) continue;
-    sum[l] += bright[i];
-    if (depth[i] > radius[l]) radius[l] = depth[i];
-    const v = lum(R[i], G[i], B[i]);
-    if (depth[i] < 9 * k) continue;
-    inner[l]++; gap[l] += dist[i];
-    if (v > lb + 14) over[l]++; else if (v < t1) lo[l]++; else if (v > t2) hi[l]++;
+    const z = zone[l];
+    if (depth[i] > z.radius) { z.radius = depth[i]; z.x = x; z.y = y; }
+    if (x < z.x0) z.x0 = x; if (x > z.x1) z.x1 = x; if (y < z.y0) z.y0 = y; if (y > z.y1) z.y1 = y;
+    if (source && depth[i] >= minCore) {
+      const p = ((y * source.h / h | 0) * source.w + (x * source.w / w | 0)) * 4, d = source.data;
+      core[l]++;
+      if (Math.abs(d[p] - ca[0]) + Math.abs(d[p + 1] - ca[1]) + Math.abs(d[p + 2] - ca[2]) <= 3 || Math.abs(d[p] - cb[0]) + Math.abs(d[p + 1] - cb[1]) + Math.abs(d[p + 2] - cb[2]) <= 3) same[l]++;
+    }
+  }
+  // Chaque zone s'étend dans le dessin ; deux fronts qui se rencontrent vite = trait fin entre eux.
+  const owner = labels.slice(), reach = Math.max(2, Math.round(3.7 * u)), ringAt = Math.max(2, Math.round(3 * u));
+  const perim = new Int32Array(m), meet = new Int32Array(m), acc = new Float64Array(m * 7), gloom = new Int32Array(m);
+  let front = [];
+  for (let i = 0; i < n; i++) {
+    const l = labels[i];
+    if (!l) continue;
+    const x = i % w;
+    if ((x && !labels[i - 1]) || (x < w - 1 && !labels[i + 1]) || (i >= w && !labels[i - w]) || (i < n - w && !labels[i + w])) { front.push(i); perim[l]++; }
+  }
+  for (let s = 1; s <= reach && front.length; s++) {
+    const next = [];
+    for (const i of front) {
+      const l = owner[i], x = i % w;
+      for (let d = 0; d < 4; d++) {
+        const j = d === 0 ? (x ? i - 1 : -1) : d === 1 ? (x < w - 1 ? i + 1 : -1) : d === 2 ? i - w : i + w;
+        if (j < 0 || j >= n) continue;
+        const o = owner[j];
+        if (!o) { owner[j] = l; next.push(j); } else if (o !== l && !labels[j] && dist[j] > 110) { meet[l]++; meet[o]++; }
+      }
+    }
+    if (s === ringAt) for (const i of next) {
+      const q = owner[i] * 7;
+      acc[q]++; acc[q + 1] += R[i]; acc[q + 2] += G[i]; acc[q + 3] += B[i]; acc[q + 4] += R[i] * R[i]; acc[q + 5] += G[i] * G[i]; acc[q + 6] += B[i] * B[i];
+      if (bright[i] > 12 && bright[i] <= 70) gloom[owner[i]]++;
+    }
+    front = next;
   }
   for (let l = 1; l < m; l++) {
-    const r = radius[l] / 3, a = c.area[l];
-    if (c.border[l]) drop[l] = 1;
-    // Fond noir : seul un noir pur et large est du fond ; les ombres (cheveux) sont plus grises ou étroites.
-    else if (bg.type === 'noir') drop[l] = sum[l] / a < 1.7 + Math.max(...bg.a) && r >= 24 * k ? 1 : 0;
-    // Damier : les deux gris doivent être présents, et purs : sinon c'est un blanc ou un gris du dessin.
-    else if (bg.type === 'damier') drop[l] = inner[l] >= 60 * k * k && gap[l] < inner[l] * 6 && over[l] < inner[l] * 0.08 && lo[l] > inner[l] * 0.12 && hi[l] > inner[l] * 0.12 ? 1 : 0;
-    else if (bg.type === 'couleur') drop[l] = a >= 200 * k * k ? 1 : 0;
-    // Fond blanc/gris uni : ambigu (lettres blanches…), laissé au clic de l'utilisateur.
+    const z = zone[l], q = l * 7, k = acc[q] || 1;
+    z.radius = z.radius / 3 / u; z.thin = Math.min(1, meet[l] / 2 / Math.max(1, perim[l])); z.pure = core[l] ? same[l] / core[l] : 0;
+    let v = 0; for (let e = 1; e < 4; e++) v += acc[q + 3 + e] / k - (acc[q + e] / k) ** 2;
+    z.spread = Math.sqrt(Math.max(0, v)); z.gloom = gloom[l] / k; z.share = z.area / n * 1000;
   }
-  const mask = like;
-  for (let i = 0; i < n; i++) mask[i] = drop[c.labels[i]] ? 0 : 1;
-  return mask;
+  return zone;
 }
 
 /** Baguette magique : zone contiguë semblable au point cliqué, encore visible. */
@@ -233,45 +443,84 @@ function localBright(an, radius) {
  * Finition : retire le liseré du fond, les miettes, lisse le contour et remplace la couleur
  * des bords par celle de l'intérieur. locks : 1 = effacé par l'utilisateur, 2 = restauré.
  */
-export function refine(rgba, an, bg, base, locks, tolerance, k, smooth = 1) {
+export function refine(rgba, an, bg, base, locks, tolerance, k, { smooth = 1, ai = null, blackCloth = false } = {}) {
   const { w, h, dist, bright } = an, n = w * h, dark = bg.type === 'noir';
   const mask = new Uint8Array(n);
-  for (let i = 0; i < n; i++) mask[i] = locks && locks[i] ? (locks[i] === 2 ? 1 : 0) : base[i];
-  const near = dark ? localBright(an, 15 * k) : null;
+  for (let i = 0; i < n; i++) mask[i] = locks && locks[i] ? (locks[i] === 2 ? 1 : 0) : base[i] ? 1 : 0;
+  const near = dark || blackCloth ? localBright(an, 8 * k) : null;
 
-  // 1. Le fond avance dans son propre liseré.
-  const limit = dark ? 60 : tolerance * 1.7, steps = Math.max(1, Math.round((dark ? 12 : 4) * k));
-  let front = [];
-  const tryPush = (j, list) => {
-    if (!mask[j] || (locks && locks[j] === 2) || dist[j] > limit || (near && near(j) < 120)) return;
-    mask[j] = 0; list.push(j);
-  };
-  const spread = (i, list) => {
+  const u = Math.sqrt(n) / 1000, free = i => mask[i] && !(locks && locks[i] === 2) && base[i] !== 2;
+  const spread = (i, list, ok) => {
     const x = i % w;
-    if (x > 0) tryPush(i - 1, list);
-    if (x < w - 1) tryPush(i + 1, list);
-    if (i >= w) tryPush(i - w, list);
-    if (i < n - w) tryPush(i + w, list);
+    for (let d = 0; d < 4; d++) {
+      const j = d === 0 ? (x ? i - 1 : -1) : d === 1 ? (x < w - 1 ? i + 1 : -1) : d === 2 ? i - w : i + w;
+      if (j >= 0 && j < n && free(j) && ok(j)) { mask[j] = 0; list.push(j); }
+    }
   };
-  for (let i = 0; i < n; i++) {
-    if (mask[i]) continue;
-    const x = i % w;
-    if ((x && mask[i - 1]) || (x < w - 1 && mask[i + 1]) || (i >= w && mask[i - w]) || (i < n - w && mask[i + w])) front.push(i);
-  }
-  for (let s = 0; s < steps && front.length; s++) { const next = []; for (const i of front) spread(i, next); front = next; }
+  const edge = () => {
+    const f = [];
+    for (let i = 0; i < n; i++) {
+      if (mask[i]) continue;
+      const x = i % w;
+      if ((x && mask[i - 1]) || (x < w - 1 && mask[i + 1]) || (i >= w && mask[i - w]) || (i < n - w && mask[i + w])) f.push(i);
+    }
+    return f;
+  };
+  const advance = (steps, ok) => { let front = edge(); for (let s = 0; s < steps && front.length; s++) { const next = []; for (const i of front) spread(i, next, ok); front = next; } };
 
-  // 2. Fond noir : retire les traits sombres et fins détachés des contours clairs.
+  // 1. Fond noir : mince voile sombre resté contre les objets clairs.
   if (dark) {
-    const r = Math.round(7 * k * 3), d = distanceIn(mask, w, h, 1), core = new Uint8Array(n);
+    const p = ai && aiAt(ai, w, h);
+    advance(Math.round(2.2 * u), i => bright[i] <= 46 && near(i) > 110 && !(p && p(i) > 0.5));
+    // Éclats noirs accrochés au bord.
+    const bit = new Uint8Array(n);
+    for (let i = 0; i < n; i++) bit[i] = free(i) && bright[i] <= 46 ? 1 : 0;
+    const b = components(bit, w, h, 1), side = new Int32Array(b.count + 1), open = new Int32Array(b.count + 1);
+    for (let i = 0; i < n; i++) {
+      const l = b.labels[i], x = i % w;
+      if (!l) continue;
+      for (let d = 0; d < 4; d++) {
+        const j = d === 0 ? (x ? i - 1 : -1) : d === 1 ? (x < w - 1 ? i + 1 : -1) : d === 2 ? i - w : i + w;
+        if (j < 0 || j >= n || b.labels[j] === l) continue;
+        side[l]++; if (!mask[j]) open[l]++;
+      }
+    }
+    // Un éclat est surtout entouré de fond ; une bouche ou une semelle est surtout entourée de dessin.
+    for (let i = 0; i < n; i++) { const l = b.labels[i]; if (l && b.area[l] < 130 * u * u && open[l] > side[l] * 0.45 && !(p && p(i) > 0.5)) mask[i] = 0; }
+  }
+  // 2. Le liseré : pixels mélangés au fond, juste contre lui.
+  if (bg.type !== 'photo') {
+    const limit = tolerance * 1.7;
+    advance(Math.max(1, Math.round((dark ? 3 : 4) * k)), dark ? i => near(i) > 110 && bright[i] < near(i) * 0.4 : i => dist[i] <= limit);
+  }
+
+  // Pointes sombres et fines qui dépassent du sujet.
+  if (dark) {
+    const r = Math.round(1.5 * u * 3), core = new Uint8Array(n);
+    let d = distanceIn(mask, w, h, 1);
     for (let i = 0; i < n; i++) core[i] = d[i] > r ? 1 : 0;
-    const back = distanceIn(core, w, h, 0);
-    for (let i = 0; i < n; i++) if (mask[i] && bright[i] < 35 && back[i] > r + 3 && !(locks && locks[i] === 2)) mask[i] = 0;
+    d = distanceIn(core, w, h, 0);
+    for (let i = 0; i < n; i++) if (free(i) && bright[i] <= 46 && d[i] > r + 3) mask[i] = 0;
+  }
+  // Textile noir : le tissu remplace les grands aplats noirs. Ombres, textes et traits fins restent imprimés.
+  if (blackCloth) {
+    const r = Math.min(250, Math.round(2.5 * u * 3)), flat = new Uint8Array(n);
+    for (let i = 0; i < n; i++) flat[i] = mask[i] && bright[i] <= 14 ? 1 : 0;
+    let d = distanceIn(flat, w, h, 1);
+    for (let i = 0; i < n; i++) flat[i] = d[i] > r ? 1 : 0;
+    d = distanceIn(flat, w, h, 0);
+    for (let i = 0; i < n; i++) if (bright[i] <= 20 && d[i] <= r + 3 && !(locks && locks[i] === 2)) mask[i] = 0;
   }
 
   // 3. Miettes et trous d'épingle.
   let c = components(mask, w, h, 1);
   const minArea = 450 * k * k, keep = new Uint8Array(c.count + 1);
   for (let l = 1; l <= c.count; l++) keep[l] = c.area[l] >= minArea ? 1 : 0;
+  if (dark) { // éclats sombres isolés, invisibles sur le fond d'origine
+    const lit = new Int32Array(c.count + 1);
+    for (let i = 0; i < n; i++) if (bright[i] > 60) lit[c.labels[i]]++;
+    for (let l = 1; l <= c.count; l++) if (lit[l] < c.area[l] * 0.15 && c.area[l] < n * 0.002) keep[l] = 0;
+  }
   if (locks) for (let i = 0; i < n; i++) if (locks[i] === 2) keep[c.labels[i]] = 1;
   keep[0] = 0;
   for (let i = 0; i < n; i++) if (mask[i] && !keep[c.labels[i]]) mask[i] = 0;
@@ -292,7 +541,7 @@ export function refine(rgba, an, bg, base, locks, tolerance, k, smooth = 1) {
     if (!mask[i]) continue;
     const x = i % w;
     const ridge = d[i] > 3 && d[i] >= (x ? d[i - 1] : 0) && d[i] >= (x < w - 1 ? d[i + 1] : 0) && d[i] >= (i >= w ? d[i - w] : 0) && d[i] >= (i < n - w ? d[i + w] : 0);
-    if (d[i] > depth || ridge || (near && near(i) < 120)) { done[i] = 1; if (d[i] <= depth + 4) ring.push(i); }
+    if (d[i] > depth || ridge || (near && near(i) < 110)) { done[i] = 1; if (d[i] <= depth + 4) ring.push(i); }
   }
   for (let s = 0; s < Math.ceil(12 * k) && ring.length; s++) {
     const next = [];

@@ -3,18 +3,47 @@ import * as E from './engine.js';
 const TILE = 256, PAD = 20, CORE = TILE - 2 * PAD, SCALE = 4;
 let session = null, provider = '', S = null; // S : image en cours
 
+async function runtime() {
+  const ort = await import('./vendor/ort.webgpu.min.mjs');
+  ort.env.wasm.wasmPaths = new URL('./vendor/', import.meta.url).href;
+  ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(8, Math.max(1, (navigator.hardwareConcurrency || 2) - 1)) : 1;
+  return ort;
+}
+
+async function hasGpu() { try { return !!(navigator.gpu && await navigator.gpu.requestAdapter()); } catch { return false; } }
+
+/** Repère les objets (modèle IS-Net). Sert de second avis : null si l'appareil ne suit pas. */
+async function recognise(bitmap) {
+  let net = null;
+  try {
+    progress('Reconnaissance des objets…', 0);
+    const ort = await runtime(), N = 1024, url = new URL('./models/isnet-general-use-w8.onnx', import.meta.url).href;
+    const c = new OffscreenCanvas(N, N), x = c.getContext('2d', { willReadFrequently: true });
+    x.imageSmoothingQuality = 'high'; x.drawImage(bitmap, 0, 0, N, N);
+    const p = x.getImageData(0, 0, N, N).data, input = new Float32Array(3 * N * N);
+    for (let i = 0; i < N * N; i++) for (let k = 0; k < 3; k++) input[k * N * N + i] = p[i * 4 + k] / 255 - 0.5;
+    const attempt = async ep => {
+      net = await ort.InferenceSession.create(url, { executionProviders: [ep] });
+      const r = await net.run({ [net.inputNames[0]]: new ort.Tensor('float32', input, [1, 3, N, N]) });
+      return Float32Array.from(await r[net.outputNames[0]].getData());
+    };
+    let data;
+    if (await hasGpu()) try { data = await attempt('webgpu'); } catch { net = null; }
+    data = data || await attempt('wasm');
+    return { data, w: N, h: N };
+  } catch (e) { console.warn('Reconnaissance indisponible', e); return null; }
+  finally { try { await net?.release(); } catch { /* déjà libéré */ } }
+}
+
 const post = (type, data = {}, transfer = []) => self.postMessage({ type, ...data }, transfer);
 const progress = (label, value) => post('progress', { label, value });
 
 async function loadModel(forceCpu = false) {
   if (session && !forceCpu) return session;
   progress('Chargement du modèle d’agrandissement…', 0);
-  const ort = await import('./vendor/ort.webgpu.min.mjs');
-  ort.env.wasm.wasmPaths = new URL('./vendor/', import.meta.url).href;
-  ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(8, Math.max(1, (navigator.hardwareConcurrency || 2) - 1)) : 1;
+  const ort = await runtime();
   const url = new URL('./models/realesr-general-x4v3.onnx', import.meta.url).href;
-  let gpu = false;
-  if (!forceCpu) try { gpu = !!(navigator.gpu && await navigator.gpu.requestAdapter()); } catch { /* pas de WebGPU */ }
+  let gpu = !forceCpu && await hasGpu();
   if (gpu) try { session = await ort.InferenceSession.create(url, { executionProviders: ['webgpu'] }); provider = 'carte graphique'; } catch { gpu = false; }
   if (!gpu) { session = await ort.InferenceSession.create(url, { executionProviders: ['wasm'] }); provider = 'processeur'; }
   session.Tensor = ort.Tensor;
@@ -61,20 +90,35 @@ async function upscale(bitmap, W, H, useAI) {
   return ctx.getImageData(0, 0, W, H);
 }
 
-async function send(withOriginal) {
-  progress('Finition des contours…', 1);
-  const r = E.refine(S.rgba, S.an, S.bg, S.base, S.locks, S.tolerance, S.k, S.smooth);
-  S.mask = r.mask; S.out = r.out;
-  const { w, h } = S.an, result = await createImageBitmap(new ImageData(r.out, w, h)), list = [result];
-  let original;
-  if (withOriginal) { original = await createImageBitmap(new ImageData(S.rgba, w, h)); list.push(original); }
-  post('result', { result, original, w, h, bg: S.bg.type, tolerance: S.tolerance, canUndo: S.history.length > 0, provider }, list);
+/** Réduit les zones à confirmer à une petite carte que l'interface peut colorer. */
+function doubtMap() {
+  const { w, h } = S.an, list = S.seg ? E.doubts(S.seg) : [];
+  if (!list.length || (S.blackCloth && S.bg.type === 'noir')) return { zones: [], map: null };
+  const f = Math.min(1, 1600 / Math.max(w, h)), mw = Math.round(w * f), mh = Math.round(h * f), data = new Uint8Array(mw * mh), rank = new Map(list.map((z, i) => [z.id, i + 1]));
+  for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) data[y * mw + x] = rank.get(S.seg.labels[Math.floor((y + 0.5) / f) * w + Math.floor((x + 0.5) / f)]) || 0;
+  return { zones: list.map(z => ({ id: z.id, x0: z.x0, y0: z.y0, x1: z.x1, y1: z.y1, remove: !!z.remove })), map: { w: mw, h: mh, data } };
 }
 
-const snapshot = () => { S.history.push(S.locks ? S.locks.slice() : null); if (S.history.length > 8) S.history.shift(); if (!S.locks) S.locks = new Uint8Array(S.an.w * S.an.h); };
+async function send(withOriginal) {
+  progress('Finition des contours…', 1);
+  const { w, h } = S.an, base = S.given || E.buildMask(S.seg, w, h);
+  const r = E.refine(S.rgba, S.an, S.bg, base, S.locks, S.tolerance, S.k, { smooth: S.smooth, blackCloth: S.blackCloth, ai: S.seg?.aiUsed ? S.ai : null });
+  S.mask = r.mask; S.out = r.out;
+  const result = await createImageBitmap(new ImageData(r.out, w, h)), list = [result];
+  let original;
+  if (withOriginal) { original = await createImageBitmap(new ImageData(S.rgba, w, h)); list.push(original); }
+  post('result', { result, original, w, h, bg: S.bg.type, recognised: !!S.ai, tolerance: S.tolerance, canUndo: S.history.length > 0, provider, doubts: doubtMap() }, list);
+}
+
+const decide = () => { S.seg = S.given ? null : E.segment(S.an, S.bg, S.tolerance, { source: S.source, ai: S.ai }); };
+const snapshot = () => {
+  S.history.push({ locks: S.locks ? S.locks.slice() : null, removed: S.seg ? S.seg.zones.map(z => !!z.remove) : [] });
+  if (S.history.length > 8) S.history.shift();
+};
+const lock = () => { if (!S.locks) S.locks = new Uint8Array(S.an.w * S.an.h); };
 
 const actions = {
-  async load({ bitmap, side, ai }) {
+  async load({ bitmap, side, ai, smart, blackCloth }) {
     S = null;
     const w = bitmap.width, h = bitmap.height;
     const f = Math.min(SCALE, side / Math.max(w, h)), W = Math.round(w * f), H = Math.round(h * f);
@@ -93,30 +137,38 @@ const actions = {
       px.globalCompositeOperation = 'destination-over'; px.fillStyle = '#808080'; px.fillRect(0, 0, w, h);
       source = pc;
     }
+    const seen = smart && !given ? await recognise(bitmap) : null;
     const image = await upscale(source, W, H, ai);
     progress('Analyse du fond…', 1);
     const bg = given ? { type: 'transparent', a: [128, 128, 128], b: [128, 128, 128], tolerance: 12 } : E.detectBackground(small, w, h);
     const k = Math.max(0.3, f / SCALE), an = E.analyse(image.data, W, H, bg);
-    S = { rgba: image.data, an, bg, k, tolerance: bg.tolerance, smooth: 1, locks: null, history: [], given };
-    S.base = given || E.autoMask(an, bg, S.tolerance, k);
+    S = { rgba: image.data, an, bg, k, tolerance: bg.tolerance, smooth: 1, blackCloth, locks: null, history: [], given, ai: seen, source: { data: small, w, h } };
+    decide();
     await send(true);
+    if (bg.type === 'photo') post('notice', { text: seen ? 'Cette image a un vrai décor : le sujet a été repéré par l’IA. Vérifiez bien les bords.' : 'Cette image a un vrai décor. Activez « Reconnaissance des objets », puis relancez.' });
   },
-  async settings({ tolerance, smooth }) {
-    if (tolerance !== S.tolerance && !S.given) { S.tolerance = tolerance; S.base = E.autoMask(S.an, S.bg, tolerance, S.k); }
-    S.smooth = smooth;
+  async settings({ tolerance, smooth, blackCloth }) {
+    if (tolerance !== S.tolerance && !S.given) { S.tolerance = tolerance; S.history = []; decide(); }
+    S.smooth = smooth; S.blackCloth = blackCloth;
+    await send();
+  },
+  async zone({ id, remove }) {
+    const z = S.seg?.zones[id];
+    if (!z) return send();
+    snapshot(); z.remove = remove;
     await send();
   },
   async wand({ x, y }) {
     const { w, h } = S.an, erased = !S.mask[y * w + x];
     const hit = erased ? E.removedPocket(S.mask, w, h, x, y) : E.floodSimilar(S.an, S.mask, x, y, 32, S.tolerance);
     if (!hit) return post('notice', { text: 'C’est le fond extérieur. Pour récupérer un détail à cet endroit, utilisez le pinceau Restaurer.' });
-    snapshot();
+    snapshot(); lock();
     for (const i of hit) S.locks[i] = erased ? 2 : 1;
     await send();
   },
   async brush({ points, radius, restore }) {
     const { w, h } = S.an, v = restore ? 2 : 1, r2 = radius * radius;
-    snapshot();
+    snapshot(); lock();
     const dab = (cx, cy) => {
       for (let y = Math.max(0, Math.ceil(cy - radius)); y <= Math.min(h - 1, cy + radius); y++)
         for (let x = Math.max(0, Math.ceil(cx - radius)); x <= Math.min(w - 1, cx + radius); x++)
@@ -128,7 +180,12 @@ const actions = {
     });
     await send();
   },
-  async undo() { if (S.history.length) { S.locks = S.history.pop(); await send(); } },
+  async undo() {
+    const last = S.history.pop();
+    if (!last) return send();
+    S.locks = last.locks; S.seg?.zones.forEach((z, i) => { z.remove = last.removed[i]; });
+    await send();
+  },
   async export({ width }) {
     progress('Création du PNG…', 1);
     const { w, h } = S.an, H = Math.round(h * width / w);

@@ -34,6 +34,7 @@ input[type=number]{width:96px;text-align:right}
 .primary{background:var(--ink);color:var(--ink-text);border-color:var(--ink);font-weight:650}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
 .pair button{padding:8px 6px}
+button[aria-pressed=true]{border-color:var(--ink);color:var(--ink)}
 .segmented{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .segmented span{display:block;text-align:center;padding:9px 4px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
 .segmented input,.swatches input,.visually-hidden{position:absolute;opacity:0;width:1px;height:1px}

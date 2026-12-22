@@ -31,14 +31,25 @@
       <select id="side"><option value="4320" selected>4K (4320 px)</option><option value="6144">Maximum (6144 px)</option><option value="3000">Léger (3000 px)</option></select></label>
     <label class="row">Méthode
       <select id="ai"><option value="1" selected>IA, plus net</option><option value="0">Rapide</option></select></label>
+    <label class="row">Reconnaissance des objets
+      <select id="smart"><option value="1" selected>Oui</option><option value="0">Non</option></select></label>
     <button id="redo" disabled>Relancer avec ces réglages</button>
   </section>
 
   <fieldset id="tools" disabled>
     <section>
       <h2>Fond <span id="bgType" class="quiet"></span></h2>
+      <label class="row">Textile
+        <select id="cloth"><option value="0" selected>Clair ou coloré</option><option value="1">Noir</option></select></label>
+      <p id="clothHint" class="quiet" hidden>Les grands aplats noirs sont retirés : le tissu les remplace.</p>
       <label class="row">Tolérance <output id="tolOut"></output><input id="tol" type="range" min="2" max="80"></label>
       <label class="row">Lissage du contour <output id="smoothOut">1</output><input id="smooth" type="range" min="0" max="4" value="1"></label>
+    </section>
+    <section id="review" hidden>
+      <h2>À vérifier <span id="reviewCount" class="quiet"></span></h2>
+      <p class="quiet">Ces zones ont la couleur du fond. Font-elles partie du dessin ?</p>
+      <div class="pair"><button id="asArt" aria-pressed="false">Dessin, garder</button><button id="asBg" aria-pressed="false">Fond, retirer</button></div>
+      <div class="pair"><button id="prevZone">Précédente</button><button id="nextZone">Suivante</button></div>
     </section>
     <section>
       <h2>Retouche</h2>
