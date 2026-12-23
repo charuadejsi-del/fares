@@ -1,7 +1,8 @@
 // Moteur de détourage : fonctions pures sur tableaux typés (testable avec Node).
 // Convention des masques : 1 = sujet conservé, 0 = fond retiré.
-import { flats } from './letters.js';
+import { flats, wordLetters } from './letters.js';
 import { checkerMap, whiteRim } from './checker.js';
+import { edgeAlpha, glow } from './matte.js';
 
 const lum = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
 
@@ -159,9 +160,9 @@ function joinFaintLines(like, bright, w, h, r) {
  * Noir resté collé au fond (halo, ombre portée, intervalle entre deux lettres), par morceau.
  * open = 1 si on peut l'enlever ; 0 s'il contient un vrai volume sombre, donc un objet : chaussure, cheveux, tissu.
  */
-function darkLeftovers(an, wideLabels, removed, ai, panel) {
+function darkLeftovers(an, wideLabels, removed, ai, panel, inCase) {
   const { w, h, bright } = an, n = w * h, u = Math.sqrt(n) / 1000, rest = new Uint8Array(n);
-  for (let i = 0; i < n; i++) rest[i] = bright[i] <= 46 && !removed[wideLabels[i]] && !panel?.[wideLabels[i]] ? 1 : 0;
+  for (let i = 0; i < n; i++) rest[i] = bright[i] <= 46 && !removed[wideLabels[i]] && !panel?.[wideLabels[i]] && !inCase?.[i] ? 1 : 0;
   const c = solidZones(rest, w, h, distanceIn(rest, w, h, 1), 1.7 * u), m = c.count + 1, { labels } = c;
   const body = new Int32Array(m), seen = new Float64Array(m), glow = new Float64Array(m), p = ai && aiAt(ai, w, h);
   for (let i = 0; i < n; i++) rest[i] = labels[i] && bright[i] >= 14 ? 1 : 0;
@@ -215,11 +216,13 @@ function paleLeftovers(like, wideLabels, w, h, ai) {
  * Noir du fond enfermé entre des lettres pleines ou dans une lettre (le triangle du A) : trop étroit pour être une zone.
  * On ne retire que ce qui est bordé surtout par des lettres, hors de tout objet ; l'intérieur d'un trait fin (signature) reste.
  */
-function letterGaps(an, rgba, mask, p, spared) {
+function letterGaps(an, { label, zones }, mask, p, spared, held) {
   const { w, h, R, G, B, bright } = an, n = w * h, u = Math.sqrt(n) / 1000, letter = new Uint8Array(n), rest = new Uint8Array(n);
-  const { label, zones } = flats(rgba, w, h, i => p(i) > 0.45, [], u);
   if (!zones.some(z => z?.ok)) return null;
-  for (let i = 0; i < n; i++) { letter[i] = zones[label[i]]?.ok ? 1 : 0; rest[i] = mask[i] === 1 && bright[i] <= 46 && p(i) < 0.2 && !spared(i) ? 1 : 0; }
+  // Lettres posées sur un noir gardé plus grand qu'elles (bandeau, étiquette) : leurs creux restent de la couleur du bandeau.
+  const free = new Int32Array(zones.length), far = Math.max(2, Math.round(3 * u));
+  for (let y = far; y < h - far; y += 2) for (let x = far; x < w - far; x++) { const i = y * w + x, l = label[i]; if (l && zones[l].ok) for (const d of [-far, far, -far * w, far * w]) if (label[i + d] !== l) { if (!mask[i + d]) free[l]++; else if (held(i + d) > zones[l].size) free[l]--; } }
+  for (let i = 0; i < n; i++) { letter[i] = zones[label[i]]?.ok && free[label[i]] >= 0 ? 1 : 0; rest[i] = mask[i] === 1 && bright[i] <= 46 && p(i) < 0.2 && !spared(i) ? 1 : 0; }
   const c = components(rest, w, h, 1), m = c.count + 1, away = distanceIn(letter, w, h, 0), depth = distanceIn(rest, w, h, 1), reach = 6 * u * 3, step = Math.max(2, Math.round(1.4 * u));
   const edge = new Int32Array(m), near = new Int32Array(m), pale = new Int32Array(m), wide = new Uint8Array(m), out = new Uint8Array(n);
   for (let y = step; y < h - step; y++) for (let x = step; x < w - step; x++) {
@@ -269,13 +272,44 @@ export function buildMask(seg, w, h) {
   if (seg.fixed) return seg.fixed.slice();
   const { labels, zones, crevices, rescue, gaps, fill, rim } = seg, n = w * h, mask = new Uint8Array(n), drop = new Uint8Array(zones.length);
   for (const z of zones) drop[z.id] = z.id && z.remove ? 1 : 0;
-  for (let i = 0; i < n; i++) mask[i] = drop[labels[i]] ? 0 : zones[labels[i]].panel ? 2 : 1;
+  for (let i = 0; i < n; i++) mask[i] = drop[labels[i]] ? 0 : zones[labels[i]].panel || zones[labels[i]].motif ? 2 : 1;
   if (crevices) openCrevices(mask, crevices, w, h);
   if (rescue) for (let i = 0; i < n; i++) if (rescue[i]) mask[i] = 2;
   if (rim) for (let i = 0; i < n; i++) if (rim[i]) mask[i] = 3;
   if (gaps) for (let i = 0; i < n; i++) if (gaps[i]) mask[i] = 0;
   if (fill) for (let i = 0; i < n; i++) if (fill[i]) mask[i] = 1;
   return mask;
+}
+
+/**
+ * Noir voulu par le graphiste, reconnu à sa répétition : cases d'un damier (au moins cinq zones jumelles qui se touchent presque)
+ * ou signes noirs découpés dans une même plaque de couleur (une lettre n'a que deux creux, une plaque de texte en a beaucoup).
+ */
+function motifs(zones, u, flat = []) {
+  const list = zones.filter(z => z.id && !z.border && z.area > 12 * u * u), count = new Map();
+  for (const z of list) if (z.plate) count.set(z.plate, (count.get(z.plate) || 0) + 1);
+  for (const [id, many] of count) if (many >= 3) { // un signe peut couper la plaque : ses morceaux de même teinte, côte à côte, sont réunis
+    const f = flat[id], box = { x0: f.x0, x1: f.x1, y0: f.y0, y1: f.y1 }, tall = f.y1 - f.y0 + 1; let paint = f.size;
+    const parts = new Set([f]);
+    for (let grown = true; grown;) { grown = false; for (const g of flat) if (g && !parts.has(g) && [0, 1, 2].every(e => Math.abs(g.tint[e] - f.tint[e]) < 30) && g.y0 > box.y0 - tall * 0.08 && g.y1 < box.y1 + tall * 0.08 && Math.max(g.x0, box.x0) - Math.min(g.x1, box.x1) < tall * 0.4) { parts.add(g); paint += g.size; box.x0 = Math.min(box.x0, g.x0); box.x1 = Math.max(box.x1, g.x1); grown = true; } }
+    const signs = list.filter(z => z.x0 >= box.x0 && z.x1 <= box.x1 && z.y0 >= box.y0 && z.y1 <= box.y1);
+    // Une plaque est pleine ; une éclaboussure ou un mot attaché laisse beaucoup de vide dans son cadre.
+    if (signs.length >= 5 && paint + signs.reduce((t, z) => t + z.area, 0) > (box.x1 - box.x0 + 1) * (box.y1 - box.y0 + 1) * 0.6) for (const z of signs) z.motif = true;
+  }
+  const size = z => [z.x1 - z.x0 + 1, z.y1 - z.y0 + 1], twin = (a, b) => { const [p, q] = size(a), [r, t] = size(b); return Math.max(p, r) < 1.3 * Math.min(p, r) && Math.max(q, t) < 1.3 * Math.min(q, t) && Math.max(a.area, b.area) < 1.45 * Math.min(a.area, b.area) && Math.hypot((a.x0 + a.x1 - b.x0 - b.x1) / 2, (a.y0 + a.y1 - b.y0 - b.y1) / 2) < 1.75 * Math.hypot(p, q); };
+  const tiles = list.filter(z => z.square > 0.62 && z.inside < 0.08 && z.area > 60 * u * u), seen = new Set();
+  for (const a of tiles) if (!seen.has(a)) { const team = [a]; seen.add(a); for (const p of team) for (const q of tiles) if (!seen.has(q) && twin(p, q)) { seen.add(q); team.push(q); } if (team.length >= 5) for (const z of team) z.motif = true; }
+}
+
+/**
+ * Contour noir dessiné entre une lettre et son liseré : bande étroite, longue et souple, dont le noir n'est pas tout à fait celui du fond.
+ * Le vide droit entre deux lettres est de largeur constante, et un vrai vide a exactement le noir du fond.
+ */
+function bands(zones, u) {
+  const list = zones.filter(z => z.id && !z.border && z.radius < 9.5 && z.pure < 0.37), band = list.filter(z => z.long >= 4 && z.even < 0.85 && z.share > 0.45 && z.gloom < 0.12 && z.lit > 0.95);
+  if (band.length < 6) return; // un seul cas serait un hasard, pas un style de lettrage
+  for (const z of band) z.motif = z.unsure = true;
+  for (const z of list) if (!z.motif && z.pure < 0.32 && z.long >= 1.8 && z.even < 0.85 && band.some(b => Math.max(b.x0, z.x0) - Math.min(b.x1, z.x1) < 10 * u && Math.max(b.y0, z.y0) - Math.min(b.y1, z.y1) < 10 * u)) z.motif = z.unsure = true;
 }
 
 /** Zones à faire confirmer, de la plus grande à la plus petite. */
@@ -327,7 +361,8 @@ export function segment(an, bg, tolerance, { source = null, ai = null, ground = 
   if (bg.type === 'noir') joinFaintLines(like, an.bright, w, h, Math.round(1.3 * u * 3));
   const depth = distanceIn(like, w, h, 1), ambiguous = bg.type === 'noir' || bg.type === 'uni';
   const c = ambiguous ? solidZones(like, w, h, depth, (bg.type === 'noir' ? 3 : 2) * u) : components(like, w, h, 1);
-  const zones = describeZones(an, bg, c, depth, source), m = c.count + 1, { labels } = c;
+  const seenAt = ai?.exact ? aiAt(ai, w, h) : null, plates = seenAt && rgba && bg.type === 'noir' ? flats(rgba, w, h, i => seenAt(i) > 0.45, [], u, true) : null;
+  const zones = describeZones(an, bg, c, depth, source, plates?.label), m = c.count + 1, { labels } = c;
   const average = map => {
     const p = aiAt(map, w, h), sum = new Float64Array(m);
     for (let i = 0; i < n; i++) if (labels[i]) sum[labels[i]] += p(i);
@@ -382,12 +417,19 @@ export function segment(an, bg, tolerance, { source = null, ai = null, ground = 
       if (bg.type === 'noir' && !exact) for (const z of zones) if (!z.border && z.thin < 0.45 && z.spread >= 75 && score(z) >= 2) { sure += z.area; wrong += sum[z.id]; }
       if (wrong > sure * 0.4) trusted = false;
     }
+    let own = 0, wide = 0; for (const z of zones) if (z.id && z.border) { own += z.pure * z.area; wide += z.area; }
+    const clean = own > wide * 0.5; // le fond extérieur a un noir bien à lui
+    if (bg.type === 'noir') motifs(zones, u, plates?.zones);
+    if (bg.type === 'noir' && clean && exact) bands(zones, u);
+    const word = plates ? wordLetters(plates.zones) : new Set();
     for (const z of zones) {
       if (z.border) { z.remove = true; continue; }
-      const seen = trusted ? sum[z.id] / Math.max(1, z.area) : -1, outlined = z.thin >= 0.93 || (z.thin >= 0.45 && z.pure < 0.6);
+      const seen = z.seen = trusted ? sum[z.id] / Math.max(1, z.area) : -1, outlined = z.thin >= 0.93 || (z.thin >= 0.45 && z.pure < 0.6);
       const q = score(z);
       if (exact && seen > 0.75) z.remove = false; // dans un objet reconnu : on n'y touche pas
-      else if (bg.type === 'noir' && z.share > 2 && z.thin > 0.25 && z.pure < 0.15 && z.soft > 0.5) { z.remove = false; z.panel = true; } // case d'un tableau : son noir n'est pas tout à fait celui du fond
+      else if (z.motif) { z.remove = false; z.doubt = !!z.unsure && z.share > 0.6; } // case noire d'un damier, texte noir sur une plaque de couleur
+      else if (exact && clean && outlined && z.pure > 0.75 && z.radius > 6) { z.remove = true; z.doubt = true; } // exactement le noir du fond, vu entre des mèches
+      else if (bg.type === 'noir' && z.soft > 0.5 && ((z.share > 2 && z.thin > 0.25 && z.pure < 0.15) || (clean && z.share > 1.2 && z.radius > 9 && z.pure < 0.12))) { z.remove = false; z.panel = true; } // case d'un tableau : son noir n'est pas tout à fait celui du fond
       else if (exact && floor && floor[z.id] > 0.8 && seen < 0.2 && !outlined) z.remove = true;
       else if (exact && bg.type === 'noir' && !outlined && seen < 0.2 && z.radius >= 4.5 && z.soft > 0.6 && (z.gloom < 0.2 || z.lit > 0.75)) { z.remove = true; z.doubt = q < 1.3; } // vide d'une grosse lettre
       else if (outlined) z.remove = false; // logo évidé : l'intérieur fait partie du dessin
@@ -400,14 +442,29 @@ export function segment(an, bg, tolerance, { source = null, ai = null, ground = 
         z.doubt = !z.remove && q >= 1.3 && !(seen > 0.9);
       }
       // Symbole noir dessiné sur une carte ou un panneau clair : l'IA n'y voit pas le fond, contrairement au vide d'une lettre.
-      if (z.remove && bg.type === 'noir' && ground0 > 0.3 && floor[z.id] < ground0 * 0.5 && z.gloom < 0.2 && z.lit > 0.75) { z.remove = false; z.doubt = z.panel = true; }
+      if (z.remove && !z.motif && !word.has(z.plate) && bg.type === 'noir' && ground0 > 0.3 && floor[z.id] < ground0 * 0.5 && z.gloom < 0.2 && z.lit > 0.75) { z.remove = false; z.doubt = z.panel = true; }
       if (z.share < 0.12) z.doubt = false;
     }
   }
+  // Intérieur des cases de tableau : un creux noir y appartient à la case. Une case coupée par son texte est réunie.
+  let inCase = null;
+  const cases = zones.filter(z => z.panel && !z.remove && z.square > 0.5).sort((p, q) => p.x0 - q.x0);
+  if (cases.length) {
+    inCase = new Uint8Array(n);
+    const paint = (x0, y0, x1, y1) => { for (let y = y0; y <= y1; y++) inCase.fill(1, y * w + x0, y * w + x1 + 1); };
+    for (const [k, p] of cases.entries()) {
+      paint(p.x0, p.y0, p.x1, p.y1);
+      const q = cases.slice(k + 1).find(q => q.x0 - p.x1 < 15 * u && q.x1 > p.x1 && Math.min(p.y1, q.y1) - Math.max(p.y0, q.y0) > 0.75 * Math.max(p.y1 - p.y0, q.y1 - q.y0));
+      if (q) paint(p.x0, Math.max(p.y0, q.y0), q.x1, Math.min(p.y1, q.y1));
+    }
+    const held = new Int32Array(m);
+    for (let i = 0; i < n; i++) if (inCase[i]) held[labels[i]]++;
+    for (const z of zones) if (z.remove && !z.border && held[z.id] > z.area * 0.6 && !cases.includes(z)) { z.remove = z.doubt = false; z.panel = true; }
+  }
   const drop = new Uint8Array(m);
   for (const z of zones) drop[z.id] = z.id && z.remove ? 1 : 0;
-  const panel = zones.some(z => z.panel) ? zones.map(z => z.panel ? 1 : 0) : null;
-  const crevices = bg.type === 'noir' ? darkLeftovers(an, labels, drop, trusted ? ai : null, panel) : bg.type === 'uni' && trusted ? paleLeftovers(like, labels, w, h, ai) : bg.type === 'damier' && exact ? checkerLeftovers(an, labels, drop, ai, bg) : null;
+  const panel = zones.some(z => z.panel || z.motif) ? zones.map(z => z.panel || z.motif ? 1 : 0) : null;
+  const crevices = bg.type === 'noir' ? darkLeftovers(an, labels, drop, trusted ? ai : null, panel, inCase) : bg.type === 'uni' && trusted ? paleLeftovers(like, labels, w, h, ai) : bg.type === 'damier' && exact ? checkerLeftovers(an, labels, drop, ai, bg) : null;
   const seg = { labels, crevices, zones, rescue: null, gaps: null, fill: null, rim: null, aiUsed: trusted };
   if (rim) { // carte lissée à la taille finale : un liseré sans escalier
     seg.rim = new Uint8Array(n);
@@ -432,11 +489,17 @@ export function segment(an, bg, tolerance, { source = null, ai = null, ground = 
       const back = distanceIn(core, w, h, 0);
       for (let i = 0; i < n; i++) body[i] = body[i] && (back[i] <= r + 3 || d[i] >= r) ? 1 : 0;
     }
+    if (exact) { // un même noir n'est jamais gardé à moitié : s'il est surtout dans l'objet, il reste entier, sinon il part entier
+      const kept = new Int32Array(m);
+      for (let i = 0; i < n; i++) if (body[i]) kept[labels[i]]++;
+      const all = zones.map(z => !z.id || z.border || !z.remove || !kept[z.id] ? 0 : kept[z.id] > z.area * 0.3 ? 1 : 2);
+      for (let i = 0; i < n; i++) { const a = all[labels[i]]; if (a) body[i] = a === 1 ? 1 : 0; }
+    }
     seg.rescue = body;
   }
   if (exact && rgba && bg.type === 'noir') {
     const p = aiAt(ai, w, h);
-    seg.gaps = letterGaps(an, rgba, buildMask(seg, w, h), p, i => panel?.[labels[i]]);
+    seg.gaps = letterGaps(an, plates, buildMask(seg, w, h), p, i => panel?.[labels[i]] || inCase?.[i], i => labels[i] && !zones[labels[i]].remove ? zones[labels[i]].area : 0);
     seg.fill = fillLineArt(an, buildMask(seg, w, h), p);
   }
   if (frames.length && source) {
@@ -476,16 +539,18 @@ export function solidZones(like, w, h, depth, gap) {
  * radius : plus grand cercle inscrit · thin : part du contour qui n'est qu'un trait fin (logo évidé)
  * spread : variété des couleurs autour · gloom : part de matière sombre autour · pure : part strictement identique au fond dans la source · soft : à la compression JPEG près · lit : part du contour touchant une matière claire (une lettre).
  */
-export function describeZones(an, bg, c, depth, source) {
+export function describeZones(an, bg, c, depth, source, flat = null) {
   const { w, h, R, G, B, dist, bright } = an, n = w * h, m = c.count + 1, u = Math.sqrt(n) / 1000, { labels } = c;
-  const zone = Array.from({ length: m }, (_, id) => ({ id, area: c.area[id], border: !!c.border[id], x: 0, y: 0, x0: w, y0: h, x1: 0, y1: 0, radius: 0, thin: 0, spread: 0, gloom: 0, pure: 0 }));
-  const core = new Int32Array(m), same = new Int32Array(m), close = new Int32Array(m), minCore = Math.min(250, 5 * u);
+  const zone = Array.from({ length: m }, (_, id) => ({ id, area: c.area[id], border: !!c.border[id], x: 0, y: 0, x0: w, y0: h, x1: 0, y1: 0, radius: 0, thin: 0, spread: 0, gloom: 0, pure: 0, hull: 0, row: -1, col: 0 }));
+  const crest = new Float64Array(m), crests = new Int32Array(m), core = new Int32Array(m), same = new Int32Array(m), close = new Int32Array(m), minCore = Math.min(250, 5 * u);
   const ca = bg.a, cb = bg.b;
   for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
     const l = labels[i];
     if (!l) continue;
     const z = zone[l];
     if (depth[i] > z.radius) { z.radius = depth[i]; z.x = x; z.y = y; }
+    if (x && x < w - 1 && y && y < h - 1 && depth[i] >= depth[i - 1] && depth[i] >= depth[i + 1] && depth[i] >= depth[i - w] && depth[i] >= depth[i + w]) { crest[l] += depth[i]; crests[l]++; }
+    z.hull += z.row === y ? x - z.col : 1; z.row = y; z.col = x; // surface comblée ligne par ligne
     if (x < z.x0) z.x0 = x; if (x > z.x1) z.x1 = x; if (y < z.y0) z.y0 = y; if (y > z.y1) z.y1 = y;
     if (source && depth[i] >= minCore) {
       const p = ((y * source.h / h | 0) * source.w + (x * source.w / w | 0)) * 4, d = source.data;
@@ -498,6 +563,7 @@ export function describeZones(an, bg, c, depth, source) {
   const owner = labels.slice(), reach = Math.max(2, Math.round(3.7 * u)), ringAt = Math.max(2, Math.round(3 * u));
   const lit = new Int32Array(m), glow = bg.type === 'noir' ? localBright(an, 5 * u) : null;
   const perim = new Int32Array(m), meet = new Int32Array(m), acc = new Float64Array(m * 7), gloom = new Int32Array(m);
+  const vote = new Int32Array(m), lead = new Int32Array(m), won = new Int32Array(m); // aplat de couleur qui entoure la zone, à la majorité
   let front = [];
   for (let i = 0; i < n; i++) {
     const l = labels[i];
@@ -521,14 +587,16 @@ export function describeZones(an, bg, c, depth, source) {
       acc[q]++; acc[q + 1] += R[i]; acc[q + 2] += G[i]; acc[q + 3] += B[i]; acc[q + 4] += R[i] * R[i]; acc[q + 5] += G[i] * G[i]; acc[q + 6] += B[i] * B[i];
       if (bright[i] > 12 && bright[i] <= 70) gloom[owner[i]]++;
       if (glow && glow(i) > 110) lit[owner[i]]++;
+      if (flat) { const o = owner[i], f = flat[i]; if (f && lead[o] === f) { vote[o]++; won[o]++; } else if (vote[o]) vote[o]--; else if (f) { lead[o] = f; vote[o] = 1; won[o] = 1; } }
     }
     front = next;
   }
   for (let l = 1; l < m; l++) {
     const z = zone[l], q = l * 7, k = acc[q] || 1;
-    z.radius = z.radius / 3 / u; z.thin = Math.min(1, meet[l] / 2 / Math.max(1, perim[l])); z.pure = core[l] ? same[l] / core[l] : 0; z.soft = core[l] ? close[l] / core[l] : 0;
+    z.even = crests[l] ? crest[l] / crests[l] / Math.max(1, z.radius) : 0; z.radius = z.radius / 3 / u; z.long = z.area / Math.max(1, 4 * z.radius * z.radius * u * u); z.thin = Math.min(1, meet[l] / 2 / Math.max(1, perim[l])); z.pure = core[l] ? same[l] / core[l] : 0; z.soft = core[l] ? close[l] / core[l] : 0;
     let v = 0; for (let e = 1; e < 4; e++) v += acc[q + 3 + e] / k - (acc[q + e] / k) ** 2;
-    z.spread = Math.sqrt(Math.max(0, v)); z.gloom = gloom[l] / k; z.lit = lit[l] / k; z.share = z.area / n * 1000;
+    z.spread = Math.sqrt(Math.max(0, v)); z.gloom = gloom[l] / k; z.lit = lit[l] / k; z.share = z.area / n * 1000; z.plate = won[l] > k * 0.5 ? lead[l] : 0;
+    z.square = z.hull / ((z.x1 - z.x0 + 1) * (z.y1 - z.y0 + 1)); z.inside = 1 - z.area / Math.max(1, z.hull);
   }
   return zone;
 }
@@ -587,7 +655,7 @@ function localBright(an, radius) {
  * Finition : retire le liseré du fond, les miettes, lisse le contour et remplace la couleur
  * des bords par celle de l'intérieur. locks : 1 = effacé par l'utilisateur, 2 = restauré.
  */
-export function refine(rgba, an, bg, base, locks, tolerance, k, { smooth = 1, ai = null, blackCloth = false, ordered = false } = {}) {
+export function refine(rgba, an, bg, base, locks, tolerance, k, { smooth = 1, ai = null, blackCloth = false, ordered = false, soft = true } = {}) {
   const { w, h, dist, bright } = an, n = w * h, dark = bg.type === 'noir';
   const mask = new Uint8Array(n);
   for (let i = 0; i < n; i++) mask[i] = locks && locks[i] ? (locks[i] === 2 ? 1 : 0) : base[i] ? 1 : 0;
@@ -662,10 +730,11 @@ export function refine(rgba, an, bg, base, locks, tolerance, k, { smooth = 1, ai
   for (let l = 1; l <= c.count; l++) keep[l] = c.area[l] >= minArea ? 1 : 0;
   { // Point, tiret, apostrophe : petit mais net, et tout près d'une lettre.
     const vast = new Uint8Array(n), clear = new Int32Array(c.count + 1), close = new Uint8Array(c.count + 1);
-    for (let i = 0; i < n; i++) { const l = c.labels[i]; if (keep[l]) vast[i] = 1; else if (l && (dark ? bright[i] > 120 : dist[i] > tolerance * 3 && (bg.type !== 'damier' || bright[i] - Math.min(an.R[i], an.G[i], an.B[i]) > 60))) clear[l]++; }
+    for (let i = 0; i < n; i++) { const l = c.labels[i]; if (keep[l]) vast[i] = 1; else if (l && (dark ? bright[i] > 120 : dist[i] > tolerance * 1.7 + 20 && (bg.type !== 'damier' || bright[i] - Math.min(an.R[i], an.G[i], an.B[i]) > 40))) clear[l]++; }
     const gap = distanceIn(vast, w, h, 0), reach = Math.min(250, 12 * u * 3);
     for (let i = 0; i < n; i++) { const l = c.labels[i]; if (l && !keep[l] && gap[i] <= reach) close[l] = 1; }
-    for (let l = 1; l <= c.count; l++) if (!keep[l] && close[l] && c.area[l] >= 50 * k * k && clear[l] > c.area[l] * 0.45) keep[l] = 1;
+    // Jamais jugé sur sa seule taille : un signe net reste, même s'il a perdu ses bords ; le calcul de l'alpha les lui rend. Isolé, il doit être franchement net.
+    for (let l = 1; l <= c.count; l++) if (!keep[l] && clear[l] > c.area[l] * (close[l] ? 0.45 : 0.6) && clear[l] >= Math.max(4, (close[l] ? 6 : 12) * k * k)) keep[l] = 1;
   }
   if (dark) { // éclats sombres isolés, invisibles sur le fond d'origine
     const lit = new Int32Array(c.count + 1);
@@ -722,8 +791,15 @@ export function refine(rgba, an, bg, base, locks, tolerance, k, { smooth = 1, ai
   }
   // Liseré retrouvé sur un damier : blanc pur, sans reste de carreau gris. La lettre qu'il entoure n'est pas touchée.
   for (let i = 0; i < n; i++) if (base[i] === 3) { const q = i * 4, top = Math.max(rgba[q], rgba[q + 1], rgba[q + 2]), low = Math.min(rgba[q], rgba[q + 1], rgba[q + 2]); if (top - low < 48 && top > 120) out[q] = out[q + 1] = out[q + 2] = 252; else { out[q] = rgba[q]; out[q + 1] = rgba[q + 1]; out[q + 2] = rgba[q + 2]; } }
+  // 6. Transparence exacte des bords et des lueurs, quand la couleur du fond est connue.
+  let veiled = 0;
+  if (soft && !blackCloth && bg.type !== 'photo' && bg.type !== 'transparent') {
+    const reach = Math.max(2, Math.round(4 * k)) + 1, held = ai?.exact ? aiAt(ai, w, h) : null;
+    edgeAlpha(rgba, out, mask, alpha, w, h, bg, reach, reach + 1, i => locks && locks[i] === 1);
+    if ((held && bg.type !== 'damier') || bg.type === 'couleur') veiled = glow(rgba, out, mask, alpha, an, bg.a, w, h, 4 * k, i => base[i] > 1 || (locks && locks[i] === 2) || (held && held(i) > 0.1));
+  }
   for (let i = 0; i < n; i++) out[i * 4 + 3] = alpha[i];
-  return { out, mask };
+  return { out, mask, veiled };
 }
 
 const CRC = (() => { const t = new Uint32Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let j = 0; j < 8; j++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[i] = c >>> 0; } return t; })();

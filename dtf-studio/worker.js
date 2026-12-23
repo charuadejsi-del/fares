@@ -6,7 +6,7 @@ import { finish } from './finish.js';
 import { Sam, DOWNLOAD, isReady } from './sam.js';
 
 /** Ce que l'IA cherche d'elle-même, pour ne jamais prendre un objet pour du fond. Le plus courant d'abord. */
-const USUAL = ['background', 'person', 'clothing', 'shoe', 'hat', 'sunglasses', 'hair', 'animal', 'car', 'toy', 'sticker', 'bag', 'electronic device', 'weapon', 'cup', 'bottle', 'food', 'plant', 'grass', 'statue', 'crown', 'skull', 'jewelry', 'motorcycle', 'flag', 'musical instrument', 'ball', 'furniture', 'flame', 'heart', 'star', 'engine', 'playing card', 'helmet', 'mask', 'robot', 'dragon', 'wing', 'flower', 'tree', 'rock', 'building', 'box'];
+const USUAL = ['background', 'person', 'clothing', 'shoe', 'hat', 'sunglasses', 'hair', 'animal', 'car', 'motorcycle', 'engine', 'toy', 'sticker', 'bag', 'electronic device', 'weapon', 'cup', 'bottle', 'food', 'plant', 'grass', 'statue', 'crown', 'skull', 'jewelry', 'flag', 'musical instrument', 'ball', 'furniture', 'flame', 'heart', 'star', 'playing card', 'helmet', 'mask', 'robot', 'dragon', 'wing', 'flower', 'tree', 'rock', 'building', 'box'];
 /** Tampons vidéo réutilisés à taille égale : la mémoire vidéo reste bornée, même sur une carte lente. */
 const GPU = { name: 'webgpu', storageBufferCacheMode: 'simple' };
 
@@ -56,7 +56,7 @@ async function look(bitmap, wanted) {
     progress(`L’IA regarde l’image (${gpu ? 'carte graphique' : 'processeur, plus lent'})…`, 0);
     await sam.look(bitmap);
     // Sans carte graphique, on se limite au plus courant.
-    await sam.find([...new Set([...wanted, ...(gpu ? USUAL : USUAL.slice(0, 11))])], (v, word) => progress('L’IA reconnaît les objets…', v || 0.01));
+    await sam.find([...new Set([...wanted, ...(gpu ? USUAL : USUAL.slice(0, 13))])], (v, word) => progress('L’IA reconnaît les objets…', v || 0.01));
     return sam;
   } catch (e) { console.warn('SAM 3 indisponible', gpu ? 'sur la carte graphique' : 'sur le processeur', e); }
   return null;
