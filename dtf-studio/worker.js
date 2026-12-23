@@ -119,7 +119,8 @@ async function upscale(bitmap, W, H, useAI) {
 
 /** Réduit les zones à confirmer à une petite carte que l'interface peut colorer. */
 function doubtMap() {
-  const { w, h } = S.an, list = S.seg ? E.doubts(S.seg) : [];
+  const { w, h } = S.an, o = S.order, gone = z => o && o.data[(z.y * o.h / h | 0) * o.w + (z.x * o.w / w | 0)] === 1; // déjà effacé sur demande
+  const list = S.seg ? E.doubts(S.seg).filter(z => !gone(z)) : [];
   if (!list.length || (S.blackCloth && S.bg.type === 'noir')) return { zones: [], map: null };
   const f = Math.min(1, 1600 / Math.max(w, h)), mw = Math.round(w * f), mh = Math.round(h * f), data = new Uint8Array(mw * mh), rank = new Map(list.map((z, i) => [z.id, i + 1]));
   for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) data[y * mw + x] = rank.get(S.seg.labels[Math.floor((y + 0.5) / f) * w + Math.floor((x + 0.5) / f)]) || 0;
@@ -160,7 +161,8 @@ function frame() {
 /** Contour, filet des cadres et relief, posés sur le résultat sans toucher au détourage. */
 async function dress() {
   const { w, h } = S.an, f = S.finish || {}, contour = S.keepBg || (f.contour === 'black' && S.blackCloth) ? '' : f.contour, relief = f.relief && !!S.sam;
-  S.lettered = 0; S.out = S.cut;
+  S.lettered = 0; S.out = S.cut; S.dressed = false;
+  if (S.keepBg && !S.insist) return; // « 4K sans toucher au fond » : l'image n'est pas décorée d'office
   if (!contour && !relief && !(f.line && S.frames.length)) return;
   if (relief && !S.logos) {
     const scene = await S.sam.find([...new Set([...S.sam.items.keys(), 'logo', 'shield', 'number', 'lettering'])], v => progress('L’IA repère les textes et les logos…', v || 0.01)), marks = C.emblems(scene);
@@ -169,7 +171,7 @@ async function dress() {
   progress('Finition…', 1);
   const kx = w / S.source.w, ky = h / S.source.h, frames = S.frames.map(k => ({ x0: k.x0 * kx, y0: k.y0 * ky, x1: (k.x1 + 1) * kx, y1: (k.y1 + 1) * ky }));
   const done = finish(S.cut, w, h, { contour, mm: f.mm, relief, line: f.line, frames, objects: S.objects, logos: S.logos });
-  S.out = done.rgba; S.lettered = done.lettered;
+  S.out = done.rgba; S.lettered = done.lettered; S.dressed = true;
 }
 /** Les retouches à la main l'emportent toujours sur la demande écrite. */
 function mergeLocks() {
@@ -213,7 +215,8 @@ async function widen(bitmap) {
 const actions = {
   async load({ bitmap, side, ai, smart, blackCloth, finish: look3, text = '' }) {
     S = null;
-    if (look3?.contour) bitmap = await widen(bitmap);
+    const wish = understand(text);
+    if (look3?.contour && wish.background !== 'keep') bitmap = await widen(bitmap);
     const w = bitmap.width, h = bitmap.height;
     const f = Math.min(SCALE, side / Math.max(w, h)), W = Math.round(w * f), H = Math.round(h * f);
     const pc = new OffscreenCanvas(w, h), px = pc.getContext('2d', { willReadFrequently: true });
@@ -232,15 +235,15 @@ const actions = {
       source = pc;
     }
     const bg = given ? { type: 'transparent', a: [128, 128, 128], b: [128, 128, 128], tolerance: 12 } : E.detectBackground(small, w, h);
-    const wish = understand(text), sam = smart === 'full' ? await look(source, wish.steps.flatMap(t => C.names(t.what))) : null;
+    const sam = smart === 'full' ? await look(source, wish.steps.flatMap(t => C.names(t.what))) : null;
     const front = !given && ((sam && bg.type === 'photo') || (!sam && smart)) ? await recognise(bitmap) : null;
     const image = await upscale(source, W, H, ai);
     progress('Analyse du fond…', 1);
     const k = Math.max(0.3, f / SCALE), an = E.analyse(image.data, W, H, bg);
-    S = { rgba: image.data, an, bg, k, tolerance: bg.tolerance, smooth: 1, blackCloth, locks: null, history: [], given, ai: front, front, sam, ground: null, order: null, steps: wish.steps, report: [], finish: look3, frames: null, logos: null, keepBg: !given && wish.background === 'keep', source: { data: small, w, h } };
+    S = { rgba: image.data, an, bg, k, tolerance: bg.tolerance, smooth: 1, blackCloth, locks: null, history: [], given, ai: front, front, sam, ground: null, order: null, steps: wish.steps, report: [], finish: look3, insist: !!wish.finish.relief, frames: null, logos: null, keepBg: !given && wish.background === 'keep', source: { data: small, w, h } };
     await obey(); decide();
     await send(true);
-    post('reply', { wish, report: S.report, ai: sam ? 'full' : front ? 'light' : 'none', asked: smart, keepBg: S.keepBg, frames: S.frames.length, lettered: S.lettered });
+    post('reply', { wish, report: S.report, ai: sam ? 'full' : front ? 'light' : 'none', asked: smart, keepBg: S.keepBg, frames: S.frames.length, lettered: S.lettered, dressed: S.dressed });
     if (bg.type === 'photo' && !S.keepBg && !sam) post('notice', { text: front ? 'Cette image a un vrai décor : le sujet a été repéré par l’IA. Vérifiez bien les bords.' : 'Cette image a un vrai décor. Activez « Reconnaissance des objets », puis relancez.' });
   },
   async settings({ tolerance, smooth, blackCloth }) {
@@ -252,6 +255,7 @@ const actions = {
   async order({ text, finish: look3 }) {
     const wish = understand(text);
     if (look3) S.finish = look3;
+    if (wish.finish.relief) S.insist = true;
     if (wish.undo && !wish.steps.length) { await actions.undo(); return post('reply', { wish, report: [], undone: true }); }
     snapshot(); addSteps(wish.steps);
     if (wish.aboutBackground && !S.given) S.keepBg = wish.background === 'keep';

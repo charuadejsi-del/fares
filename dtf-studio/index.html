@@ -30,7 +30,7 @@
     <textarea id="ask" rows="3" dir="auto" placeholder="Ex. : enlève le fond, touche pas aux lunettes noires, 4K"></textarea>
     <div class="chips" aria-label="Exemples">
       <button type="button" data-say="Enlève le fond, optimise en 4K">Fond transparent, 4K</button>
-      <button type="button" data-say="Enlève le fond, 4K, finition pro">Finition pro</button>
+      <button type="button" data-say="Enlève le fond, 4K, sans finition">Sans finition</button>
       <button type="button" data-say="Agrandis en 4K sans toucher au fond">4K seulement</button>
       <button type="button" data-say="Enlève le fond et le texte">Sans fond ni texte</button>
       <button type="button" data-say="Garde seulement la personne, 4K">Seulement la personne</button>
@@ -49,10 +49,10 @@
     <section>
       <h2>Finition</h2>
       <label class="row">Contour
-        <select id="contour"><option value="" selected>Aucun</option><option value="black">Noir</option><option value="white">Blanc</option><option value="both">Blanc puis noir</option></select></label>
-      <label class="row" id="mmRow" hidden>Épaisseur <output id="mmOut">2 mm</output><input id="mm" type="range" min="0.5" max="5" step="0.5" value="2"></label>
-      <label class="check"><input id="line" type="checkbox"> Filet autour des cadres photo</label>
-      <label class="check"><input id="relief" type="checkbox"> Lettres en relief</label>
+        <select id="contour"><option value="">Aucun</option><option value="black" selected>Noir</option><option value="white">Blanc</option><option value="both">Blanc puis noir</option></select></label>
+      <label class="row" id="mmRow">Épaisseur <output id="mmOut">2 mm</output><input id="mm" type="range" min="0.5" max="5" step="0.5" value="2"></label>
+      <label class="check"><input id="line" type="checkbox" checked> Filet autour des cadres photo</label>
+      <label class="check"><input id="relief" type="checkbox" checked> Lettres en relief</label>
     </section>
     <section id="review" hidden>
       <h2>À vérifier <span id="reviewCount" class="quiet"></span></h2>

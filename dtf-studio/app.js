@@ -100,20 +100,21 @@ async function open(f) {
   let bitmap;
   try { bitmap = await createImageBitmap(f); } catch { return toast('Ce fichier ne peut pas être lu. Choisissez une image PNG, JPG ou WebP.'); }
   file = f; ready = false; demands = []; img = original = bitmap; doubts = []; current = -1; layer = null; $('review').hidden = true; $('answer').hidden = true; $('drop').hidden = true;
-  setBusy(false); fit(); draw(); say(false);
+  showLook(PRO); setBusy(false); fit(); draw(); say(false);
   if ($('ask').value.trim()) send(); else if (!matchMedia('(pointer: coarse)').matches) $('ask').focus();
 }
 const say = on => { $('ask').placeholder = on ? 'Une correction ? Ex. : enlève aussi le logo, remets le chapeau' : 'Ex. : enlève le fond, touche pas aux lunettes noires, 4K'; $('go').textContent = on ? 'Envoyer' : 'Lancer'; };
 
-/** Finition : gardée d'une image à l'autre, et d'une visite à l'autre. */
+/** Finition pro appliquée d'office à chaque nouvelle image ; seule l'épaisseur choisie est mémorisée. */
+const PRO = { contour: 'black', line: true, relief: true };
 const FINISH = ['contour', 'mm', 'line', 'relief'];
 const look = () => ({ contour: $('contour').value, mm: +$('mm').value, line: $('line').checked, relief: $('relief').checked });
 function showLook(l) {
   for (const id of FINISH) if (l[id] !== undefined) $(id)[id === 'line' || id === 'relief' ? 'checked' : 'value'] = l[id];
   $('mmRow').hidden = !$('contour').value; $('mmOut').textContent = `${(+$('mm').value).toLocaleString('fr')} mm`;
-  try { localStorage.setItem('finition', JSON.stringify(look())); } catch { /* navigation privée */ }
+  try { localStorage.setItem('epaisseur', $('mm').value); } catch { /* navigation privée */ }
 }
-try { showLook(JSON.parse(localStorage.getItem('finition')) || {}); } catch { /* rien d'enregistré */ }
+try { showLook({ ...PRO, mm: localStorage.getItem('epaisseur') || 2 }); } catch { showLook(PRO); }
 for (const id of FINISH) $(id).onchange = () => { showLook({}); if (ready) ask('finish', { finish: look() }); };
 $('mm').oninput = () => { $('mmOut').textContent = `${(+$('mm').value).toLocaleString('fr')} mm`; };
 

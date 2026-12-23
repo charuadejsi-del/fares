@@ -14,12 +14,12 @@ Prépare une image pour l’impression DTF à partir d’une simple phrase : « 
 | retirer un objet | enlève le logo en bas, efface les chaussures rouges |
 | ne garder qu’une chose | garde seulement le chien · خلي غير السيارة الحمراء |
 | agrandir sans détourer | 4K sans toucher au fond |
-| obtenir un rendu autocollant | enlève le fond, 4K, finition pro · contour blanc · lettres en relief |
+| obtenir un rendu autocollant | automatique ; pour changer : contour blanc · sans relief · sans finition |
 | préparer pour un textile | fond transparent pour t-shirt noir 28 cm |
 
 Sur textile noir, les grands aplats noirs sont retirés : ce fichier ne convient qu’à un textile noir.
 
-**Finition pro** : contour noir régulier, cadres photo redressés avec un filet blanc, lettres en relief. Chaque effet se règle à part dans *Finition* et reste mémorisé. Les photos, les visages et les textes ne sont pas redessinés.
+**Finition pro** : contour noir régulier, cadres photo redressés avec un filet blanc, lettres en relief. Elle est appliquée d’office à chaque nouvelle image dont le fond est retiré ; écrire « sans finition », « sans relief » ou « contour blanc » pour changer. Les photos, les visages et les textes ne sont pas redessinés.
 
 ## Matériel
 - **IA complète** : ordinateur avec Chrome ou Edge et une carte graphique d’au moins 4 Go (2 Go de mémoire vidéo utilisés). Premier usage : 380 Mo à télécharger, une seule fois. Sans carte graphique, elle fonctionne aussi, mais il faut compter plusieurs minutes par image.

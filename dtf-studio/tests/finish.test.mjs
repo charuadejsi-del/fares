@@ -62,6 +62,8 @@ test('finition demandée par écrit', () => {
   assert.deepEqual(f('remove background with a white outline'), { contour: 'white' });
   assert.deepEqual(f('finition pro'), { contour: 'black', relief: true, line: true });
   assert.deepEqual(f('enlève le contour'), { contour: '' });
+  assert.deepEqual(f('Enlève le fond, 4K, sans finition'), { contour: '', relief: false, line: false });
+  assert.equal(understand('Enlève le fond, 4K, sans finition').background, 'remove');
   assert.deepEqual(f('avec des contours nets et lisses'), {});
   assert.equal(understand('finition pro').background, 'remove');
 });

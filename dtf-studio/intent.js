@@ -245,6 +245,7 @@ export function understand(text) {
   take(`${put}${edge}(?!\\s+(nets?|propres?|lisses?|precis|clean|smooth))`, () => { out.finish.contour = 'black'; });
   take(`${no}(relief|3d|effet 3d)`, () => { out.finish.relief = false; });
   take('((texte|lettres?|text|letters?|الحروف|الكتابه)\\s+)?(en\\s+|effet\\s+)?(relief|3d|bevel|emboss\\w*|بارز\\S*|ثلاثي الابعاد)', () => { out.finish.relief = true; });
+  take(`${no}(finition|finish|effets?)(\\s+pro\\S*)?|(بدون|بلا)\\s+(تشطيب|فينيسيون)`, () => { out.finish = { contour: '', relief: false, line: false }; });
   take('(finition|finish|style|effet|look)\\s+(pro\\S*|autocollant|sticker)|finition|(تشطيب|فينيسيون)\\s*(احترافي\\S*)?|بشكل احترافي', () => { out.finish = { contour: 'black', relief: true, line: true, ...out.finish }; });
   const raw = rest.replace(/(\d+(?:[.,]\d+)?)\s*(?:cm|centim\w*|سم|سنتي\S*)/g, ' ').replace(/\d+\s*(?:dpi|ppp)/g, ' ').split(/[\s'’"«»()]+|(?<=[,;.!?:،؛\n])|(?=[,;.!?:،؛\n])/).filter(Boolean).map(t => t.length < 5 || known(t) ? t : correct(t));
 
