@@ -16,14 +16,16 @@ function flats(px, w, h, skip, frames, u) {
     if (top < 70 || sat < 0.45 || (top < 150 && framed(s))) continue; // dans une photo sombre, un flou n'est pas une lettre
     const id = zones.length; let size = 0, k = 0, x0 = w, x1 = 0, y0 = h, y1 = 0; stack[k++] = s; label[s] = id;
     const add = j => { if (!label[j] && px[j * 4 + 3] >= 250 && Math.max(Math.abs(px[j * 4] - r), Math.abs(px[j * 4 + 1] - g), Math.abs(px[j * 4 + 2] - b)) <= 46) { label[j] = id; stack[k++] = j; } };
-    let quiet = 0;
+    let quiet = 0; const sum = [0, 0, 0], sq = [0, 0, 0];
     while (k) {
       const i = stack[--k], X = i % w, Y = i / w | 0; size++;
       if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y;
       if ((X & 3) === 0 && (Y & 3) === 0 && calm(i)) quiet += 16;
+      for (let e = 0; e < 3; e++) { const c = px[i * 4 + e]; sum[e] += c; sq[e] += c * c; }
       if (X) add(i - 1); if (X < w - 1) add(i + 1); if (Y) add(i - w); if (Y < h - 1) add(i + w);
     }
-    zones.push({ id, size, x0, x1, y0, y1, ok: size > 180 * u * u && quiet > size * 0.55 });
+    const spread = Math.sqrt(Math.max(...sum.map((v, e) => sq[e] / size - (v / size) ** 2)));
+    zones.push({ id, size, spread, x0, x1, y0, y1, ok: size > 180 * u * u && quiet > size * 0.6 && spread < 15.6 }); // une lettre est d'une seule couleur ; l'herbe, non
   }
   return { label, zones };
 }

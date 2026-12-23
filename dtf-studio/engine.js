@@ -315,7 +315,7 @@ export function segment(an, bg, tolerance, { source = null, ai = null, ground = 
       const q = score(z);
       if (exact && seen > 0.75) z.remove = false; // dans un objet reconnu : on n'y touche pas
       else if (exact && floor && floor[z.id] > 0.8 && seen < 0.2 && !outlined) z.remove = true;
-      else if (exact && bg.type === 'noir' && !outlined && seen < 0.2 && z.radius >= 4.5 && z.soft > 0.6 && z.gloom < 0.2) { z.remove = true; z.doubt = q < 1.3; } // vide d'une grosse lettre
+      else if (exact && bg.type === 'noir' && !outlined && seen < 0.2 && z.radius >= 4.5 && z.soft > 0.6 && (z.gloom < 0.2 || z.lit > 0.75)) { z.remove = true; z.doubt = q < 1.3; } // vide d'une grosse lettre
       else if (outlined) z.remove = false; // logo évidé : l'intérieur fait partie du dessin
       else if (bg.type === 'noir') {
         const inDarkObject = z.gloom > 0.45 && !(seen >= 0 && seen < 0.5); // panneau noir d'une chaussure, creux d'un vêtement
@@ -378,7 +378,7 @@ export function solidZones(like, w, h, depth, gap) {
 /**
  * Mesure chaque zone enfermée ressemblant au fond. Unité u = 1/1000 de la taille moyenne de l'image.
  * radius : plus grand cercle inscrit · thin : part du contour qui n'est qu'un trait fin (logo évidé)
- * spread : variété des couleurs autour · gloom : part de matière sombre autour · pure : part strictement identique au fond dans la source · soft : à la compression JPEG près.
+ * spread : variété des couleurs autour · gloom : part de matière sombre autour · pure : part strictement identique au fond dans la source · soft : à la compression JPEG près · lit : part du contour touchant une matière claire (une lettre).
  */
 export function describeZones(an, bg, c, depth, source) {
   const { w, h, R, G, B, dist, bright } = an, n = w * h, m = c.count + 1, u = Math.sqrt(n) / 1000, { labels } = c;
@@ -400,6 +400,7 @@ export function describeZones(an, bg, c, depth, source) {
   }
   // Chaque zone s'étend dans le dessin ; deux fronts qui se rencontrent vite = trait fin entre eux.
   const owner = labels.slice(), reach = Math.max(2, Math.round(3.7 * u)), ringAt = Math.max(2, Math.round(3 * u));
+  const lit = new Int32Array(m), glow = bg.type === 'noir' ? localBright(an, 5 * u) : null;
   const perim = new Int32Array(m), meet = new Int32Array(m), acc = new Float64Array(m * 7), gloom = new Int32Array(m);
   let front = [];
   for (let i = 0; i < n; i++) {
@@ -423,6 +424,7 @@ export function describeZones(an, bg, c, depth, source) {
       const q = owner[i] * 7;
       acc[q]++; acc[q + 1] += R[i]; acc[q + 2] += G[i]; acc[q + 3] += B[i]; acc[q + 4] += R[i] * R[i]; acc[q + 5] += G[i] * G[i]; acc[q + 6] += B[i] * B[i];
       if (bright[i] > 12 && bright[i] <= 70) gloom[owner[i]]++;
+      if (glow && glow(i) > 110) lit[owner[i]]++;
     }
     front = next;
   }
@@ -430,7 +432,7 @@ export function describeZones(an, bg, c, depth, source) {
     const z = zone[l], q = l * 7, k = acc[q] || 1;
     z.radius = z.radius / 3 / u; z.thin = Math.min(1, meet[l] / 2 / Math.max(1, perim[l])); z.pure = core[l] ? same[l] / core[l] : 0; z.soft = core[l] ? close[l] / core[l] : 0;
     let v = 0; for (let e = 1; e < 4; e++) v += acc[q + 3 + e] / k - (acc[q + e] / k) ** 2;
-    z.spread = Math.sqrt(Math.max(0, v)); z.gloom = gloom[l] / k; z.share = z.area / n * 1000;
+    z.spread = Math.sqrt(Math.max(0, v)); z.gloom = gloom[l] / k; z.lit = lit[l] / k; z.share = z.area / n * 1000;
   }
   return zone;
 }
