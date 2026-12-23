@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { detectBackground } from '../engine.js';
+import { analyse, buildMask, detectBackground, segment } from '../engine.js';
 import { findFrames } from '../frames.js';
 import { finish } from '../finish.js';
 import { understand } from '../intent.js';
@@ -66,4 +66,37 @@ test('finition demandée par écrit', () => {
   assert.equal(understand('Enlève le fond, 4K, sans finition').background, 'remove');
   assert.deepEqual(f('avec des contours nets et lisses'), {});
   assert.equal(understand('finition pro').background, 'remove');
+});
+
+// Lettres rouges cernées de blanc, sur fond noir, sans objet reconnu.
+function lettering(paint) {
+  const N = 1000, d = new Uint8ClampedArray(N * N * 4), ai = { data: new Float32Array(N * N), w: N, h: N, exact: true };
+  for (let i = 3; i < d.length; i += 4) d[i] = 255;
+  paint((x0, y0, x1, y1, c) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) d.set(c, (y * N + x) * 4); });
+  const ground = detectBackground(d, N, N), an = analyse(d, N, N, ground), seg = segment(an, ground, ground.tolerance, { source: { data: d, w: N, h: N }, ai, rgba: d });
+  const mask = buildMask(seg, N, N);
+  return (x, y) => mask[y * N + x];
+}
+const RED = [215, 0, 5], WHITE = [250, 250, 250], BLACK = [0, 0, 0];
+
+test('lettres : le noir coincé entre deux lettres est retiré', () => {
+  const at = lettering(box => { box(196, 196, 604, 504, WHITE); box(388, 210, 393, 490, BLACK); box(200, 200, 384, 500, RED); box(397, 200, 600, 500, RED); });
+  assert.equal(at(390, 350), 0); assert.equal(at(300, 350), 1); assert.equal(at(386, 350), 1);
+});
+
+test('lettres : un trait noir entre la lettre et son liseré blanc est gardé', () => {
+  const at = lettering(box => { box(190, 190, 610, 510, WHITE); box(196, 196, 604, 504, BLACK); box(200, 200, 600, 500, RED); });
+  assert.equal(at(198, 350), 1); assert.equal(at(400, 198), 1);
+});
+
+test('signature au trait clair remplie de noir : le remplissage interrompu est complété', () => {
+  // Deux barres au trait blanc de 2 px, creux noir de 6 px : la première est fermée, la seconde ouverte à droite.
+  const at = lettering(box => { box(200, 200, 520, 210, WHITE); box(202, 202, 440, 208, BLACK); box(442, 202, 520, 208, BLACK); });
+  assert.equal(at(220, 205), 1); assert.equal(at(480, 205), 1); assert.equal(at(480, 230), 0);
+});
+
+test('relief : une tache aux bords fondus n’est pas prise pour une lettre', () => {
+  const N = 400, d = new Uint8ClampedArray(N * N * 4), glow = (x, y) => Math.max(0, 1 - Math.max(0, Math.hypot(x - 200, y - 200) - 30) / 120);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) d.set([90 + 60 * glow(x, y), 120 + 70 * glow(x, y), 30, 255], (y * N + x) * 4);
+  assert.equal(finish(d, N, N, { relief: true }).lettered, 0);
 });

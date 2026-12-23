@@ -25,6 +25,8 @@
 <aside aria-label="Réglages">
   <header><h1>DTF Studio</h1><label class="button" for="file">Ouvrir une image</label><input id="file" type="file" accept="image/png,image/jpeg,image/webp" class="visually-hidden"></header>
 
+  <div id="fresh" role="status" hidden><p>Une nouvelle version est prête. Enregistrez votre PNG avant d’actualiser.</p><button type="button" id="reload">Actualiser</button></div>
+
   <form id="chat">
     <label for="ask">Que voulez-vous faire ?</label>
     <textarea id="ask" rows="3" dir="auto" placeholder="Ex. : enlève le fond, touche pas aux lunettes noires, 4K"></textarea>

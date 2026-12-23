@@ -42,7 +42,7 @@ Avec Python 3 : `python serve.py`, puis ouvrir http://localhost:8080. Double-cli
 ## Code
 - `intent.js` : comprend la phrase (règles et lexique, sans IA, donc prévisible) · `messages.js` : réponses
 - `sam.js` : SAM 3 dans le navigateur · `scene.js` : objets reconnus → ce qu’on garde, ce qu’on efface
-- `frames.js` : cadres photo · `finish.js` : contour, filet, relief
+- `frames.js` : cadres photo · `letters.js` : lettres en couleur unie · `finish.js` : contour, filet, relief
 - `engine.js` : détourage et finition des bords · `worker.js` : enchaînement · `app.js` : interface
 - Tests : `node --test tests/*.mjs`
 

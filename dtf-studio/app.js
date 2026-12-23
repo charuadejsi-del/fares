@@ -272,4 +272,16 @@ new ResizeObserver(draw).observe(stage);
 if (matchMedia('(pointer: coarse)').matches || (navigator.deviceMemory || 8) < 4) $('smart').value = '';
 else Promise.resolve(navigator.gpu?.requestAdapter()).catch(() => null).then(card => { if (!card && !ready && !busy) $('smart').value = 'light'; });
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+// Nouvelle version en ligne : appliquée d'office tant qu'aucune image n'est ouverte, proposée sinon.
+if ('serviceWorker' in navigator) {
+  let known = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (known) { if (file || busy) $('fresh').hidden = false; else location.reload(); }
+    known = true;
+  });
+  navigator.serviceWorker.register('./sw.js').then(reg => {
+    const check = () => document.visibilityState === 'visible' && reg.update().catch(() => {});
+    document.addEventListener('visibilitychange', check); setInterval(check, 30 * 60 * 1000);
+  }).catch(() => {});
+  $('reload').onclick = () => location.reload();
+}

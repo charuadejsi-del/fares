@@ -1,5 +1,6 @@
-// Moteur de détourage : fonctions pures sur tableaux typés, sans dépendance (testable avec Node).
+// Moteur de détourage : fonctions pures sur tableaux typés (testable avec Node).
 // Convention des masques : 1 = sujet conservé, 0 = fond retiré.
+import { flats } from './letters.js';
 
 const lum = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
 
@@ -207,14 +208,67 @@ function paleLeftovers(like, wideLabels, w, h, ai) {
   return { labels, open };
 }
 
+/**
+ * Noir du fond enfermé entre des lettres pleines ou dans une lettre (le triangle du A) : trop étroit pour être une zone.
+ * On ne retire que ce qui est bordé surtout par des lettres, hors de tout objet ; l'intérieur d'un trait fin (signature) reste.
+ */
+function letterGaps(an, rgba, mask, p) {
+  const { w, h, R, G, B, bright } = an, n = w * h, u = Math.sqrt(n) / 1000, letter = new Uint8Array(n), rest = new Uint8Array(n);
+  const { label, zones } = flats(rgba, w, h, i => p(i) > 0.45, [], u);
+  if (!zones.some(z => z?.ok)) return null;
+  for (let i = 0; i < n; i++) { letter[i] = zones[label[i]]?.ok ? 1 : 0; rest[i] = mask[i] === 1 && bright[i] <= 46 && p(i) < 0.2 ? 1 : 0; }
+  const c = components(rest, w, h, 1), m = c.count + 1, away = distanceIn(letter, w, h, 0), depth = distanceIn(rest, w, h, 1), reach = 6 * u * 3, step = Math.max(2, Math.round(1.4 * u));
+  const edge = new Int32Array(m), near = new Int32Array(m), pale = new Int32Array(m), wide = new Uint8Array(m), out = new Uint8Array(n);
+  for (let y = step; y < h - step; y++) for (let x = step; x < w - step; x++) {
+    const i = y * w + x, l = c.labels[i];
+    if (!l) continue;
+    if (depth[i] > wide[l]) wide[l] = depth[i];
+    if (depth[i] > 3) continue;
+    for (const d of [-1, 1, -w, w]) if (mask[i + d] && !rest[i + d]) { // de quoi est fait le bord : lettre colorée ou liseré clair ?
+      const j = i + d * step, top = Math.max(R[j], G[j], B[j]);
+      edge[l]++; if (away[i] <= reach) near[l]++;
+      if (top >= 120 && top - Math.min(R[j], G[j], B[j]) < top * 0.35) pale[l]++;
+      break;
+    }
+  }
+  // Une lettre d'un côté, son liseré clair de l'autre : c'est un trait du dessin, on le garde.
+  const line = l => pale[l] > edge[l] * 0.3 && pale[l] < edge[l] * 0.65;
+  for (let i = 0; i < n; i++) { const l = c.labels[i]; if (l && !line(l) && wide[l] >= 0.9 * u * 3 && c.area[l] >= 12 * u * u && near[l] > edge[l] * 0.7) out[i] = 1; }
+  return out;
+}
+
+/**
+ * Signature ou mot au trait clair rempli de noir : un trait interrompu laisse entrer le fond d'un côté seulement.
+ * Quand l'essentiel du remplissage est là, on le complète, pour ne pas imprimer un mot à moitié plein.
+ */
+function fillLineArt(an, mask, p) {
+  const { w, h, bright } = an, n = w * h, u = Math.sqrt(n) / 1000, ink = new Uint8Array(n), kept = new Uint8Array(n);
+  for (let i = 0; i < n; i++) { kept[i] = mask[i] ? 1 : 0; ink[i] = mask[i] && bright[i] > 46 ? 1 : 0; }
+  const c = components(kept, w, h, 1), m = c.count + 1, thick = distanceIn(ink, w, h, 1), deep = new Uint8Array(m), black = new Int32Array(m), seen = new Float64Array(m);
+  for (let i = 0; i < n; i++) { const l = c.labels[i]; if (l) { if (thick[i] > deep[l]) deep[l] = thick[i]; if (!ink[i]) black[l]++; seen[l] += p(i); } }
+  const word = new Uint8Array(m), r = Math.round(3.2 * u * 3);
+  let any = 0;
+  for (let l = 1; l < m; l++) if (c.area[l] > 900 * u * u && deep[l] < 5 * u * 3 && black[l] > c.area[l] * 0.3 && seen[l] < c.area[l] * 0.2) any = word[l] = 1;
+  if (!any) return null;
+  const near = new Uint8Array(n), body = new Uint8Array(n);
+  for (let i = 0; i < n; i++) body[i] = word[c.labels[i]];
+  const to = distanceIn(body, w, h, 0);
+  for (let i = 0; i < n; i++) near[i] = to[i] <= r ? 1 : 0;
+  const back = distanceIn(near, w, h, 1), fill = new Uint8Array(n);
+  for (let i = 0; i < n; i++) fill[i] = back[i] > r && !mask[i] ? 1 : 0;
+  return fill;
+}
+
 /** Masque correspondant aux décisions en cours (0 = retiré, 1 = gardé, 2 = objet protégé). */
 export function buildMask(seg, w, h) {
   if (seg.fixed) return seg.fixed.slice();
-  const { labels, zones, crevices, rescue } = seg, n = w * h, mask = new Uint8Array(n), drop = new Uint8Array(zones.length);
+  const { labels, zones, crevices, rescue, gaps, fill } = seg, n = w * h, mask = new Uint8Array(n), drop = new Uint8Array(zones.length);
   for (const z of zones) drop[z.id] = z.id && z.remove ? 1 : 0;
   for (let i = 0; i < n; i++) mask[i] = drop[labels[i]] ? 0 : 1;
   if (crevices) openCrevices(mask, crevices, w, h);
   if (rescue) for (let i = 0; i < n; i++) if (rescue[i]) mask[i] = 2;
+  if (gaps) for (let i = 0; i < n; i++) if (gaps[i]) mask[i] = 0;
+  if (fill) for (let i = 0; i < n; i++) if (fill[i]) mask[i] = 1;
   return mask;
 }
 
@@ -249,7 +303,7 @@ export function aiIsReliable(ai) {
  * frames : cadres photo (pixels de la source), gardés entiers et bien droits.
  * ai : carte des objets (0..1) ; ground : carte du fond, si le modèle l'a reconnu.
  */
-export function segment(an, bg, tolerance, { source = null, ai = null, ground = null, frames = [] } = {}) {
+export function segment(an, bg, tolerance, { source = null, ai = null, ground = null, frames = [], rgba = null } = {}) {
   const { w, h, dist, R, G, B } = an, n = w * h, u = Math.sqrt(n) / 1000;
   if (bg.type === 'photo') {
     const fixed = new Uint8Array(n).fill(1);
@@ -331,7 +385,7 @@ export function segment(an, bg, tolerance, { source = null, ai = null, ground = 
   const drop = new Uint8Array(m);
   for (const z of zones) drop[z.id] = z.id && z.remove ? 1 : 0;
   const crevices = bg.type === 'noir' ? darkLeftovers(an, labels, drop, trusted ? ai : null) : bg.type === 'uni' && trusted ? paleLeftovers(like, labels, w, h, ai) : bg.type === 'damier' && exact ? checkerLeftovers(an, labels, drop, ai, bg) : null;
-  const seg = { labels, crevices, zones, rescue: null, aiUsed: trusted };
+  const seg = { labels, crevices, zones, rescue: null, gaps: null, fill: null, aiUsed: trusted };
   // Objet de la couleur du fond, avalé par le fond extérieur (chaussure noire sur noir, chemise blanche sur blanc).
   if (trusted && (ambiguous || exact)) {
     const mask = buildMask(seg, w, h);
@@ -342,6 +396,11 @@ export function segment(an, bg, tolerance, { source = null, ai = null, ground = 
     const back = distanceIn(core, w, h, 0), reach = exact ? Math.round(2 * u * 3) : r + 3;
     for (let i = 0; i < n; i++) body[i] = body[i] && (back[i] <= reach || d[i] >= r) ? 1 : 0;
     seg.rescue = body;
+  }
+  if (exact && rgba && bg.type === 'noir') {
+    const p = aiAt(ai, w, h);
+    seg.gaps = letterGaps(an, rgba, buildMask(seg, w, h), p);
+    seg.fill = fillLineArt(an, buildMask(seg, w, h), p);
   }
   if (frames.length && source) {
     seg.rescue = seg.rescue || new Uint8Array(n);

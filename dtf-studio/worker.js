@@ -189,7 +189,7 @@ function addSteps(steps) {
 const decide = () => {
   if (S.given) S.seg = null;
   else if (S.keepBg) S.seg = { fixed: new Uint8Array(S.an.w * S.an.h).fill(1), zones: [], aiUsed: false };
-  else S.seg = E.segment(S.an, S.bg, S.tolerance, { source: S.source, ai: S.ai, ground: S.ground, frames: S.frames || [] });
+  else S.seg = E.segment(S.an, S.bg, S.tolerance, { source: S.source, ai: S.ai, ground: S.ground, frames: S.frames || [], rgba: S.rgba });
 };
 const snapshot = () => {
   S.history.push({ locks: S.locks ? S.locks.slice() : null, removed: S.seg ? S.seg.zones.map(z => !!z.remove) : [], steps: S.steps, keepBg: S.keepBg });
