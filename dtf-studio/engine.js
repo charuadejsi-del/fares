@@ -170,6 +170,30 @@ function darkLeftovers(an, wideLabels, removed, ai) {
   return { labels, open };
 }
 
+/** Damier : carrés gris pris dans un bord déchiqueté, hors de tout objet reconnu. Petits, neutres, et touchant le fond retiré. */
+function checkerLeftovers(an, wideLabels, removed, ai, bg) {
+  const { w, h, R, G, B } = an, n = w * h, rest = new Uint8Array(n), p = aiAt(ai, w, h), low = Math.min(lum(...bg.a), lum(...bg.b)) - 28;
+  for (let i = 0; i < n; i++) {
+    if (removed[wideLabels[i]]) continue;
+    const r = R[i], g = G[i], b = B[i];
+    rest[i] = Math.max(r, g, b) - Math.min(r, g, b) <= 36 && lum(r, g, b) >= low && p(i) < 0.25 ? 1 : 0;
+  }
+  const { labels, count, area } = components(rest, w, h, 1), open = new Uint8Array(count + 1);
+  // Un carré est petit et ramassé ; une plage ou une étiquette blanche est longue.
+  const u = Math.sqrt(n) / 1000, x0 = new Int32Array(count + 1).fill(w), x1 = new Int32Array(count + 1), y0 = new Int32Array(count + 1).fill(h), y1 = new Int32Array(count + 1);
+  for (let i = 0; i < n; i++) { const l = labels[i]; if (!l) continue; const x = i % w, y = i / w | 0; if (x < x0[l]) x0[l] = x; if (x > x1[l]) x1[l] = x; if (y < y0[l]) y0[l] = y; if (y > y1[l]) y1[l] = y; }
+  for (let l = 1; l <= count; l++) open[l] = area[l] < n * 0.0015 && Math.max(x1[l] - x0[l], y1[l] - y0[l]) < 42 * u ? 1 : 0;
+  // De proche en proche : les carrés sont séparés par un peu de peinture.
+  const gone = new Uint8Array(n), reach = 4 * u * 3;
+  for (let i = 0; i < n; i++) gone[i] = removed[wideLabels[i]];
+  for (let turn = 0; turn < 3; turn++) {
+    const away = distanceIn(gone, w, h, 0);
+    for (let i = 0; i < n; i++) if (labels[i] && open[labels[i]] === 1 && away[i] <= reach) open[labels[i]] = 2;
+    for (let i = 0; i < n; i++) if (open[labels[i]] === 2) gone[i] = 1;
+  }
+  return { labels, open };
+}
+
 /** Fond clair : interstices étroits (entre des mèches, des doigts). Retirés seulement si le modèle y voit du fond. */
 function paleLeftovers(like, wideLabels, w, h, ai) {
   const n = w * h, rest = new Uint8Array(n), p = aiAt(ai, w, h);
@@ -301,7 +325,7 @@ export function segment(an, bg, tolerance, { source = null, ai = null, ground = 
   }
   const drop = new Uint8Array(m);
   for (const z of zones) drop[z.id] = z.id && z.remove ? 1 : 0;
-  const crevices = bg.type === 'noir' ? darkLeftovers(an, labels, drop, trusted ? ai : null) : bg.type === 'uni' && trusted ? paleLeftovers(like, labels, w, h, ai) : null;
+  const crevices = bg.type === 'noir' ? darkLeftovers(an, labels, drop, trusted ? ai : null) : bg.type === 'uni' && trusted ? paleLeftovers(like, labels, w, h, ai) : bg.type === 'damier' && exact ? checkerLeftovers(an, labels, drop, ai, bg) : null;
   const seg = { labels, crevices, zones, rescue: null, aiUsed: trusted };
   // Objet de la couleur du fond, avalé par le fond extérieur (chaussure noire sur noir, chemise blanche sur blanc).
   if (trusted && (ambiguous || exact)) {

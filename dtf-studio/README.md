@@ -1,16 +1,31 @@
 # DTF Studio
 
-Prépare une image pour l’impression DTF : agrandissement ×4 par IA, retrait du fond, nettoyage des contours et export en PNG transparent 300 DPI. Tout se passe dans le navigateur : les images ne sont envoyées nulle part.
+Prépare une image pour l’impression DTF à partir d’une simple phrase : « enlève le fond, touche pas aux lunettes noires, 4K ». Le résultat est un PNG transparent 300 DPI. Tout se passe dans le navigateur : les images ne sont envoyées nulle part.
 
 ## Utiliser
-1. Ouvrir, déposer ou coller une image. Le fond est détecté : damier, noir, uni, couleur ou décor réel.
-2. Choisir le textile. Sur **Noir**, les grands aplats noirs sont retirés (le tissu les remplace) : ce fichier ne convient qu’à un textile noir.
-3. **À vérifier** : les zones ambiguës sont colorées ; répondre « Dessin » ou « Fond ». Par défaut elles sont presque toujours gardées.
-4. Vérifier sur plusieurs couleurs de textile, en zoomant sur les bords.
-5. Corriger si besoin : **Zone** retire un reste de fond d’un clic (ou rebouche un trou), **Effacer** et **Restaurer** sont des pinceaux.
-6. Indiquer la largeur en cm et télécharger.
+1. Ouvrir, déposer ou coller une image.
+2. Écrire la demande en français, arabe, darija ou anglais, puis **Lancer**. Les fautes de frappe courantes sont comprises.
+3. Continuer la conversation : « enlève aussi le texte », « remets le chapeau », « annule ».
+4. Vérifier sur plusieurs couleurs de textile, corriger au pinceau si besoin, indiquer la largeur et télécharger.
 
-Limites : un objet blanc posé sur un fond blanc sans contour peut être entamé (utiliser **Restaurer**) ; les textes déformés de l’image d’origine ne sont pas corrigés. La reconnaissance des objets demande environ 1,5 Go de mémoire : elle est désactivée d’office sur téléphone.
+| Pour… | Écrire par exemple |
+|---|---|
+| retirer le fond sans toucher à un objet | supprime le fond mais garde les lunettes noires |
+| retirer un objet | enlève le logo en bas, efface les chaussures rouges |
+| ne garder qu’une chose | garde seulement le chien · خلي غير السيارة الحمراء |
+| agrandir sans détourer | 4K sans toucher au fond |
+| préparer pour un textile | fond transparent pour t-shirt noir 28 cm |
+
+Sur textile noir, les grands aplats noirs sont retirés : ce fichier ne convient qu’à un textile noir.
+
+## Matériel
+- **IA complète** : ordinateur avec Chrome ou Edge et une carte graphique d’au moins 4 Go (2 Go de mémoire vidéo utilisés). Premier usage : 380 Mo à télécharger, une seule fois. Sans carte graphique, elle fonctionne aussi, mais il faut compter plusieurs minutes par image.
+- **IA légère** : choisie d’office si la carte graphique n’est pas accessible. Elle retire le fond, sans viser un objet précis. Rien n’est chargé sur téléphone.
+
+## Limites
+- Retirer un objet laisse un trou transparent : ce qui était caché derrière n’est pas inventé.
+- Le vocabulaire couvre environ 330 notions (`WORDS` dans `intent.js`). Un mot inconnu est signalé, jamais ignoré.
+- Une ombre ou un reflet peut rester collé à un objet ; les textes déformés de l’image d’origine ne sont pas corrigés.
 
 ## En ligne
 https://fares-dtf-studio.netlify.app (projet Netlify `fares-dtf-studio`, distinct de la vitrine). Le navigateur propose de l’installer ; il s’ouvre hors ligne après la deuxième visite avec une image traitée.
@@ -21,6 +36,16 @@ Le site a été déployé à la main : un envoi sur GitHub ne le met pas à jour
 Avec Python 3 : `python serve.py`, puis ouvrir http://localhost:8080. Double-cliquer sur `index.html` ne fonctionne pas.
 
 ## Code
-- `engine.js` : détourage (fonctions pures). `segment` décide zone par zone, `buildMask` applique les décisions, `refine` nettoie les bords · `worker.js` : IA et enchaînement · `app.js` : interface
+- `intent.js` : comprend la phrase (règles et lexique, sans IA, donc prévisible) · `messages.js` : réponses
+- `sam.js` : SAM 3 dans le navigateur · `scene.js` : objets reconnus → ce qu’on garde, ce qu’on efface
+- `engine.js` : détourage et finition des bords · `worker.js` : enchaînement · `app.js` : interface
 - Tests : `node --test tests/*.mjs`
-- `models/` : Real-ESRGAN `realesr-general-x4v3` converti en ONNX (BSD-3) et IS-Net `isnet-general-use` aux poids réduits en 8 bits (Apache-2.0). IS-Net n’est qu’un second avis : il est ignoré quand sa réponse est floue, ce qui arrive sur les planches chargées · `vendor/` : onnxruntime-web 1.31.1 (MIT)
+
+### Ajouter un mot
+Un synonyme : l’ajouter à la bonne ligne de `WORDS`. Une nouvelle notion demande aussi de recalculer `models/sam3-words.*` : `python tools/prepare_sam3.py`.
+
+### Modèles
+- **SAM 3** (Meta, licence SAM : `models/LICENSE-SAM3.txt`). Poids téléchargés depuis `ai-babai/sam3-text-onnx` sur Hugging Face, version figée et empreinte SHA-256 vérifiée. `models/sam3-vision-graph.onnx` refait le même calcul en petites tranches : 1,9 Go de mémoire vidéo au lieu de plus de 4, résultat identique. `models/sam3-words.*` évite de télécharger la partie texte (393 Mo).
+- **IS-Net** `isnet-general-use`, réduit en 8 bits (Apache-2.0) : sujet des vraies photos, et IA légère.
+- **Real-ESRGAN** `realesr-general-x4v3` en ONNX (BSD-3) : agrandissement.
+- `vendor/` : onnxruntime-web 1.31.1 (MIT).
