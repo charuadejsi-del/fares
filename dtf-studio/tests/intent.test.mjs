@@ -56,6 +56,13 @@ test('réponse : dit ce qui est fait et ce qui n’a pas été trouvé', () => {
   assert.match(r.text, /fond retiré, agrandi, gardé : « lunettes »/); assert.match(r.text, /pas trouvé « montre »/); assert.equal(r.warning, true);
 });
 
+test('les mots de l’utilisateur sont repris tels quels', () => {
+  const said = t => understand(t).steps.map(s => s.said);
+  assert.deepEqual(said('احذف الخلفية وخلي النظارات السوداء والساعة'), ['النظارات السوداء', 'الساعة']);
+  assert.deepEqual(said('enlève le fond, garde les Lunetes noires'), ['Lunetes noires']);
+  assert.deepEqual(said('remove the background, keep the black shoes'), ['black shoes']);
+});
+
 // Scène 2 × 1 : un carré rouge à gauche, un carré noir à droite, sur fond noir.
 const N = 48, W = 96, H = 96, source = { w: W, h: H, data: new Uint8ClampedArray(W * H * 4) };
 for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) source.data.set(x > 10 && x < 40 && y > 30 && y < 60 ? [220, 20, 20, 255] : x > 56 && x < 86 && y > 30 && y < 60 ? [30, 30, 30, 255] : [0, 0, 0, 255], (y * W + x) * 4);

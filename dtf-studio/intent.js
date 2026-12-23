@@ -236,6 +236,10 @@ export function understand(text) {
   if (cm) out.width_cm = parseFloat(cm[1].replace(',', '.'));
   const raw = plain.replace(/(\d+(?:[.,]\d+)?)\s*(?:cm|centim\w*|سم|سنتي\S*)/g, ' ').replace(/\d+\s*(?:dpi|ppp)/g, ' ').split(/[\s'’"«»()]+|(?<=[,;.!?:،؛\n])|(?=[,;.!?:،؛\n])/).filter(Boolean).map(t => t.length < 5 || known(t) ? t : correct(t));
 
+  // Pour répondre avec les mots de l'utilisateur, tels qu'il les a écrits.
+  const written = new Map();
+  for (const w of text.split(/[\s'’"«»(),;.!?:،؛]+/)) if (w) { const k = normalise(w); written.set(k, w); written.set(correct(k), w); }
+  const spell = t => { const w = written.get(t) || t; return /^و/.test(w) && !NOUN.has(normalise(w)) ? w.slice(1) : w; };
   let action = null, negated = false, only = false, print = false, last = null, touching = false, everything = false, named = false, aside = false, justNamed = -9, once = false, ordered = false, ahead = null, onBackground = false;
   const add = (what, said, described) => {
     let act = action || (what === 'background' ? 'remove' : 'keep');
@@ -244,8 +248,8 @@ export function understand(text) {
     if (only && act === 'keep' && what !== 'background') act = 'only';
     onBackground = what === 'background';
     if (onBackground) { out.background = act === 'remove' ? 'remove' : 'keep'; last = null; return; }
-    last = { do: act, what, said }; out.steps.push(last);
-    if (ahead) { last.colour = ahead; ahead = null; }
+    last = { do: act, what, said: spell(said) }; out.steps.push(last);
+    if (ahead) { last.colour = ahead[0]; last.said = `${spell(ahead[1])} ${last.said}`; ahead = null; }
   };
   for (let i = 0; i < raw.length; i++) {
     const t = raw[i], next = raw[i + 1] || '';
@@ -293,7 +297,7 @@ export function understand(text) {
     if (named && !spot && (V.beside.has(t) || isA) && !find(PLACE, next)) { aside = true; continue; }
     const tint = find(TINT, t);
     if (tint && (isColour || !NOUN.has(t))) {
-      if (isColour && !last) continue; if (aside && find(NOUN, next)) continue; if (last && !aside) last.colour = tint; else if (find(NOUN, next) && !onBackground) ahead = tint; continue; }
+      if (isColour && !last) continue; if (aside && find(NOUN, next)) continue; if (last && !aside) { last.colour = tint; last.said += ` ${spell(t)}`; } else if (find(NOUN, next) && !onBackground) ahead = [tint, t]; continue; }
     const place = find(PLACE, t);
     if (place) { if (last) last.place = place; continue; }
     const noun = find(NOUN, t);

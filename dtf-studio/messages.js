@@ -21,7 +21,7 @@ const T = {
     bg: 'The background was kept because you did not ask to remove it.', nothing: 'I found nothing to do in this sentence.', quote: w => `“${w}”`,
   },
   ar: {
-    and: ' و', cut: 'تم حذف الخلفية', kept: 'بقيت الخلفية', big: 'تم التكبير', small: 'الحجم الأصلي', done: 'تم', undone: 'تم التراجع عن آخر خطوة.',
+    and: ' و', cut: 'تم حذف الخلفية', kept: 'بقيت الخلفية', big: 'تم التكبير', small: 'الحجم الأصلي', done: 'انتهيت', undone: 'تم التراجع عن آخر خطوة.',
     keep: l => `تم الحفاظ على ${l}`, remove: l => `تم مسح ${l}`, only: l => `بقي فقط ${l}`,
     missing: l => `لم أجد ${l} في الصورة. جرّب كلمة أخرى أو استعمل أدوات التصحيح.`,
     unknown: l => `لم أفهم ${l}. جرّب صياغة أخرى، مثل «احتفظ بالنظارات».`,

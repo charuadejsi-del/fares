@@ -130,6 +130,7 @@ async function process() {
   const side = +$('side').value, big = Math.max(bitmap.width, bitmap.height);
   if (big * 4 < side) toast(`Petite image (${bitmap.width} × ${bitmap.height} px) : elle sera agrandie quatre fois au maximum.`);
   ready = false; sourceWidth = bitmap.width;
+  if ($('smart').value === 'full') navigator.storage?.persist?.().catch(() => {}); // évite que le navigateur n'efface l'IA téléchargée
   ask('load', { bitmap, side, ai: $('ai').value === '1', smart: $('smart').value, blackCloth: $('cloth').value === '1', text: demands.join('. ') }, [bitmap]);
 }
 
@@ -255,6 +256,6 @@ new ResizeObserver(draw).observe(stage);
 
 // L'IA complète demande un ordinateur (2 Go de mémoire vidéo) : version légère sinon, rien sur téléphone.
 if (matchMedia('(pointer: coarse)').matches || (navigator.deviceMemory || 8) < 4) $('smart').value = '';
-else if (!navigator.gpu) $('smart').value = 'light';
+else Promise.resolve(navigator.gpu?.requestAdapter()).catch(() => null).then(card => { if (!card && !ready && !busy) $('smart').value = 'light'; });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
