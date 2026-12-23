@@ -21,6 +21,8 @@ Sur textile noir, les grands aplats noirs sont retirés : ce fichier ne convient
 
 **Finition pro** : contour noir régulier, cadres photo redressés avec un filet blanc, lettres en relief. Elle est appliquée d’office à chaque nouvelle image dont le fond est retiré ; écrire « sans finition », « sans relief » ou « contour blanc » pour changer. Les photos, les visages et les textes ne sont pas redessinés.
 
+**Couleurs vives** : tons moyens éclaircis et couleurs renforcées, noirs, gris et peaux ménagés (« garde les couleurs d’origine » pour l’éviter). Courbe et épaisseur du contour (1,25 mm) mesurées sur neuf visuels finis.
+
 **Signature et contours d’origine** : une signature au trait clair remplie de noir devient blanche (« signature d’origine » pour la garder telle quelle ; il faut l’IA complète). « Enlève le contour blanc » ou « enlève le contour noir » retire celui qui entoure les écritures en couleur dans l’image ; une étiquette ou une bande posée derrière un texte n’est pas touchée.
 
 ## Matériel
@@ -44,7 +46,7 @@ Avec Python 3 : `python serve.py`, puis ouvrir http://localhost:8080. Double-cli
 ## Code
 - `intent.js` : comprend la phrase (règles et lexique, sans IA, donc prévisible) · `messages.js` : réponses
 - `sam.js` : SAM 3 dans le navigateur · `scene.js` : objets reconnus → ce qu’on garde, ce qu’on efface
-- `frames.js` : cadres photo · `letters.js` : lettres en couleur unie · `finish.js` : contour, filet, relief · `ink.js` : signature en blanc, contours d’origine des écritures
+- `frames.js` : cadres photo · `letters.js` : lettres en couleur unie · `finish.js` : contour, filet, relief · `ink.js` : signature en blanc, contours d’origine des écritures · `colour.js` : couleurs vives · `checker.js` : damier et liseré blanc
 - `engine.js` : détourage et finition des bords · `worker.js` : enchaînement · `app.js` : interface
 - Tests : `node --test tests/*.mjs`
 

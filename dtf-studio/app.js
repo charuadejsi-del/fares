@@ -113,9 +113,9 @@ const look = () => ({ contour: $('contour').value, mm: +$('mm').value, ...Object
 function showLook(l) {
   for (const id of FINISH) if (l[id] !== undefined) $(id)[TICK.includes(id) ? 'checked' : 'value'] = l[id];
   $('mmRow').hidden = !$('contour').value; $('mmOut').textContent = `${(+$('mm').value).toLocaleString('fr')} mm`;
-  try { localStorage.setItem('epaisseur', $('mm').value); } catch { /* navigation privée */ }
+  try { localStorage.setItem('contour-mm', $('mm').value); } catch { /* navigation privée */ }
 }
-try { showLook({ ...PRO, mm: localStorage.getItem('epaisseur') || 2 }); } catch { showLook(PRO); }
+try { showLook({ ...PRO, mm: localStorage.getItem('contour-mm') || 1.25 }); } catch { showLook(PRO); }
 for (const id of FINISH) $(id).onchange = () => { if (id === 'signature') signAll = $(id).checked; showLook({}); if (ready) ask('finish', { finish: look() }); };
 $('mm').oninput = () => { $('mmOut').textContent = `${(+$('mm').value).toLocaleString('fr')} mm`; };
 

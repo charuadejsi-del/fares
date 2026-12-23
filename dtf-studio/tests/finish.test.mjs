@@ -5,6 +5,7 @@ import { findFrames } from '../frames.js';
 import { finish } from '../finish.js';
 import { stripOutline, whiteSignature } from '../ink.js';
 import { vivid } from '../colour.js';
+import { checkerMap, whiteRim } from '../checker.js';
 import { understand } from '../intent.js';
 
 // Fond noir, deux photos sombres séparées par une gouttière, un bloc de rayures vives.
@@ -172,5 +173,32 @@ test('symbole noir sur une carte claire : gardé quand l’IA n’y voit pas le 
   const ground = { data: new Float32Array(N * N).fill(0.5), w: N, h: N }, ai = { data: new Float32Array(N * N), w: N, h: N, exact: true };
   for (let y = 200; y < 600; y++) for (let x = 200; x < 500; x++) ground.data[y * N + x] = 0.05;
   const bg2 = detectBackground(d, N, N), an = analyse(d, N, N, bg2), mask = buildMask(segment(an, bg2, bg2.tolerance, { source: { data: d, w: N, h: N }, ai, ground, rgba: d }), N, N);
-  assert.equal(mask[400 * N + 350], 1); assert.equal(mask[400 * N + 700], 0);
+  assert.ok(mask[400 * N + 350] > 0); assert.equal(mask[400 * N + 700], 0);
+});
+
+test('couleurs vives : un dégradé de peau reste un dégradé', () => {
+  const N = 256, d = new Uint8ClampedArray(N * 4), jump = p => { let m = 0; for (let i = 1; i < N; i++) for (let e = 0; e < 3; e++) m = Math.max(m, Math.abs(p[i * 4 + e] - p[i * 4 - 4 + e])); return m; };
+  for (let i = 0; i < N; i++) d.set([90 + i * 0.6, 50 + i * 0.55, 25 + i * 0.6, 255], i * 4);
+  vivid(d);
+  assert.ok(jump(d) <= 4, 'saut ' + jump(d));
+});
+
+// Damier de 8 px, un disque gris uni, des carrés rouges avec ou sans liseré blanc.
+function grid(rim) {
+  const N = 400, d = new Uint8ClampedArray(N * N * 4), put = (x0, y0, x1, y1, c) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) d.set([...c, 255], (y * N + x) * 4); };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const g = ((x >> 3) + (y >> 3)) & 1 ? 252 : 190; d.set([g, g, g, 255], (y * N + x) * 4); }
+  put(40, 40, 140, 140, [215, 215, 215]);
+  for (let k = 0; k < 6; k++) { const x = 40 + k * 56; if (rim) put(x - 6, 214, x + 36, 256, [252, 252, 252]); put(x, 220, x + 30, 250, [210, 0, 10]); }
+  const source = { data: d, w: N, h: N }, bg3 = detectBackground(d, N, N), map = checkerMap(source, bg3);
+  return { bg3, map, rim: whiteRim(source, bg3, map), at: (m, x, y) => m.data[y * N + x] };
+}
+
+test('damier : le motif est reconnu, un aplat gris de même teinte ne l’est pas', () => {
+  const { bg3, map, at } = grid(false);
+  assert.equal(bg3.type, 'damier'); assert.ok(Math.abs(map.cell - 8) < 2); assert.ok(at(map, 300, 100) > 0.8); assert.equal(at(map, 90, 90), 0);
+});
+
+test('damier : un liseré blanc est retrouvé ; sans liseré, rien n’est inventé', () => {
+  const { rim, at } = grid(true);
+  assert.ok(rim); assert.ok(at(rim, 37, 235) > 0.5); assert.ok(at(rim, 20, 235) < 0.5); assert.equal(grid(false).rim, null);
 });

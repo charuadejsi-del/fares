@@ -138,7 +138,7 @@ const BLACK = [8, 8, 9], WHITE = [255, 255, 255];
  * signature : '' | 'auto' (au trait clair rempli de noir) | 'all' · stripWhite, stripBlack : contours d'origine des lettres à retirer · vivid : couleurs renforcées pour l'impression
  * frames : cadres en pixels de l'image finale · objects, logos, signs, digits : cartes 0..1 à la taille de la source
  */
-export function finish(rgba, w, h, { contour = '', mm = 2, relief = false, line = false, signature = '', stripWhite = false, stripBlack = false, vivid = false, frames = [], objects = null, logos = null, signs = null, digits = null, cache = {} } = {}) {
+export function finish(rgba, w, h, { contour = '', mm = 1.25, relief = false, line = false, signature = '', stripWhite = false, stripBlack = false, vivid = false, frames = [], objects = null, logos = null, signs = null, digits = null, cache = {} } = {}) {
   const px = new Uint8ClampedArray(rgba), u = Math.sqrt(w * h) / 1000, read = map => map ? i => map.data[(((i / w | 0) * map.h / h) | 0) * map.w + ((i % w) * map.w / w | 0)] : () => 0;
   const object = read(objects), logo = read(logos), radius = Math.max(2, Math.min(80, mm / 25.4 * 300));
   const sign = read(signs), skip = i => object(i) > 0.45 || logo(i) > 0.45, spare = i => skip(i) || sign(i) > 0.5;

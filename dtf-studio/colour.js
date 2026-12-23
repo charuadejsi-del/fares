@@ -28,8 +28,9 @@ export function vivid(px, strength = 1) {
   for (let i = 0; i < px.length; i += 4) {
     if (!px[i + 3]) continue;
     const r = px[i], g = px[i + 1], b = px[i + 2], t = Math.max(r, g, b), s = t ? (t - Math.min(r, g, b)) / t : 0, up = lift[t];
-    // Gris et peaux ménagés : un gris reste gris, un visage ne vire pas à l'orange.
-    const skin = r === t && g > b && s > 0.12 && s < 0.5 && t > 90 ? 0.15 : 1, more = 1 + boost * skin * step(0.08, 0.3, s) * step(30, 90, t) * (1 - s), top = t * up;
+    // Gris et peaux ménagés, sans seuil net : un seuil laisserait des plaques sur un bras ou un visage.
+    const q = r === t && g >= b && r > b ? (g - b) / (r - b) : 0, skin = step(0.02, 0.16, q) * (1 - step(0.62, 0.82, q)) * step(0.08, 0.2, s) * (1 - step(0.55, 0.9, s));
+    const more = 1 + boost * (1 - 0.92 * skin) * step(0.08, 0.3, s) * step(30, 90, t) * (1 - s), top = t * up;
     px[i] = top - (t - r) * up * more; px[i + 1] = top - (t - g) * up * more; px[i + 2] = top - (t - b) * up * more;
   }
   return { gamma, boost };
