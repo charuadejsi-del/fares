@@ -1,7 +1,7 @@
 /** Réponses du logiciel, dans la langue de la demande. */
 const T = {
   fr: {
-    signed: 'signature en blanc', signAs: 'signature d’origine', inkWhite: 'contour blanc des écritures enlevé', inkBlack: 'contour noir des écritures enlevé', noSign: 'Je n’ai pas trouvé de signature à mettre en blanc.', signWeak: 'Pour reconnaître la signature, il faut l’IA complète.', noWhite: 'Je n’ai pas trouvé de contour blanc autour des écritures.', noBlack: 'Je n’ai pas trouvé de contour noir autour des écritures.',
+    vivid: 'couleurs vives', dull: 'couleurs d’origine', signed: 'signature en blanc', signAs: 'signature d’origine', inkWhite: 'contour blanc des écritures enlevé', inkBlack: 'contour noir des écritures enlevé', noSign: 'Je n’ai pas trouvé de signature à mettre en blanc.', signWeak: 'Pour reconnaître la signature, il faut l’IA complète.', noWhite: 'Je n’ai pas trouvé de contour blanc autour des écritures.', noBlack: 'Je n’ai pas trouvé de contour noir autour des écritures.',
     and: ' et ', cut: 'fond retiré', kept: 'fond conservé', big: 'agrandi', small: 'taille d’origine', done: 'C’est fait', undone: 'Dernière action annulée.',
     pro: 'finition pro ajoutée', black: 'contour noir', white: 'contour blanc', both: 'contour blanc et noir', plain: 'sans contour', relief: 'lettres en relief', flat: 'lettres à plat', frames: n => `${n} cadre${n > 1 ? 's' : ''} photo redressé${n > 1 ? 's' : ''}`,
     keep: l => `gardé : ${l}`, remove: l => `effacé : ${l}`, only: l => `seul élément conservé : ${l}`,
@@ -13,7 +13,7 @@ const T = {
     bg: 'Le fond est conservé, car vous n’avez pas demandé de le retirer.', nothing: 'Je n’ai rien trouvé à faire dans cette phrase.', quote: w => `« ${w} »`,
   },
   en: {
-    signed: 'signature in white', signAs: 'original signature', inkWhite: 'white outline of the lettering removed', inkBlack: 'black outline of the lettering removed', noSign: 'I found no signature to turn white.', signWeak: 'The full AI is needed to recognise the signature.', noWhite: 'I found no white outline around the lettering.', noBlack: 'I found no black outline around the lettering.',
+    vivid: 'vivid colours', dull: 'original colours', signed: 'signature in white', signAs: 'original signature', inkWhite: 'white outline of the lettering removed', inkBlack: 'black outline of the lettering removed', noSign: 'I found no signature to turn white.', signWeak: 'The full AI is needed to recognise the signature.', noWhite: 'I found no white outline around the lettering.', noBlack: 'I found no black outline around the lettering.',
     and: ' and ', cut: 'background removed', kept: 'background kept', big: 'enlarged', small: 'original size', done: 'Done', undone: 'Last action undone.',
     pro: 'pro finish added', black: 'black outline', white: 'white outline', both: 'white and black outline', plain: 'no outline', relief: 'raised letters', flat: 'flat letters', frames: n => `${n} photo frame${n > 1 ? 's' : ''} straightened`,
     keep: l => `kept: ${l}`, remove: l => `erased: ${l}`, only: l => `only this was kept: ${l}`,
@@ -25,7 +25,7 @@ const T = {
     bg: 'The background was kept because you did not ask to remove it.', nothing: 'I found nothing to do in this sentence.', quote: w => `“${w}”`,
   },
   ar: {
-    signed: 'التوقيع بالأبيض', signAs: 'التوقيع الأصلي', inkWhite: 'تمت إزالة الحدود البيضاء للكتابة', inkBlack: 'تمت إزالة الحدود السوداء للكتابة', noSign: 'لم أجد توقيعًا لأجعله أبيض.', signWeak: 'التعرف على التوقيع يحتاج إلى الذكاء الكامل.', noWhite: 'لم أجد حدودًا بيضاء حول الكتابة.', noBlack: 'لم أجد حدودًا سوداء حول الكتابة.',
+    vivid: 'ألوان زاهية', dull: 'الألوان الأصلية', signed: 'التوقيع بالأبيض', signAs: 'التوقيع الأصلي', inkWhite: 'تمت إزالة الحدود البيضاء للكتابة', inkBlack: 'تمت إزالة الحدود السوداء للكتابة', noSign: 'لم أجد توقيعًا لأجعله أبيض.', signWeak: 'التعرف على التوقيع يحتاج إلى الذكاء الكامل.', noWhite: 'لم أجد حدودًا بيضاء حول الكتابة.', noBlack: 'لم أجد حدودًا سوداء حول الكتابة.',
     and: ' و', cut: 'تم حذف الخلفية', kept: 'بقيت الخلفية', big: 'تم التكبير', small: 'الحجم الأصلي', done: 'انتهيت', undone: 'تم التراجع عن آخر خطوة.',
     pro: 'تمت إضافة اللمسة الاحترافية', black: 'حدود سوداء', white: 'حدود بيضاء', both: 'حدود بيضاء وسوداء', plain: 'بدون حدود', relief: 'حروف بارزة', flat: 'حروف مسطحة', frames: n => `عدد إطارات الصور المعدلة: ${n}`,
     keep: l => `تم الحفاظ على ${l}`, remove: l => `تم مسح ${l}`, only: l => `بقي فقط ${l}`,
@@ -52,6 +52,7 @@ export function describe(lang, { wish, report = [], ai, asked, keepBg, followUp,
   if ('contour' in f) facts.push(t[f.contour || 'plain']);
   else if (!followUp && dressed) facts.push(t.pro);
   if (f.relief === false) facts.push(t.flat); else if (f.relief && lettered) facts.push(t.relief);
+  if (f.vivid) facts.push(t.vivid); else if (f.vivid === false) facts.push(t.dull);
   if (signed && (f.signature || !followUp)) facts.push(t.signed); else if (f.signature) notes.push(ai === 'full' ? t.noSign : t.signWeak); else if (f.signature === false && followUp) facts.push(t.signAs);
   if (f.stripWhite) (white ? facts : notes).push(white ? t.inkWhite : t.noWhite);
   if (f.stripBlack) if (black) facts.push(t.inkBlack); else if (!('contour' in f)) notes.push(t.noBlack);

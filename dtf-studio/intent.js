@@ -241,6 +241,9 @@ export function understand(text) {
   const back = '(remets?|remettre|garde[rz]?|laisse[rz]?|keep|restore|رجع|خلي)\\s+(moi\\s+)?(les?|the)?\\s*', words = '(\\s+(d.?\\s*origine|original|(des?|du|sur|autour|of|from|around|on|تاع|ديال|على)(\\s+(des|du|de|les|la|le|the))?\\s+(lettres?|ecritures?|textes?|mots?|titres?|noms?|chiffres?|numeros?|letters?|text|title|words?|حروف|كتابه|نص|اسم)))?';
   const ink = c => `(${edge}\\s+(en\\s+)?(${c})|(${c})\\s+${edge})(?![\\u0600-\\u06ffa-z])`;
   let rest = plain; const take = (pattern, apply) => { const m = rest.match(new RegExp(pattern)); if (m) { apply(m); rest = rest.replace(m[0], ' '); } };
+  const hues = '(couleurs?|colou?rs?|teintes?|الالوان|الوان)';
+  take(`(${hues}\\s+(d.?\\s*origine|originales?|naturelles?|normales?)|(garde[rz]?|laisse[rz]?|keep|sans toucher|(ne\\s+)?touche[rz]? pas)\\s+(a\\s+|aux?\\s+)?(les\\s+|the\\s+)?(original\\s+)?${hues}|original\\s+${hues})`, () => { out.finish.vivid = false; });
+  take(`((optimise|renforce|ravive|booste?|ameliore|rends?|mets?|make|boost|improve)[rz]?\\s+)?(les\\s+|des\\s+|the\\s+|avec des\\s+)?${hues}\\s+(plus\\s+|bien\\s+|tres\\s+|more\\s+)?(vives?|vivantes?|eclatantes?|fortes?|flashy|vivid|vibrant|brighter|زاهيه|قويه|حيه)|(optimise|renforce|ravive|booste?|ameliore|boost|improve)[rz]?\\s+(les\\s+|the\\s+)?${hues}|(vivid|vibrant|bright)\\s+${hues}`, () => { out.finish.vivid = true; });
   // Signature et contours déjà présents dans l'image, à distinguer du contour ajouté.
   const sign = '(signat\\w*|autographe?|(ال)?توقيع|(ال)?امضاء?)';
   if (new RegExp(`(touche\\w*\\s+(pas|rien)|not touch|t touch|لا تلمس|ما تقيس\\S*)\\s+(a\\s+)?(la\\s+|the\\s+)?${sign}`).test(plain)) out.finish.signature = false;
@@ -260,7 +263,7 @@ export function understand(text) {
   take(`${put}${edge}(?!\\s+(nets?|propres?|lisses?|precis|clean|smooth))`, () => { out.finish.contour = 'black'; });
   take(`${no}(relief|3d|effet 3d)`, () => { out.finish.relief = false; });
   take('((texte|lettres?|text|letters?|الحروف|الكتابه)\\s+)?(en\\s+|effet\\s+)?(relief|3d|bevel|emboss\\w*|بارز\\S*|ثلاثي الابعاد)', () => { out.finish.relief = true; });
-  take(`${no}(finition|finish|effets?)(\\s+pro\\S*)?|(بدون|بلا)\\s+(تشطيب|فينيسيون)`, () => { out.finish = { contour: '', relief: false, line: false, signature: false, stripWhite: false, stripBlack: false }; });
+  take(`${no}(finition|finish|effets?)(\\s+pro\\S*)?|(بدون|بلا)\\s+(تشطيب|فينيسيون)`, () => { out.finish = { contour: '', relief: false, line: false, signature: false, stripWhite: false, stripBlack: false, vivid: false }; });
   take('(finition|finish|style|effet|look)\\s+(pro\\S*|autocollant|sticker)|finition|(تشطيب|فينيسيون)\\s*(احترافي\\S*)?|بشكل احترافي', () => { out.finish = { contour: 'black', relief: true, line: true, ...out.finish }; });
   const raw = rest.replace(/(\d+(?:[.,]\d+)?)\s*(?:cm|centim\w*|سم|سنتي\S*)/g, ' ').replace(/\d+\s*(?:dpi|ppp)/g, ' ').split(/[\s'’"«»()]+|(?<=[,;.!?:،؛\n])|(?=[,;.!?:،؛\n])/).filter(Boolean).map(t => t.length < 5 || known(t) ? t : correct(t));
 
@@ -347,7 +350,7 @@ export function understand(text) {
   if (out.steps.some(s => s.do === 'only')) { out.steps.forEach(s => { if (s.do === 'keep') s.do = 'only'; }); out.background = out.background || 'remove'; }
   out.aboutBackground = !!out.background;
   // Ne citer que des choses à protéger n'a de sens que si le fond s'en va.
-  if (!out.background) out.background = print || out.finish.contour || out.finish.signature || out.finish.stripWhite || out.finish.stripBlack || (out.steps.length && out.steps.every(s => s.do === 'keep')) || (everything && out.steps.some(s => s.do === 'only')) ? 'remove' : 'keep';
+  if (!out.background) out.background = print || out.finish.contour || out.finish.signature || out.finish.stripWhite || out.finish.stripBlack || out.finish.vivid || (out.steps.length && out.steps.every(s => s.do === 'keep')) || (everything && out.steps.some(s => s.do === 'only')) ? 'remove' : 'keep';
   out.steps = out.steps.filter((s, i) => !out.steps.some((o, j) => j > i && o.what === s.what && o.do === s.do && (o.colour || !s.colour) && (o.place || !s.place)));
   if (print && out.enlarge === 'none') out.enlarge = '4k';
   return out;

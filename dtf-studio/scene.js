@@ -249,6 +249,12 @@ export function emblems(scene) {
   return scene.items.filter(o => (o.word === 'shield' || o.word === 'logo') && o.score > 0.4 && !text.some(t => overlap(o.mask, t.mask) > 0.6));
 }
 
+/** Chiffres isolés, comme un numéro de joueur : carte à la taille de la source, ou null. */
+export function digits(scene, { w, h }) {
+  const list = scene.items.filter(o => o.word === 'number' && o.score > 0.6);
+  return list.length ? resize(union(scene, list), w, h) : null;
+}
+
 /** Signatures vues par l'IA : carte à la taille de la source, ou null. */
 export function signatures(scene, { w, h }) {
   const list = scene.items.filter(o => o.word === 'signature' && o.score > 0.5);

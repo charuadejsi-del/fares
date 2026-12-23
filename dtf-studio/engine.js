@@ -158,9 +158,9 @@ function joinFaintLines(like, bright, w, h, r) {
  * Noir resté collé au fond (halo, ombre portée, intervalle entre deux lettres), par morceau.
  * open = 1 si on peut l'enlever ; 0 s'il contient un vrai volume sombre, donc un objet : chaussure, cheveux, tissu.
  */
-function darkLeftovers(an, wideLabels, removed, ai) {
+function darkLeftovers(an, wideLabels, removed, ai, panel) {
   const { w, h, bright } = an, n = w * h, u = Math.sqrt(n) / 1000, rest = new Uint8Array(n);
-  for (let i = 0; i < n; i++) rest[i] = bright[i] <= 46 && !removed[wideLabels[i]] ? 1 : 0;
+  for (let i = 0; i < n; i++) rest[i] = bright[i] <= 46 && !removed[wideLabels[i]] && !panel?.[wideLabels[i]] ? 1 : 0;
   const c = solidZones(rest, w, h, distanceIn(rest, w, h, 1), 1.7 * u), m = c.count + 1, { labels } = c;
   const body = new Int32Array(m), seen = new Float64Array(m), glow = new Float64Array(m), p = ai && aiAt(ai, w, h);
   for (let i = 0; i < n; i++) rest[i] = labels[i] && bright[i] >= 14 ? 1 : 0;
@@ -353,6 +353,8 @@ export function segment(an, bg, tolerance, { source = null, ai = null, ground = 
   if (exact && !ambiguous) for (const z of zones) if (!z.border && held[z.id] > 0.75) z.remove = false; // même couleur que le fond, mais dans un objet
 
   let trusted = !!ai && aiIsReliable(ai);
+  let ground0 = 0; // confiance de l'IA dans le fond extérieur, pour comparer
+  if (floor) { let a = 0, b = 0; for (const z of zones) if (z.id && z.border) { a += floor[z.id] * z.area; b += z.area; } ground0 = b ? a / b : 0; }
   if (ambiguous) {
     const sum = new Float64Array(m), score = z => (z.radius / 6.5) * (z.pure / 0.5);
     if (trusted) {
@@ -368,6 +370,7 @@ export function segment(an, bg, tolerance, { source = null, ai = null, ground = 
       const seen = trusted ? sum[z.id] / Math.max(1, z.area) : -1, outlined = z.thin >= 0.93 || (z.thin >= 0.45 && z.pure < 0.6);
       const q = score(z);
       if (exact && seen > 0.75) z.remove = false; // dans un objet reconnu : on n'y touche pas
+      else if (bg.type === 'noir' && z.share > 2 && z.thin > 0.25 && z.pure < 0.15 && z.soft > 0.5) { z.remove = false; z.panel = true; } // case d'un tableau : son noir n'est pas tout à fait celui du fond
       else if (exact && floor && floor[z.id] > 0.8 && seen < 0.2 && !outlined) z.remove = true;
       else if (exact && bg.type === 'noir' && !outlined && seen < 0.2 && z.radius >= 4.5 && z.soft > 0.6 && (z.gloom < 0.2 || z.lit > 0.75)) { z.remove = true; z.doubt = q < 1.3; } // vide d'une grosse lettre
       else if (outlined) z.remove = false; // logo évidé : l'intérieur fait partie du dessin
@@ -379,12 +382,15 @@ export function segment(an, bg, tolerance, { source = null, ai = null, ground = 
         z.remove = seen >= 0 && seen < 0.1 && q >= 1.3;
         z.doubt = !z.remove && q >= 1.3 && !(seen > 0.9);
       }
+      // Symbole noir dessiné sur une carte ou un panneau clair : l'IA n'y voit pas le fond, contrairement au vide d'une lettre.
+      if (z.remove && bg.type === 'noir' && ground0 > 0.3 && floor[z.id] < ground0 * 0.5 && z.gloom < 0.2 && z.lit > 0.75) { z.remove = false; z.doubt = true; }
       if (z.share < 0.12) z.doubt = false;
     }
   }
   const drop = new Uint8Array(m);
   for (const z of zones) drop[z.id] = z.id && z.remove ? 1 : 0;
-  const crevices = bg.type === 'noir' ? darkLeftovers(an, labels, drop, trusted ? ai : null) : bg.type === 'uni' && trusted ? paleLeftovers(like, labels, w, h, ai) : bg.type === 'damier' && exact ? checkerLeftovers(an, labels, drop, ai, bg) : null;
+  const panel = zones.some(z => z.panel) ? zones.map(z => z.panel ? 1 : 0) : null;
+  const crevices = bg.type === 'noir' ? darkLeftovers(an, labels, drop, trusted ? ai : null, panel) : bg.type === 'uni' && trusted ? paleLeftovers(like, labels, w, h, ai) : bg.type === 'damier' && exact ? checkerLeftovers(an, labels, drop, ai, bg) : null;
   const seg = { labels, crevices, zones, rescue: null, gaps: null, fill: null, aiUsed: trusted };
   // Objet de la couleur du fond, avalé par le fond extérieur (chaussure noire sur noir, chemise blanche sur blanc).
   if (trusted && (ambiguous || exact)) {
@@ -623,6 +629,13 @@ export function refine(rgba, an, bg, base, locks, tolerance, k, { smooth = 1, ai
   let c = components(mask, w, h, 1);
   const minArea = 450 * k * k, keep = new Uint8Array(c.count + 1);
   for (let l = 1; l <= c.count; l++) keep[l] = c.area[l] >= minArea ? 1 : 0;
+  { // Point, tiret, apostrophe : petit mais net, et tout près d'une lettre.
+    const vast = new Uint8Array(n), clear = new Int32Array(c.count + 1), close = new Uint8Array(c.count + 1);
+    for (let i = 0; i < n; i++) { const l = c.labels[i]; if (keep[l]) vast[i] = 1; else if (l && (dark ? bright[i] > 120 : dist[i] > tolerance * 3)) clear[l]++; }
+    const gap = distanceIn(vast, w, h, 0), reach = Math.min(250, 12 * u * 3);
+    for (let i = 0; i < n; i++) { const l = c.labels[i]; if (l && !keep[l] && gap[i] <= reach) close[l] = 1; }
+    for (let l = 1; l <= c.count; l++) if (!keep[l] && close[l] && c.area[l] >= 50 * k * k && clear[l] > c.area[l] * 0.45) keep[l] = 1;
+  }
   if (dark) { // éclats sombres isolés, invisibles sur le fond d'origine
     const lit = new Int32Array(c.count + 1);
     for (let i = 0; i < n; i++) if (bright[i] > 60) lit[c.labels[i]]++;

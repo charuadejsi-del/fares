@@ -106,8 +106,8 @@ async function open(f) {
 const say = on => { $('ask').placeholder = on ? 'Une correction ? Ex. : enlève aussi le logo, remets le chapeau' : 'Ex. : enlève le fond, touche pas aux lunettes noires, 4K'; $('go').textContent = on ? 'Envoyer' : 'Lancer'; };
 
 /** Finition pro appliquée d'office à chaque nouvelle image ; seule l'épaisseur choisie est mémorisée. */
-const PRO = { contour: 'black', line: true, relief: true, signature: true, stripWhite: false, stripBlack: false };
-const FINISH = ['contour', 'mm', 'line', 'relief', 'signature', 'stripWhite', 'stripBlack'], TICK = FINISH.slice(2);
+const PRO = { contour: 'black', line: true, relief: true, signature: true, stripWhite: false, stripBlack: false, vivid: true };
+const FINISH = ['contour', 'mm', 'line', 'relief', 'signature', 'stripWhite', 'stripBlack', 'vivid'], TICK = FINISH.slice(2);
 let signAll = false; // une signature d'une seule couleur n'est blanchie que sur demande
 const look = () => ({ contour: $('contour').value, mm: +$('mm').value, ...Object.fromEntries(TICK.map(id => [id, $(id).checked])), signature: $('signature').checked ? signAll ? 'all' : 'auto' : '' });
 function showLook(l) {

@@ -26,7 +26,7 @@ export function flats(px, w, h, skip, frames, u) {
       }
     }
     const spread = Math.sqrt(Math.max(...sum.map((v, e) => sq[e] / size - (v / size) ** 2)));
-    zones.push({ id, size, spread, crisp: crisp / Math.max(1, edge), x0, x1, y0, y1, ok: size > 180 * u * u && quiet > size * 0.6 && spread < 15.6 && crisp > edge * 0.8 }); // une lettre est d'une seule couleur ; l'herbe, non
+    zones.push({ id, size, spread, calm: quiet / size, tint: sum.map(v => v / size), crisp: crisp / Math.max(1, edge), x0, x1, y0, y1, ok: size > 180 * u * u && quiet > size * 0.6 && spread < 15.6 && crisp > edge * 0.8 }); // une lettre est d'une seule couleur ; l'herbe, non
   }
   return { label, zones };
 }

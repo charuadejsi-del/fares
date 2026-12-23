@@ -4,6 +4,7 @@ import { analyse, buildMask, detectBackground, segment } from '../engine.js';
 import { findFrames } from '../frames.js';
 import { finish } from '../finish.js';
 import { stripOutline, whiteSignature } from '../ink.js';
+import { vivid } from '../colour.js';
 import { understand } from '../intent.js';
 
 // Fond noir, deux photos sombres séparées par une gouttière, un bloc de rayures vives.
@@ -43,11 +44,31 @@ test('contour : épaisseur demandée, dessin intact, extérieur transparent', ()
   assert.ok(finish(art, S, S, {}).rgba.every((v, i) => v === art[i]));
 });
 
-test('relief : la lettre est éclairée en haut à gauche ; un personnage n’est jamais modifié', () => {
-  const { rgba: o, lettered } = finish(art, S, S, { relief: true });
-  assert.equal(lettered, 1); assert.ok(px(o, 103, 150)[0] > px(o, 196, 150)[0]);
-  const body = { data: new Float32Array(1).fill(1), w: 1, h: 1 }, same = finish(art, S, S, { relief: true, objects: body });
-  assert.equal(same.lettered, 0); assert.deepEqual(px(same.rgba, 103, 150), [200, 0, 10, 255]);
+// Un mot de trois lettres, et une tache toute seule.
+const word = new Uint8ClampedArray(S * S * 4);
+for (const x0 of [30, 110, 190]) for (let y = 100; y < 170; y++) for (let x = x0; x < x0 + 60; x++) word.set([200, 0, 10, 255], (y * S + x) * 4);
+
+test('relief : les lettres d’un mot sont éclairées en haut à gauche ; une tache seule et un personnage restent plats', () => {
+  const { rgba: o, lettered } = finish(word, S, S, { relief: true });
+  assert.equal(lettered, 3); assert.ok(px(o, 33, 135)[0] > px(o, 87, 135)[0]);
+  assert.equal(finish(art, S, S, { relief: true }).lettered, 0);
+  assert.equal(finish(art, S, S, { relief: true, digits: { data: new Float32Array(1).fill(1), w: 1, h: 1 } }).lettered, 1); // un grand chiffre
+  const body = { data: new Float32Array(1).fill(1), w: 1, h: 1 }, same = finish(word, S, S, { relief: true, objects: body });
+  assert.equal(same.lettered, 0); assert.deepEqual(px(same.rgba, 33, 135), [200, 0, 10, 255]);
+});
+
+test('contour : un point près d’une lettre reste, une poussière isolée part, un petit texte a sa plaque', () => {
+  const N = 1000, d = new Uint8ClampedArray(N * N * 4), box = (x0, y0, x1, y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) d.set([250, 250, 250, 255], (y * N + x) * 4); };
+  for (let k = 0; k < 5; k++) box(100 + k * 30, 100, 112 + k * 30, 120); // cinq lettres écartées de 18 px
+  box(235, 115, 241, 120); box(700, 700, 704, 704);
+  const o = finish(d, N, N, { contour: 'black', mm: 0.6 }).rgba, at = (x, y) => o[(y * N + x) * 4 + 3];
+  assert.equal(at(238, 117), 255); assert.equal(at(702, 702), 0); assert.equal(at(121, 110), 255);
+});
+
+test('couleurs vives : tons moyens éclaircis, noir et blanc intacts, gris resté gris', () => {
+  const d = new Uint8ClampedArray(400 * 4); for (let i = 0; i < 400; i++) d.set([[90, 50, 30, 255], [8, 8, 8, 255], [255, 255, 255, 255], [110, 110, 110, 255]][i % 4], i * 4);
+  vivid(d);
+  assert.ok(d[0] > 105); assert.ok(d[0] - d[2] > 65); assert.deepEqual([...d.subarray(4, 12)], [8, 8, 8, 255, 255, 255, 255, 255]); assert.equal(d[12], d[13]); assert.ok(d[12] > 120);
 });
 
 test('filet du cadre : caché derrière ce qui déborde du cadre', () => {
@@ -63,7 +84,7 @@ test('finition demandée par écrit', () => {
   assert.deepEqual(f('remove background with a white outline'), { contour: 'white' });
   assert.deepEqual(f('finition pro'), { contour: 'black', relief: true, line: true });
   assert.deepEqual(f('enlève le contour'), { contour: '' });
-  assert.deepEqual(f('Enlève le fond, 4K, sans finition'), { contour: '', relief: false, line: false, signature: false, stripWhite: false, stripBlack: false });
+  assert.deepEqual(f('Enlève le fond, 4K, sans finition'), { contour: '', relief: false, line: false, signature: false, stripWhite: false, stripBlack: false, vivid: false });
   assert.equal(understand('Enlève le fond, 4K, sans finition').background, 'remove');
   assert.deepEqual(f('avec des contours nets et lisses'), {});
   assert.equal(understand('finition pro').background, 'remove');
@@ -141,4 +162,15 @@ test('signature : trait clair rempli de noir → blanc plein ; signature noire s
   let s = hollow(); assert.equal(whiteSignature(s.d, 1000, 1000, () => true, 1), 1); assert.deepEqual(s.at(350, 208), [255, 255, 255, 255]);
   s = plain(); assert.equal(whiteSignature(s.d, 1000, 1000, () => true, 1), 0); assert.deepEqual(s.at(350, 205), [0, 0, 0, 255]);
   assert.equal(whiteSignature(s.d, 1000, 1000, () => true, 1, true), 1); assert.deepEqual(s.at(350, 205), [255, 255, 255, 255]);
+});
+
+test('symbole noir sur une carte claire : gardé quand l’IA n’y voit pas le fond', () => {
+  const N = 1000, d = new Uint8ClampedArray(N * N * 4), put = (x0, y0, x1, y1, c) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) d.set(c, (y * N + x) * 4); };
+  for (let i = 3; i < d.length; i += 4) d[i] = 255;
+  put(200, 200, 500, 600, [240, 240, 240]); put(320, 360, 380, 440, [0, 0, 0]); // carte et symbole
+  put(600, 200, 800, 600, [240, 240, 240]); put(670, 360, 730, 440, [0, 0, 0]); // anneau et trou
+  const ground = { data: new Float32Array(N * N).fill(0.5), w: N, h: N }, ai = { data: new Float32Array(N * N), w: N, h: N, exact: true };
+  for (let y = 200; y < 600; y++) for (let x = 200; x < 500; x++) ground.data[y * N + x] = 0.05;
+  const bg2 = detectBackground(d, N, N), an = analyse(d, N, N, bg2), mask = buildMask(segment(an, bg2, bg2.tolerance, { source: { data: d, w: N, h: N }, ai, ground, rgba: d }), N, N);
+  assert.equal(mask[400 * N + 350], 1); assert.equal(mask[400 * N + 700], 0);
 });

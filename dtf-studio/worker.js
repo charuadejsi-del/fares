@@ -6,7 +6,7 @@ import { finish } from './finish.js';
 import { Sam, DOWNLOAD, isReady } from './sam.js';
 
 /** Ce que l'IA cherche d'elle-même, pour ne jamais prendre un objet pour du fond. Le plus courant d'abord. */
-const USUAL = ['background', 'person', 'clothing', 'shoe', 'hat', 'sunglasses', 'hair', 'animal', 'car', 'toy', 'sticker', 'bag', 'electronic device', 'weapon', 'cup', 'bottle', 'food', 'plant', 'grass', 'statue', 'crown', 'skull', 'jewelry', 'motorcycle', 'flag', 'musical instrument', 'ball', 'furniture', 'flame', 'heart', 'star'];
+const USUAL = ['background', 'person', 'clothing', 'shoe', 'hat', 'sunglasses', 'hair', 'animal', 'car', 'toy', 'sticker', 'bag', 'electronic device', 'weapon', 'cup', 'bottle', 'food', 'plant', 'grass', 'statue', 'crown', 'skull', 'jewelry', 'motorcycle', 'flag', 'musical instrument', 'ball', 'furniture', 'flame', 'heart', 'star', 'engine', 'playing card', 'helmet', 'mask', 'robot', 'dragon', 'wing', 'flower', 'tree', 'rock', 'building', 'box'];
 /** Tampons vidéo réutilisés à taille égale : la mémoire vidéo reste bornée, même sur une carte lente. */
 const GPU = { name: 'webgpu', storageBufferCacheMode: 'simple' };
 
@@ -163,16 +163,16 @@ async function dress() {
   const { w, h } = S.an, f = S.finish || {}, contour = S.keepBg || (f.contour === 'black' && S.blackCloth) ? '' : f.contour, relief = f.relief && !!S.sam, strip = f.stripWhite || f.stripBlack, signature = S.sam ? f.signature : '';
   S.made = { lettered: 0, signed: 0, white: 0, black: 0 }; S.out = S.cut; S.dressed = false;
   if (S.keepBg && !S.insist) return; // « 4K sans toucher au fond » : l'image n'est pas décorée d'office
-  if (!contour && !relief && !strip && !signature && !(f.line && S.frames.length)) return;
+  if (!contour && !relief && !strip && !signature && !f.vivid && !(f.line && S.frames.length)) return;
   if (S.sam && (((relief || strip) && !S.logos) || (signature && S.signs === undefined))) {
     const scene = await S.sam.find([...new Set([...S.sam.items.keys(), ...(relief || strip ? ['logo', 'shield', 'number', 'lettering'] : []), ...(signature ? ['signature'] : [])])], v => progress('L’IA repère les textes et les logos…', v || 0.01));
-    if (relief || strip) { const marks = C.emblems(scene); S.logos = marks.length ? C.snap(C.union(scene, marks), S.source) : { data: new Float32Array(1), w: 1, h: 1 }; }
+    if (relief || strip) { const marks = C.emblems(scene); S.digits = C.digits(scene, S.source); S.logos = marks.length ? C.snap(C.union(scene, marks), S.source) : { data: new Float32Array(1), w: 1, h: 1 }; }
     if (signature) S.signs = C.signatures(scene, S.source);
   }
   progress('Finition…', 1);
   const kx = w / S.source.w, ky = h / S.source.h, frames = S.frames.map(k => ({ x0: k.x0 * kx, y0: k.y0 * ky, x1: (k.x1 + 1) * kx, y1: (k.y1 + 1) * ky }));
-  const { rgba, ...made } = finish(S.cut, w, h, { contour, mm: f.mm, relief, line: f.line, signature, stripWhite: f.stripWhite, stripBlack: f.stripBlack, frames, objects: S.objects, logos: S.logos, signs: S.signs, cache: S.ink });
-  S.out = rgba; S.made = made; S.dressed = !!(contour || relief || f.line);
+  const { rgba, ...made } = finish(S.cut, w, h, { contour, mm: f.mm, relief, line: f.line, signature, stripWhite: f.stripWhite, stripBlack: f.stripBlack, vivid: f.vivid, frames, objects: S.objects, logos: S.logos, signs: S.signs, digits: S.digits, cache: S.ink });
+  S.out = rgba; S.made = made; S.dressed = !!(contour || relief || f.line || f.vivid);
 }
 /** Les retouches à la main l'emportent toujours sur la demande écrite. */
 function mergeLocks() {
@@ -197,7 +197,7 @@ const snapshot = () => {
   if (S.history.length > 8) S.history.shift();
 };
 /** Finition demandée en toutes lettres : appliquée même si le fond est gardé. */
-const explicit = ({ finish: f }) => !!(f.relief || f.signature || f.stripWhite || f.stripBlack);
+const explicit = ({ finish: f }) => !!(f.relief || f.signature || f.stripWhite || f.stripBlack || f.vivid);
 const lock = () => { if (!S.locks) S.locks = new Uint8Array(S.an.w * S.an.h); };
 
 /** Un dessin coupé par le bord n'aurait pas de contour de ce côté : on ajoute une petite marge de la couleur du fond. */

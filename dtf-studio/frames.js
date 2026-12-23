@@ -77,6 +77,17 @@ export function findFrames({ data, w, h }, bg, seen = null) {
     }
     return false;
   };
+  /** Une photo remplit ses coins ; une plaque arrondie ou deux plaques voisines y laissent voir le fond. */
+  const cornered = (x0, y0, x1, y1) => {
+    let shown = 0, full = 0;
+    for (const [cx, cy, sx, sy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) {
+      let sum = 0, hid = 0;
+      for (let a = 2; a < 7; a++) for (let b = 2; b < 7; b++) { const i = (cy + sy * b) * w + cx + sx * a; sum += v[i]; if (seen && seen.data[i] > 0.4) hid++; }
+      if (hid > 8) continue;
+      shown++; if (sum / 25 > CALM + 1.5) full++;
+    }
+    return full >= shown * 0.75;
+  };
   const found = [];
   for (const x0 of L.keep) for (const x1 of R.keep) {
     if (x1 - x0 < w * 0.08) continue;
@@ -84,9 +95,10 @@ export function findFrames({ data, w, h }, bg, seen = null) {
       const top = share(T, y0, x0, x1);
       if (top < 0.1) continue;
       for (const y1 of B.keep) {
-        if (y1 - y0 < h * 0.06) continue;
+        if (y1 - y0 < h * 0.06 || (x1 - x0) * (y1 - y0) < n * 0.03) continue; // plus petit, c'est une lettre
         const s = [top, share(B, y1, x0, x1), share(L, x0, y0, y1), share(R, x1, y0, y1)].sort((p, q) => q - p);
-        if (s[2] >= 0.62 && s[3] >= 0.12 && s[0] + s[1] + s[2] >= 2.2) found.push({ x0, y0, x1, y1, score: s[0] + s[1] + s[2] + s[3], area: (x1 - x0) * (y1 - y0) });
+        if (s[3] >= 0.7 && s[0] + s[1] + s[2] >= 2.4) // chaque bord visible est franc
+          found.push({ x0, y0, x1, y1, score: s[0] + s[1] + s[2] + s[3], area: (x1 - x0) * (y1 - y0) });
       }
     }
   }
@@ -94,7 +106,7 @@ export function findFrames({ data, w, h }, bg, seen = null) {
   for (const f of found.sort((p, q) => p.area - q.area || q.score - p.score)) {
     const clash = kept.find(k => { const x = Math.min(f.x1, k.x1) - Math.max(f.x0, k.x0), y = Math.min(f.y1, k.y1) - Math.max(f.y0, k.y0); return x > 0 && y > 0 && x * y > 0.1 * Math.min(f.area, k.area); });
     if (clash && !(f.score > clash.score + 0.25 && !split(f.x0, f.y0, f.x1, f.y1))) continue;
-    if (split(f.x0, f.y0, f.x1, f.y1) || !isPhoto(f.x0, f.y0, f.x1, f.y1)) continue;
+    if (split(f.x0, f.y0, f.x1, f.y1) || !isPhoto(f.x0, f.y0, f.x1, f.y1) || !cornered(f.x0, f.y0, f.x1, f.y1)) continue;
     if (clash) kept.splice(kept.indexOf(clash), 1);
     kept.push(f);
   }
