@@ -25,25 +25,25 @@
 <aside aria-label="Réglages">
   <header><h1>DTF Studio</h1><label class="button" for="file">Ouvrir une image</label><input id="file" type="file" accept="image/png,image/jpeg,image/webp" class="visually-hidden"></header>
 
-  <section>
-    <h2>Agrandissement</h2>
-    <label class="row">Taille finale
-      <select id="side"><option value="4320" selected>4K (4320 px)</option><option value="6144">Maximum (6144 px)</option><option value="3000">Léger (3000 px)</option></select></label>
-    <label class="row">Méthode
-      <select id="ai"><option value="1" selected>IA, plus net</option><option value="0">Rapide</option></select></label>
-    <label class="row">Reconnaissance des objets
-      <select id="smart"><option value="1" selected>Oui</option><option value="0">Non</option></select></label>
-    <button id="redo" disabled>Relancer avec ces réglages</button>
-  </section>
+  <form id="chat">
+    <label for="ask">Que voulez-vous faire ?</label>
+    <textarea id="ask" rows="3" dir="auto" placeholder="Ex. : enlève le fond, touche pas aux lunettes noires, 4K"></textarea>
+    <div class="chips" aria-label="Exemples">
+      <button type="button" data-say="Enlève le fond, optimise en 4K">Fond transparent, 4K</button>
+      <button type="button" data-say="Agrandis en 4K sans toucher au fond">4K seulement</button>
+      <button type="button" data-say="Enlève le fond et le texte">Sans fond ni texte</button>
+      <button type="button" data-say="Garde seulement la personne, 4K">Seulement la personne</button>
+    </div>
+    <button id="go" class="primary" disabled>Lancer</button>
+    <p id="answer" role="status" dir="auto" hidden></p>
+  </form>
 
   <fieldset id="tools" disabled>
     <section>
-      <h2>Fond <span id="bgType" class="quiet"></span></h2>
-      <label class="row">Textile
+      <label class="row">Textile à imprimer
         <select id="cloth"><option value="0" selected>Clair ou coloré</option><option value="1">Noir</option></select></label>
       <p id="clothHint" class="quiet" hidden>Les grands aplats noirs sont retirés : le tissu les remplace.</p>
-      <label class="row">Tolérance <output id="tolOut"></output><input id="tol" type="range" min="2" max="80"></label>
-      <label class="row">Lissage du contour <output id="smoothOut">1</output><input id="smooth" type="range" min="0" max="4" value="1"></label>
+      <p class="quiet" id="bgType"></p>
     </section>
     <section id="review" hidden>
       <h2>À vérifier <span id="reviewCount" class="quiet"></span></h2>
@@ -81,6 +81,18 @@
       <button id="save" class="primary">Télécharger le PNG</button>
     </section>
   </fieldset>
+  <details>
+    <summary>Réglages avancés</summary>
+    <label class="row">Intelligence
+      <select id="smart"><option value="full" selected>Complète (380 Mo, une fois)</option><option value="light">Légère</option><option value="">Aucune</option></select></label>
+    <label class="row">Taille finale
+      <select id="side"><option value="4320" selected>4K (4320 px)</option><option value="6144">Maximum (6144 px)</option><option value="3000">Léger (3000 px)</option></select></label>
+    <label class="row">Agrandissement
+      <select id="ai"><option value="1" selected>IA, plus net</option><option value="0">Rapide</option></select></label>
+    <label class="row needs">Tolérance du fond <output id="tolOut"></output><input id="tol" type="range" min="2" max="80"></label>
+    <label class="row needs">Lissage du contour <output id="smoothOut">1</output><input id="smooth" type="range" min="0" max="4" value="1"></label>
+    <button id="redo" type="button" disabled>Relancer avec ces réglages</button>
+  </details>
 </aside>
 <script type="module" src="./app.js"></script>
 </body>

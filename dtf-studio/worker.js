@@ -1,4 +1,12 @@
 import * as E from './engine.js';
+import * as C from './scene.js';
+import { understand } from './intent.js';
+import { Sam, DOWNLOAD, isReady } from './sam.js';
+
+/** Ce que l'IA cherche d'elle-même, pour ne jamais prendre un objet pour du fond. Le plus courant d'abord. */
+const USUAL = ['background', 'person', 'clothing', 'shoe', 'hat', 'sunglasses', 'hair', 'animal', 'car', 'toy', 'sticker', 'bag', 'electronic device', 'weapon', 'cup', 'bottle', 'food', 'plant', 'statue', 'crown', 'skull', 'jewelry', 'motorcycle', 'flag', 'musical instrument', 'ball', 'furniture', 'flame', 'heart', 'star'];
+/** Tampons vidéo réutilisés à taille égale : la mémoire vidéo reste bornée, même sur une carte lente. */
+const GPU = { name: 'webgpu', storageBufferCacheMode: 'simple' };
 
 const TILE = 256, PAD = 20, CORE = TILE - 2 * PAD, SCALE = 4;
 let session = null, provider = '', S = null; // S : image en cours
@@ -23,16 +31,33 @@ async function recognise(bitmap) {
     const p = x.getImageData(0, 0, N, N).data, input = new Float32Array(3 * N * N);
     for (let i = 0; i < N * N; i++) for (let k = 0; k < 3; k++) input[k * N * N + i] = p[i * 4 + k] / 255 - 0.5;
     const attempt = async ep => {
-      net = await ort.InferenceSession.create(url, { executionProviders: [ep] });
+      net = await ort.InferenceSession.create(url, { executionProviders: [ep], logSeverityLevel: 3 });
       const r = await net.run({ [net.inputNames[0]]: new ort.Tensor('float32', input, [1, 3, N, N]) });
       return Float32Array.from(await r[net.outputNames[0]].getData());
     };
     let data;
-    if (await hasGpu()) try { data = await attempt('webgpu'); } catch { net = null; }
+    if (await hasGpu()) try { data = await attempt(GPU); } catch { net = null; }
     data = data || await attempt('wasm');
     return { data, w: N, h: N };
   } catch (e) { console.warn('Reconnaissance indisponible', e); return null; }
   finally { try { await net?.release(); } catch { /* déjà libéré */ } }
+}
+
+/** Regarde l'image avec SAM 3 : carte graphique d'abord, processeur sinon. null si l'appareil ne suit pas. */
+async function look(bitmap, wanted) {
+  const ort = await runtime();
+  for (const gpu of await hasGpu() ? [true, false] : [false]) try {
+    const sam = new Sam(ort, gpu), first = !await isReady();
+    let got = 0;
+    progress(first ? 'Téléchargement de l’IA, une seule fois…' : 'Réveil de l’IA…', 0);
+    await sam.download(n => { got += n; progress(`Téléchargement de l’IA, une seule fois… ${Math.round(got / 1e6)} sur ${Math.round(DOWNLOAD / 1e6)} Mo`, got / DOWNLOAD); });
+    progress(`L’IA regarde l’image (${gpu ? 'carte graphique' : 'processeur, plus lent'})…`, 0);
+    await sam.look(bitmap);
+    // Sans carte graphique, on se limite au plus courant.
+    await sam.find([...new Set([...wanted, ...(gpu ? USUAL : USUAL.slice(0, 11))])], (v, word) => progress('L’IA reconnaît les objets…', v || 0.01));
+    return sam;
+  } catch (e) { console.warn('SAM 3 indisponible', gpu ? 'sur la carte graphique' : 'sur le processeur', e); }
+  return null;
 }
 
 const post = (type, data = {}, transfer = []) => self.postMessage({ type, ...data }, transfer);
@@ -44,7 +69,7 @@ async function loadModel(forceCpu = false) {
   const ort = await runtime();
   const url = new URL('./models/realesr-general-x4v3.onnx', import.meta.url).href;
   let gpu = !forceCpu && await hasGpu();
-  if (gpu) try { session = await ort.InferenceSession.create(url, { executionProviders: ['webgpu'] }); provider = 'carte graphique'; } catch { gpu = false; }
+  if (gpu) try { session = await ort.InferenceSession.create(url, { executionProviders: [GPU], logSeverityLevel: 3 }); provider = 'carte graphique'; } catch { gpu = false; }
   if (!gpu) { session = await ort.InferenceSession.create(url, { executionProviders: ['wasm'] }); provider = 'processeur'; }
   session.Tensor = ort.Tensor;
   return session;
@@ -102,23 +127,48 @@ function doubtMap() {
 async function send(withOriginal) {
   progress('Finition des contours…', 1);
   const { w, h } = S.an, base = S.given || E.buildMask(S.seg, w, h);
-  const r = E.refine(S.rgba, S.an, S.bg, base, S.locks, S.tolerance, S.k, { smooth: S.smooth, blackCloth: S.blackCloth, ai: S.seg?.aiUsed ? S.ai : null });
+  const r = E.refine(S.rgba, S.an, S.bg, base, mergeLocks(), S.tolerance, S.k, { smooth: S.smooth, blackCloth: S.blackCloth, ai: S.seg?.aiUsed ? S.ai : null, ordered: !!S.order });
   S.mask = r.mask; S.out = r.out;
   const result = await createImageBitmap(new ImageData(r.out, w, h)), list = [result];
   let original;
   if (withOriginal) { original = await createImageBitmap(new ImageData(S.rgba, w, h)); list.push(original); }
-  post('result', { result, original, w, h, bg: S.bg.type, recognised: !!S.ai, tolerance: S.tolerance, canUndo: S.history.length > 0, provider, doubts: doubtMap() }, list);
+  post('result', { result, original, w, h, bg: S.bg.type, recognised: !!S.ai, exact: !!S.ai?.exact, tolerance: S.tolerance, canUndo: S.history.length > 0, provider, doubts: doubtMap() }, list);
 }
 
-const decide = () => { S.seg = S.given ? null : E.segment(S.an, S.bg, S.tolerance, { source: S.source, ai: S.ai }); };
+/** Traduit la demande en cartes : ce qui est un objet, ce qui est commandé (1 = effacer, 2 = garder). */
+async function obey() {
+  S.order = null; S.report = [];
+  if (!S.sam) { S.report = S.steps.map(t => ({ ...t, found: -1 })); return; }
+  const wanted = S.steps.flatMap(t => C.names(t.what)), scene = await S.sam.find([...new Set([...S.sam.items.keys(), ...wanted])], v => progress('L’IA cherche ce que vous avez demandé…', v || 0.01));
+  Object.assign(S, C.plan(scene, S.steps, { source: S.source, photo: S.bg.type === 'photo', front: S.front && E.aiIsReliable(S.front) ? S.front : null }));
+  if (!S.ai) S.ai = S.front;
+}
+/** Les retouches à la main l'emportent toujours sur la demande écrite. */
+function mergeLocks() {
+  if (!S.order) return S.locks;
+  const { w, h } = S.an, out = new Uint8Array(w * h), o = S.order;
+  for (let y = 0, i = 0; y < h; y++) { const q = (y * o.h / h | 0) * o.w; for (let x = 0; x < w; x++, i++) out[i] = (S.locks && S.locks[i]) || o.data[q + (x * o.w / w | 0)]; }
+  return out;
+}
+/** Ajoute de nouvelles étapes ; la dernière demande sur une même chose remplace l'ancienne. */
+function addSteps(steps) {
+  const same = (a, b) => a.what === b.what && (!b.colour || a.colour === b.colour) && (!b.place || a.place === b.place);
+  S.steps = [...S.steps.filter(a => !steps.some(b => same(a, b))), ...steps];
+}
+
+const decide = () => {
+  if (S.given) S.seg = null;
+  else if (S.keepBg) S.seg = { fixed: new Uint8Array(S.an.w * S.an.h).fill(1), zones: [], aiUsed: false };
+  else S.seg = E.segment(S.an, S.bg, S.tolerance, { source: S.source, ai: S.ai, ground: S.ground });
+};
 const snapshot = () => {
-  S.history.push({ locks: S.locks ? S.locks.slice() : null, removed: S.seg ? S.seg.zones.map(z => !!z.remove) : [] });
+  S.history.push({ locks: S.locks ? S.locks.slice() : null, removed: S.seg ? S.seg.zones.map(z => !!z.remove) : [], steps: S.steps, keepBg: S.keepBg });
   if (S.history.length > 8) S.history.shift();
 };
 const lock = () => { if (!S.locks) S.locks = new Uint8Array(S.an.w * S.an.h); };
 
 const actions = {
-  async load({ bitmap, side, ai, smart, blackCloth }) {
+  async load({ bitmap, side, ai, smart, blackCloth, text = '' }) {
     S = null;
     const w = bitmap.width, h = bitmap.height;
     const f = Math.min(SCALE, side / Math.max(w, h)), W = Math.round(w * f), H = Math.round(h * f);
@@ -137,20 +187,32 @@ const actions = {
       px.globalCompositeOperation = 'destination-over'; px.fillStyle = '#808080'; px.fillRect(0, 0, w, h);
       source = pc;
     }
-    const seen = smart && !given ? await recognise(bitmap) : null;
+    const bg = given ? { type: 'transparent', a: [128, 128, 128], b: [128, 128, 128], tolerance: 12 } : E.detectBackground(small, w, h);
+    const wish = understand(text), sam = smart === 'full' ? await look(source, wish.steps.flatMap(t => C.names(t.what))) : null;
+    const front = !given && ((sam && bg.type === 'photo') || (!sam && smart)) ? await recognise(bitmap) : null;
     const image = await upscale(source, W, H, ai);
     progress('Analyse du fond…', 1);
-    const bg = given ? { type: 'transparent', a: [128, 128, 128], b: [128, 128, 128], tolerance: 12 } : E.detectBackground(small, w, h);
     const k = Math.max(0.3, f / SCALE), an = E.analyse(image.data, W, H, bg);
-    S = { rgba: image.data, an, bg, k, tolerance: bg.tolerance, smooth: 1, blackCloth, locks: null, history: [], given, ai: seen, source: { data: small, w, h } };
-    decide();
+    S = { rgba: image.data, an, bg, k, tolerance: bg.tolerance, smooth: 1, blackCloth, locks: null, history: [], given, ai: front, front, sam, ground: null, order: null, steps: wish.steps, report: [], keepBg: !given && wish.background === 'keep', source: { data: small, w, h } };
+    await obey(); decide();
     await send(true);
-    if (bg.type === 'photo') post('notice', { text: seen ? 'Cette image a un vrai décor : le sujet a été repéré par l’IA. Vérifiez bien les bords.' : 'Cette image a un vrai décor. Activez « Reconnaissance des objets », puis relancez.' });
+    post('reply', { wish, report: S.report, ai: sam ? 'full' : front ? 'light' : 'none', asked: smart, keepBg: S.keepBg });
+    if (bg.type === 'photo' && !S.keepBg && !sam) post('notice', { text: front ? 'Cette image a un vrai décor : le sujet a été repéré par l’IA. Vérifiez bien les bords.' : 'Cette image a un vrai décor. Activez « Reconnaissance des objets », puis relancez.' });
   },
   async settings({ tolerance, smooth, blackCloth }) {
     if (tolerance !== S.tolerance && !S.given) { S.tolerance = tolerance; S.history = []; decide(); }
     S.smooth = smooth; S.blackCloth = blackCloth;
     await send();
+  },
+  /** Demande écrite sur une image déjà préparée. */
+  async order({ text }) {
+    const wish = understand(text);
+    if (wish.undo && !wish.steps.length) { await actions.undo(); return post('reply', { wish, report: [], undone: true }); }
+    snapshot(); addSteps(wish.steps);
+    if (wish.aboutBackground && !S.given) S.keepBg = wish.background === 'keep';
+    await obey(); decide();
+    await send();
+    post('reply', { wish, report: S.report.filter(r => wish.steps.some(t => t.what === r.what && t.do === r.do)), ai: S.sam ? 'full' : S.front ? 'light' : 'none', keepBg: S.keepBg, followUp: true });
   },
   async zone({ id, remove }) {
     const z = S.seg?.zones[id];
@@ -183,7 +245,9 @@ const actions = {
   async undo() {
     const last = S.history.pop();
     if (!last) return send();
-    S.locks = last.locks; S.seg?.zones.forEach((z, i) => { z.remove = last.removed[i]; });
+    S.locks = last.locks;
+    if (last.steps !== S.steps || last.keepBg !== S.keepBg) { S.steps = last.steps; S.keepBg = last.keepBg; await obey(); decide(); }
+    S.seg?.zones.forEach((z, i) => { if (i in last.removed) z.remove = last.removed[i]; });
     await send();
   },
   async export({ width }) {

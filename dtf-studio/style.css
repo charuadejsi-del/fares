@@ -2,7 +2,7 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0}
-body{display:grid;grid-template-columns:316px minmax(0,1fr);background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{display:grid;grid-template-columns:336px minmax(0,1fr);background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 #stage{position:relative;overflow:hidden;min-height:0}
 #view{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;outline-offset:-3px}
 #view.busy{pointer-events:none}
@@ -17,7 +17,16 @@ aside{order:-1;background:var(--panel);border-right:1px solid var(--line);overfl
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
 h1{font-size:18px;margin:0;white-space:nowrap}
 h2{font-size:14px;margin:0 0 8px;font-weight:650}
-section{padding:14px 0;border-top:1px solid var(--line)}
+section,details,#chat{padding:14px 0;border-top:1px solid var(--line)}
+summary{cursor:pointer;font-size:14px;font-weight:650}
+#chat>label{display:block;font-size:16px;font-weight:650;margin-bottom:8px}
+textarea{display:block;width:100%;resize:vertical;font:inherit;color:inherit;background:#1b1d22;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+textarea::placeholder{color:var(--quiet)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 10px}
+.chips button{font-size:13px;min-height:32px;padding:4px 10px;border-radius:16px;background:transparent}
+#go{width:100%}
+#answer{margin:10px 0 0;padding:10px 12px;border-radius:8px;background:#1b1d22;border-inline-start:3px solid #54c08a}
+#answer.warning{border-color:var(--ink)}
 fieldset{border:0;margin:0;padding:0;min-width:0}
 fieldset:disabled{opacity:.45}
 .quiet{color:var(--quiet);font-weight:400;font-size:13.5px}
@@ -29,7 +38,7 @@ button,.button,select,input[type=number]{font:inherit;color:inherit;background:#
 button,.button{cursor:pointer;text-align:center}
 button:hover:not(:disabled),.button:hover{border-color:var(--quiet)}
 button:disabled{cursor:default;opacity:.5}
-section>button{width:100%}
+section>button,details>button{width:100%}
 input[type=number]{width:96px;text-align:right}
 .primary{background:var(--ink);color:var(--ink-text);border-color:var(--ink);font-weight:650}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}

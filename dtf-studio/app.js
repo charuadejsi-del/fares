@@ -1,3 +1,6 @@
+import { understand, language } from './intent.js';
+import { describe } from './messages.js';
+
 const $ = id => document.getElementById(id);
 const view = $('view'), ctx = view.getContext('2d'), stage = $('stage');
 const worker = new Worker('./worker.js', { type: 'module' });
@@ -7,6 +10,7 @@ const HINTS = {
   erase: 'Peignez ce qui doit devenir transparent.',
   restore: 'Peignez ce qui a été retiré par erreur.',
 };
+let ready = false, demands = [], lang = 'fr'; // ready : un résultat est affiché
 let file = null, img = null, original = null, showOriginal = false, busy = false;
 let doubts = [], doubtMap = null, current = -1, layer = null;
 let zoom = 1, ox = 0, oy = 0, stroke = null, toastTimer = 0;
@@ -83,19 +87,50 @@ function setBusy(on, label = '', value = 0) {
   busy = on; $('busy').hidden = !on; $('busyText').textContent = label;
   if (value > 0 && value < 1) $('bar').value = value; else $('bar').removeAttribute('value');
   view.classList.toggle('busy', on);
-  $('tools').disabled = on || !img; $('redo').disabled = on || !file;
+  $('tools').disabled = on || !ready; $('redo').disabled = on || !ready; $('go').disabled = on || !file;
+  for (const id of ['tol', 'smooth']) $(id).disabled = on || !ready || (id === 'tol' && fixedBg);
 }
 function toast(text) { $('toast').textContent = text; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, 7000); }
 function ask(type, data = {}, transfer = []) { setBusy(true, 'Un instant…'); worker.postMessage({ type, ...data }, transfer); }
 
+let fixedBg = false;
+/** Affiche l'image tout de suite ; le travail commence quand la demande est envoyée. */
 async function open(f) {
   if (busy || !f) return;
   let bitmap;
   try { bitmap = await createImageBitmap(f); } catch { return toast('Ce fichier ne peut pas être lu. Choisissez une image PNG, JPG ou WebP.'); }
+  file = f; ready = false; demands = []; img = original = bitmap; doubts = []; current = -1; layer = null; $('review').hidden = true; $('answer').hidden = true; $('drop').hidden = true;
+  setBusy(false); fit(); draw(); say(false);
+  if ($('ask').value.trim()) send(); else if (!matchMedia('(pointer: coarse)').matches) $('ask').focus();
+}
+const say = on => { $('ask').placeholder = on ? 'Une correction ? Ex. : enlève aussi le logo, remets le chapeau' : 'Ex. : enlève le fond, touche pas aux lunettes noires, 4K'; $('go').textContent = on ? 'Envoyer' : 'Lancer'; };
+
+/** Ce que la phrase dit des réglages est appliqué aux réglages : l'écran montre toujours l'état réel. */
+function applyWish(wish) {
+  if (wish.enlarge === 'max') $('side').value = '6144'; else if (wish.enlarge === '4k' && $('side').value === '3000') $('side').value = '4320';
+  if (wish.fabric) { $('cloth').value = wish.fabric === 'black' ? '1' : '0'; clothView(); }
+}
+function send() {
+  const text = $('ask').value.trim();
+  if (busy || !file) return;
+  lang = text ? language(text) : lang; $('answer').hidden = true;
+  const wish = understand(text), side = $('side').value, cloth = $('cloth').value;
+  applyWish(wish); $('ask').value = '';
+  if (wish.width_cm) wantedCm = wish.width_cm;
+  if (!ready || $('side').value !== side) { if (text) demands.push(text); return process(); }
+  if (!text) return;
+  if (!wish.undo) demands.push(text); else demands.pop();
+  if ($('cloth').value !== cloth) applySettings();
+  ask('order', { text });
+}
+let wantedCm = 0, sourceWidth = 0;
+async function process() {
+  let bitmap;
+  try { bitmap = await createImageBitmap(file); } catch { return toast('L’image n’est plus lisible. Ouvrez-la à nouveau.'); }
   const side = +$('side').value, big = Math.max(bitmap.width, bitmap.height);
   if (big * 4 < side) toast(`Petite image (${bitmap.width} × ${bitmap.height} px) : elle sera agrandie quatre fois au maximum.`);
-  file = f; img = original = null; $('drop').hidden = true; draw();
-  ask('load', { bitmap, side, ai: $('ai').value === '1', smart: $('smart').value === '1', blackCloth: $('cloth').value === '1' }, [bitmap]);
+  ready = false; sourceWidth = bitmap.width;
+  ask('load', { bitmap, side, ai: $('ai').value === '1', smart: $('smart').value, blackCloth: $('cloth').value === '1', text: demands.join('. ') }, [bitmap]);
 }
 
 function printSize() {
@@ -114,19 +149,26 @@ worker.onmessage = ({ data: d }) => {
   if (d.type === 'progress') return setBusy(true, d.label, d.value);
   if (d.type === 'result') {
     const first = !!d.original;
-    img?.close(); img = d.result;
-    if (first) { original = d.original; fit(); $('cm').value = (img.width / 300 * 2.54).toFixed(1); }
+    if (img !== original) img?.close(); img = d.result;
+    if (first) { original = d.original; showOriginal = false; $('compare').textContent = 'Voir l’original'; fit(); $('cm').value = (img.width / 300 * 2.54).toFixed(1); }
+    if (wantedCm) { $('cm').value = wantedCm; wantedCm = 0; }
+    ready = true; say(true);
     $('tol').value = d.tolerance; $('tolOut').textContent = d.tolerance;
-    $('tol').disabled = d.bg === 'transparent' || d.bg === 'photo';
-    $('bgType').textContent = { damier: 'damier détecté', noir: 'noir détecté', uni: 'uni détecté', couleur: 'couleur unie détectée', photo: 'décor réel détecté', transparent: 'déjà transparent' }[d.bg];
+    fixedBg = d.bg === 'transparent' || d.bg === 'photo';
+    $('bgType').textContent = 'Fond d’origine : ' + { damier: 'damier détecté', noir: 'noir détecté', uni: 'uni détecté', couleur: 'couleur unie détectée', photo: 'décor réel détecté', transparent: 'déjà transparent' }[d.bg];
     doubts = d.doubts.zones; doubtMap = d.doubts.map;
     if (first || current >= doubts.length) current = -1;
     setBusy(false); $('undo').disabled = !d.canUndo; printSize(); paintDoubts(); draw();
     const then = afterResult; afterResult = null; then?.();
   }
+  if (d.type === 'reply') {
+    const r = describe(lang, { ...d, enlarged: ready && original.width > sourceWidth });
+    $('answer').textContent = r.text; $('answer').classList.toggle('warning', r.warning); $('answer').hidden = false;
+    return;
+  }
   if (d.type === 'notice') { setBusy(false); toast(d.text); }
   if (d.type === 'error') {
-    setBusy(false); if (!img) $('drop').hidden = false;
+    setBusy(false);
     toast('Le traitement a échoué. Essayez une taille plus légère ou la méthode Rapide. (' + d.text + ')');
   }
   if (d.type === 'file') {
@@ -139,7 +181,10 @@ worker.onmessage = ({ data: d }) => {
 worker.onerror = e => { setBusy(false); toast('Le moteur n’a pas pu démarrer. Ouvrez le logiciel par son adresse web, pas en double-cliquant sur le fichier.'); console.error(e.message); };
 
 $('file').onchange = e => { open(e.target.files[0]); e.target.value = ''; };
-$('redo').onclick = () => open(file);
+$('redo').onclick = () => process();
+$('chat').onsubmit = e => { e.preventDefault(); send(); };
+$('ask').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
+document.querySelectorAll('[data-say]').forEach(b => b.onclick = () => { $('ask').value = b.dataset.say; if (file) send(); else $('file').click(); });
 $('undo').onclick = () => ask('undo');
 $('save').onclick = () => { const width = printSize(); if (width) ask('export', { width }); };
 $('cm').oninput = printSize;
@@ -148,12 +193,12 @@ for (const id of ['tol', 'smooth']) {
   $(id).oninput = () => $(id + 'Out').textContent = $(id).value;
   $(id).onchange = applySettings;
 }
-$('cloth').onchange = () => {
+function clothView() {
   const black = $('cloth').value === '1';
   $('clothHint').hidden = !black;
   document.querySelector(`input[name=bg][value="${black ? '#0b0b0c' : 'grid'}"]`).checked = true;
-  applySettings();
-};
+}
+$('cloth').onchange = () => { clothView(); applySettings(); };
 $('asArt').onclick = () => answer(false);
 $('asBg').onclick = () => answer(true);
 $('prevZone').onclick = () => goTo(current - 1);
@@ -208,7 +253,8 @@ addEventListener('keydown', e => {
 });
 new ResizeObserver(draw).observe(stage);
 
-// Le modèle de reconnaissance demande environ 1,5 Go de mémoire : désactivé d'office sur téléphone.
-if (matchMedia('(pointer: coarse)').matches || (navigator.deviceMemory || 8) < 4) $('smart').value = '0';
+// L'IA complète demande un ordinateur (2 Go de mémoire vidéo) : version légère sinon, rien sur téléphone.
+if (matchMedia('(pointer: coarse)').matches || (navigator.deviceMemory || 8) < 4) $('smart').value = '';
+else if (!navigator.gpu) $('smart').value = 'light';
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});

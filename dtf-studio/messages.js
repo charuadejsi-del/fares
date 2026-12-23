@@ -1,0 +1,55 @@
+/** Réponses du logiciel, dans la langue de la demande. */
+const T = {
+  fr: {
+    and: ' et ', cut: 'fond retiré', kept: 'fond conservé', big: 'agrandi', small: 'taille d’origine', done: 'C’est fait', undone: 'Dernière action annulée.',
+    keep: l => `gardé : ${l}`, remove: l => `effacé : ${l}`, only: l => `seul élément conservé : ${l}`,
+    missing: l => `Je n’ai pas trouvé ${l} dans l’image. Essayez un autre mot, ou utilisez la retouche.`,
+    unknown: l => `Je n’ai pas compris ${l}. Dites-le autrement, par exemple « garde les lunettes ».`,
+    spared: l => `J’ai laissé ${l} posé sur un objet, pour ne pas le trouer.`,
+    weak: 'L’IA complète n’est pas active : je peux retirer le fond et agrandir, mais pas viser un objet précis.',
+    slow: 'L’IA complète n’a pas pu démarrer sur cet appareil : j’ai utilisé la version légère.',
+    bg: 'Le fond est conservé, car vous n’avez pas demandé de le retirer.', nothing: 'Je n’ai rien trouvé à faire dans cette phrase.', quote: w => `« ${w} »`,
+  },
+  en: {
+    and: ' and ', cut: 'background removed', kept: 'background kept', big: 'enlarged', small: 'original size', done: 'Done', undone: 'Last action undone.',
+    keep: l => `kept: ${l}`, remove: l => `erased: ${l}`, only: l => `only this was kept: ${l}`,
+    missing: l => `I could not find ${l} in the image. Try another word, or use the retouch tools.`,
+    unknown: l => `I did not understand ${l}. Try another wording, such as “keep the glasses”.`,
+    spared: l => `I left ${l} printed on an object, to avoid making holes in it.`,
+    weak: 'The full AI is off: I can remove the background and enlarge, but not target one object.',
+    slow: 'The full AI could not start on this device, so I used the light version.',
+    bg: 'The background was kept because you did not ask to remove it.', nothing: 'I found nothing to do in this sentence.', quote: w => `“${w}”`,
+  },
+  ar: {
+    and: ' و', cut: 'تم حذف الخلفية', kept: 'بقيت الخلفية', big: 'تم التكبير', small: 'الحجم الأصلي', done: 'تم', undone: 'تم التراجع عن آخر خطوة.',
+    keep: l => `تم الحفاظ على ${l}`, remove: l => `تم مسح ${l}`, only: l => `بقي فقط ${l}`,
+    missing: l => `لم أجد ${l} في الصورة. جرّب كلمة أخرى أو استعمل أدوات التصحيح.`,
+    unknown: l => `لم أفهم ${l}. جرّب صياغة أخرى، مثل «احتفظ بالنظارات».`,
+    spared: l => `تركت ${l} الموجود فوق شيء آخر حتى لا أثقبه.`,
+    weak: 'الذكاء الكامل غير مفعّل: يمكنني حذف الخلفية والتكبير، لكن لا يمكنني تحديد شيء معيّن.',
+    slow: 'لم يعمل الذكاء الكامل على هذا الجهاز، فاستعملت النسخة الخفيفة.',
+    bg: 'بقيت الخلفية لأنك لم تطلب حذفها.', nothing: 'لم أجد في الجملة شيئًا أنفّذه.', quote: w => `«${w}»`,
+  },
+};
+const join = (t, words) => { const l = [...new Set(words)].map(t.quote); return l.length < 2 ? l.join('') : l.slice(0, -1).join(t === T.ar ? '، ' : ', ') + t.and + l.at(-1); };
+
+/** @returns {{ text: string, warning: boolean }} */
+export function describe(lang, { wish, report = [], ai, asked, keepBg, followUp, undone, enlarged }) {
+  const t = T[lang] || T.fr;
+  if (undone) return { text: t.undone, warning: false };
+  let tail = '';
+  const facts = [], notes = [], found = kind => report.filter(r => r.do === kind && r.found > 0).map(r => r.said), lost = report.filter(r => r.found === 0).map(r => r.said);
+  if (!followUp) facts.push(keepBg ? t.kept : t.cut, enlarged ? t.big : t.small);
+  else if (wish.aboutBackground) facts.push(keepBg ? t.kept : t.cut);
+  for (const kind of ['only', 'keep', 'remove']) if (found(kind).length) facts.push(t[kind](join(t, found(kind))));
+  if (report.some(r => r.found < 0)) notes.push(t.weak);
+  else if (asked === 'full' && ai !== 'full') notes.push(t.slow);
+  const spared = report.filter(r => r.spared > 0).map(r => r.said);
+  if (spared.length) facts.length && (tail = t.spared(join(t, spared)));
+  if (lost.length) notes.push(t.missing(join(t, lost)));
+  if (wish.unknown.length) notes.push(t.unknown(join(t, wish.unknown)));
+  if (!followUp && keepBg && !wish.aboutBackground && !wish.steps.length) notes.push(t.bg);
+  if (!facts.length && !notes.length) notes.push(t.nothing);
+  const comma = lang === 'ar' ? '، ' : ', ', head = facts.length ? `${t.done}${lang === 'fr' ? ' :' : ':'} ${facts.join(comma)}.` : '';
+  return { text: [head, tail, ...notes].filter(Boolean).join(' '), warning: notes.length > 0 };
+}
