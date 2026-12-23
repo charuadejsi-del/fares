@@ -65,7 +65,7 @@ export function inspect({ cut, out, big, w, h, source, bg, object = null, erased
   }
   // Couleurs : zones brûlées ou bouchées par rapport au détourage.
   let seen = 0, burnt = 0, shut = 0, moved = 0;
-  for (let i = 0; i < n; i += 5) { const p = i * 4; if (cut[p + 3] < 250) continue; seen++; const a = Math.min(cut[p], cut[p + 1], cut[p + 2]), b = Math.min(out[p], out[p + 1], out[p + 2]), c = Math.max(cut[p], cut[p + 1], cut[p + 2]), e = Math.max(out[p], out[p + 1], out[p + 2]); if (b >= 252 && a < 236) burnt++; if (e <= 8 && c > 34) shut++; moved += Math.abs(lum(out[p] - cut[p], out[p + 1] - cut[p + 1], out[p + 2] - cut[p + 2])); }
+  for (let i = 0; i < n; i += 5) { const p = i * 4; if (cut[p + 3] < 250) continue; seen++; const a = Math.min(cut[p], cut[p + 1], cut[p + 2]), b = Math.min(out[p], out[p + 1], out[p + 2]), c = Math.max(cut[p], cut[p + 1], cut[p + 2]), e = Math.max(out[p], out[p + 1], out[p + 2]); if (b >= 252 && a < 236 && a > 120) burnt++; if (e <= 8 && c > 34) shut++; moved += Math.abs(lum(out[p] - cut[p], out[p + 1] - cut[p + 1], out[p + 2] - cut[p + 2])); }
   if (seen) add('tones', burnt + shut < seen * 0.02 ? 'ok' : 'look', [burnt / seen, shut / seen, moved / seen / 255]);
   return list;
 }

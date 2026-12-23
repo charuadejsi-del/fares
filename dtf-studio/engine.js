@@ -312,6 +312,16 @@ function bands(zones, u) {
   for (const z of list) if (!z.motif && z.pure < 0.32 && z.long >= 1.8 && z.even < 0.85 && band.some(b => Math.max(b.x0, z.x0) - Math.min(b.x1, z.x1) < 10 * u && Math.max(b.y0, z.y0) - Math.min(b.y1, z.y1) < 10 * u)) z.motif = z.unsure = true;
 }
 
+/** Bandeau noir derrière une ligne de texte : les lettres le découpent en au moins six morceaux alignés, d'un noir qui n'est pas celui du fond. Il est gardé d'un seul tenant. */
+function bandStrips(zones, u, h) {
+  const list = zones.filter(z => z.id && !z.border && !z.remove && z.pure < 0.3 && z.share > 0.12 && z.share < 1.5 && z.y1 - z.y0 < h * 0.045).sort((p, q) => p.x0 - q.x0), rows = [];
+  for (const z of list) {
+    const row = rows.find(r => z.x0 - r.x1 < 15 * u && Math.max(r.y1, z.y1) - Math.min(r.y0, z.y0) < h * 0.045 && Math.min(r.y1, z.y1) - Math.max(r.y0, z.y0) > 0.4 * (z.y1 - z.y0));
+    if (row) { row.x1 = Math.max(row.x1, z.x1); row.y0 = Math.min(row.y0, z.y0); row.y1 = Math.max(row.y1, z.y1); row.many++; } else rows.push({ x0: z.x0, x1: z.x1, y0: z.y0, y1: z.y1, many: 1 });
+  }
+  return rows.filter(r => r.many >= 6 && r.x1 - r.x0 > 4 * (r.y1 - r.y0));
+}
+
 /** Zones à faire confirmer, de la plus grande à la plus petite. */
 export const doubts = seg => seg.zones.filter(z => z.id && !z.border && z.doubt).sort((p, q) => q.area - p.area).slice(0, 10);
 
@@ -429,7 +439,7 @@ export function segment(an, bg, tolerance, { source = null, ai = null, ground = 
       if (exact && seen > 0.75) z.remove = false; // dans un objet reconnu : on n'y touche pas
       else if (z.motif) { z.remove = false; z.doubt = !!z.unsure && z.share > 0.6; } // case noire d'un damier, texte noir sur une plaque de couleur
       else if (exact && clean && outlined && z.pure > 0.75 && z.radius > 6) { z.remove = true; z.doubt = true; } // exactement le noir du fond, vu entre des mèches
-      else if (bg.type === 'noir' && z.soft > 0.5 && ((z.share > 2 && z.thin > 0.25 && z.pure < 0.15) || (clean && z.share > 1.2 && z.radius > 9 && z.pure < 0.12))) { z.remove = false; z.panel = true; } // case d'un tableau : son noir n'est pas tout à fait celui du fond
+      else if (bg.type === 'noir' && z.soft > 0.5 && ((z.share > 2 && z.thin > 0.25 && z.pure < 0.15) || (clean && z.share > 1.2 && z.radius > 9 && z.pure < (z.share > 3 ? 0.18 : 0.12)))) { z.remove = false; z.panel = true; } // case d'un tableau : son noir n'est pas tout à fait celui du fond
       else if (exact && floor && floor[z.id] > 0.8 && seen < 0.2 && !outlined) z.remove = true;
       else if (exact && bg.type === 'noir' && !outlined && seen < 0.2 && z.radius >= 4.5 && z.soft > 0.6 && (z.gloom < 0.2 || z.lit > 0.75)) { z.remove = true; z.doubt = q < 1.3; } // vide d'une grosse lettre
       else if (outlined) z.remove = false; // logo évidé : l'intérieur fait partie du dessin
@@ -442,19 +452,21 @@ export function segment(an, bg, tolerance, { source = null, ai = null, ground = 
         z.doubt = !z.remove && q >= 1.3 && !(seen > 0.9);
       }
       // Symbole noir dessiné sur une carte ou un panneau clair : l'IA n'y voit pas le fond, contrairement au vide d'une lettre.
-      if (z.remove && !z.motif && !word.has(z.plate) && bg.type === 'noir' && ground0 > 0.3 && floor[z.id] < ground0 * 0.5 && z.gloom < 0.2 && z.lit > 0.75) { z.remove = false; z.doubt = z.panel = true; }
+      if (z.remove && !z.motif && !word.has(z.plate) && bg.type === 'noir' && ground0 > 0.3 && floor[z.id] < ground0 * 0.5 && z.gloom < 0.2 && z.lit > (z.pure < 0.25 ? 0.5 : 0.75)) { z.remove = false; z.doubt = z.panel = true; } // un noir qui n'est pas celui du fond demande moins de preuves
       if (z.share < 0.12) z.doubt = false;
     }
   }
   // Intérieur des cases de tableau : un creux noir y appartient à la case. Une case coupée par son texte est réunie.
   let inCase = null;
-  const cases = zones.filter(z => z.panel && !z.remove && z.square > 0.5).sort((p, q) => p.x0 - q.x0);
-  if (cases.length) {
+  const cases = zones.filter(z => z.panel && !z.remove && z.square > 0.5).sort((p, q) => p.x0 - q.x0), strips = bg.type === 'noir' ? bandStrips(zones, u, h) : [];
+  if (cases.length || strips.length) {
     inCase = new Uint8Array(n);
     const paint = (x0, y0, x1, y1) => { for (let y = y0; y <= y1; y++) inCase.fill(1, y * w + x0, y * w + x1 + 1); };
+    for (const p of strips) paint(p.x0, p.y0, p.x1, p.y1);
     for (const [k, p] of cases.entries()) {
       paint(p.x0, p.y0, p.x1, p.y1);
-      const q = cases.slice(k + 1).find(q => q.x0 - p.x1 < 15 * u && q.x1 > p.x1 && Math.min(p.y1, q.y1) - Math.max(p.y0, q.y0) > 0.75 * Math.max(p.y1 - p.y0, q.y1 - q.y0));
+      const level = q => Math.min(p.y1, q.y1) - Math.max(p.y0, q.y0) > 0.75 * Math.max(p.y1 - p.y0, q.y1 - q.y0), table = cases.filter(level).length >= 3;
+      const q = cases.slice(k + 1).find(q => q.x1 > p.x1 && level(q) && q.x0 - p.x1 < (table ? Math.max(15 * u, p.y1 - p.y0) : 15 * u)); // trois cases de même hauteur : c'est un tableau
       if (q) paint(p.x0, Math.max(p.y0, q.y0), q.x1, Math.min(p.y1, q.y1));
     }
     const held = new Int32Array(m);

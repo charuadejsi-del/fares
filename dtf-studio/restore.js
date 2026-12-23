@@ -36,14 +36,33 @@ function cubic(from, to) {
   return { at, k };
 }
 
+/**
+ * Le JPEG salit les aplats qui bordent un contour très contrasté (l'intérieur d'une lettre blanche sur noir). Seuil supplémentaire à ces endroits :
+ * fort contraste à moins de trois pixels dans l'original, mais surface lisse dans l'image agrandie. Sur le contour lui-même, si l'IA est plus nette
+ * que l'original, un petit écart n'est pas une erreur : le corriger rendrait les lettres floues. Si elle est plus floue, tout est rendu.
+ */
+function stains(src, low, w, h) {
+  const n = w * h, Y = new Float32Array(n), D = new Float32Array(n), out = new Float32Array(n);
+  for (let i = 0; i < n; i++) { Y[i] = 0.299 * src[i * 4] + 0.587 * src[i * 4 + 1] + 0.114 * src[i * 4 + 2]; D[i] = 0.299 * low[i * 3] + 0.587 * low[i * 3 + 1] + 0.114 * low[i * 3 + 2]; }
+  const range = (m, r) => { // écart entre le plus clair et le plus sombre autour de chaque pixel
+    const hi = m.slice(), lo = m.slice(), a = new Float32Array(n);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let p = -1, q = 999; for (let k = Math.max(0, x - r); k <= Math.min(w - 1, x + r); k++) { const v = m[y * w + k]; if (v > p) p = v; if (v < q) q = v; } hi[y * w + x] = p; lo[y * w + x] = q; }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let p = -1, q = 999; for (let k = Math.max(0, y - r); k <= Math.min(h - 1, y + r); k++) { const v = hi[k * w + x], z = lo[k * w + x]; if (v > p) p = v; if (z < q) q = z; } a[y * w + x] = p - q; }
+    return a;
+  }, wide = range(Y, 3), close = range(D, 1), real = range(Y, 1);
+  for (let i = 0; i < n; i++) { const smooth = 1 - Math.max(0, Math.min(1, (close[i] - 10) / 20)), crisp = Math.max(0, Math.min(1, (close[i] / Math.max(1, real[i]) - 0.92) / 0.12)), sharp = Math.max(0, Math.min(1, (wide[i] - 80) / 60)) * crisp; out[i] = wide[i] * (0.05 * sharp + 0.05 * smooth); }
+  return out;
+}
+
 /** Recale big (modifié sur place) sur src. Rend l'écart moyen avant et après, en niveaux sur 255. */
 export function faithful(big, W, H, src, w, h, light = 4, tint = 16) {
   const low = shrink(big, W, H, w, h), n = w * h; let before = 0, after = 0;
+  const stain = stains(src, low, w, h);
   const soft = (v, limit) => v > limit ? v - limit : v < -limit ? v + limit : 0;
   for (let i = 0, o = 0; i < n; i++, o += 3) {
-    const r = src[i * 4] - low[o], g = src[i * 4 + 1] - low[o + 1], b = src[i * 4 + 2] - low[o + 2], y = 0.299 * r + 0.587 * g + 0.114 * b, back = soft(y, light);
+    const r = src[i * 4] - low[o], g = src[i * 4 + 1] - low[o + 1], b = src[i * 4 + 2] - low[o + 2], y = 0.299 * r + 0.587 * g + 0.114 * b, dirt = stain[i], back = soft(y, light + dirt), t = tint + dirt;
     before += Math.abs(r) + Math.abs(g) + Math.abs(b);
-    low[o] = back + soft(r - y, tint); low[o + 1] = back + soft(g - y, tint); low[o + 2] = back + soft(b - y, tint);
+    low[o] = back + soft(r - y, t); low[o + 1] = back + soft(g - y, t); low[o + 2] = back + soft(b - y, t);
     after += Math.abs(r - low[o]) + Math.abs(g - low[o + 1]) + Math.abs(b - low[o + 2]);
   }
   const X = cubic(w, W), Y = cubic(h, H), rows = new Map();

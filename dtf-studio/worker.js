@@ -83,7 +83,7 @@ async function loadModel(forceCpu = false) {
 }
 
 /**
- * Agrandit par tuiles qui se chevauchent et se fondent l'une dans l'autre ; 20 % d'agrandissement classique y est mêlé, puis le tout est recalé sur l'original.
+ * Agrandit par tuiles qui se chevauchent et se fondent l'une dans l'autre ; 35 % d'agrandissement classique y est mêlé (réglage mesuré : il protège les petits textes), puis le tout est recalé sur l'original.
  * Rend { image, by, fidelity } : by = '' si l'agrandissement est classique (choisi, ou IA indisponible : failed).
  */
 async function upscale(bitmap, W, H, useAI) {
@@ -139,7 +139,7 @@ async function tiles(ctx, src, w, h, W, H, f) {
     lx.drawImage(tc, PAD * SCALE + (X0 / f - x0) * SCALE, PAD * SCALE + (Y0 / f - y0) * SCALE, (X1 - X0) * q, (Y1 - Y0) * q, X0, Y0, X1 - X0, Y1 - Y0);
     progress(`Agrandissement IA (${provider})…`, ++done / (nx * ny));
   }
-  ctx.globalAlpha = 0.8; ctx.drawImage(layer, 0, 0); ctx.globalAlpha = 1;
+  ctx.globalAlpha = 0.65; ctx.drawImage(layer, 0, 0); ctx.globalAlpha = 1;
 }
 
 /** Image déjà détourée : la couleur des bords est prolongée sous la transparence, pour que l'agrandissement ne ramène ni noir, ni gris. */
