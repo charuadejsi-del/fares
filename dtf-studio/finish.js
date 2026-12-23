@@ -4,6 +4,7 @@
  */
 import { boxBlur, components, distanceIn } from './engine.js';
 import { flats } from './letters.js';
+import { stripOutline, whiteSignature } from './ink.js';
 
 /** Relief brillant : la lettre est éclairée comme si elle était bombée, lumière en haut à gauche. */
 function emboss(px, w, h, skip, frames, u) {
@@ -75,14 +76,24 @@ function sticker(px, w, h, radius, colour) {
 const BLACK = [8, 8, 9], WHITE = [255, 255, 255];
 /**
  * contour : '' | 'black' | 'white' | 'both' · mm : épaisseur à 300 DPI · relief, line : oui ou non
- * frames : cadres en pixels de l'image finale · objects, logos : cartes 0..1 à la taille de la source
+ * signature : '' | 'auto' (au trait clair rempli de noir) | 'all' · stripWhite, stripBlack : contours d'origine des lettres à retirer
+ * frames : cadres en pixels de l'image finale · objects, logos, signs : cartes 0..1 à la taille de la source
  */
-export function finish(rgba, w, h, { contour = '', mm = 2, relief = false, line = false, frames = [], objects = null, logos = null } = {}) {
+export function finish(rgba, w, h, { contour = '', mm = 2, relief = false, line = false, signature = '', stripWhite = false, stripBlack = false, frames = [], objects = null, logos = null, signs = null, cache = {} } = {}) {
   const px = new Uint8ClampedArray(rgba), u = Math.sqrt(w * h) / 1000, read = map => map ? i => map.data[(((i / w | 0) * map.h / h) | 0) * map.w + ((i % w) * map.w / w | 0)] : () => 0;
   const object = read(objects), logo = read(logos), radius = Math.max(2, Math.min(80, mm / 25.4 * 300));
-  const lettered = relief ? emboss(px, w, h, i => object(i) > 0.45 || logo(i) > 0.45, frames, u) : 0;
+  const sign = read(signs), skip = i => object(i) > 0.45 || logo(i) > 0.45, spare = i => skip(i) || sign(i) > 0.5;
+  // L'encre d'origine change rarement : elle est gardée d'une finition à l'autre.
+  const key = [signature, stripWhite, stripBlack].join();
+  if (cache.key !== key || cache.of !== rgba) {
+    const signed = signature && signs ? whiteSignature(px, w, h, i => sign(i) > 0.5, u, signature === 'all') : 0;
+    const white = stripWhite ? stripOutline(px, w, h, spare, frames, u, 'white') : 0, black = stripBlack ? stripOutline(px, w, h, spare, frames, u, 'black') : 0;
+    Object.assign(cache, { key, of: rgba, px: signed || white || black ? px.slice() : null, signed, white, black });
+  } else if (cache.px) px.set(cache.px);
+  const { signed, white, black } = cache;
+  const lettered = relief ? emboss(px, w, h, skip, frames, u) : 0;
   if (line && frames.length) outlineFrames(px, w, h, frames, object, u, contour === 'white' ? BLACK : WHITE);
   if (contour === 'both') { sticker(px, w, h, radius * 0.5, WHITE); sticker(px, w, h, radius * 0.5, BLACK); }
   else if (contour) sticker(px, w, h, radius, contour === 'white' ? WHITE : BLACK);
-  return { rgba: px, lettered };
+  return { rgba: px, lettered, signed, white, black };
 }

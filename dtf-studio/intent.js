@@ -109,7 +109,8 @@ export const WORDS = {
   door: 'porte door باب',
   window: 'fenetre window نافذه شرجم شباك',
   lamp: 'lampe lumiere lamp light مصباح لامبه ضوء',
-  text: 'texte ecriture ecrit lettre mot phrase titre nom signature filigrane slogan numero text writing letter word title name watermark number caption نص كتابه كلام حروف كلمه اسم عنوان توقيع رقم كتيبه',
+  text: 'texte ecriture ecrit lettre mot phrase titre nom filigrane slogan numero text writing letter word title name watermark number caption نص كتابه كلام حروف كلمه اسم عنوان رقم كتيبه',
+  signature: 'signature autographe paraphe signature autograph توقيع امضاء اوتوغراف سينياتور',
   shadow: 'ombre shadow ظل خيال',
   // Corps et personnages
   woman: 'femme meuf nana gonzesse dame madame demoiselle woman lady girlfriend امراه مراه سيده بنت_كبيره',
@@ -235,17 +236,31 @@ export function understand(text) {
   const cm = plain.match(/(\d+(?:[.,]\d+)?)\s*(?:cm|centim\w*|سم|سنتي\S*)/);
   if (cm) out.width_cm = parseFloat(cm[1].replace(',', '.'));
   // Finition : lue à part, puis retirée de la phrase (« contour noir » n'est pas un objet noir).
-  const no = '(sans|pas de|enleve|enlever|retire|supprime|no|without|remove|بدون|بلا|حيد|احذف)\\s+(les?|la|the|un|une)?\\s*', dark = 'noirs?|noire|black|dark|اسود|كحل|كحلا', pale = 'blancs?|blanche|white|ابيض|بيض';
-  const edge = '(contours?|outlines?|strokes?|bordures?|lisere|كونتور|حدود)(?![a-z\\u0600-\\u06ff])', put = '(ajoute[rz]?|mets?|mettre|fais|faire|avec|add|with|put|زيد|ضيف|اضف|دير|ضع|مع)\\s+(moi\\s+)?(un|une|le|a|an|the|des)?\\s*';
+  const no = '(sans|pas de|enle?ve\\w*|enlver|retire\\w*|supprim\\w*|vire[rz]?|efface[rz]?|ote[rz]?|no|without|remove|بدون|بلا|حيد|نحي|شيل|احذف|ازل|امسح)\\s+(moi\\s+)?(les?|la|the|un|une|tous les|tout les)?\\s*', dark = 'noirs?|noire|black|dark|(?:ال|بال)?(?:اسود|سودا\\S*|كحل|كحلا)', pale = 'blancs?|blanche|white|(?:ال|بال)?(?:ابيض|بيضا\\S*|بيض)';
+  const edge = '(cou?nto?ure?s?|outlines?|strokes?|bordures?|lisere|(?:ال)?كونتور|(?:ال)?حدود)(?![a-z\\u0600-\\u06ff])', put = '(ajoute[rz]?|mets?|mettre|fais|faire|avec|add|with|put|زيد|ضيف|اضف|دير|ضع|مع)\\s+(moi\\s+)?(un|une|le|a|an|the|des)?\\s*';
+  const back = '(remets?|remettre|garde[rz]?|laisse[rz]?|keep|restore|رجع|خلي)\\s+(moi\\s+)?(les?|the)?\\s*', words = '(\\s+(d.?\\s*origine|original|(des?|du|sur|autour|of|from|around|on|تاع|ديال|على)(\\s+(des|du|de|les|la|le|the))?\\s+(lettres?|ecritures?|textes?|mots?|titres?|noms?|chiffres?|numeros?|letters?|text|title|words?|حروف|كتابه|نص|اسم)))?';
+  const ink = c => `(${edge}\\s+(en\\s+)?(${c})|(${c})\\s+${edge})(?![\\u0600-\\u06ffa-z])`;
   let rest = plain; const take = (pattern, apply) => { const m = rest.match(new RegExp(pattern)); if (m) { apply(m); rest = rest.replace(m[0], ' '); } };
-  take(`${no}${edge}`, () => { out.finish.contour = ''; });
+  // Signature et contours déjà présents dans l'image, à distinguer du contour ajouté.
+  const sign = '(signat\\w*|autographe?|(ال)?توقيع|(ال)?امضاء?)';
+  if (new RegExp(`(touche\\w*\\s+(pas|rien)|not touch|t touch|لا تلمس|ما تقيس\\S*)\\s+(a\\s+)?(la\\s+|the\\s+)?${sign}`).test(plain)) out.finish.signature = false;
+  take(`${sign}\\s+(d.?\\s*origine|originale?|normale?|comme (elle est|avant)|(en\\s+)?(${dark}))|${no}${sign}\\s+(en\\s+)?(${pale})`, () => { out.finish.signature = false; });
+  take(`(${put}|la\\s+|the\\s+)?(${sign}\\s+((je|veux|voudrais|que|qu.?elle|elle|la|met\\w*|soit|reste|restent?|doit|etre|tout|toute|entierement|completement|en|is|be|in|all|ب)\\s+)*(${pale})|(${pale})\\s+${sign})(?![\\u0600-\\u06ffa-z])`, () => { out.finish.signature = true; });
+  take(`${no}(aucun\\s+)?(tous? les\\s+)?${edge}(\\s+(en\\s+)?(${pale})\\s*(et aussi|et meme|meme|aussi|et|and|و|ou|ni|\\+|,)\\s*(les?\\s+|the\\s+)?(${edge}\\s+)?(en\\s+)?(${dark})|\\s+(en\\s+)?(${dark})\\s*(et aussi|et meme|meme|aussi|et|and|و|ou|ni|\\+|,)\\s*(les?\\s+|the\\s+)?(${edge}\\s+)?(en\\s+)?(${pale}))(?![\\u0600-\\u06ffa-z])${words}`, () => { Object.assign(out.finish, { stripWhite: true, stripBlack: true, contour: '' }); });
+  take(`${back}${ink(pale)}${words}`, () => { out.finish.stripWhite = false; });
+  take(`${back}${ink(dark)}${words}`, () => { out.finish.stripBlack = false; });
+  const after = '(\\s+\\S+){0,3}?\\s+(les\\s+|le\\s+|l.)?(enle?v\\w*|enlver|retir\\w*|supprim\\w*|remove)(\\s+(les?|moi))*'; // « le contour noir, enlève-le »
+  take(`${no}${ink(pale)}${words}`, () => { out.finish.stripWhite = true; });
+  take(`${no}${ink(dark)}${words}`, () => { out.finish.stripBlack = true; });
+  if (/^\s*(meme |aussi |et )*(les? |the )?(cou?nto|noir|blanc)/.test(rest)) for (const [c, k] of [[pale, 'stripWhite'], [dark, 'stripBlack']]) take(`${ink(c)}${words}${after}`, () => { out.finish[k] = true; });
+  take(`${no}${edge}${words}`, m => { out.finish.contour = ''; if (/tou[st] /.test(m[0]) || m[0].match(new RegExp(`${edge}${words}`))[2]) Object.assign(out.finish, { stripWhite: true, stripBlack: true }); });
   take(`(${put})?${edge}\\s+(en\\s+)?(${pale})\\s*(et|and|و|\\+)\\s*(${dark})`, () => { out.finish.contour = 'both'; });
   take(`(${put})?${edge}\\s+(en\\s+)?(${dark})(?![\\u0600-\\u06ffa-z])|(${put})?(${dark})\\s+${edge}`, () => { out.finish.contour = 'black'; });
   take(`(${put})?${edge}\\s+(en\\s+)?(${pale})(?![\\u0600-\\u06ffa-z])|(${put})?(${pale})\\s+${edge}`, () => { out.finish.contour = 'white'; });
   take(`${put}${edge}(?!\\s+(nets?|propres?|lisses?|precis|clean|smooth))`, () => { out.finish.contour = 'black'; });
   take(`${no}(relief|3d|effet 3d)`, () => { out.finish.relief = false; });
   take('((texte|lettres?|text|letters?|الحروف|الكتابه)\\s+)?(en\\s+|effet\\s+)?(relief|3d|bevel|emboss\\w*|بارز\\S*|ثلاثي الابعاد)', () => { out.finish.relief = true; });
-  take(`${no}(finition|finish|effets?)(\\s+pro\\S*)?|(بدون|بلا)\\s+(تشطيب|فينيسيون)`, () => { out.finish = { contour: '', relief: false, line: false }; });
+  take(`${no}(finition|finish|effets?)(\\s+pro\\S*)?|(بدون|بلا)\\s+(تشطيب|فينيسيون)`, () => { out.finish = { contour: '', relief: false, line: false, signature: false, stripWhite: false, stripBlack: false }; });
   take('(finition|finish|style|effet|look)\\s+(pro\\S*|autocollant|sticker)|finition|(تشطيب|فينيسيون)\\s*(احترافي\\S*)?|بشكل احترافي', () => { out.finish = { contour: 'black', relief: true, line: true, ...out.finish }; });
   const raw = rest.replace(/(\d+(?:[.,]\d+)?)\s*(?:cm|centim\w*|سم|سنتي\S*)/g, ' ').replace(/\d+\s*(?:dpi|ppp)/g, ' ').split(/[\s'’"«»()]+|(?<=[,;.!?:،؛\n])|(?=[,;.!?:،؛\n])/).filter(Boolean).map(t => t.length < 5 || known(t) ? t : correct(t));
 
@@ -332,7 +347,7 @@ export function understand(text) {
   if (out.steps.some(s => s.do === 'only')) { out.steps.forEach(s => { if (s.do === 'keep') s.do = 'only'; }); out.background = out.background || 'remove'; }
   out.aboutBackground = !!out.background;
   // Ne citer que des choses à protéger n'a de sens que si le fond s'en va.
-  if (!out.background) out.background = print || out.finish.contour || (out.steps.length && out.steps.every(s => s.do === 'keep')) || (everything && out.steps.some(s => s.do === 'only')) ? 'remove' : 'keep';
+  if (!out.background) out.background = print || out.finish.contour || out.finish.signature || out.finish.stripWhite || out.finish.stripBlack || (out.steps.length && out.steps.every(s => s.do === 'keep')) || (everything && out.steps.some(s => s.do === 'only')) ? 'remove' : 'keep';
   out.steps = out.steps.filter((s, i) => !out.steps.some((o, j) => j > i && o.what === s.what && o.do === s.do && (o.colour || !s.colour) && (o.place || !s.place)));
   if (print && out.enlarge === 'none') out.enlarge = '4k';
   return out;

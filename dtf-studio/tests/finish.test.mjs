@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { analyse, buildMask, detectBackground, segment } from '../engine.js';
 import { findFrames } from '../frames.js';
 import { finish } from '../finish.js';
+import { stripOutline, whiteSignature } from '../ink.js';
 import { understand } from '../intent.js';
 
 // Fond noir, deux photos sombres séparées par une gouttière, un bloc de rayures vives.
@@ -62,7 +63,7 @@ test('finition demandée par écrit', () => {
   assert.deepEqual(f('remove background with a white outline'), { contour: 'white' });
   assert.deepEqual(f('finition pro'), { contour: 'black', relief: true, line: true });
   assert.deepEqual(f('enlève le contour'), { contour: '' });
-  assert.deepEqual(f('Enlève le fond, 4K, sans finition'), { contour: '', relief: false, line: false });
+  assert.deepEqual(f('Enlève le fond, 4K, sans finition'), { contour: '', relief: false, line: false, signature: false, stripWhite: false, stripBlack: false });
   assert.equal(understand('Enlève le fond, 4K, sans finition').background, 'remove');
   assert.deepEqual(f('avec des contours nets et lisses'), {});
   assert.equal(understand('finition pro').background, 'remove');
@@ -99,4 +100,45 @@ test('relief : une tache aux bords fondus n’est pas prise pour une lettre', ()
   const N = 400, d = new Uint8ClampedArray(N * N * 4), glow = (x, y) => Math.max(0, 1 - Math.max(0, Math.hypot(x - 200, y - 200) - 30) / 120);
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) d.set([90 + 60 * glow(x, y), 120 + 70 * glow(x, y), 30, 255], (y * N + x) * 4);
   assert.equal(finish(d, N, N, { relief: true }).lettered, 0);
+});
+
+test('signature et contours d’origine demandés par écrit', () => {
+  const f = t => understand(t).finish;
+  for (const t of ['signature en blanc', 'COMME LA SIGNATEUR JE VEUX QUE ELLE RESTE TOUT EN BLANC', 'make the signature white', 'التوقيع بالأبيض']) assert.deepEqual(f(t), { signature: true }, t);
+  for (const t of ['enlève le contour blanc', 'ENLVER LE COUNTOURE EN BLANC', 'remove the white outline of the letters', 'حيد الكونتور الأبيض']) assert.deepEqual(f(t), { stripWhite: true }, t);
+  assert.deepEqual(f('je veux enlever le countoure en blanc meme les countour noir'), { stripWhite: true, stripBlack: true, contour: '' });
+  assert.deepEqual(f('remets le contour blanc'), { stripWhite: false });
+  assert.deepEqual(f('contour blanc'), { contour: 'white' });
+  assert.deepEqual(f('garde la signature, enlève le contour noir'), { stripBlack: true });
+});
+
+// Un mot par image, fond transparent.
+function sheet(paint) {
+  const N = 1000, d = new Uint8ClampedArray(N * N * 4);
+  paint((x0, y0, x1, y1, c) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) d.set([...c, 255], (y * N + x) * 4); });
+  return { d, at: (x, y) => [...d.subarray((y * N + x) * 4, (y * N + x) * 4 + 4)] };
+}
+
+test('contour blanc retiré : lettre intacte, place rendue transparente', () => {
+  const { d, at } = sheet(box => { box(195, 195, 305, 405, WHITE); box(200, 200, 300, 400, RED); });
+  assert.equal(stripOutline(d, 1000, 1000, () => false, [], 1, 'white'), 1);
+  assert.deepEqual(at(250, 300), [...RED, 255]); assert.deepEqual(at(201, 300).slice(0, 3), RED); assert.equal(at(196, 300)[3], 0);
+});
+
+test('contour noir sur une photo : la photo est prolongée, sans trou', () => {
+  const { d, at } = sheet(box => { box(100, 100, 600, 600, [70, 74, 90]); box(195, 195, 305, 405, BLACK); box(200, 200, 300, 400, RED); });
+  assert.equal(stripOutline(d, 1000, 1000, () => false, [{ x0: 100, y0: 100, x1: 600, y1: 600 }], 1, 'black'), 1);
+  assert.deepEqual(at(196, 300), [70, 74, 90, 255]);
+});
+
+test('une étiquette blanche derrière un texte n’est pas un contour', () => {
+  const { d, at } = sheet(box => { box(100, 100, 600, 600, WHITE); box(200, 200, 300, 400, RED); });
+  assert.equal(stripOutline(d, 1000, 1000, () => false, [], 1, 'white'), 0); assert.equal(at(196, 300)[3], 255);
+});
+
+test('signature : trait clair rempli de noir → blanc plein ; signature noire seule → sur demande', () => {
+  const hollow = () => sheet(box => { box(200, 200, 500, 216, WHITE); box(203, 203, 497, 213, BLACK); }), plain = () => sheet(box => box(200, 200, 500, 210, BLACK));
+  let s = hollow(); assert.equal(whiteSignature(s.d, 1000, 1000, () => true, 1), 1); assert.deepEqual(s.at(350, 208), [255, 255, 255, 255]);
+  s = plain(); assert.equal(whiteSignature(s.d, 1000, 1000, () => true, 1), 0); assert.deepEqual(s.at(350, 205), [0, 0, 0, 255]);
+  assert.equal(whiteSignature(s.d, 1000, 1000, () => true, 1, true), 1); assert.deepEqual(s.at(350, 205), [255, 255, 255, 255]);
 });

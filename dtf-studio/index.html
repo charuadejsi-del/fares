@@ -50,11 +50,14 @@
     </section>
     <section>
       <h2>Finition</h2>
-      <label class="row">Contour
+      <label class="row">Contour ajouté
         <select id="contour"><option value="">Aucun</option><option value="black" selected>Noir</option><option value="white">Blanc</option><option value="both">Blanc puis noir</option></select></label>
       <label class="row" id="mmRow">Épaisseur <output id="mmOut">2 mm</output><input id="mm" type="range" min="0.5" max="5" step="0.5" value="2"></label>
       <label class="check"><input id="line" type="checkbox" checked> Filet autour des cadres photo</label>
       <label class="check"><input id="relief" type="checkbox" checked> Lettres en relief</label>
+      <label class="check"><input id="signature" type="checkbox" checked> Signature en blanc</label>
+      <label class="check"><input id="stripWhite" type="checkbox"> Enlever le contour blanc des écritures</label>
+      <label class="check"><input id="stripBlack" type="checkbox"> Enlever le contour noir des écritures</label>
     </section>
     <section id="review" hidden>
       <h2>À vérifier <span id="reviewCount" class="quiet"></span></h2>

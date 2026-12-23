@@ -158,20 +158,21 @@ function frame() {
   if (!S.frames) S.frames = S.given || S.keepBg ? [] : findFrames(S.source, S.bg, S.ai?.exact ? S.ai : null);
   if (S.ai?.exact) C.addFrames(S.ai, S.frames);
 }
-/** Contour, filet des cadres et relief, posés sur le résultat sans toucher au détourage. */
+/** Encre d'origine, contour, filet des cadres et relief, posés sur le résultat sans toucher au détourage. */
 async function dress() {
-  const { w, h } = S.an, f = S.finish || {}, contour = S.keepBg || (f.contour === 'black' && S.blackCloth) ? '' : f.contour, relief = f.relief && !!S.sam;
-  S.lettered = 0; S.out = S.cut; S.dressed = false;
+  const { w, h } = S.an, f = S.finish || {}, contour = S.keepBg || (f.contour === 'black' && S.blackCloth) ? '' : f.contour, relief = f.relief && !!S.sam, strip = f.stripWhite || f.stripBlack, signature = S.sam ? f.signature : '';
+  S.made = { lettered: 0, signed: 0, white: 0, black: 0 }; S.out = S.cut; S.dressed = false;
   if (S.keepBg && !S.insist) return; // « 4K sans toucher au fond » : l'image n'est pas décorée d'office
-  if (!contour && !relief && !(f.line && S.frames.length)) return;
-  if (relief && !S.logos) {
-    const scene = await S.sam.find([...new Set([...S.sam.items.keys(), 'logo', 'shield', 'number', 'lettering'])], v => progress('L’IA repère les textes et les logos…', v || 0.01)), marks = C.emblems(scene);
-    S.logos = marks.length ? C.snap(C.union(scene, marks), S.source) : { data: new Float32Array(1), w: 1, h: 1 };
+  if (!contour && !relief && !strip && !signature && !(f.line && S.frames.length)) return;
+  if (S.sam && (((relief || strip) && !S.logos) || (signature && S.signs === undefined))) {
+    const scene = await S.sam.find([...new Set([...S.sam.items.keys(), ...(relief || strip ? ['logo', 'shield', 'number', 'lettering'] : []), ...(signature ? ['signature'] : [])])], v => progress('L’IA repère les textes et les logos…', v || 0.01));
+    if (relief || strip) { const marks = C.emblems(scene); S.logos = marks.length ? C.snap(C.union(scene, marks), S.source) : { data: new Float32Array(1), w: 1, h: 1 }; }
+    if (signature) S.signs = C.signatures(scene, S.source);
   }
   progress('Finition…', 1);
   const kx = w / S.source.w, ky = h / S.source.h, frames = S.frames.map(k => ({ x0: k.x0 * kx, y0: k.y0 * ky, x1: (k.x1 + 1) * kx, y1: (k.y1 + 1) * ky }));
-  const done = finish(S.cut, w, h, { contour, mm: f.mm, relief, line: f.line, frames, objects: S.objects, logos: S.logos });
-  S.out = done.rgba; S.lettered = done.lettered; S.dressed = true;
+  const { rgba, ...made } = finish(S.cut, w, h, { contour, mm: f.mm, relief, line: f.line, signature, stripWhite: f.stripWhite, stripBlack: f.stripBlack, frames, objects: S.objects, logos: S.logos, signs: S.signs, cache: S.ink });
+  S.out = rgba; S.made = made; S.dressed = !!(contour || relief || f.line);
 }
 /** Les retouches à la main l'emportent toujours sur la demande écrite. */
 function mergeLocks() {
@@ -195,6 +196,8 @@ const snapshot = () => {
   S.history.push({ locks: S.locks ? S.locks.slice() : null, removed: S.seg ? S.seg.zones.map(z => !!z.remove) : [], steps: S.steps, keepBg: S.keepBg });
   if (S.history.length > 8) S.history.shift();
 };
+/** Finition demandée en toutes lettres : appliquée même si le fond est gardé. */
+const explicit = ({ finish: f }) => !!(f.relief || f.signature || f.stripWhite || f.stripBlack);
 const lock = () => { if (!S.locks) S.locks = new Uint8Array(S.an.w * S.an.h); };
 
 /** Un dessin coupé par le bord n'aurait pas de contour de ce côté : on ajoute une petite marge de la couleur du fond. */
@@ -240,10 +243,10 @@ const actions = {
     const image = await upscale(source, W, H, ai);
     progress('Analyse du fond…', 1);
     const k = Math.max(0.3, f / SCALE), an = E.analyse(image.data, W, H, bg);
-    S = { rgba: image.data, an, bg, k, tolerance: bg.tolerance, smooth: 1, blackCloth, locks: null, history: [], given, ai: front, front, sam, ground: null, order: null, steps: wish.steps, report: [], finish: look3, insist: !!wish.finish.relief, frames: null, logos: null, keepBg: !given && wish.background === 'keep', source: { data: small, w, h } };
+    S = { rgba: image.data, an, bg, k, tolerance: bg.tolerance, smooth: 1, blackCloth, locks: null, history: [], given, ai: front, front, sam, ground: null, order: null, steps: wish.steps, report: [], finish: look3, insist: explicit(wish), frames: null, logos: null, signs: undefined, ink: {}, keepBg: !given && wish.background === 'keep', source: { data: small, w, h } };
     await obey(); decide();
     await send(true);
-    post('reply', { wish, report: S.report, ai: sam ? 'full' : front ? 'light' : 'none', asked: smart, keepBg: S.keepBg, frames: S.frames.length, lettered: S.lettered, dressed: S.dressed });
+    post('reply', { wish, report: S.report, ai: sam ? 'full' : front ? 'light' : 'none', asked: smart, keepBg: S.keepBg, frames: S.frames.length, ...S.made, dressed: S.dressed });
     if (bg.type === 'photo' && !S.keepBg && !sam) post('notice', { text: front ? 'Cette image a un vrai décor : le sujet a été repéré par l’IA. Vérifiez bien les bords.' : 'Cette image a un vrai décor. Activez « Reconnaissance des objets », puis relancez.' });
   },
   async settings({ tolerance, smooth, blackCloth }) {
@@ -255,13 +258,13 @@ const actions = {
   async order({ text, finish: look3 }) {
     const wish = understand(text);
     if (look3) S.finish = look3;
-    if (wish.finish.relief) S.insist = true;
+    if (explicit(wish)) S.insist = true;
     if (wish.undo && !wish.steps.length) { await actions.undo(); return post('reply', { wish, report: [], undone: true }); }
     snapshot(); addSteps(wish.steps);
     if (wish.aboutBackground && !S.given) S.keepBg = wish.background === 'keep';
     await obey(); decide();
     await send();
-    post('reply', { wish, report: S.report.filter(r => wish.steps.some(t => t.what === r.what && t.do === r.do)), ai: S.sam ? 'full' : S.front ? 'light' : 'none', keepBg: S.keepBg, lettered: S.lettered, followUp: true });
+    post('reply', { wish, report: S.report.filter(r => wish.steps.some(t => t.what === r.what && t.do === r.do)), ai: S.sam ? 'full' : S.front ? 'light' : 'none', keepBg: S.keepBg, ...S.made, followUp: true });
   },
   async finish({ finish: look3 }) { S.finish = look3; await dress(); await show(); },
   async zone({ id, remove }) {

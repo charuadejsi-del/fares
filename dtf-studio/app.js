@@ -100,28 +100,34 @@ async function open(f) {
   let bitmap;
   try { bitmap = await createImageBitmap(f); } catch { return toast('Ce fichier ne peut pas être lu. Choisissez une image PNG, JPG ou WebP.'); }
   file = f; ready = false; demands = []; img = original = bitmap; doubts = []; current = -1; layer = null; $('review').hidden = true; $('answer').hidden = true; $('drop').hidden = true;
-  showLook(PRO); setBusy(false); fit(); draw(); say(false);
+  signAll = false; showLook(PRO); setBusy(false); fit(); draw(); say(false);
   if ($('ask').value.trim()) send(); else if (!matchMedia('(pointer: coarse)').matches) $('ask').focus();
 }
 const say = on => { $('ask').placeholder = on ? 'Une correction ? Ex. : enlève aussi le logo, remets le chapeau' : 'Ex. : enlève le fond, touche pas aux lunettes noires, 4K'; $('go').textContent = on ? 'Envoyer' : 'Lancer'; };
 
 /** Finition pro appliquée d'office à chaque nouvelle image ; seule l'épaisseur choisie est mémorisée. */
-const PRO = { contour: 'black', line: true, relief: true };
-const FINISH = ['contour', 'mm', 'line', 'relief'];
-const look = () => ({ contour: $('contour').value, mm: +$('mm').value, line: $('line').checked, relief: $('relief').checked });
+const PRO = { contour: 'black', line: true, relief: true, signature: true, stripWhite: false, stripBlack: false };
+const FINISH = ['contour', 'mm', 'line', 'relief', 'signature', 'stripWhite', 'stripBlack'], TICK = FINISH.slice(2);
+let signAll = false; // une signature d'une seule couleur n'est blanchie que sur demande
+const look = () => ({ contour: $('contour').value, mm: +$('mm').value, ...Object.fromEntries(TICK.map(id => [id, $(id).checked])), signature: $('signature').checked ? signAll ? 'all' : 'auto' : '' });
 function showLook(l) {
-  for (const id of FINISH) if (l[id] !== undefined) $(id)[id === 'line' || id === 'relief' ? 'checked' : 'value'] = l[id];
+  for (const id of FINISH) if (l[id] !== undefined) $(id)[TICK.includes(id) ? 'checked' : 'value'] = l[id];
   $('mmRow').hidden = !$('contour').value; $('mmOut').textContent = `${(+$('mm').value).toLocaleString('fr')} mm`;
   try { localStorage.setItem('epaisseur', $('mm').value); } catch { /* navigation privée */ }
 }
 try { showLook({ ...PRO, mm: localStorage.getItem('epaisseur') || 2 }); } catch { showLook(PRO); }
-for (const id of FINISH) $(id).onchange = () => { showLook({}); if (ready) ask('finish', { finish: look() }); };
+for (const id of FINISH) $(id).onchange = () => { if (id === 'signature') signAll = $(id).checked; showLook({}); if (ready) ask('finish', { finish: look() }); };
 $('mm').oninput = () => { $('mmOut').textContent = `${(+$('mm').value).toLocaleString('fr')} mm`; };
 
 /** Ce que la phrase dit des réglages est appliqué aux réglages : l'écran montre toujours l'état réel. */
 function applyWish(wish) {
   if (wish.enlarge === 'max') $('side').value = '6144'; else if (wish.enlarge === '4k' && $('side').value === '3000') $('side').value = '4320';
-  showLook(wish.finish);
+  const f = { ...wish.finish }, had = $('contour').value;
+  // « Enlève le contour noir » vise aussi celui que le logiciel a ajouté.
+  if (f.contour === undefined && f.stripBlack && (had === 'black' || had === 'both')) f.contour = had === 'both' ? 'white' : '';
+  if (f.contour === undefined && f.stripWhite && (had === 'white' || had === 'both')) f.contour = had === 'both' ? 'black' : '';
+  if (f.signature) signAll = true;
+  showLook(f);
   if (wish.fabric) { $('cloth').value = wish.fabric === 'black' ? '1' : '0'; clothView(); }
 }
 function send() {

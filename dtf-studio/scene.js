@@ -6,7 +6,7 @@ const sigmoid = Float32Array.from({ length: 256 }, (_, i) => 1 / (1 + Math.exp(-
 export const probability = v => sigmoid[v & 255];
 
 /** Mots qui désignent la planche entière : inutiles pour séparer un objet du fond. */
-const WHOLE = new Set(['background', 'illustration', 'photo', 'picture', 'image', 'poster', 'collage', 'design', 'graphic', 'artwork', 'drawing', 'text', 'word', 'lettering', 'caption', 'number', 'title', 'logo']); // logo : le masque comble les vides entre les lettres
+const WHOLE = new Set(['background', 'illustration', 'photo', 'picture', 'image', 'poster', 'collage', 'design', 'graphic', 'artwork', 'drawing', 'text', 'word', 'lettering', 'caption', 'number', 'title', 'logo', 'signature']); // logo : le masque comble les vides entre les lettres
 
 /** Part du cadre de l'image couverte par un masque : proche de 1 = l'objet englobe tout, fond compris. */
 function frameShare(mask, n) {
@@ -215,7 +215,7 @@ export const names = what => ALIAS[what] || [what];
  */
 export function plan(scene, steps, { source, photo = false, front = null }) {
   const { w, h } = source, picked = steps.map(t => choose(scene, names(t.what), t, source));
-  const report = steps.map((t, i) => ({ ...t, found: picked[i].length })), flat = t => t.what === 'text' || t.what === 'logo';
+  const report = steps.map((t, i) => ({ ...t, found: picked[i].length })), flat = t => ['text', 'logo', 'signature'].includes(t.what);
   const of = test => [...new Set(steps.flatMap((t, i) => test(t) ? picked[i] : []))], keep = of(t => t.do === 'keep'), only = of(t => t.do === 'only');
   const gone = of(t => t.do === 'remove' && !flat(t)), printed = of(t => t.do === 'remove' && flat(t));
   let ai = null, ground = null, order = null;
@@ -227,7 +227,8 @@ export function plan(scene, steps, { source, photo = false, front = null }) {
       const f = resize(front, w, h).data;
       for (let i = 0; i < f.length; i++) if (f[i] > 0.9 && f[i] > ai.data[i]) ai.data[i] = f[i];
     }
-  } else { const r = readScene(scene, source, [...keep, ...only]); ai = r.seen; ground = r.ground; }
+  } else { const r = readScene(scene, source, [...keep, ...only].filter(o => o.word !== 'signature')); // le masque d'une signature comble le vide entre ses traits
+    ai = r.seen; ground = r.ground; }
   if (only.length || gone.length || printed.length) {
     order = gone.length || printed.length ? eraser(scene, { gone, printed, keep }, source) : { data: new Uint8Array(w * h), w, h };
     if (only.length) { const o = photo && ai ? ai.data : snap(union(scene, only), source).data; for (let i = 0; i < o.length; i++) if (o[i] < 0.42) order.data[i] = 1; }
@@ -246,4 +247,10 @@ export function addFrames(ai, frames) {
 export function emblems(scene) {
   const text = scene.items.filter(o => ['number', 'lettering', 'caption'].includes(o.word) && o.score > 0.4);
   return scene.items.filter(o => (o.word === 'shield' || o.word === 'logo') && o.score > 0.4 && !text.some(t => overlap(o.mask, t.mask) > 0.6));
+}
+
+/** Signatures vues par l'IA : carte à la taille de la source, ou null. */
+export function signatures(scene, { w, h }) {
+  const list = scene.items.filter(o => o.word === 'signature' && o.score > 0.5);
+  return list.length ? resize(union(scene, list), w, h) : null;
 }

@@ -21,6 +21,8 @@ Sur textile noir, les grands aplats noirs sont retirés : ce fichier ne convient
 
 **Finition pro** : contour noir régulier, cadres photo redressés avec un filet blanc, lettres en relief. Elle est appliquée d’office à chaque nouvelle image dont le fond est retiré ; écrire « sans finition », « sans relief » ou « contour blanc » pour changer. Les photos, les visages et les textes ne sont pas redessinés.
 
+**Signature et contours d’origine** : une signature au trait clair remplie de noir devient blanche (« signature d’origine » pour la garder telle quelle ; il faut l’IA complète). « Enlève le contour blanc » ou « enlève le contour noir » retire celui qui entoure les écritures en couleur dans l’image ; une étiquette ou une bande posée derrière un texte n’est pas touchée.
+
 ## Matériel
 - **IA complète** : ordinateur avec Chrome ou Edge et une carte graphique d’au moins 4 Go (2 Go de mémoire vidéo utilisés). Premier usage : 380 Mo à télécharger, une seule fois. Sans carte graphique, elle fonctionne aussi, mais il faut compter plusieurs minutes par image.
 - **IA légère** : choisie d’office si la carte graphique n’est pas accessible. Elle retire le fond, sans viser un objet précis. Rien n’est chargé sur téléphone.
@@ -42,7 +44,7 @@ Avec Python 3 : `python serve.py`, puis ouvrir http://localhost:8080. Double-cli
 ## Code
 - `intent.js` : comprend la phrase (règles et lexique, sans IA, donc prévisible) · `messages.js` : réponses
 - `sam.js` : SAM 3 dans le navigateur · `scene.js` : objets reconnus → ce qu’on garde, ce qu’on efface
-- `frames.js` : cadres photo · `letters.js` : lettres en couleur unie · `finish.js` : contour, filet, relief
+- `frames.js` : cadres photo · `letters.js` : lettres en couleur unie · `finish.js` : contour, filet, relief · `ink.js` : signature en blanc, contours d’origine des écritures
 - `engine.js` : détourage et finition des bords · `worker.js` : enchaînement · `app.js` : interface
 - Tests : `node --test tests/*.mjs`
 
