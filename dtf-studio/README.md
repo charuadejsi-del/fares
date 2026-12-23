@@ -14,9 +14,12 @@ Prépare une image pour l’impression DTF à partir d’une simple phrase : « 
 | retirer un objet | enlève le logo en bas, efface les chaussures rouges |
 | ne garder qu’une chose | garde seulement le chien · خلي غير السيارة الحمراء |
 | agrandir sans détourer | 4K sans toucher au fond |
+| obtenir un rendu autocollant | enlève le fond, 4K, finition pro · contour blanc · lettres en relief |
 | préparer pour un textile | fond transparent pour t-shirt noir 28 cm |
 
 Sur textile noir, les grands aplats noirs sont retirés : ce fichier ne convient qu’à un textile noir.
+
+**Finition pro** : contour noir régulier, cadres photo redressés avec un filet blanc, lettres en relief. Chaque effet se règle à part dans *Finition* et reste mémorisé. Les photos, les visages et les textes ne sont pas redessinés.
 
 ## Matériel
 - **IA complète** : ordinateur avec Chrome ou Edge et une carte graphique d’au moins 4 Go (2 Go de mémoire vidéo utilisés). Premier usage : 380 Mo à télécharger, une seule fois. Sans carte graphique, elle fonctionne aussi, mais il faut compter plusieurs minutes par image.
@@ -25,6 +28,7 @@ Sur textile noir, les grands aplats noirs sont retirés : ce fichier ne convient
 ## Limites
 - Retirer un objet laisse un trou transparent : ce qui était caché derrière n’est pas inventé.
 - Le vocabulaire couvre environ 330 notions (`WORDS` dans `intent.js`). Un mot inconnu est signalé, jamais ignoré.
+- La mise en page n’est pas recomposée : pas de lettres penchées, d’élément déplacé ni de photo inventée.
 - Une ombre ou un reflet peut rester collé à un objet ; les textes déformés de l’image d’origine ne sont pas corrigés.
 
 ## En ligne
@@ -38,6 +42,7 @@ Avec Python 3 : `python serve.py`, puis ouvrir http://localhost:8080. Double-cli
 ## Code
 - `intent.js` : comprend la phrase (règles et lexique, sans IA, donc prévisible) · `messages.js` : réponses
 - `sam.js` : SAM 3 dans le navigateur · `scene.js` : objets reconnus → ce qu’on garde, ce qu’on efface
+- `frames.js` : cadres photo · `finish.js` : contour, filet, relief
 - `engine.js` : détourage et finition des bords · `worker.js` : enchaînement · `app.js` : interface
 - Tests : `node --test tests/*.mjs`
 

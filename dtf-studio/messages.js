@@ -2,6 +2,7 @@
 const T = {
   fr: {
     and: ' et ', cut: 'fond retiré', kept: 'fond conservé', big: 'agrandi', small: 'taille d’origine', done: 'C’est fait', undone: 'Dernière action annulée.',
+    black: 'contour noir', white: 'contour blanc', both: 'contour blanc et noir', plain: 'sans contour', relief: 'lettres en relief', flat: 'lettres à plat', frames: n => `${n} cadre${n > 1 ? 's' : ''} photo redressé${n > 1 ? 's' : ''}`,
     keep: l => `gardé : ${l}`, remove: l => `effacé : ${l}`, only: l => `seul élément conservé : ${l}`,
     missing: l => `Je n’ai pas trouvé ${l} dans l’image. Essayez un autre mot, ou utilisez la retouche.`,
     unknown: l => `Je n’ai pas compris ${l}. Dites-le autrement, par exemple « garde les lunettes ».`,
@@ -12,6 +13,7 @@ const T = {
   },
   en: {
     and: ' and ', cut: 'background removed', kept: 'background kept', big: 'enlarged', small: 'original size', done: 'Done', undone: 'Last action undone.',
+    black: 'black outline', white: 'white outline', both: 'white and black outline', plain: 'no outline', relief: 'raised letters', flat: 'flat letters', frames: n => `${n} photo frame${n > 1 ? 's' : ''} straightened`,
     keep: l => `kept: ${l}`, remove: l => `erased: ${l}`, only: l => `only this was kept: ${l}`,
     missing: l => `I could not find ${l} in the image. Try another word, or use the retouch tools.`,
     unknown: l => `I did not understand ${l}. Try another wording, such as “keep the glasses”.`,
@@ -22,6 +24,7 @@ const T = {
   },
   ar: {
     and: ' و', cut: 'تم حذف الخلفية', kept: 'بقيت الخلفية', big: 'تم التكبير', small: 'الحجم الأصلي', done: 'انتهيت', undone: 'تم التراجع عن آخر خطوة.',
+    black: 'حدود سوداء', white: 'حدود بيضاء', both: 'حدود بيضاء وسوداء', plain: 'بدون حدود', relief: 'حروف بارزة', flat: 'حروف مسطحة', frames: n => `عدد إطارات الصور المعدلة: ${n}`,
     keep: l => `تم الحفاظ على ${l}`, remove: l => `تم مسح ${l}`, only: l => `بقي فقط ${l}`,
     missing: l => `لم أجد ${l} في الصورة. جرّب كلمة أخرى أو استعمل أدوات التصحيح.`,
     unknown: l => `لم أفهم ${l}. جرّب صياغة أخرى، مثل «احتفظ بالنظارات».`,
@@ -34,13 +37,17 @@ const T = {
 const join = (t, words) => { const l = [...new Set(words)].map(t.quote); return l.length < 2 ? l.join('') : l.slice(0, -1).join(t === T.ar ? '، ' : ', ') + t.and + l.at(-1); };
 
 /** @returns {{ text: string, warning: boolean }} */
-export function describe(lang, { wish, report = [], ai, asked, keepBg, followUp, undone, enlarged }) {
+export function describe(lang, { wish, report = [], ai, asked, keepBg, followUp, undone, enlarged, frames = 0, lettered = 0 }) {
   const t = T[lang] || T.fr;
   if (undone) return { text: t.undone, warning: false };
   let tail = '';
   const facts = [], notes = [], found = kind => report.filter(r => r.do === kind && r.found > 0).map(r => r.said), lost = report.filter(r => r.found === 0).map(r => r.said);
   if (!followUp) facts.push(keepBg ? t.kept : t.cut, enlarged ? t.big : t.small);
   else if (wish.aboutBackground) facts.push(keepBg ? t.kept : t.cut);
+  if (!followUp && frames) facts.push(t.frames(frames));
+  const f = wish.finish || {};
+  if ('contour' in f) facts.push(t[f.contour || 'plain']);
+  if (f.relief === false) facts.push(t.flat); else if (f.relief && lettered) facts.push(t.relief);
   for (const kind of ['only', 'keep', 'remove']) if (found(kind).length) facts.push(t[kind](join(t, found(kind))));
   if (report.some(r => r.found < 0)) notes.push(t.weak);
   else if (asked === 'full' && ai !== 'full') notes.push(t.slow);

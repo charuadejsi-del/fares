@@ -230,11 +230,23 @@ export function correct(token) {
  * @returns {{ background: 'remove'|'keep', enlarge: '4k'|'max'|'none', steps: { do: 'remove'|'keep'|'only', what: string, said: string, colour?: string, place?: string }[], fabric: 'black'|'light'|null, width_cm: number|null, unknown: string[], empty: boolean }}
  */
 export function understand(text) {
-  const plain = normalise(text), out = { background: null, enlarge: 'none', steps: [], fabric: null, width_cm: null, unknown: [], undo: false, aboutBackground: false, empty: !plain.trim() };
+  const plain = normalise(text), out = { background: null, enlarge: 'none', steps: [], fabric: null, width_cm: null, unknown: [], undo: false, finish: {}, aboutBackground: false, empty: !plain.trim() };
   if (out.empty) return { ...out, background: 'remove', enlarge: '4k' };
   const cm = plain.match(/(\d+(?:[.,]\d+)?)\s*(?:cm|centim\w*|سم|سنتي\S*)/);
   if (cm) out.width_cm = parseFloat(cm[1].replace(',', '.'));
-  const raw = plain.replace(/(\d+(?:[.,]\d+)?)\s*(?:cm|centim\w*|سم|سنتي\S*)/g, ' ').replace(/\d+\s*(?:dpi|ppp)/g, ' ').split(/[\s'’"«»()]+|(?<=[,;.!?:،؛\n])|(?=[,;.!?:،؛\n])/).filter(Boolean).map(t => t.length < 5 || known(t) ? t : correct(t));
+  // Finition : lue à part, puis retirée de la phrase (« contour noir » n'est pas un objet noir).
+  const no = '(sans|pas de|enleve|enlever|retire|supprime|no|without|remove|بدون|بلا|حيد|احذف)\\s+(les?|la|the|un|une)?\\s*', dark = 'noirs?|noire|black|dark|اسود|كحل|كحلا', pale = 'blancs?|blanche|white|ابيض|بيض';
+  const edge = '(contours?|outlines?|strokes?|bordures?|lisere|كونتور|حدود)(?![a-z\\u0600-\\u06ff])', put = '(ajoute[rz]?|mets?|mettre|fais|faire|avec|add|with|put|زيد|ضيف|اضف|دير|ضع|مع)\\s+(moi\\s+)?(un|une|le|a|an|the|des)?\\s*';
+  let rest = plain; const take = (pattern, apply) => { const m = rest.match(new RegExp(pattern)); if (m) { apply(m); rest = rest.replace(m[0], ' '); } };
+  take(`${no}${edge}`, () => { out.finish.contour = ''; });
+  take(`(${put})?${edge}\\s+(en\\s+)?(${pale})\\s*(et|and|و|\\+)\\s*(${dark})`, () => { out.finish.contour = 'both'; });
+  take(`(${put})?${edge}\\s+(en\\s+)?(${dark})(?![\\u0600-\\u06ffa-z])|(${put})?(${dark})\\s+${edge}`, () => { out.finish.contour = 'black'; });
+  take(`(${put})?${edge}\\s+(en\\s+)?(${pale})(?![\\u0600-\\u06ffa-z])|(${put})?(${pale})\\s+${edge}`, () => { out.finish.contour = 'white'; });
+  take(`${put}${edge}(?!\\s+(nets?|propres?|lisses?|precis|clean|smooth))`, () => { out.finish.contour = 'black'; });
+  take(`${no}(relief|3d|effet 3d)`, () => { out.finish.relief = false; });
+  take('((texte|lettres?|text|letters?|الحروف|الكتابه)\\s+)?(en\\s+|effet\\s+)?(relief|3d|bevel|emboss\\w*|بارز\\S*|ثلاثي الابعاد)', () => { out.finish.relief = true; });
+  take('(finition|finish|style|effet|look)\\s+(pro\\S*|autocollant|sticker)|finition|(تشطيب|فينيسيون)\\s*(احترافي\\S*)?|بشكل احترافي', () => { out.finish = { contour: 'black', relief: true, line: true, ...out.finish }; });
+  const raw = rest.replace(/(\d+(?:[.,]\d+)?)\s*(?:cm|centim\w*|سم|سنتي\S*)/g, ' ').replace(/\d+\s*(?:dpi|ppp)/g, ' ').split(/[\s'’"«»()]+|(?<=[,;.!?:،؛\n])|(?=[,;.!?:،؛\n])/).filter(Boolean).map(t => t.length < 5 || known(t) ? t : correct(t));
 
   // Pour répondre avec les mots de l'utilisateur, tels qu'il les a écrits.
   const written = new Map();
@@ -319,7 +331,7 @@ export function understand(text) {
   if (out.steps.some(s => s.do === 'only')) { out.steps.forEach(s => { if (s.do === 'keep') s.do = 'only'; }); out.background = out.background || 'remove'; }
   out.aboutBackground = !!out.background;
   // Ne citer que des choses à protéger n'a de sens que si le fond s'en va.
-  if (!out.background) out.background = print || (out.steps.length && out.steps.every(s => s.do === 'keep')) || (everything && out.steps.some(s => s.do === 'only')) ? 'remove' : 'keep';
+  if (!out.background) out.background = print || out.finish.contour || (out.steps.length && out.steps.every(s => s.do === 'keep')) || (everything && out.steps.some(s => s.do === 'only')) ? 'remove' : 'keep';
   out.steps = out.steps.filter((s, i) => !out.steps.some((o, j) => j > i && o.what === s.what && o.do === s.do && (o.colour || !s.colour) && (o.place || !s.place)));
   if (print && out.enlarge === 'none') out.enlarge = '4k';
   return out;

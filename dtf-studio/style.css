@@ -39,6 +39,8 @@ button,.button{cursor:pointer;text-align:center}
 button:hover:not(:disabled),.button:hover{border-color:var(--quiet)}
 button:disabled{cursor:default;opacity:.5}
 section>button,details>button{width:100%}
+.check{display:flex;align-items:center;gap:10px;min-height:40px;cursor:pointer}
+.check input{width:20px;height:20px;accent-color:var(--ink)}
 input[type=number]{width:96px;text-align:right}
 .primary{background:var(--ink);color:var(--ink-text);border-color:var(--ink);font-weight:650}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}

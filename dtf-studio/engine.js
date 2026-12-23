@@ -161,12 +161,15 @@ function darkLeftovers(an, wideLabels, removed, ai) {
   const { w, h, bright } = an, n = w * h, u = Math.sqrt(n) / 1000, rest = new Uint8Array(n);
   for (let i = 0; i < n; i++) rest[i] = bright[i] <= 46 && !removed[wideLabels[i]] ? 1 : 0;
   const c = solidZones(rest, w, h, distanceIn(rest, w, h, 1), 1.7 * u), m = c.count + 1, { labels } = c;
-  const body = new Int32Array(m), seen = new Float64Array(m), p = ai && aiAt(ai, w, h);
+  const body = new Int32Array(m), seen = new Float64Array(m), glow = new Float64Array(m), p = ai && aiAt(ai, w, h);
   for (let i = 0; i < n; i++) rest[i] = labels[i] && bright[i] >= 14 ? 1 : 0;
   const d = distanceIn(rest, w, h, 1), limit = 2.5 * u * 3;
-  for (let i = 0; i < n; i++) if (labels[i]) { if (d[i] >= limit) body[labels[i]]++; if (p) seen[labels[i]] += p(i); }
+  for (let i = 0; i < n; i++) if (labels[i]) { if (d[i] >= limit) body[labels[i]]++; if (p) seen[labels[i]] += p(i); glow[labels[i]] += bright[i]; }
   const open = new Uint8Array(m);
-  for (let l = 1; l < m; l++) open[l] = body[l] < 6 * u * u && !(p && seen[l] / c.area[l] > 0.6) ? 1 : 0;
+  for (let l = 1; l < m; l++) {
+    const s = p ? seen[l] / c.area[l] : 0;
+    open[l] = (body[l] < 6 * u * u && s <= 0.6) || (ai?.exact && s < 0.2 && glow[l] / c.area[l] < 24) ? 1 : 0;
+  }
   return { labels, open };
 }
 
@@ -243,9 +246,10 @@ export function aiIsReliable(ai) {
 /**
  * Premier détourage : zones trouvées, avec leur décision remove (retirée) et doubt (à faire confirmer).
  * En cas d'hésitation on garde, et on le signale. Voir buildMask pour obtenir le masque.
+ * frames : cadres photo (pixels de la source), gardés entiers et bien droits.
  * ai : carte des objets (0..1) ; ground : carte du fond, si le modèle l'a reconnu.
  */
-export function segment(an, bg, tolerance, { source = null, ai = null, ground = null } = {}) {
+export function segment(an, bg, tolerance, { source = null, ai = null, ground = null, frames = [] } = {}) {
   const { w, h, dist, R, G, B } = an, n = w * h, u = Math.sqrt(n) / 1000;
   if (bg.type === 'photo') {
     const fixed = new Uint8Array(n).fill(1);
@@ -311,6 +315,7 @@ export function segment(an, bg, tolerance, { source = null, ai = null, ground = 
       const q = score(z);
       if (exact && seen > 0.75) z.remove = false; // dans un objet reconnu : on n'y touche pas
       else if (exact && floor && floor[z.id] > 0.8 && seen < 0.2 && !outlined) z.remove = true;
+      else if (exact && bg.type === 'noir' && !outlined && seen < 0.2 && z.radius >= 4.5 && z.soft > 0.6 && z.gloom < 0.2) { z.remove = true; z.doubt = q < 1.3; } // vide d'une grosse lettre
       else if (outlined) z.remove = false; // logo évidé : l'intérieur fait partie du dessin
       else if (bg.type === 'noir') {
         const inDarkObject = z.gloom > 0.45 && !(seen >= 0 && seen < 0.5); // panneau noir d'une chaussure, creux d'un vêtement
@@ -337,6 +342,10 @@ export function segment(an, bg, tolerance, { source = null, ai = null, ground = 
     const back = distanceIn(core, w, h, 0), reach = exact ? Math.round(2 * u * 3) : r + 3;
     for (let i = 0; i < n; i++) body[i] = body[i] && (back[i] <= reach || d[i] >= r) ? 1 : 0;
     seg.rescue = body;
+  }
+  if (frames.length && source) {
+    seg.rescue = seg.rescue || new Uint8Array(n);
+    for (const f of frames) for (let y = Math.round(f.y0 * h / source.h), Y = Math.round((f.y1 + 1) * h / source.h); y < Y; y++) seg.rescue.fill(1, y * w + Math.round(f.x0 * w / source.w), y * w + Math.round((f.x1 + 1) * w / source.w));
   }
   return seg;
 }
@@ -369,12 +378,12 @@ export function solidZones(like, w, h, depth, gap) {
 /**
  * Mesure chaque zone enfermée ressemblant au fond. Unité u = 1/1000 de la taille moyenne de l'image.
  * radius : plus grand cercle inscrit · thin : part du contour qui n'est qu'un trait fin (logo évidé)
- * spread : variété des couleurs autour · gloom : part de matière sombre autour · pure : part strictement identique au fond dans la source.
+ * spread : variété des couleurs autour · gloom : part de matière sombre autour · pure : part strictement identique au fond dans la source · soft : à la compression JPEG près.
  */
 export function describeZones(an, bg, c, depth, source) {
   const { w, h, R, G, B, dist, bright } = an, n = w * h, m = c.count + 1, u = Math.sqrt(n) / 1000, { labels } = c;
   const zone = Array.from({ length: m }, (_, id) => ({ id, area: c.area[id], border: !!c.border[id], x: 0, y: 0, x0: w, y0: h, x1: 0, y1: 0, radius: 0, thin: 0, spread: 0, gloom: 0, pure: 0 }));
-  const core = new Int32Array(m), same = new Int32Array(m), minCore = Math.min(250, 5 * u);
+  const core = new Int32Array(m), same = new Int32Array(m), close = new Int32Array(m), minCore = Math.min(250, 5 * u);
   const ca = bg.a, cb = bg.b;
   for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
     const l = labels[i];
@@ -386,6 +395,7 @@ export function describeZones(an, bg, c, depth, source) {
       const p = ((y * source.h / h | 0) * source.w + (x * source.w / w | 0)) * 4, d = source.data;
       core[l]++;
       if (Math.abs(d[p] - ca[0]) + Math.abs(d[p + 1] - ca[1]) + Math.abs(d[p + 2] - ca[2]) <= 3 || Math.abs(d[p] - cb[0]) + Math.abs(d[p + 1] - cb[1]) + Math.abs(d[p + 2] - cb[2]) <= 3) same[l]++;
+      if (Math.max(Math.abs(d[p] - ca[0]), Math.abs(d[p + 1] - ca[1]), Math.abs(d[p + 2] - ca[2])) <= 10) close[l]++;
     }
   }
   // Chaque zone s'étend dans le dessin ; deux fronts qui se rencontrent vite = trait fin entre eux.
@@ -418,7 +428,7 @@ export function describeZones(an, bg, c, depth, source) {
   }
   for (let l = 1; l < m; l++) {
     const z = zone[l], q = l * 7, k = acc[q] || 1;
-    z.radius = z.radius / 3 / u; z.thin = Math.min(1, meet[l] / 2 / Math.max(1, perim[l])); z.pure = core[l] ? same[l] / core[l] : 0;
+    z.radius = z.radius / 3 / u; z.thin = Math.min(1, meet[l] / 2 / Math.max(1, perim[l])); z.pure = core[l] ? same[l] / core[l] : 0; z.soft = core[l] ? close[l] / core[l] : 0;
     let v = 0; for (let e = 1; e < 4; e++) v += acc[q + 3 + e] / k - (acc[q + e] / k) ** 2;
     z.spread = Math.sqrt(Math.max(0, v)); z.gloom = gloom[l] / k; z.share = z.area / n * 1000;
   }

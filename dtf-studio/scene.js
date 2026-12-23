@@ -6,7 +6,7 @@ const sigmoid = Float32Array.from({ length: 256 }, (_, i) => 1 / (1 + Math.exp(-
 export const probability = v => sigmoid[v & 255];
 
 /** Mots qui désignent la planche entière : inutiles pour séparer un objet du fond. */
-const WHOLE = new Set(['background', 'illustration', 'photo', 'picture', 'image', 'poster', 'collage', 'design', 'graphic', 'artwork', 'drawing', 'text', 'word', 'lettering', 'title', 'logo']); // logo : le masque comble les vides entre les lettres
+const WHOLE = new Set(['background', 'illustration', 'photo', 'picture', 'image', 'poster', 'collage', 'design', 'graphic', 'artwork', 'drawing', 'text', 'word', 'lettering', 'caption', 'number', 'title', 'logo']); // logo : le masque comble les vides entre les lettres
 
 /** Part du cadre de l'image couverte par un masque : proche de 1 = l'objet englobe tout, fond compris. */
 function frameShare(mask, n) {
@@ -234,4 +234,16 @@ export function plan(scene, steps, { source, photo = false, front = null }) {
     if (order.spared) report.forEach(r => { if (r.do === 'remove' && flat(r)) r.spared = order.spared; });
   }
   return { ai, ground, order, report };
+}
+
+/** Un cadre photo compte comme un objet : rien n'y est pris pour du fond. */
+export function addFrames(ai, frames) {
+  if (ai) for (const f of frames) for (let y = f.y0; y <= f.y1; y++) ai.data.fill(1, y * ai.w + f.x0, y * ai.w + f.x1 + 1);
+  return ai;
+}
+
+/** Écussons et logos, à laisser à plat ; un chiffre ou un mot pris pour un logo n'en est pas un. */
+export function emblems(scene) {
+  const text = scene.items.filter(o => ['number', 'lettering', 'caption'].includes(o.word) && o.score > 0.4);
+  return scene.items.filter(o => (o.word === 'shield' || o.word === 'logo') && o.score > 0.4 && !text.some(t => overlap(o.mask, t.mask) > 0.6));
 }

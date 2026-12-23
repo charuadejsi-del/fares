@@ -105,9 +105,22 @@ async function open(f) {
 }
 const say = on => { $('ask').placeholder = on ? 'Une correction ? Ex. : enlève aussi le logo, remets le chapeau' : 'Ex. : enlève le fond, touche pas aux lunettes noires, 4K'; $('go').textContent = on ? 'Envoyer' : 'Lancer'; };
 
+/** Finition : gardée d'une image à l'autre, et d'une visite à l'autre. */
+const FINISH = ['contour', 'mm', 'line', 'relief'];
+const look = () => ({ contour: $('contour').value, mm: +$('mm').value, line: $('line').checked, relief: $('relief').checked });
+function showLook(l) {
+  for (const id of FINISH) if (l[id] !== undefined) $(id)[id === 'line' || id === 'relief' ? 'checked' : 'value'] = l[id];
+  $('mmRow').hidden = !$('contour').value; $('mmOut').textContent = `${(+$('mm').value).toLocaleString('fr')} mm`;
+  try { localStorage.setItem('finition', JSON.stringify(look())); } catch { /* navigation privée */ }
+}
+try { showLook(JSON.parse(localStorage.getItem('finition')) || {}); } catch { /* rien d'enregistré */ }
+for (const id of FINISH) $(id).onchange = () => { showLook({}); if (ready) ask('finish', { finish: look() }); };
+$('mm').oninput = () => { $('mmOut').textContent = `${(+$('mm').value).toLocaleString('fr')} mm`; };
+
 /** Ce que la phrase dit des réglages est appliqué aux réglages : l'écran montre toujours l'état réel. */
 function applyWish(wish) {
   if (wish.enlarge === 'max') $('side').value = '6144'; else if (wish.enlarge === '4k' && $('side').value === '3000') $('side').value = '4320';
+  showLook(wish.finish);
   if (wish.fabric) { $('cloth').value = wish.fabric === 'black' ? '1' : '0'; clothView(); }
 }
 function send() {
@@ -121,7 +134,7 @@ function send() {
   if (!text) return;
   if (!wish.undo) demands.push(text); else demands.pop();
   if ($('cloth').value !== cloth) applySettings();
-  ask('order', { text });
+  ask('order', { text, finish: look() });
 }
 let wantedCm = 0, sourceWidth = 0;
 async function process() {
@@ -131,7 +144,7 @@ async function process() {
   if (big * 4 < side) toast(`Petite image (${bitmap.width} × ${bitmap.height} px) : elle sera agrandie quatre fois au maximum.`);
   ready = false; sourceWidth = bitmap.width;
   if ($('smart').value === 'full') navigator.storage?.persist?.().catch(() => {}); // évite que le navigateur n'efface l'IA téléchargée
-  ask('load', { bitmap, side, ai: $('ai').value === '1', smart: $('smart').value, blackCloth: $('cloth').value === '1', text: demands.join('. ') }, [bitmap]);
+  ask('load', { bitmap, side, ai: $('ai').value === '1', smart: $('smart').value, blackCloth: $('cloth').value === '1', finish: look(), text: demands.join('. ') }, [bitmap]);
 }
 
 function printSize() {
@@ -156,7 +169,7 @@ worker.onmessage = ({ data: d }) => {
     ready = true; say(true);
     $('tol').value = d.tolerance; $('tolOut').textContent = d.tolerance;
     fixedBg = d.bg === 'transparent' || d.bg === 'photo';
-    $('bgType').textContent = 'Fond d’origine : ' + { damier: 'damier détecté', noir: 'noir détecté', uni: 'uni détecté', couleur: 'couleur unie détectée', photo: 'décor réel détecté', transparent: 'déjà transparent' }[d.bg];
+    $('bgType').textContent = 'Fond d’origine : ' + { damier: 'damier détecté', noir: 'noir détecté', uni: 'uni détecté', couleur: 'couleur unie détectée', photo: 'décor réel détecté', transparent: 'déjà transparent' }[d.bg] + `. Analyse : ${d.engine}.`;
     doubts = d.doubts.zones; doubtMap = d.doubts.map;
     if (first || current >= doubts.length) current = -1;
     setBusy(false); $('undo').disabled = !d.canUndo; printSize(); paintDoubts(); draw();
