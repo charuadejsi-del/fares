@@ -420,7 +420,7 @@ export function segment(an, bg, tolerance, { source = null, ai = null, ground = 
     let own = 0, wide = 0; for (const z of zones) if (z.id && z.border) { own += z.pure * z.area; wide += z.area; }
     const clean = own > wide * 0.5; // le fond extérieur a un noir bien à lui
     if (bg.type === 'noir') motifs(zones, u, plates?.zones);
-    if (bg.type === 'noir' && clean && exact) bands(zones, u);
+    if (bg.type === 'noir' && clean) bands(zones, u);
     const word = plates ? wordLetters(plates.zones) : new Set();
     for (const z of zones) {
       if (z.border) { z.remove = true; continue; }
@@ -495,6 +495,21 @@ export function segment(an, bg, tolerance, { source = null, ai = null, ground = 
       const all = zones.map(z => !z.id || z.border || !z.remove || !kept[z.id] ? 0 : kept[z.id] > z.area * 0.3 ? 1 : 2);
       for (let i = 0; i < n; i++) { const a = all[labels[i]]; if (a) body[i] = a === 1 ? 1 : 0; }
     }
+    seg.rescue = body;
+  }
+  // IA légère : son contour est trop flou pour être suivi partout, mais là où elle est sûre de voir un objet, une ombre qui n'est pas
+  // exactement le noir du fond appartient à cet objet (carrosserie, visage, tissu).
+  if (ai && !exact && bg.type === 'noir') {
+    const mask = buildMask(seg, w, h), p = aiAt(ai, w, h), tone = new Uint8Array(n), r = Math.max(2, Math.round(3 * u));
+    for (let i = 0; i < n; i++) tone[i] = Math.min(255, dist[i] * 20);
+    boxBlur(tone, w, h, r, 1);
+    const body = seg.rescue || new Uint8Array(n), more = new Uint8Array(n);
+    for (let i = 0; i < n; i++) more[i] = !mask[i] && p(i) > 0.9 && tone[i] >= 40 ? 1 : 0;
+    // Refermé (sans piqûres), puis débarrassé des filets minces : une ombre d'objet a une vraie surface.
+    const swell = (m, v, k) => { const d = distanceIn(m, w, h, v), o = new Uint8Array(n); for (let i = 0; i < n; i++) o[i] = v ? (d[i] > k * 3 ? 1 : 0) : (d[i] <= k * 3 ? 1 : 0); return o; };
+    let solid = swell(swell(more, 0, 4 * u), 1, 4 * u); solid = swell(swell(solid, 1, 2.5 * u), 0, 2.5 * u);
+    const c = components(solid, w, h, 1);
+    for (let i = 0; i < n; i++) if (solid[i] && !mask[i] && p(i) > 0.8 && c.area[c.labels[i]] > 200 * u * u) body[i] = 1;
     seg.rescue = body;
   }
   if (exact && rgba && bg.type === 'noir') {
@@ -804,18 +819,20 @@ export function refine(rgba, an, bg, base, locks, tolerance, k, { smooth = 1, ai
 
 const CRC = (() => { const t = new Uint32Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let j = 0; j < 8; j++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[i] = c >>> 0; } return t; })();
 
-/** Inscrit la résolution d'impression (bloc pHYs) dans un PNG. */
+/** Inscrit dans un PNG la résolution d'impression (pHYs) et le profil de couleur standard (sRGB). */
 export function setPngDpi(png, dpi) {
-  const ppm = Math.round(dpi / 0.0254), chunk = new Uint8Array(21), v = new DataView(chunk.buffer);
-  v.setUint32(0, 9); chunk.set([112, 72, 89, 115], 4); v.setUint32(8, ppm); v.setUint32(12, ppm); chunk[16] = 1;
-  let c = 0xFFFFFFFF;
-  for (let i = 4; i < 17; i++) c = CRC[(c ^ chunk[i]) & 255] ^ (c >>> 8);
-  v.setUint32(17, (c ^ 0xFFFFFFFF) >>> 0);
-  const parts = [png.subarray(0, 33), chunk];
-  const dv = new DataView(png.buffer, png.byteOffset, png.byteLength);
-  for (let p = 33; p < png.length;) { // recopie sans un éventuel pHYs existant
-    const len = dv.getUint32(p) + 12, isPhys = png[p + 4] === 112 && png[p + 5] === 72 && png[p + 6] === 89 && png[p + 7] === 115;
-    if (!isPhys) parts.push(png.subarray(p, p + len));
+  const chunk = (type, data) => {
+    const c = new Uint8Array(data.length + 12), v = new DataView(c.buffer); let s = 0xFFFFFFFF;
+    v.setUint32(0, data.length); c.set([...type].map(k => k.charCodeAt(0)), 4); c.set(data, 8);
+    for (let i = 4; i < c.length - 4; i++) s = CRC[(s ^ c[i]) & 255] ^ (s >>> 8);
+    v.setUint32(c.length - 4, (s ^ 0xFFFFFFFF) >>> 0);
+    return c;
+  };
+  const size = new Uint8Array(9), v = new DataView(size.buffer), ppm = Math.round(dpi / 0.0254); v.setUint32(0, ppm); v.setUint32(4, ppm); size[8] = 1;
+  const parts = [png.subarray(0, 33), chunk('sRGB', new Uint8Array(1)), chunk('pHYs', size)], dv = new DataView(png.buffer, png.byteOffset, png.byteLength);
+  for (let p = 33; p < png.length;) { // recopie, sans doublon ni profil contraire
+    const len = dv.getUint32(p) + 12, type = String.fromCharCode(...png.subarray(p + 4, p + 8));
+    if (!['pHYs', 'sRGB', 'gAMA', 'cHRM', 'iCCP'].includes(type)) parts.push(png.subarray(p, p + len));
     p += len;
   }
   const res = new Uint8Array(parts.reduce((s, a) => s + a.length, 0));

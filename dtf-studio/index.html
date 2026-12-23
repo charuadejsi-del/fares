@@ -41,6 +41,11 @@
     <p id="answer" role="status" dir="auto" hidden></p>
   </form>
 
+  <section id="modes">
+    <label class="row" for="mode"><strong>Mode de qualité</strong>
+      <select id="mode"><option value="faithful">Fidèle à l’original</option><option value="clean">DTF propre</option><option value="pro">DTF 4K Pro</option><option value="premium" selected>Premium 4K</option><option value="custom" hidden>Personnalisé</option></select></label>
+    <p id="modeHint" class="quiet"></p>
+  </section>
   <fieldset id="tools" disabled>
     <section>
       <label class="row">Textile à imprimer
@@ -51,6 +56,8 @@
     <section>
       <h2>Finition</h2>
       <label class="check"><input id="vivid" type="checkbox" checked> Couleurs vives pour l’impression</label>
+      <label class="row" id="powerRow">Intensité des couleurs <output id="powerOut">100 %</output><input id="power" type="range" min="10" max="100" step="5" value="100"></label>
+      <label class="row">Textures et reflets <output id="clarityOut">50 %</output><input id="clarity" type="range" min="0" max="100" step="5" value="50"></label>
       <label class="row">Contour ajouté
         <select id="contour"><option value="">Aucun</option><option value="black" selected>Noir</option><option value="white">Blanc</option><option value="both">Blanc puis noir</option></select></label>
       <label class="row" id="mmRow">Épaisseur <output id="mmOut">1,25 mm</output><input id="mm" type="range" min="0.5" max="5" step="0.25" value="1.25"></label>
@@ -59,6 +66,19 @@
       <label class="check"><input id="signature" type="checkbox" checked> Signature en blanc</label>
       <label class="check"><input id="stripWhite" type="checkbox"> Enlever le contour blanc des écritures</label>
       <label class="check"><input id="stripBlack" type="checkbox"> Enlever le contour noir des écritures</label>
+    </section>
+    <section>
+      <h2>Nettoyage pour l’impression</h2>
+      <label class="row">Autour du dessin
+        <select id="level"><option value="">Tout garder</option><option value="residue">Retirer les restes</option><option value="strong" selected>Retirer aussi les débris</option></select></label>
+      <label class="row" id="speckRow">Plus petite particule gardée <output id="speckOut">0,5 mm</output><input id="speck" type="range" min="0.1" max="1.5" step="0.1" value="0.5"></label>
+      <label class="row">Pixels semi-transparents
+        <select id="edges"><option value="natural">Tels quels</option><option value="clean" selected>Nettoyés</option><option value="solid">Aucun, bords nets</option></select></label>
+      <label class="check"><input id="showSemi" type="checkbox"> Montrer les pixels semi-transparents</label>
+    </section>
+    <section id="quality" hidden>
+      <h2>Contrôle qualité</h2>
+      <ul id="checks"></ul>
     </section>
     <section id="review" hidden>
       <h2>À vérifier <span id="reviewCount" class="quiet"></span></h2>
@@ -87,7 +107,10 @@
         <label title="Gris chiné"><input type="radio" name="bg" value="#a9abb0"><span style="background:#a9abb0"></span></label>
         <label title="Rouge"><input type="radio" name="bg" value="#a81f2b"><span style="background:#a81f2b"></span></label>
         <label title="Vert de contrôle"><input type="radio" name="bg" value="#00ff78"><span style="background:#00ff78"></span></label>
+        <label title="Coton clair"><input type="radio" name="bg" value="light"><span class="cotton light"></span></label>
+        <label title="Coton foncé"><input type="radio" name="bg" value="dark"><span class="cotton dark"></span></label>
       </div>
+      <div class="zooms" role="group" aria-label="Zoom"><button type="button" data-zoom="0">Entier</button><button type="button" data-zoom="1">100 %</button><button type="button" data-zoom="2">200 %</button><button type="button" data-zoom="4">400 %</button></div>
     </section>
     <section>
       <h2>Impression, 300 DPI</h2>
@@ -101,9 +124,9 @@
     <label class="row">Intelligence
       <select id="smart"><option value="full" selected>Complète (380 Mo, une fois)</option><option value="light">Légère</option><option value="">Aucune</option></select></label>
     <label class="row">Taille finale
-      <select id="side"><option value="4320" selected>4K (4320 px)</option><option value="6144">Maximum (6144 px)</option><option value="3000">Léger (3000 px)</option></select></label>
+      <select id="side"><option value="0">Taille d’origine</option><option value="3000">Léger (3000 px)</option><option value="4320" selected>4K (4320 px)</option><option value="6144">Maximum (6144 px)</option></select></label>
     <label class="row">Agrandissement
-      <select id="ai"><option value="1" selected>IA, plus net</option><option value="0">Rapide</option></select></label>
+      <select id="ai"><option value="1" selected>IA, détails restaurés</option><option value="0">Simple redimensionnement</option></select></label>
     <label class="row needs">Tolérance du fond <output id="tolOut"></output><input id="tol" type="range" min="2" max="80"></label>
     <label class="row needs">Lissage du contour <output id="smoothOut">1</output><input id="smooth" type="range" min="0" max="4" value="1"></label>
     <button id="redo" type="button" disabled>Relancer avec ces réglages</button>

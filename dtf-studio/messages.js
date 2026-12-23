@@ -1,6 +1,7 @@
 /** Réponses du logiciel, dans la langue de la demande. */
 const T = {
   fr: {
+    modes: { faithful: 'mode Fidèle à l’original', clean: 'mode DTF propre', pro: 'mode DTF 4K Pro', premium: 'mode Premium 4K' }, classic: 'L’IA d’agrandissement n’a pas fonctionné : l’image est seulement redimensionnée, aucun détail n’a été restauré.',
     vivid: 'couleurs vives', dull: 'couleurs d’origine', signed: 'signature en blanc', signAs: 'signature d’origine', inkWhite: 'contour blanc des écritures enlevé', inkBlack: 'contour noir des écritures enlevé', noSign: 'Je n’ai pas trouvé de signature à mettre en blanc.', signWeak: 'Pour reconnaître la signature, il faut l’IA complète.', noWhite: 'Je n’ai pas trouvé de contour blanc autour des écritures.', noBlack: 'Je n’ai pas trouvé de contour noir autour des écritures.',
     and: ' et ', cut: 'fond retiré', kept: 'fond conservé', big: 'agrandi', small: 'taille d’origine', done: 'C’est fait', undone: 'Dernière action annulée.',
     pro: 'finition pro ajoutée', black: 'contour noir', white: 'contour blanc', both: 'contour blanc et noir', plain: 'sans contour', relief: 'lettres en relief', flat: 'lettres à plat', frames: n => `${n} cadre${n > 1 ? 's' : ''} photo redressé${n > 1 ? 's' : ''}`,
@@ -13,6 +14,7 @@ const T = {
     bg: 'Le fond est conservé, car vous n’avez pas demandé de le retirer.', nothing: 'Je n’ai rien trouvé à faire dans cette phrase.', quote: w => `« ${w} »`,
   },
   en: {
+    modes: { faithful: 'Original Fidelity mode', clean: 'DTF Clean mode', pro: 'DTF 4K Pro mode', premium: 'Premium 4K mode' }, classic: 'The enlarging AI did not work: the image was only resized, no detail was restored.',
     vivid: 'vivid colours', dull: 'original colours', signed: 'signature in white', signAs: 'original signature', inkWhite: 'white outline of the lettering removed', inkBlack: 'black outline of the lettering removed', noSign: 'I found no signature to turn white.', signWeak: 'The full AI is needed to recognise the signature.', noWhite: 'I found no white outline around the lettering.', noBlack: 'I found no black outline around the lettering.',
     and: ' and ', cut: 'background removed', kept: 'background kept', big: 'enlarged', small: 'original size', done: 'Done', undone: 'Last action undone.',
     pro: 'pro finish added', black: 'black outline', white: 'white outline', both: 'white and black outline', plain: 'no outline', relief: 'raised letters', flat: 'flat letters', frames: n => `${n} photo frame${n > 1 ? 's' : ''} straightened`,
@@ -25,6 +27,7 @@ const T = {
     bg: 'The background was kept because you did not ask to remove it.', nothing: 'I found nothing to do in this sentence.', quote: w => `“${w}”`,
   },
   ar: {
+    modes: { faithful: 'وضع الوفاء للأصل', clean: 'وضع DTF النظيف', pro: 'وضع DTF 4K الاحترافي', premium: 'وضع 4K الممتاز' }, classic: 'لم يعمل ذكاء التكبير: تم تغيير الحجم فقط ولم يتم ترميم أي تفصيل.',
     vivid: 'ألوان زاهية', dull: 'الألوان الأصلية', signed: 'التوقيع بالأبيض', signAs: 'التوقيع الأصلي', inkWhite: 'تمت إزالة الحدود البيضاء للكتابة', inkBlack: 'تمت إزالة الحدود السوداء للكتابة', noSign: 'لم أجد توقيعًا لأجعله أبيض.', signWeak: 'التعرف على التوقيع يحتاج إلى الذكاء الكامل.', noWhite: 'لم أجد حدودًا بيضاء حول الكتابة.', noBlack: 'لم أجد حدودًا سوداء حول الكتابة.',
     and: ' و', cut: 'تم حذف الخلفية', kept: 'بقيت الخلفية', big: 'تم التكبير', small: 'الحجم الأصلي', done: 'انتهيت', undone: 'تم التراجع عن آخر خطوة.',
     pro: 'تمت إضافة اللمسة الاحترافية', black: 'حدود سوداء', white: 'حدود بيضاء', both: 'حدود بيضاء وسوداء', plain: 'بدون حدود', relief: 'حروف بارزة', flat: 'حروف مسطحة', frames: n => `عدد إطارات الصور المعدلة: ${n}`,
@@ -40,7 +43,7 @@ const T = {
 const join = (t, words) => { const l = [...new Set(words)].map(t.quote); return l.length < 2 ? l.join('') : l.slice(0, -1).join(t === T.ar ? '، ' : ', ') + t.and + l.at(-1); };
 
 /** @returns {{ text: string, warning: boolean }} */
-export function describe(lang, { wish, report = [], ai, asked, keepBg, followUp, undone, enlarged, frames = 0, lettered = 0, dressed = false, signed = 0, white = 0, black = 0 }) {
+export function describe(lang, { wish, report = [], ai, asked, keepBg, followUp, undone, enlarged, frames = 0, lettered = 0, dressed = false, signed = 0, white = 0, black = 0, failed = false }) {
   const t = T[lang] || T.fr;
   if (undone) return { text: t.undone, warning: false };
   let tail = '';
@@ -49,6 +52,8 @@ export function describe(lang, { wish, report = [], ai, asked, keepBg, followUp,
   else if (wish.aboutBackground) facts.push(keepBg ? t.kept : t.cut);
   if (!followUp && frames) facts.push(t.frames(frames));
   const f = wish.finish || {};
+  if (wish.mode) facts.push(t.modes[wish.mode]);
+  if (failed) notes.push(t.classic);
   if ('contour' in f) facts.push(t[f.contour || 'plain']);
   else if (!followUp && dressed) facts.push(t.pro);
   if (f.relief === false) facts.push(t.flat); else if (f.relief && lettered) facts.push(t.relief);

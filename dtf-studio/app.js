@@ -1,5 +1,6 @@
 import { understand, language } from './intent.js';
 import { describe } from './messages.js';
+import { MODES } from './modes.js';
 
 const $ = id => document.getElementById(id);
 const view = $('view'), ctx = view.getContext('2d'), stage = $('stage');
@@ -20,6 +21,14 @@ const textile = () => document.querySelector('input[name=bg]:checked').value;
 
 const pattern = (() => { const c = document.createElement('canvas'); c.width = c.height = 20; const x = c.getContext('2d'); x.fillStyle = '#8b8f98'; x.fillRect(0, 0, 20, 20); x.fillStyle = '#7b7f88'; x.fillRect(0, 0, 10, 10); x.fillRect(10, 10, 10, 10); return ctx.createPattern(c, 'repeat'); })();
 
+/** Coton simulé : la trame du tissu, claire ou foncée. */
+const cotton = Object.fromEntries([['light', '#ece8df'], ['dark', '#26282d']].map(([k, tint]) => {
+  const c = document.createElement('canvas'), n = c.width = c.height = 48, x = c.getContext('2d'); x.fillStyle = tint; x.fillRect(0, 0, n, n);
+  for (let i = 0; i < n; i += 3) for (let j = 0; j < n; j += 3) { const v = ((i * 7 + j * 13) % 11) / 11; x.fillStyle = (i / 3 + j / 3) % 2 ? `rgba(0,0,0,${0.05 + v * 0.07})` : `rgba(255,255,255,${0.02 + v * 0.05})`; x.fillRect(i, j, (i / 3 + j / 3) % 2 ? 3 : 2, 2); }
+  return [k, ctx.createPattern(c, 'repeat')];
+}));
+let semi = null; // calque des pixels semi-transparents
+
 function draw() {
   const r = devicePixelRatio || 1, W = Math.round(stage.clientWidth * r), H = Math.round(stage.clientHeight * r);
   if (view.width !== W || view.height !== H) { view.width = W; view.height = H; }
@@ -27,10 +36,11 @@ function draw() {
   ctx.clearRect(0, 0, W, H);
   if (!img) return;
   const w = img.width * zoom, h = img.height * zoom;
-  ctx.fillStyle = textile() === 'grid' ? pattern : textile();
+  ctx.fillStyle = textile() === 'grid' ? pattern : cotton[textile()] || textile();
   ctx.fillRect(ox, oy, w, h);
   ctx.imageSmoothingEnabled = zoom < 2; ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(showOriginal ? original : img, ox, oy, w, h);
+  if (semi && $('showSemi').checked && !showOriginal) { ctx.imageSmoothingEnabled = true; ctx.drawImage(semi, ox, oy, w, h); }
   if (layer && current >= 0 && !showOriginal) {
     ctx.imageSmoothingEnabled = true; ctx.globalAlpha = 0.75; ctx.drawImage(layer, ox, oy, w, h); ctx.globalAlpha = 1;
   }
@@ -100,44 +110,71 @@ async function open(f) {
   let bitmap;
   try { bitmap = await createImageBitmap(f); } catch { return toast('Ce fichier ne peut pas être lu. Choisissez une image PNG, JPG ou WebP.'); }
   file = f; ready = false; demands = []; img = original = bitmap; doubts = []; current = -1; layer = null; $('review').hidden = true; $('answer').hidden = true; $('drop').hidden = true;
-  signAll = false; showLook(PRO); setBusy(false); fit(); draw(); say(false);
+  signAll = false; semi = null; $('quality').hidden = true; if ($('mode').value !== 'custom') setMode($('mode').value); setBusy(false); fit(); draw(); say(false);
   if ($('ask').value.trim()) send(); else if (!matchMedia('(pointer: coarse)').matches) $('ask').focus();
 }
 const say = on => { $('ask').placeholder = on ? 'Une correction ? Ex. : enlève aussi le logo, remets le chapeau' : 'Ex. : enlève le fond, touche pas aux lunettes noires, 4K'; $('go').textContent = on ? 'Envoyer' : 'Lancer'; };
 
-/** Finition pro appliquée d'office à chaque nouvelle image ; seule l'épaisseur choisie est mémorisée. */
-const PRO = { contour: 'black', line: true, relief: true, signature: true, stripWhite: false, stripBlack: false, vivid: true };
-const FINISH = ['contour', 'mm', 'line', 'relief', 'signature', 'stripWhite', 'stripBlack', 'vivid'], TICK = FINISH.slice(2);
+/** Un mode n'est qu'un jeu de réglages : il les pose tous, puis chacun reste modifiable (le mode devient alors « Personnalisé »). */
+const HINT = {
+  faithful: 'Fond retiré, rien d’autre : taille et couleurs d’origine.',
+  clean: 'Fond et restes retirés, contours nets. Taille et couleurs d’origine.',
+  pro: '4K par IA, textes et logos fidèles, couleurs légèrement renforcées. Sans contour ajouté.',
+  premium: '4K par IA, couleurs, textures et reflets renforcés, lettres en relief. Contour selon votre choix ci-dessous.',
+  custom: 'Vos propres réglages.',
+};
+const TICK = ['line', 'relief', 'signature', 'stripWhite', 'stripBlack', 'vivid'], VALUE = ['contour', 'mm', 'level', 'edges', 'speck', 'power', 'clarity'], FINISH = [...VALUE, ...TICK];
+const memory = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* navigation privée */ } } };
 let signAll = false; // une signature d'une seule couleur n'est blanchie que sur demande
-const look = () => ({ contour: $('contour').value, mm: +$('mm').value, ...Object.fromEntries(TICK.map(id => [id, $(id).checked])), signature: $('signature').checked ? signAll ? 'all' : 'auto' : '' });
+const look = () => ({ ...Object.fromEntries(VALUE.map(id => [id, id === 'contour' || id === 'level' || id === 'edges' ? $(id).value : +$(id).value])), ...Object.fromEntries(TICK.map(id => [id, $(id).checked])), signature: $('signature').checked ? signAll ? 'all' : 'auto' : '' });
+const fr = v => (+v).toLocaleString('fr');
 function showLook(l) {
   for (const id of FINISH) if (l[id] !== undefined) $(id)[TICK.includes(id) ? 'checked' : 'value'] = l[id];
-  $('mmRow').hidden = !$('contour').value; $('mmOut').textContent = `${(+$('mm').value).toLocaleString('fr')} mm`;
-  try { localStorage.setItem('contour-mm', $('mm').value); } catch { /* navigation privée */ }
+  $('mmRow').hidden = !$('contour').value; $('powerRow').hidden = !$('vivid').checked; $('speckRow').hidden = !$('level').value;
+  $('mmOut').textContent = `${fr($('mm').value)} mm`; $('speckOut').textContent = `${fr($('speck').value)} mm`; $('powerOut').textContent = `${$('power').value} %`; $('clarityOut').textContent = `${$('clarity').value} %`;
+  memory.set('contour-mm', $('mm').value);
 }
-try { showLook({ ...PRO, mm: localStorage.getItem('contour-mm') || 1.25 }); } catch { showLook(PRO); }
-for (const id of FINISH) $(id).onchange = () => { if (id === 'signature') signAll = $(id).checked; showLook({}); if (ready) ask('finish', { finish: look() }); };
-$('mm').oninput = () => { $('mmOut').textContent = `${(+$('mm').value).toLocaleString('fr')} mm`; };
+/** Le contour n'existe qu'en Premium ; le choix fait à cet endroit (y compris « Aucun ») est retenu. */
+const preset = name => ({ ...MODES[name], ...(name === 'premium' ? { contour: memory.get('contour') ?? MODES.premium.contour } : {}) });
+function setMode(name) {
+  if (!MODES[name]) name = 'premium';
+  const { side, ai, ...l } = preset(name);
+  $('side').value = side; $('ai').value = ai ? '1' : '0'; showLook(l); $('mode').value = name; $('modeHint').textContent = HINT[name]; memory.set('mode', name);
+}
+/** Le mode affiché correspond-il encore aux réglages ? */
+function nameMode() {
+  const now = { ...look(), side: +$('side').value, ai: $('ai').value === '1' }, same = Object.keys(MODES).find(k => { const m = MODES[k]; return Object.keys(m).every(id => id === 'contour' ? k === 'premium' || !now.contour : id === 'signature' ? !!now.signature === !!m.signature : now[id] === m[id]); });
+  $('mode').value = same || 'custom'; $('modeHint').textContent = HINT[same || 'custom'];
+}
+$('mm').value = memory.get('contour-mm') || 1.25; setMode(memory.get('mode'));
+$('mode').onchange = () => { const side = $('side').value, ai = $('ai').value; setMode($('mode').value); if (!ready) return; if ($('side').value !== side || $('ai').value !== ai) process(); else ask('finish', { finish: look(), dpi: density() }); };
+for (const id of FINISH) $(id).onchange = () => { if (id === 'signature') signAll = $(id).checked; if (id === 'contour' && $('mode').value === 'premium') memory.set('contour', $(id).value); showLook({}); nameMode(); if (ready) ask('finish', { finish: look(), dpi: density() }); };
+for (const id of ['mm', 'speck', 'power', 'clarity']) $(id).oninput = () => { $(id + 'Out').textContent = id === 'mm' || id === 'speck' ? `${fr($(id).value)} mm` : `${$(id).value} %`; };
+for (const id of ['side', 'ai']) $(id).onchange = nameMode;
+$('showSemi').onchange = draw;
 
 /** Ce que la phrase dit des réglages est appliqué aux réglages : l'écran montre toujours l'état réel. */
 function applyWish(wish) {
-  if (wish.enlarge === 'max') $('side').value = '6144'; else if (wish.enlarge === '4k' && $('side').value === '3000') $('side').value = '4320';
+  if (wish.mode) setMode(wish.mode);
+  // « 4K » dit dans une phrase l'emporte sur un mode à la taille d'origine.
+  if (wish.enlarge === 'max') { $('side').value = '6144'; $('ai').value = '1'; } else if (wish.enlarge === '4k' && +$('side').value < 4320) { $('side').value = '4320'; $('ai').value = '1'; }
   const f = { ...wish.finish }, had = $('contour').value;
   // « Enlève le contour noir » vise aussi celui que le logiciel a ajouté.
   if (f.contour === undefined && f.stripBlack && (had === 'black' || had === 'both')) f.contour = had === 'both' ? 'white' : '';
   if (f.contour === undefined && f.stripWhite && (had === 'white' || had === 'both')) f.contour = had === 'both' ? 'black' : '';
   if (f.signature) signAll = true;
   showLook(f);
+  nameMode();
   if (wish.fabric) { $('cloth').value = wish.fabric === 'black' ? '1' : '0'; clothView(); }
 }
 function send() {
   const text = $('ask').value.trim();
   if (busy || !file) return;
   lang = text ? language(text) : lang; $('answer').hidden = true;
-  const wish = understand(text), side = $('side').value, cloth = $('cloth').value;
+  const wish = understand(text), side = $('side').value, ai = $('ai').value, cloth = $('cloth').value;
   applyWish(wish); $('ask').value = '';
   if (wish.width_cm) wantedCm = wish.width_cm;
-  if (!ready || $('side').value !== side) { if (text) demands.push(text); return process(); }
+  if (!ready || $('side').value !== side || $('ai').value !== ai) { if (text) demands.push(text); return process(); }
   if (!text) return;
   if (!wish.undo) demands.push(text); else demands.pop();
   if ($('cloth').value !== cloth) applySettings();
@@ -149,11 +186,14 @@ async function process() {
   try { bitmap = await createImageBitmap(file); } catch { return toast('L’image n’est plus lisible. Ouvrez-la à nouveau.'); }
   const side = +$('side').value, big = Math.max(bitmap.width, bitmap.height);
   if (big * 4 < side) toast(`Petite image (${bitmap.width} × ${bitmap.height} px) : elle sera agrandie quatre fois au maximum.`);
-  ready = false; sourceWidth = bitmap.width;
+  ready = false; sourceWidth = bitmap.width; semi = null; $('quality').hidden = true;
   if ($('smart').value === 'full') navigator.storage?.persist?.().catch(() => {}); // évite que le navigateur n'efface l'IA téléchargée
-  ask('load', { bitmap, side, ai: $('ai').value === '1', smart: $('smart').value, blackCloth: $('cloth').value === '1', finish: look(), text: demands.join('. ') }, [bitmap]);
+  ask('load', { bitmap, side, ai: $('ai').value === '1', smart: $('smart').value, blackCloth: $('cloth').value === '1', dpi: density(), finish: look(), text: demands.join('. ') }, [bitmap]);
 }
 
+/** Résolution de l'image préparée, à la largeur d'impression choisie. */
+const density = () => { const cm = +$('cm').value || wantedCm, w = ready && img ? img.width : 0; return cm > 0 && w ? w / (cm / 2.54) : 300; };
+let scaledBy = '';
 function printSize() {
   const cm = +$('cm').value;
   if (!img || !(cm > 0)) { $('dims').textContent = 'Indiquez une largeur en centimètres.'; $('save').disabled = true; return 0; }
@@ -163,7 +203,39 @@ function printSize() {
   $('save').disabled = !ok;
   $('dims').textContent = !ok ? 'Trop grand pour être créé ici. Réduisez la largeur.'
     : `${cm.toLocaleString('fr')} × ${(h / 300 * 2.54).toFixed(1).replace('.', ',')} cm, soit ${px} × ${h} px.` + (px > img.width * 1.05 ? ' Plus grand que l’image préparée : le rendu sera moins net.' : '');
+  if (ok && sourceWidth) { const real = Math.round(sourceWidth / (cm / 2.54)); $('dims').textContent += real >= 295 ? ` Votre image d’origine suffit : ${real} pixels par pouce à cette taille.` : ` Votre image d’origine n’apporte que ${real} pixels par pouce à cette taille ; ${scaledBy ? 'le reste vient de l’IA d’agrandissement' : 'le reste vient d’un simple redimensionnement'}.`; }
   return px;
+}
+
+const pct = (v, d = 1) => `${(v * 100).toLocaleString('fr', { maximumFractionDigits: d })} %`;
+/** Texte de chaque mesure du contrôle qualité. */
+const CHECK = {
+  kept: () => 'Fond conservé, comme demandé.',
+  alpha: v => v > 0.005 ? `Vraie transparence : ${pct(v, 0)} de l’image est vide.` : 'Presque rien n’est transparent : le fond a-t-il bien été retiré ?',
+  ratio: v => v < 0.002 ? 'Proportions d’origine respectées.' : 'Les proportions ont changé.',
+  semi: (v, ok) => `Pixels semi-transparents : ${pct(v)}.${ok ? '' : ' C’est beaucoup pour du DTF : essayez « Aucun, bords nets ».'}`,
+  halo: (v, ok) => ok ? 'Pas de halo du fond autour du dessin.' : `Trace du fond sur ${pct(v, 0)} des bords. Regardez sur textile clair.`,
+  holes: (v, ok) => ok ? 'Aucun trou dans les objets reconnus.' : `Trou possible dans un objet (${pct(v)} de sa surface).`,
+  light: () => 'Dessin sombre sur fond noir avec l’IA légère : des ombres ont pu être retirées. Vérifiez sur le vert de contrôle, ou choisissez l’IA complète.',
+  small: ([k, n], ok) => ok ? `Petits éléments conservés : ${k} sur ${n}.` : `${n - k} petits éléments sur ${n} ont disparu.`,
+  faithful: ([a, b], ok) => ok ? `Agrandissement fidèle : ${pct(a)} d’écart avec l’original.` : `Une zone s’écarte de l’original (${pct(b)}). Vérifiez le texte à cet endroit.`,
+  upscale: v => v ? `Détails restaurés par l’IA (${v}).` : 'Simple redimensionnement : aucun détail n’a été restauré.',
+  seams: (v, ok) => ok ? 'Aucun raccord visible entre les zones traitées.' : 'Un raccord est peut-être visible.',
+  tones: ([a, b], ok) => ok ? 'Ni blancs brûlés, ni noirs bouchés.' : `Couleurs trop poussées : ${pct(a)} de blancs brûlés, ${pct(b)} de noirs bouchés. Baissez l’intensité.`,
+};
+function showQuality({ lines, semi: map }) {
+  $('checks').replaceChildren(...lines.map(({ id, state, value, box }) => {
+    const li = document.createElement('li'), t = document.createElement('span'); li.className = state === 'ok' ? '' : state; t.textContent = CHECK[id](value, state === 'ok'); li.append(t);
+    if (box && state === 'look') { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Voir'; b.onclick = () => lookAt(box); t.append(' ', b); }
+    return li;
+  }));
+  $('quality').hidden = false;
+  const px = new ImageData(map.w, map.h); for (let i = 0; i < map.data.length; i++) if (map.data[i]) px.data.set([255, 40, 200, 230], i * 4);
+  semi = document.createElement('canvas'); semi.width = map.w; semi.height = map.h; semi.getContext('2d').putImageData(px, 0, 0); draw();
+}
+function lookAt(z) {
+  const bw = z.x1 - z.x0, bh = z.y1 - z.y0, W = stage.clientWidth, H = stage.clientHeight;
+  zoom = Math.min(1.5, W / Math.max(bw * 2.2, img.width / 6), H / Math.max(bh * 2.2, img.height / 6)); ox = W / 2 - (z.x0 + bw / 2) * zoom; oy = H / 2 - (z.y0 + bh / 2) * zoom; draw();
 }
 
 worker.onmessage = ({ data: d }) => {
@@ -173,10 +245,10 @@ worker.onmessage = ({ data: d }) => {
     if (img !== original) img?.close(); img = d.result;
     if (first) { original = d.original; showOriginal = false; $('compare').textContent = 'Voir l’original'; fit(); $('cm').value = (img.width / 300 * 2.54).toFixed(1); }
     if (wantedCm) { $('cm').value = wantedCm; wantedCm = 0; }
-    ready = true; say(true);
+    ready = true; say(true); scaledBy = d.upscaled.by; sourceWidth = d.sourceW; semi = null;
     $('tol').value = d.tolerance; $('tolOut').textContent = d.tolerance;
     fixedBg = d.bg === 'transparent' || d.bg === 'photo';
-    $('bgType').textContent = 'Fond d’origine : ' + { damier: 'damier détecté', noir: 'noir détecté', uni: 'uni détecté', couleur: 'couleur unie détectée', photo: 'décor réel détecté', transparent: 'déjà transparent' }[d.bg] + `. Analyse : ${d.engine}.`;
+    $('bgType').textContent = 'Fond d’origine : ' + { damier: 'damier détecté', noir: 'noir détecté', uni: 'uni détecté', couleur: 'couleur unie détectée', photo: 'décor réel détecté', transparent: 'déjà transparent' }[d.bg] + `. Type reconnu : ${d.kind}. Analyse : ${d.engine}.`;
     doubts = d.doubts.zones; doubtMap = d.doubts.map;
     if (first || current >= doubts.length) current = -1;
     setBusy(false); $('undo').disabled = !d.canUndo; printSize(); paintDoubts(); draw();
@@ -187,10 +259,11 @@ worker.onmessage = ({ data: d }) => {
     $('answer').textContent = r.text; $('answer').classList.toggle('warning', r.warning); $('answer').hidden = false;
     return;
   }
+  if (d.type === 'quality') { showQuality(d); return; }
   if (d.type === 'notice') { setBusy(false); toast(d.text); }
   if (d.type === 'error') {
     setBusy(false);
-    toast('Le traitement a échoué. Essayez une taille plus légère ou la méthode Rapide. (' + d.text + ')');
+    toast(/^(Image de|Le fichier)/.test(d.text) ? d.text : 'Le traitement a échoué. Essayez une taille plus légère. (' + d.text + ')');
   }
   if (d.type === 'file') {
     setBusy(false);
@@ -209,6 +282,8 @@ document.querySelectorAll('[data-say]').forEach(b => b.onclick = () => { $('ask'
 $('undo').onclick = () => ask('undo');
 $('save').onclick = () => { const width = printSize(); if (width) ask('export', { width }); };
 $('cm').oninput = printSize;
+$('cm').onchange = () => { if (ready && $('level').value && !busy) ask('finish', { finish: look(), dpi: density() }); }; // la plus petite particule imprimable dépend de la taille imprimée
+document.querySelectorAll('[data-zoom]').forEach(b => b.onclick = () => { if (!img) return; const z = +b.dataset.zoom / (devicePixelRatio || 1); if (z) zoomAt(stage.clientWidth / 2, stage.clientHeight / 2, z / zoom); else { fit(); draw(); } });
 const applySettings = () => ask('settings', { tolerance: +$('tol').value, smooth: +$('smooth').value, blackCloth: $('cloth').value === '1' });
 for (const id of ['tol', 'smooth']) {
   $(id).oninput = () => $(id + 'Out').textContent = $(id).value;

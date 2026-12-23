@@ -120,5 +120,5 @@ test('PNG : 300 DPI inscrits une seule fois', () => {
   const b = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
   const p = Buffer.from(E.setPngDpi(E.setPngDpi(new Uint8Array(b), 72), 300));
   assert.equal(p.readUInt32BE(p.indexOf('pHYs') + 4), 11811);
-  assert.equal(p.indexOf('pHYs'), p.lastIndexOf('pHYs')); assert.equal(p.length, b.length + 21);
+  assert.equal(p.indexOf('pHYs'), p.lastIndexOf('pHYs')); assert.equal(p.indexOf('sRGB'), p.lastIndexOf('sRGB')); assert.ok(p.indexOf('sRGB') > 0); assert.equal(p.length, b.length + 34);
 });

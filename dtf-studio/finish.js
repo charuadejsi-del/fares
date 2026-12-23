@@ -5,7 +5,7 @@
 import { boxBlur, components, distanceIn } from './engine.js';
 import { flats } from './letters.js';
 import { stripOutline, whiteSignature } from './ink.js';
-import { vivid as enliven } from './colour.js';
+import { clarity as sharpen, vivid as enliven } from './colour.js';
 
 /** Une lettre fait partie d'un mot : au moins trois voisines de même couleur et de même hauteur, assez grandes pour un relief. Une tache ou une carte, non. */
 function inWords(zones, least) {
@@ -135,20 +135,21 @@ function sticker(px, w, h, radius, colour) {
 const BLACK = [8, 8, 9], WHITE = [255, 255, 255];
 /**
  * contour : '' | 'black' | 'white' | 'both' · mm : épaisseur à 300 DPI · relief, line : oui ou non
- * signature : '' | 'auto' (au trait clair rempli de noir) | 'all' · stripWhite, stripBlack : contours d'origine des lettres à retirer · vivid : couleurs renforcées pour l'impression
+ * signature : '' | 'auto' (au trait clair rempli de noir) | 'all' · stripWhite, stripBlack : contours d'origine des lettres à retirer · vivid, clarity : force des couleurs et des textures (0 à 1)
  * frames : cadres en pixels de l'image finale · objects, logos, signs, digits : cartes 0..1 à la taille de la source
  */
-export function finish(rgba, w, h, { contour = '', mm = 1.25, relief = false, line = false, signature = '', stripWhite = false, stripBlack = false, vivid = false, frames = [], objects = null, logos = null, signs = null, digits = null, cache = {} } = {}) {
+export function finish(rgba, w, h, { contour = '', mm = 1.25, relief = false, line = false, signature = '', stripWhite = false, stripBlack = false, vivid = 0, clarity = 0, frames = [], objects = null, logos = null, signs = null, digits = null, cache = {} } = {}) {
   const px = new Uint8ClampedArray(rgba), u = Math.sqrt(w * h) / 1000, read = map => map ? i => map.data[(((i / w | 0) * map.h / h) | 0) * map.w + ((i % w) * map.w / w | 0)] : () => 0;
   const object = read(objects), logo = read(logos), radius = Math.max(2, Math.min(80, mm / 25.4 * 300));
   const sign = read(signs), skip = i => object(i) > 0.45 || logo(i) > 0.45, spare = i => skip(i) || sign(i) > 0.5;
   // L'encre d'origine change rarement : elle est gardée d'une finition à l'autre.
-  const key = [vivid, signature, stripWhite, stripBlack].join();
+  const key = [vivid, clarity, signature, stripWhite, stripBlack].join();
   if (cache.key !== key || cache.of !== rgba) {
-    if (vivid) enliven(px);
+    if (vivid) enliven(px, +vivid);
+    if (clarity) sharpen(px, w, h, clarity);
     const signed = signature && signs ? whiteSignature(px, w, h, i => sign(i) > 0.5, u, signature === 'all') : 0;
     const white = stripWhite ? stripOutline(px, w, h, spare, frames, u, 'white') : 0, black = stripBlack ? stripOutline(px, w, h, spare, frames, u, 'black') : 0;
-    Object.assign(cache, { key, of: rgba, px: vivid || signed || white || black ? px.slice() : null, signed, white, black });
+    Object.assign(cache, { key, of: rgba, px: vivid || clarity || signed || white || black ? px.slice() : null, signed, white, black });
   } else if (cache.px) px.set(cache.px);
   const { signed, white, black } = cache;
   const lettered = relief ? emboss(px, w, h, skip, frames, u, read(digits)) : 0;

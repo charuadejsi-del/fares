@@ -1,5 +1,5 @@
 // Hors ligne : modèle et moteur en cache, fichiers du logiciel toujours rafraîchis si le réseau répond.
-const C = 'dtf-studio-v8', APP = ['./', './app.js', './style.css', './worker.js', './engine.js', './scene.js', './sam.js', './intent.js', './messages.js', './frames.js', './finish.js', './letters.js', './ink.js', './colour.js', './checker.js', './manifest.webmanifest', './icon.svg'];
+const C = 'dtf-studio-v9', APP = ['./', './app.js', './style.css', './worker.js', './engine.js', './scene.js', './sam.js', './intent.js', './messages.js', './frames.js', './finish.js', './letters.js', './ink.js', './colour.js', './checker.js', './matte.js', './restore.js', './clean.js', './kind.js', './quality.js', './modes.js', './manifest.webmanifest', './icon.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(APP))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('dtf-studio-') && x !== C).map(x => caches.delete(x))))); self.clients.claim(); });
 self.addEventListener('fetch', e => {

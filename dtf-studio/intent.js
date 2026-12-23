@@ -231,7 +231,7 @@ export function correct(token) {
  * @returns {{ background: 'remove'|'keep', enlarge: '4k'|'max'|'none', steps: { do: 'remove'|'keep'|'only', what: string, said: string, colour?: string, place?: string }[], fabric: 'black'|'light'|null, width_cm: number|null, unknown: string[], empty: boolean }}
  */
 export function understand(text) {
-  const plain = normalise(text), out = { background: null, enlarge: 'none', steps: [], fabric: null, width_cm: null, unknown: [], undo: false, finish: {}, aboutBackground: false, empty: !plain.trim() };
+  const plain = normalise(text), out = { background: null, enlarge: 'none', steps: [], fabric: null, width_cm: null, unknown: [], undo: false, finish: {}, mode: null, aboutBackground: false, empty: !plain.trim() };
   if (out.empty) return { ...out, background: 'remove', enlarge: '4k' };
   const cm = plain.match(/(\d+(?:[.,]\d+)?)\s*(?:cm|centim\w*|سم|سنتي\S*)/);
   if (cm) out.width_cm = parseFloat(cm[1].replace(',', '.'));
@@ -241,6 +241,9 @@ export function understand(text) {
   const back = '(remets?|remettre|garde[rz]?|laisse[rz]?|keep|restore|رجع|خلي)\\s+(moi\\s+)?(les?|the)?\\s*', words = '(\\s+(d.?\\s*origine|original|(des?|du|sur|autour|of|from|around|on|تاع|ديال|على)(\\s+(des|du|de|les|la|le|the))?\\s+(lettres?|ecritures?|textes?|mots?|titres?|noms?|chiffres?|numeros?|letters?|text|title|words?|حروف|كتابه|نص|اسم)))?';
   const ink = c => `(${edge}\\s+(en\\s+)?(${c})|(${c})\\s+${edge})(?![\\u0600-\\u06ffa-z])`;
   let rest = plain; const take = (pattern, apply) => { const m = rest.match(new RegExp(pattern)); if (m) { apply(m); rest = rest.replace(m[0], ' '); } };
+  // Mode de qualité, par son nom.
+  const of = '(en\\s+|le\\s+|the\\s+|in\\s+)*(mode|وضع|الوضع|مود)\\s+(ال)?(dtf\\s+)?(4k\\s+)?';
+  for (const [name, words] of [['premium', 'premium|sticker|بريميوم|ممتاز\\S*'], ['clean', 'propre|clean|نظيف'], ['faithful', 'fidel\\w*|original\\w*|faithful|وفي|اصلي\\S*'], ['pro', 'pro(?![a-z])|احترافي\\S*']]) take(`${of}(${words})(\\s+(4k|enhance|fidelity))*|(dtf|original|premium)\\s+(4k\\s+)?(${{ premium: 'enhance', clean: 'clean|propre', faithful: 'fidelity', pro: 'pro(?![a-z])' }[name]})`, () => { out.mode = name; });
   const hues = '(couleurs?|colou?rs?|teintes?|الالوان|الوان)';
   take(`(${hues}\\s+(d.?\\s*origine|originales?|naturelles?|normales?)|(garde[rz]?|laisse[rz]?|keep|sans toucher|(ne\\s+)?touche[rz]? pas)\\s+(a\\s+|aux?\\s+)?(les\\s+|the\\s+)?(original\\s+)?${hues}|original\\s+${hues})`, () => { out.finish.vivid = false; });
   take(`((optimise|renforce|ravive|booste?|ameliore|rends?|mets?|make|boost|improve)[rz]?\\s+)?(les\\s+|des\\s+|the\\s+|avec des\\s+)?${hues}\\s+(plus\\s+|bien\\s+|tres\\s+|more\\s+)?(vives?|vivantes?|eclatantes?|fortes?|flashy|vivid|vibrant|brighter|زاهيه|قويه|حيه)|(optimise|renforce|ravive|booste?|ameliore|boost|improve)[rz]?\\s+(les\\s+|the\\s+)?${hues}|(vivid|vibrant|bright)\\s+${hues}`, () => { out.finish.vivid = true; });
@@ -350,7 +353,7 @@ export function understand(text) {
   if (out.steps.some(s => s.do === 'only')) { out.steps.forEach(s => { if (s.do === 'keep') s.do = 'only'; }); out.background = out.background || 'remove'; }
   out.aboutBackground = !!out.background;
   // Ne citer que des choses à protéger n'a de sens que si le fond s'en va.
-  if (!out.background) out.background = print || out.finish.contour || out.finish.signature || out.finish.stripWhite || out.finish.stripBlack || out.finish.vivid || (out.steps.length && out.steps.every(s => s.do === 'keep')) || (everything && out.steps.some(s => s.do === 'only')) ? 'remove' : 'keep';
+  if (!out.background) out.background = print || out.mode || out.finish.contour || out.finish.signature || out.finish.stripWhite || out.finish.stripBlack || out.finish.vivid || (out.steps.length && out.steps.every(s => s.do === 'keep')) || (everything && out.steps.some(s => s.do === 'only')) ? 'remove' : 'keep';
   out.steps = out.steps.filter((s, i) => !out.steps.some((o, j) => j > i && o.what === s.what && o.do === s.do && (o.colour || !s.colour) && (o.place || !s.place)));
   if (print && out.enlarge === 'none') out.enlarge = '4k';
   return out;

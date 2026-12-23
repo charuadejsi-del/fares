@@ -55,6 +55,17 @@ button[aria-pressed=true]{border-color:var(--ink);color:var(--ink)}
 .swatches{display:flex;gap:8px;flex-wrap:wrap}
 .swatches span{display:block;width:38px;height:38px;border-radius:50%;border:1px solid var(--quiet);cursor:pointer}
 .swatches input:checked+span{outline:2px solid var(--ink);outline-offset:2px}
+#modes strong{font-weight:650}
+.zooms{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:12px}
+.zooms button{padding:6px 2px;font-size:13.5px}
+.cotton{background-size:4px 4px;background-image:linear-gradient(90deg,#0002 50%,#fff2 50%),linear-gradient(#0002 50%,#fff2 50%)}
+.cotton.light{background-color:#ece8df}.cotton.dark{background-color:#26282d}
+#checks{list-style:none;margin:0;padding:0;font-size:13.5px}
+#checks li{display:grid;grid-template-columns:20px 1fr;gap:6px;padding:5px 0}
+#checks li::before{content:"✓";color:#54c08a;font-weight:700}
+#checks li.look::before{content:"!";color:var(--ink);text-align:center}
+#checks li.info::before{content:"i";color:var(--quiet);text-align:center}
+#checks button{min-height:0;padding:2px 8px;margin-inline-start:6px;font-size:13px}
 .grid{background:repeating-conic-gradient(#8b8f98 0 25%,#6d717a 0 50%) 0 0/16px 16px}
 :focus-visible,input:focus-visible+span,.button:has(+input:focus-visible){outline:2px solid var(--ink);outline-offset:2px}
 @media(max-width:760px){body{grid-template-columns:1fr;grid-template-rows:52dvh minmax(0,1fr)}aside{order:0;border-right:0;border-top:1px solid var(--line);padding-bottom:88px}#busy,#toast{bottom:16px}}
