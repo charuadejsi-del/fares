@@ -232,6 +232,7 @@ async function dress() {
   progress('Finition…', 1);
   const kx = w / S.source.w, ky = h / S.source.h, frames = S.frames.map(k => ({ x0: k.x0 * kx, y0: k.y0 * ky, x1: (k.x1 + 1) * kx, y1: (k.y1 + 1) * ky }));
   const { rgba, ...made } = finish(from, w, h, { contour, mm: f.mm, relief, line: f.line, signature, stripWhite: f.stripWhite, stripBlack: f.stripBlack, vivid, clarity, frames, objects: S.objects, logos: S.logos, signs: S.signs, digits: S.digits, cache: S.ink });
+  if (f.edges === 'solid' && contour && !S.keepBg) tidy(rgba, w, h, { edges: 'solid' }); // le contour ajouté a lui aussi des bords adoucis
   S.out = rgba; Object.assign(S.made, made); S.dressed = !!(contour || relief || (f.line && S.frames.length)); S.times.finish = performance.now() - start;
 }
 /** Les retouches à la main l'emportent toujours sur la demande écrite. */

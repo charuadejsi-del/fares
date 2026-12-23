@@ -157,7 +157,8 @@ $('showSemi').onchange = draw;
 function applyWish(wish) {
   if (wish.mode) setMode(wish.mode);
   // « 4K » dit dans une phrase l'emporte sur un mode à la taille d'origine.
-  if (wish.enlarge === 'max') { $('side').value = '6144'; $('ai').value = '1'; } else if (wish.enlarge === '4k' && +$('side').value < 4320) { $('side').value = '4320'; $('ai').value = '1'; }
+  if (wish.empty) { /* rien d'écrit : le mode choisi décide de la taille */ }
+  else if (wish.enlarge === 'max') { $('side').value = '6144'; $('ai').value = '1'; } else if (wish.enlarge === '4k' && +$('side').value < 4320) { $('side').value = '4320'; $('ai').value = '1'; }
   const f = { ...wish.finish }, had = $('contour').value;
   // « Enlève le contour noir » vise aussi celui que le logiciel a ajouté.
   if (f.contour === undefined && f.stripBlack && (had === 'black' || had === 'both')) f.contour = had === 'both' ? 'white' : '';
@@ -216,7 +217,7 @@ const CHECK = {
   semi: (v, ok) => `Pixels semi-transparents : ${pct(v)}.${ok ? '' : ' C’est beaucoup pour du DTF : essayez « Aucun, bords nets ».'}`,
   halo: (v, ok) => ok ? 'Pas de halo du fond autour du dessin.' : `Trace du fond sur ${pct(v, 0)} des bords. Regardez sur textile clair.`,
   holes: (v, ok) => ok ? 'Aucun trou dans les objets reconnus.' : `Trou possible dans un objet (${pct(v)} de sa surface).`,
-  light: () => 'Dessin sombre sur fond noir avec l’IA légère : des ombres ont pu être retirées. Vérifiez sur le vert de contrôle, ou choisissez l’IA complète.',
+  light: () => 'Fond noir sans l’IA complète : des ombres du dessin ont pu être retirées. Vérifiez sur le vert de contrôle, ou choisissez l’IA complète.',
   small: ([k, n], ok) => ok ? `Petits éléments conservés : ${k} sur ${n}.` : `${n - k} petits éléments sur ${n} ont disparu.`,
   faithful: ([a, b], ok) => ok ? `Agrandissement fidèle : ${pct(a)} d’écart avec l’original.` : `Une zone s’écarte de l’original (${pct(b)}). Vérifiez le texte à cet endroit.`,
   upscale: v => v ? `Détails restaurés par l’IA (${v}).` : 'Simple redimensionnement : aucun détail n’a été restauré.',
