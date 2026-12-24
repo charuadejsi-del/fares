@@ -1,10 +1,13 @@
 import { createClient } from '@supabase/supabase-js';
 import { CONFIG } from '../config.js';
+import { endLocalSession, executeDenied } from './sessionLifecycle.js';
+
+const authKey = 'sb-' + new URL(CONFIG.supabaseUrl).hostname.split('.')[0] + '-auth-token';
 
 export const sb = createClient(
   CONFIG.supabaseUrl,
   CONFIG.supabaseAnonKey,
-  { realtime: { params: { eventsPerSecond: 5 } } },
+  { auth: { storageKey: authKey }, realtime: { params: { eventsPerSecond: 5 } } },
 );
 
 // Session perdue (jeton expiré / révoqué) : la requête part en « anon » → « permission denied ».
@@ -13,19 +16,39 @@ let healing = null;
 /** Tente de récupérer la session une seule fois (partagé entre les appels simultanés). */
 export async function heal() {
   if (!healing) healing = (async () => {
-    const { data } = await sb.auth.getSession();
-    if (data.session && data.session.expires_at * 1000 > Date.now() + 30000) return true;
-    const r = await sb.auth.refreshSession();
-    return !r.error && !!r.data.session;
+    try {
+      const r = await sb.auth.refreshSession();
+      return !r.error && !!r.data.session;
+    } catch (_) { return false; }
   })().finally(() => setTimeout(() => (healing = null), 3000));
   return healing;
 }
 export const SESSION_LOST = 'انتهت جلستك — أعد الدخول بحسابك';
 
+export const signOutDevice = () => endLocalSession(sb.auth, window.localStorage, authKey);
+
 export async function rpc(fn, args = {}) {
+  const attendance = ['dtf_clock_in', 'dtf_clock_out', 'dtf_pin_set'].includes(fn);
+  if (attendance) {
+    const { data, error } = await sb.auth.getSession();
+    if (error) throw error;
+    if (!data.session) {
+      window.dispatchEvent(new Event('mydtfsessionlost'));
+      throw new Error(SESSION_LOST);
+    }
+  }
   let { data, error } = await sb.rpc(fn, args);
-  // Never replay an ambiguous mutation.
-  if (error && lostSession(error)) {
+  // A direct EXECUTE denial means PostgreSQL did not enter this RPC.
+  // Only these known authenticated endpoints can be retried once after refresh.
+  if (error && (attendance || fn === 'dtf_staff_stats') && executeDenied(error, fn)) {
+    const ok = await heal();
+    if (!ok) {
+      window.dispatchEvent(new Event('mydtfsessionlost'));
+      throw new Error(SESSION_LOST);
+    }
+    ({ data, error } = await sb.rpc(fn, args));
+  } else if (error && lostSession(error)) {
+    // Never replay an ambiguous mutation.
     const ok = await heal();
     window.dispatchEvent(new Event(ok ? 'mydtfhealed' : 'mydtfsessionlost'));
     if (!ok) throw new Error(SESSION_LOST);
