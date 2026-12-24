@@ -102,6 +102,7 @@ fun NexusNativeActions(section:String,value:JsonElement,role:String,owner:String
     LuxCard(Modifier.fillMaxWidth()){
         Text("العمليات",style=MaterialTheme.typography.titleMedium)
         NxChoose(modeOptions,actualKind,!busy){kind=it;reset()}
+        if(section=="counter"&&actualKind=="manual"){NexusCounterManualOrder(role,owner,onChanged)}else{
         if(choices.size>12)OutlinedTextField(query,{query=it},label={Text("بحث")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth())
         if(choices.isNotEmpty()){
             choices.firstOrNull{it.first==selected}?.let{Text(it.second,color=Lux.GoldLight)}
@@ -131,6 +132,7 @@ fun NexusNativeActions(section:String,value:JsonElement,role:String,owner:String
         if(actualKind in listOf("income","expense","close","supplier","assess","transfer","manual","purchase","newSupplier"))OutlinedTextField(note,{note=it.take(350)},label={Text("السبب / ملاحظة")},enabled=!busy,modifier=Modifier.fillMaxWidth())
         if(error.isNotEmpty())Text(error,color=Lux.Danger)
         Button(onClick={pending=action()},enabled=!busy&&owner!=null&&action()!=null){Text(if(busy)"جارٍ الحفظ…" else "مراجعة وتأكيد")}
+        }
     }
     pending?.let{a->
         AlertDialog(onDismissRequest={if(!busy)pending=null},title={Text("تأكيد العملية")},text={Text("هل تؤكد هذه العملية الفعلية؟ "+if(amount.isNotBlank())amount else "")},confirmButton={TextButton(enabled=!busy,onClick={
