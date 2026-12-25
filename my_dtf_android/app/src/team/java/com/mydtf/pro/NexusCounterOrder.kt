@@ -369,6 +369,7 @@ fun NexusCounterManualOrder(role: String, owner: String?, onChanged: () -> Unit)
         OutlinedButton(enabled = !busy && resumeOrder.isEmpty(), onClick = { readyPicker.launch(arrayOf("application/pdf", "image/png", "image/jpeg", "image/tiff", "image/vnd.adobe.photoshop", "application/postscript", "application/illustrator", "application/octet-stream", "*/*")) }) {
             Text(if (readyUri == null) "＋ اختيار الملف الجاهز (حتى 500 MB)" else "$readyName · ${readySize / 1048576 + 1} MB")
         }
+        if (readyUri != null) TextButton(enabled = !busy && resumeOrder.isEmpty(), onClick = { readyUri = null; readyName = ""; readySize = 0L }) { Text("حذف الملف", color = Lux.Danger) }
     }
     OutlinedTextField(length, { length = it.take(12) }, label = { Text("طول الطباعة بالمتر") }, enabled = !busy && resumeOrder.isEmpty(), singleLine = true, modifier = Modifier.fillMaxWidth())
     OutlinedTextField(note, { note = it.take(450) }, label = { Text("ملاحظة") }, enabled = !busy && resumeOrder.isEmpty(), modifier = Modifier.fillMaxWidth())

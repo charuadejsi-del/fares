@@ -10,6 +10,8 @@
   import { nest } from '../lib/nest.js';
   import {confirmAction,decimalText} from '../lib/smartInput.js';
   import ProductionFiles from '../components/ProductionFiles.svelte';
+  import { canPurge, purge } from '../lib/purge.js';
+  import { forgetThumbs } from '../lib/thumbs.js';
   import { board, loadBoard, myMachine } from '../lib/store.js';
 
   export let id;
@@ -136,8 +138,18 @@
     if (!confirm('إلغاء الطرد عند شركة التوصيل؟ تعود الطلبية إلى «مطبوعة» ويُحذف رقم التتبّع.')) return;
     busy = true; try { await invokeDhd({ action: 'cancel', order_id: o.id }); toast('أُلغي الطرد'); liveTick.update(n => n + 1); } catch (e) { toast(errMsg(e), true); } busy = false;
   }
+  $: liveImgs = imgs.filter(i => !i.deleted_at);
+  async function removeImages(list) {
+    if (busy || !list.length) return;
+    busy = true; err = '';
+    try {
+      if (!await confirmAction((list.length === 1 ? 'حذف هذه الصورة' : 'حذف كل الصور (' + list.length + ')') + ' نهائياً من التخزين؟ لا يمكن استرجاعها.')) return;
+      await purge(id, 'dtf-images', list.map(i => i.storage_path), list.map(i => i.thumb_path));
+      forgetThumbs(id); toast('حُذفت الصور'); await load();
+    } catch (e) { err = errMsg(e); toast(err, true); } finally { busy = false; }
+  }
   function downloadAll() {
-    imgs.forEach((im, k) => setTimeout(() => { const a = document.createElement('a'); a.href = full[im.storage_path]; a.download = ''; document.body.appendChild(a); a.click(); a.remove(); }, k * 400));
+    liveImgs.forEach((im, k) => setTimeout(() => { const a = document.createElement('a'); a.href = full[im.storage_path]; a.download = ''; document.body.appendChild(a); a.click(); a.remove(); }, k * 400));
   }
   $: canDesign = o?.status === 'in_design' && (mgr || (role === 'designer' && o.designer_id === $me.id));
   $: canStart = o?.status === 'ready_to_print' && (mgr || role === 'printer');
@@ -282,14 +294,14 @@
   {/if}
 
   <div class="card" style="margin-top:12px">
-    <div class="row between"><div class="section-title" style="margin:0">الصور ({num(imgs.length)})</div>{#if imgs.length}<button class="btn ghost sm" on:click={downloadAll}>تنزيل الكل</button>{/if}</div>
+    <div class="row between"><div class="section-title" style="margin:0">الصور ({num(imgs.length)})</div>{#if liveImgs.length}<div class="row"><button class="btn ghost sm" on:click={downloadAll}>تنزيل الكل</button>{#if canPurge(role, o.status) && liveImgs.length > 1}<button class="btn danger sm" disabled={busy} on:click={() => removeImages(liveImgs)}>حذف الكل</button>{/if}</div>{/if}</div>
     <div class="imgs">
       {#each imgs as im}
         <div class="im">
-          <a href={full[im.storage_path]} target="_blank" rel="noopener"><img src={thumbs[im.thumb_path || im.storage_path]} alt="" loading="lazy" decoding="async" /></a>
+          {#if im.deleted_at}<div class="faint small gone">حُذفت الصورة</div>{:else}<a href={full[im.storage_path]} target="_blank" rel="noopener"><img src={thumbs[im.thumb_path || im.storage_path]} alt="" loading="lazy" decoding="async" /></a>{/if}
           <div class="small">{size(im.width_cm, im.height_cm)}</div>
           <div class="gold small">{num('× ' + im.quantity)}</div>
-          <a class="tiny" href={full[im.storage_path]}>تنزيل الأصل</a>
+          {#if !im.deleted_at}<a class="tiny" href={full[im.storage_path]}>تنزيل الأصل</a>{#if canPurge(role, o.status)}<button class="btn danger sm" style="margin-top:6px" disabled={busy} on:click={() => removeImages([im])}>حذف</button>{/if}{/if}
         </div>
       {/each}
     </div>
@@ -334,6 +346,7 @@
   .imgs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
   .im { background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 6px; text-align: center; }
   .im img { width: 100%; height: 100px; object-fit: contain; border-radius: 8px; background: repeating-conic-gradient(var(--card2) 0 25%, var(--bg2) 0 50%) 50% / 14px 14px; }
+  .gone { height: 100px; display: grid; place-items: center; }
   .tl { border-right: 2px solid var(--line2); padding-right: 14px; margin-right: 4px; }
   .tl > div { position: relative; padding: 5px 0; }
   .tl > div::before { content: ''; position: absolute; right: -20px; top: 12px; width: 10px; height: 10px; border-radius: 50%; background: var(--gold); }

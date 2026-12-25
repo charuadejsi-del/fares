@@ -1,5 +1,5 @@
 <script>
- import {onMount} from 'svelte';import {rpc,sb,errMsg} from '../lib/sb.js';import {me,toast,liveTick} from '../lib/store.js';import {confirmAction} from '../lib/smartInput.js';
+ import {onMount} from 'svelte';import {rpc,sb,errMsg} from '../lib/sb.js';import {me,toast,liveTick} from '../lib/store.js';import {confirmAction} from '../lib/smartInput.js';import {canPurge,purge} from '../lib/purge.js';
  export let orderId=null;
  let rows=[],busy=false,error='',selected='',kind='',note='',file=null,pending=null,search='';
  const labels={source:'ملف الاستقبال',design:'تصميم جاهز',issue:'ملف يحتاج تصحيحاً',correction:'نسخة مصححة'};
@@ -24,13 +24,14 @@
   await rpc('dtf_nexus_file_register',{p_id:pending.id,p_order:o.id,p_path:pending.path,p_name:file.name,p_kind:kind,p_note:note.trim()});pending=null;file=null;note='';toast('تم حفظ نسخة الملف');liveTick.update(n=>n+1);await load();
  }catch(e){error=errMsg(e)}finally{busy=false}}
  async function download(f){try{const {data,error:e}=await sb.storage.from('dtf-production-files').createSignedUrl(f.path,120,{download:f.name});if(e)throw e;const a=document.createElement('a');a.href=data.signedUrl;a.download=f.name;a.rel='noopener';a.click()}catch(e){error=errMsg(e)}}
+ async function removeFile(f){if(busy||!o)return;busy=true;error='';try{if(!await confirmAction('حذف «'+f.name+'» نهائياً من التخزين؟ لا يمكن استرجاعه.'))return;await purge(o.id,'dtf-production-files',[f.path]);await load();toast('حُذف الملف')}catch(e){error=errMsg(e)}finally{busy=false}}
  onMount(refresh);
 </script>
 <div class="card files" dir="rtl"><div class="row between wrap"><h3>نسخ ملفات الإنتاج</h3><button class="btn quiet sm" disabled={busy} on:click={refresh}>تحديث</button></div>
 {#if error}<p class="notice red">{error}</p>{/if}
 {#if !orderId}<input placeholder="رقم الطلبية" bind:value={search}/><select bind:value={selected} disabled={busy}><option value="">اختر الطلبية</option>{#each visible as r}<option value={r.id}>MD{r.code} {r.repair_pending?'· يحتاج تصحيحاً':''}</option>{/each}</select>{/if}
 {#if o}<div class="row between"><b>MD{o.code}</b>{#if o.repair_pending}<span class="chip c-amber">في انتظار التصحيح</span>{/if}</div>
-{#each o.files as f}<div class="row between wrap"><div style="min-width:0"><b>{labels[f.kind]}</b><div class="muted small" style="overflow-wrap:anywhere">{f.name}</div><div class="faint small">{f.note}</div></div><button class="btn quiet sm" on:click={()=>download(f)}>تنزيل</button></div>{:else}<p class="muted small">لا توجد نسخة إنتاج محفوظة بعد.</p>{/each}
+{#each o.files as f}<div class="row between wrap"><div style="min-width:0"><b>{labels[f.kind]}</b><div class="muted small" style="overflow-wrap:anywhere">{f.name}</div><div class="faint small">{f.note}</div></div>{#if f.deleted_at}<span class="faint small">حُذف الملف</span>{:else}<div class="row"><button class="btn quiet sm" on:click={()=>download(f)}>تنزيل</button>{#if canPurge(role,o.status)}<button class="btn danger sm" disabled={busy} on:click={()=>removeFile(f)}>حذف</button>{/if}</div>{/if}</div>{:else}<p class="muted small">لا توجد نسخة إنتاج محفوظة بعد.</p>{/each}
 {#if allowed.length}<label>نوع النسخة<select bind:value={kind} disabled={busy}>{#each allowed as k}<option value={k}>{labels[k]}</option>{/each}</select></label><input type="file" accept=".png,.jpg,.jpeg,.pdf,.psd,.ai,.tif,.tiff" disabled={busy} on:change={pick}/><label>ملاحظة / سبب التصحيح<input bind:value={note} maxlength="450" disabled={busy}/></label><button class="btn" disabled={busy||!file||!kind||(kind==='issue'&&note.trim().length<3)} on:click={upload}>{pending?.uploaded?'إعادة تسجيل النسخة':'تحميل النسخة'}</button><p class="faint small">كل نسخة محفوظة مستقلة، مع رقم الطلبية نفسه. أقصى حجم 50 MB.</p>{/if}
 {:else}<p class="muted">لا توجد طلبية متاحة.</p>{/if}</div>
 <style>.files{display:grid;gap:10px;margin:12px 0}.files h3{margin:0}.files label{display:grid;gap:4px}.files input,.files select{max-width:100%;min-width:0}</style>

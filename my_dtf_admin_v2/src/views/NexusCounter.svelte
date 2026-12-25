@@ -57,6 +57,7 @@
  $: recipientPhone=shipPhone.trim()||((newClient||guest)?phone.trim():chosen?.phone||'');
  $: deliveryValid=delivery==='pickup'||(!shipLoading&&rate&&deliveryFee!=null&&availableCommunes.some(c=>c.name===commune)&&recipient.trim().length>=2&&validPhone(recipientPhone)&&(delivery==='stopdesk'||address.trim()));
  function validPhone(v){return /^(0|\+213|00213|213)[567]\d{8}$/.test(String(v||'').replace(/[\s().-]/g,''));}
+ $: missing=[service!=='dtf'&&'نوع الطباعة DTF',(newClient?!validAccount:guest?!guestValid:!client)&&(newClient?'بيانات الحساب الجديد':guest?'الاسم والهاتف الصحيح':'اختيار الزبون'),!deliveryValid&&'معلومات التوصيل',route==='ready'&&!readyFile&&'الملف الجاهز',route!=='ready'&&photos.length>0&&!designerId&&'اختيار المصمم',!(lengthCm>0&&lengthCm<=100000)&&(photos.length?'مقاسات الصور':'طول التصميم')].filter(Boolean);
  function chooseMode(m){newClient=m==='new';guest=m==='guest';client='';shipName='';shipPhone='';if(!guest)guestRequest=null;}
  function resetDelivery(){delivery='pickup';wilayaCode='';commune='';communes=[];address='';shipName='';shipPhone='';shipSeq++;shipLoading=false;}
  async function loadRates(){rates=await q(sb.from('dtf_ship_rates').select('wilaya_code,name,home,desk,carrier').eq('carrier','dhd').order('wilaya_code'))||[];}
@@ -147,7 +148,7 @@
 {#if route==='photos'}<label>المصمم (إلزامي عند إضافة صور)<select bind:value={designerId} disabled={busy||!!resume}><option value="">اختر المصمم</option>{#each designers as d}<option value={d.id}>{d.full_name}</option>{/each}</select></label>
 {:else}<label>عامل الآلة (اختياري)<select bind:value={printerId} disabled={busy||!!resume}><option value="">أول عامل متاح</option>{#each printers as d}<option value={d.id}>{d.full_name}</option>{/each}</select></label>
 <input bind:this={readyInput} type="file" accept=".pdf,.ai,.png,.tif,.tiff,.psd" hidden on:change={pickReady}/>
-<button class="upload-zone" disabled={busy||!!resume} on:click={()=>readyInput.click()}><strong>{readyFile?readyFile.name:'＋ اختيار الملف الجاهز'}</strong><small>PDF · AI · PNG · TIFF · PSD | {readyFile?Math.ceil(readyFile.size/1048576)+' MB · ':''}حتى 500 MB</small></button>
+<button class="upload-zone" disabled={busy||!!resume} on:click={()=>readyInput.click()}><strong>{readyFile?readyFile.name:'＋ اختيار الملف الجاهز'}</strong><small>PDF · AI · PNG · TIFF · PSD | {readyFile?Math.ceil(readyFile.size/1048576)+' MB · ':''}حتى 500 MB</small></button>{#if readyFile}<div class="row between wrap"><span class="muted small" style="overflow-wrap:anywhere;min-width:0">{readyFile.name}</span><button class="btn danger sm" disabled={busy||!!resume} on:click={()=>{readyFile=null;readyPending=null;}}>حذف الملف</button></div>{/if}
 <p class="muted">يدخل الملف مباشرة إلى طابور الطباعة. أدخل طول التصميم أدناه.</p>{/if}
 {#if route==='photos'&&$me?.role==='admin'}<div class="section-title">04 · صور الزبون والمقاسات</div>
 <input bind:this={fileInput} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden on:change={e=>{pickFiles(e.currentTarget.files);e.currentTarget.value=''}}/>
@@ -159,6 +160,7 @@
 {#if preview}<div class="price-panel"><div><small>الأمتار المحسوبة</small><b>{preview.m} m</b></div><div><small>سعر المتر</small><b>{da(preview.ppm)}</b></div><div><small>المجموع التقديري مع التوصيل</small><strong>{deliveryFee==null?'—':da(preview.total+Number(deliveryFee))}</strong></div><p>{service==='dtf'?'السعر النهائي يحسب في الخادم حسب تعريفة الزبون.':'معاينة حسب سعر الخدمة المسجل؛ لا يمكن حفظ الطلبية بعد.'}</p></div>{/if}
 {#if uploadProgress}<p>رفع الصور: {uploadProgress}</p>{/if}
 <label>ملاحظة<textarea maxlength="450" bind:value={note} disabled={busy}></textarea></label>
+{#if missing.length&&!busy&&!resume}<p class="muted small">لتفعيل الزر أكمل: {missing.join(' · ')}</p>{/if}{#if error}<p class="notice red">{error}</p>{/if}
 <button class="btn" disabled={busy||service!=='dtf'||!(lengthCm>0&&lengthCm<=100000)||(newClient?!validAccount:guest?!guestValid:!client)||!deliveryValid||!routeValid||!!resume} on:click={create}>{newClient?'إنشاء الحساب والطلبية':'إنشاء الطلبية'}</button>
 {#if resume}<div class="notice red"><p>الطلبية أُنشئت لكن التوجيه لم يكتمل (لا حاجة لإعادة إدخال شيء).</p><button class="btn" disabled={busy} on:click={finishRoute}>إعادة محاولة التوجيه</button></div>{/if}
 {#if createdAccount}<div class="notice"><b>تم إنشاء حساب الزبون: {createdAccount}</b><p>سلّم بيانات الدخول مباشرة للزبون. لا يتم إرسال كلمة السر بالبريد.</p>{#if showPassword}<p class="ltr">{password}</p>{/if}<div class="row wrap"><button class="btn quiet" on:click={()=>showPassword=!showPassword}>{showPassword?'إخفاء كلمة السر':'إظهار كلمة السر'}</button><button class="btn quiet" on:click={clearCredentials}>تم التسليم — مسح كلمة السر</button></div></div>{/if}

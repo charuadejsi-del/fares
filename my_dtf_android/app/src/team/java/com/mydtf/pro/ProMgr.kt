@@ -292,6 +292,7 @@ private fun OrderMgrSheet(vm: ProViewModel, o: MgrOrder, onClose: () -> Unit) {
             o.clientNote?.let { Text("ملاحظة: $it", color = Lux.GoldLight) }
             ThumbStrip(o.id, 70, 5)
             if (com.mydtf.client.BuildConfig.ADMIN) AdminOrderExtras(vm, o)
+            if (com.mydtf.client.BuildConfig.ADMIN) NexusFilePurge(o.id, o.status)
             when (o.status) {
                 "new" -> {
                     SectionTitle("تحويل إلى مصمّم")
