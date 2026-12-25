@@ -103,7 +103,7 @@ fun IndependentNexusScreen(vm: ProViewModel) {
             OutlinedButton(enabled=!loading,onClick={refresh++}){Text("تحديث")}
             OutlinedButton(onClick={
                 val route=sections.firstOrNull{it.id==section}?.route ?: "account"
-                context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://mydtf-admin-ancien.pages.dev/#"+route)))
+                context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://mydtf-nexus-admin.pages.dev/#"+route)))
             }){Text("إدارة من الموقع")}
         }
         Text("البيانات والصلاحيات من الخادم مباشرة. أكد العمليات الفعلية فقط.",color=Lux.Muted,style=MaterialTheme.typography.bodySmall)

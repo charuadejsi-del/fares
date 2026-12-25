@@ -13,10 +13,10 @@ val cfgSupabaseUrl = cfg("supabaseUrl", "https://pxifieuohgthtqkwasug.supabase.c
 val cfgAnonKey = cfg("anonKey", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB4aWZpZXVvaGd0aHRxa3dhc3VnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMxMzI3NDUsImV4cCI6MjEwODcwODc0NX0.pXYktWDzEcjzcwEFspJnul1zzdSkmiWlMra2ukQkG8k")
 val cfgAppName = cfg("appName", "My DTF")
 val cfgAppId = cfg("appId", "com.mydtf.independent")
-val cfgAdminUrl = cfg("adminUrl", "mydtf-admin-ancien.pages.dev")
+val cfgAdminUrl = cfg("adminUrl", "mydtf-nexus-admin.pages.dev")
 require(cfgSupabaseUrl == "https://pxifieuohgthtqkwasug.supabase.co") { "Wrong Supabase project for independent MY DTF" }
 require(cfgAppId == "com.mydtf.independent") { "Wrong Android application ID for independent MY DTF" }
-require(cfgAdminUrl == "mydtf-admin-ancien.pages.dev") { "Wrong admin site for independent MY DTF" }
+require(cfgAdminUrl == "mydtf-nexus-admin.pages.dev") { "Wrong admin site for independent MY DTF" }
 
 android {
     namespace = "com.mydtf.client"

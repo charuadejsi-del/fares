@@ -11,7 +11,7 @@ const { openLabel: openCarrierLabel } = require('./carrier-label');
 
 const PKG = require('./package.json');
 // Adresse du site de l'installation : package.json → "mydtf"."appUrl".
-const REMOTE = 'https://mydtf-admin-ancien.pages.dev/';
+const REMOTE = 'https://mydtf-nexus-admin.pages.dev/';
 const ORIGIN = new globalThis.URL(REMOTE).origin;
 const SITE = path.join(__dirname,'site');
 const LOCAL = fs.existsSync(path.join(SITE,'index.html'));
