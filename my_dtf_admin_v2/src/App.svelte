@@ -161,7 +161,7 @@
         const conv = await q(sb.from('dtf_conversations').select('unread'));
         b.chat = conv.reduce((s, c) => s + (+c.unread || 0), 0);
       } else if (r === 'designer' || r === 'printer') {
-        const w = await rpc('dtf_work_orders');
+        const w = await rpc('dtf_work_orders_v2');
         b.work = w.filter(o => (r === 'designer' ? o.status === 'in_design' : o.status === 'ready_to_print')).length;
       }
     } catch (_) {}

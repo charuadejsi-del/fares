@@ -27,6 +27,9 @@
 
   $: role = $me?.role;
   $: mgr = role === 'admin' || role === 'manager';
+  let svcs = null;
+  $: svc = o?.print_service ? (svcs || []).find(s => s.name === o.print_service) || null : null;
+  $: cfg = svc || $settings;
   $: designers = $staff.filter(s => s.role === 'designer' && s.active);
 
   async function load() {
@@ -35,9 +38,10 @@
         o = await q(sb.from('dtf_orders').select('*,client:dtf_profiles!dtf_orders_client_id_fkey(full_name,phone,special_price,wilaya,commune,address)').eq('id', id).maybeSingle());
         if (!o) { toast('هذه الطلبية لم تعد موجودة', true); closeSheet(); return; }
       } else {
-        o = (await rpc('dtf_work_orders')).find(x => x.id === id) || null;
+        o = (await rpc('dtf_work_orders_v2')).find(x => x.id === id) || null;
         if (!o) { err = 'لم تعد هذه الطلبية في قائمتك'; return; }
       }
+      if (o.print_service && !svcs) svcs = await rpc('dtf_print_services').catch(() => null);
       [imgs, ev] = await Promise.all([
         q(sb.from('dtf_order_images').select('*').eq('order_id', id)),
         q(sb.from('dtf_order_events').select('*').eq('order_id', id).order('created_at')),
@@ -69,13 +73,13 @@
   }
   $: id, $liveTick, load();
 
-  $: machines = ($board || []).filter(x => x.active && !['down', 'maintenance'].includes(x.status) && (mgr || !o?.machine_id || x.id===o.machine_id));
+  $: machines = ($board || []).filter(x => x.active && !['down', 'maintenance'].includes(x.status) && ((mgr && !o?.print_service) || !o?.machine_id || x.id===o.machine_id));
   $: if (machines.length && !machines.find(x => x.id === machineSel)) machineSel = machines.find(x => x.id === $myMachine)?.id || machines[0].id;
   $: imgMeta = Object.fromEntries(imgs.map((im, k) => [im.id, { url: thumbs[im.thumb_path || im.storage_path], index: k }]));
-  $: film = imgs.length && $settings ? nest(imgs, +$settings.film_width_cm || 58, +$settings.gap_cm || 0.3, $settings.allow_rotation !== false) : null;
+  $: film = imgs.length && cfg ? nest(imgs, +cfg.film_width_cm || 58, +cfg.gap_cm || 0.3, cfg.allow_rotation !== false) : null;
   $: suggested = designers.length ? [...designers].sort((a, b) => ((load2[b.id]?.here || 0) - (load2[a.id]?.here || 0)) || ((load2[a.id]?.n || 0) - (load2[b.id]?.n || 0)))[0]?.id : null;
   $: preview = (() => {
-    const s = $settings; const L = +String(finalLen).replace(',', '.');
+    const s = cfg; const L = +String(finalLen).replace(',', '.');
     if (!s || !(L > 0)) return null;
     const step = +s.meter_rounding_step; const mm = L / 100;
     const billed = step > 0 ? Math.ceil(mm / step - 1e-9) * step : mm;
@@ -148,7 +152,7 @@
 {#if !o}
   {#if err}<p class="red">{err}</p>{:else}<div class="spinner"></div>{/if}
 {:else}
-  <div class="row between"><h2>طلبية <span class="ltr">CMD{o.code}</span></h2><button class="btn quiet sm" on:click={closeSheet} aria-label="إغلاق">إغلاق</button></div>
+  <div class="row between"><h2>طلبية <span class="ltr">CMD{o.code}</span>{#if o.print_service} <span class="svc">{o.print_service}</span>{/if}</h2><button class="btn quiet sm" on:click={closeSheet} aria-label="إغلاق">إغلاق</button></div>
   <div class="row" style="margin:6px 0 14px"><Chip status={o.status} /><span class="faint small">{dt(o.created_at)}</span></div>
   {#if ['in_design','ready_to_print','printing'].includes(o.status)}
     <div class="card" style="margin-bottom:10px">
@@ -202,7 +206,7 @@
         <p class="faint tiny" style="margin-top:6px">يدخل الملف طابور الطباعة، ويأخذه أي طابع حاضر.</p>
       {:else if canStart}
         {#if mgr}
-          <div class="card"><label>توجيه الطلبية</label><select bind:value={queueMachine}><option value={null}>طابور مشترك</option>{#each ($board||[]).filter(x=>x.active) as x}<option value={x.id}>{x.name} · {x.operator_name||'غير معيّن'}</option>{/each}</select>
+          <div class="card"><label>توجيه الطلبية</label><select bind:value={queueMachine}><option value={null}>طابور مشترك</option>{#each ($board||[]).filter(x=>x.active&&(!o.print_service||x.id===o.machine_id)) as x}<option value={x.id}>{x.name} · {x.operator_name||'غير معيّن'}</option>{/each}</select>
           <label>الأولوية</label><select bind:value={queuePriority}><option value={0}>عادي</option><option value={1}>مهم</option><option value={2}>عاجل</option></select><button class="btn block" disabled={busy} on:click={()=>act('queue')}>حفظ التوجيه</button></div>
         {/if}
         {#if machines.length > 1 && mgr}<label for="msel">الآلة</label>

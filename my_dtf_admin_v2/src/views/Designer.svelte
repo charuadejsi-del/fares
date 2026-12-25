@@ -12,7 +12,7 @@
 
   let list = null, th = {};
   async function load() {
-    try { list = await rpc('dtf_work_orders'); th = await orderThumbs(list.filter(o => o.status === 'in_design').map(o => o.id)); }
+    try { list = await rpc('dtf_work_orders_v2'); th = await orderThumbs(list.filter(o => o.status === 'in_design').map(o => o.id)); }
     catch (e) { toast(errMsg(e), true); list = list || []; }
   }
   $: $liveTick, load();
@@ -40,7 +40,7 @@
     {#each todo as o (o.id)}{@const w = minsSince(o.updated_at)}
       <button class="jc" on:click={() => open(o)}>
         <div class="row between">
-          <div><h3>طلبية {num(o.code)}</h3><div class="faint tiny">{o.client_name}</div></div>
+          <div><h3>طلبية {num(o.code)}{#if o.print_service} <span class="svc">{o.print_service}</span>{/if}</h3><div class="faint tiny">{o.client_name}</div></div>
           <Ring value={Math.min(1, w / LIMIT)} size={54} stroke={5} color={tone(w)}><span class="tiny num" style="color:{tone(w)}">{dur(w)}</span></Ring>
         </div>
         <Thumbs list={th[o.id]} max={4} h={66} />
@@ -53,7 +53,7 @@
 
   {#if sent.length}
     <div class="section-title" style="margin-top:20px">أرسلتها اليوم</div>
-    <div class="card list">{#each sent as o (o.id)}<div class="item row between"><span><b>طلبية {num(o.code)}</b> <span class="faint small">{m(o.billed_meters)}</span></span><Chip status={o.status} /></div>{/each}</div>
+    <div class="card list">{#each sent as o (o.id)}<div class="item row between"><span><b>طلبية {num(o.code)}</b>{#if o.print_service} <span class="svc">{o.print_service}</span>{/if} <span class="faint small">{m(o.billed_meters)}</span></span><Chip status={o.status} /></div>{/each}</div>
   {/if}
 {/if}
 

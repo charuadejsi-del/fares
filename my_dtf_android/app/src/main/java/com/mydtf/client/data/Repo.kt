@@ -165,6 +165,7 @@ object Repo {
 
     // ---------------- Paramètres ----------------
     suspend fun settings(): Settings = sb.from("dtf_settings").select().decodeSingle()
+    suspend fun printServices(): List<PrintService> = sb.postgrest.rpc("dtf_print_services").decodeAs()
 
     // ---------------- Commandes ----------------
     suspend fun myOrders(): List<Order> {
@@ -197,6 +198,7 @@ object Repo {
         ship: ShipInfo,
         note: String?,
         images: List<ImageUpload>,
+        service: String? = null,
         onProgress: (done: Int, total: Int) -> Unit,
     ): Order {
         val params: JsonObject = buildJsonObject {
@@ -209,8 +211,9 @@ object Repo {
             put("p_ship_commune", ship.commune)
             put("p_ship_address", ship.address)
             put("p_note", note)
+            put("p_service", service)
         }
-        val order = sb.postgrest.rpc("dtf_create_order", params).decodeAs<Order>()
+        val order = sb.postgrest.rpc("dtf_create_order_v2", params).decodeAs<Order>()
         val me = uid!!
         images.forEachIndexed { i, img ->
             val safe = img.fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")

@@ -13,6 +13,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mydtf.client.data.ImageUpload
 import com.mydtf.client.data.Order
+import com.mydtf.client.data.PrintService
 import com.mydtf.client.data.Profile
 import com.mydtf.client.data.Repo
 import com.mydtf.client.data.Settings
@@ -92,8 +93,27 @@ class NewOrderViewModel : ViewModel() {
     var settings by mutableStateOf<Settings?>(null)
     private var prefilled = false
 
+    /** Services supplémentaires (UV DTF) ; null = DTF classique. */
+    var services by mutableStateOf<List<PrintService>>(emptyList()); private set
+    var service by mutableStateOf<PrintService?>(null)
+    var servicesError by mutableStateOf(false); private set
+    fun loadServices(preselect: String? = null) {
+        viewModelScope.launch {
+            try {
+                services = Repo.printServices()
+                servicesError = false
+                if (preselect != null) service = services.firstOrNull { it.id == preselect }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { servicesError = true }
+        }
+    }
+    /** Réglages réellement appliqués : ceux du service choisi, sinon ceux du DTF. */
+    val active: Settings? get() = settings?.let { s ->
+        service?.let { v -> s.copy(pricePerMeter = v.pricePerMeter, minOrderAmount = v.minOrderAmount, meterRoundingStep = 0.0, filmWidthCm = v.filmWidthCm, gapCm = v.gapCm, allowRotation = v.allowRotation, priceTiers = emptyList()) } ?: s
+    }
+    private val activeSpecial: Double? get() = if (service == null) special else null
+
     var special by mutableStateOf<Double?>(null)
-    val pricing: PricingSettings? get() = settings?.let { s -> PricingSettings(s.pricePerMeter, s.minOrderAmount, s.meterRoundingStep, s.priceTiers.map { it.minM to it.price }, special) }
+    val pricing: PricingSettings? get() = active?.let { s -> PricingSettings(s.pricePerMeter, s.minOrderAmount, s.meterRoundingStep, s.priceTiers.map { it.minM to it.price }, activeSpecial) }
     fun prefill(p: Profile?) {
         if (prefilled || p == null) return
         prefilled = true
@@ -178,7 +198,7 @@ class NewOrderViewModel : ViewModel() {
     private fun fmtNum(d: Double) = if (d % 1.0 == 0.0) d.toInt().toString() else d.toString()
 
     val nestState by derivedStateOf {
-        val s = settings ?: return@derivedStateOf NestOutcome(null, null)
+        val s = active ?: return@derivedStateOf NestOutcome(null, null)
         val items = images.filter { it.valid }.map { NestItem(it.id, it.w!!, it.h!!, it.q!!) }
         try {
             val r = NestingEngine(s.filmWidthCm, s.gapCm, s.allowRotation).nest(items)
@@ -190,10 +210,10 @@ class NewOrderViewModel : ViewModel() {
     }
 
     val quote: Quote? by derivedStateOf {
-        val s = settings ?: return@derivedStateOf null
+        val s = active ?: return@derivedStateOf null
         val r = nestState.result ?: return@derivedStateOf null
         if (r.placements.isEmpty()) null
-        else computeQuote(r.lengthCm, PricingSettings(s.pricePerMeter, s.minOrderAmount, s.meterRoundingStep, s.priceTiers.map { it.minM to it.price }, special))
+        else computeQuote(r.lengthCm, PricingSettings(s.pricePerMeter, s.minOrderAmount, s.meterRoundingStep, s.priceTiers.map { it.minM to it.price }, activeSpecial))
     }
 
     val copies: Int get() = images.sumOf { if (it.valid) it.q!! else 0 }
@@ -223,6 +243,7 @@ class NewOrderViewModel : ViewModel() {
                     ship = ship,
                     note = note.trim().ifEmpty { null },
                     images = images.map { ImageUpload(it.name, it.bytes, it.mime, it.w!!, it.h!!, it.q!!) },
+                    service = service?.id,
                 ) { done, total -> progress = "رفع الصور $done / $total" }
             } catch (e: Exception) {
                 error = friendlyError(e)

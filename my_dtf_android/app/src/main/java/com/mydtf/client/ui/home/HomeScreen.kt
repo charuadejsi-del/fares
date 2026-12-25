@@ -229,7 +229,7 @@ private fun ActiveOrderCard(o: Order, onClick: () -> Unit) {
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("طلبية #${o.code}", style = MaterialTheme.typography.titleMedium)
+                Text("طلبية #${o.label}", style = MaterialTheme.typography.titleMedium)
                 Text(formatDate(o.createdAt), style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
             }
             StatusChip(o.status)
@@ -251,7 +251,7 @@ private fun PastOrderRow(o: Order, onClick: () -> Unit) {
     LuxCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), onClick = onClick, padding = PaddingValues(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("#${o.code} · ${meters(o.billedMeters)}", style = MaterialTheme.typography.titleSmall)
+                Text("#${o.label} · ${meters(o.billedMeters)}", style = MaterialTheme.typography.titleSmall)
                 Text(formatDate(o.createdAt), style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
             }
             Text(formatDa(o.total), style = MaterialTheme.typography.titleSmall)

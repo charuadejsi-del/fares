@@ -226,7 +226,7 @@ fun ArchiveScreen(main: MainViewModel, onBack: () -> Unit, onOrder: (String) -> 
                 LuxCard(Modifier.fillMaxWidth(), onClick = { onOrder(o.id) }, padding = PaddingValues(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("#${o.code} · ${meters(o.billedMeters)}", style = MaterialTheme.typography.titleSmall)
+                            Text("#${o.label} · ${meters(o.billedMeters)}", style = MaterialTheme.typography.titleSmall)
                             Text(formatDate(o.createdAt), style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
                         }
                         Text(formatDa(o.total), style = MaterialTheme.typography.titleSmall, color = Lux.Gold)

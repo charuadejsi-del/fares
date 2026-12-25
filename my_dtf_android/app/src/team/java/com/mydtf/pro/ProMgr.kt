@@ -243,7 +243,7 @@ fun OrdersMgr(vm: ProViewModel,initialId:String?=null,onOpened:()->Unit={}) {
                 LuxCard(Modifier.fillMaxWidth().staggerIn(i), highlight = o.status == "new", onClick = { open = o }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("طلبية ${o.code}", style = MaterialTheme.typography.titleMedium)
+                            Text("طلبية ${o.label}", style = MaterialTheme.typography.titleMedium)
                             Text("${o.shipName ?: ""} · ${m2(o.billedMeters)} · منذ ${dur(minsSince(o.updatedAt))}", color = Lux.Muted, style = MaterialTheme.typography.bodySmall)
                         }
                         Column(horizontalAlignment = Alignment.End) {
@@ -286,7 +286,7 @@ private fun OrderMgrSheet(vm: ProViewModel, o: MgrOrder, onClose: () -> Unit) {
     fun run(block: suspend () -> Unit) = vm.act(onDone = { e -> err = e; if (e == null) { ok = true; scope.launch { kotlinx.coroutines.delay(800); onClose() } } }, block = block)
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Lux.Night2) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) { Text("طلبية ${o.code}", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f)); StatusChip(o.status) }
+            Row(verticalAlignment = Alignment.CenterVertically) { Text("طلبية ${o.label}", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f)); StatusChip(o.status) }
             Text(formatDa(o.printAmount + o.deliveryFee) + " · " + m2(o.billedMeters), color = Lux.GoldLight, style = MaterialTheme.typography.titleLarge)
             Text(listOfNotNull(o.shipName, o.shipPhone, o.shipWilaya, o.shipCommune).joinToString(" · "), color = Lux.Muted)
             o.clientNote?.let { Text("ملاحظة: $it", color = Lux.GoldLight) }

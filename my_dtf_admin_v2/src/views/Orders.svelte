@@ -10,7 +10,7 @@
 
   const COLS = [['new'], ['in_design'], ['ready_to_print'], ['printing'], ['printed', 'ready_pickup'], ['shipped']];
   let list = null, search = '', tab = 'new', showArchive = false, archive = [];
-  const SEL = 'id,code,status,billed_meters,print_amount,delivery_fee,delivery_mode,ship_name,ship_wilaya,designer_id,printer_id,created_at,updated_at,amount_paid,client:dtf_profiles!dtf_orders_client_id_fkey(full_name,phone)';
+  const SEL = 'id,code,print_service,status,billed_meters,print_amount,delivery_fee,delivery_mode,ship_name,ship_wilaya,designer_id,printer_id,created_at,updated_at,amount_paid,client:dtf_profiles!dtf_orders_client_id_fkey(full_name,phone)';
   async function load() {
     list = await q(sb.from('dtf_orders').select(SEL).not('status', 'in', '(delivered,rejected,cancelled)').order('created_at'));
     orderThumbs(list.filter(o => ['new', 'in_design'].includes(o.status)).map(o => o.id)).then(t => (th = t)).catch(() => {});
@@ -36,7 +36,7 @@
       <tr><th>الرقم</th><th>الزبون</th><th>الأمتار</th><th>المبلغ</th><th>المدفوع</th><th>الحالة</th><th>التاريخ</th></tr>
       {#each archive.filter(f) as o (o.id)}
         <tr class="click" on:click={() => open(o)}>
-          <td><b>{num(o.code)}</b></td><td>{o.client?.full_name || ''}<div class="faint tiny ltr">{o.client?.phone || ''}</div></td>
+          <td><b>{num(o.code)}</b>{#if o.print_service} <span class="svc">{o.print_service}</span>{/if}</td><td>{o.client?.full_name || ''}<div class="faint tiny ltr">{o.client?.phone || ''}</div></td>
           <td>{m(o.billed_meters)}</td><td class="gold">{da(+o.print_amount + +o.delivery_fee)}</td><td>{da(o.amount_paid)}</td><td><Chip status={o.status} /></td><td class="muted small">{dt(o.created_at)}</td>
         </tr>
       {/each}
@@ -56,7 +56,7 @@
         <h4 class="row"><span class="chip c-{STATUS[c[0]][1]}">{STATUS[c[0]][0]}</span><span class="faint small">{num(items.length)}</span></h4>
         {#each items as o (o.id)}
           <button class="oc" class:late={late(o)} on:click={() => open(o)}>
-            <div class="row between"><b>طلبية {num(o.code)}</b><span class="age">{dur(minsSince(o.updated_at))}</span></div>
+            <div class="row between"><span><b>طلبية {num(o.code)}</b>{#if o.print_service} <span class="svc">{o.print_service}</span>{/if}</span><span class="age">{dur(minsSince(o.updated_at))}</span></div>
             <div class="muted small">{o.client?.full_name || o.ship_name || ''} · {m(o.billed_meters)}</div>
             {#if th[o.id]?.length}<div style="margin-top:8px"><Thumbs list={th[o.id]} max={4} h={42} /></div>{/if}
             <div class="row between" style="margin-top:6px"><b class="gold">{da(+o.print_amount + +o.delivery_fee)}</b>

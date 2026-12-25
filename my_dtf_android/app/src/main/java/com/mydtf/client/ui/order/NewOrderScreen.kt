@@ -114,7 +114,10 @@ fun NewOrderScreen(main: MainViewModel, onClose: () -> Unit, onCreated: (String)
             onCreated(it.id)
         }
     }
-    LaunchedEffect(fromOrder) { fromOrder?.let { vm.loadFrom(context, it) } }
+    LaunchedEffect(fromOrder) {
+        vm.loadServices(fromOrder?.let { id -> main.orders.firstOrNull { it.id == id }?.printServiceId })
+        fromOrder?.let { vm.loadFrom(context, it) }
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(30)) { uris ->
         vm.addImages(context, uris)
@@ -165,7 +168,7 @@ fun NewOrderScreen(main: MainViewModel, onClose: () -> Unit, onCreated: (String)
                     Column(Modifier.weight(1f)) {
                         val q = vm.quote
                         Text(
-                            if (q != null) "${meters(q.billedMeters)} · ${vm.copies} نسخة" else "أضف صورك ومقاساتها",
+                            if (q != null) "${vm.service?.name ?: "DTF"} · ${meters(q.billedMeters)} · ${vm.copies} نسخة" else "أضف صورك ومقاساتها",
                             style = MaterialTheme.typography.bodySmall, color = Lux.Muted,
                         )
                         if (q != null) com.mydtf.client.ui.components.AnimatedNumber(q.printAmount + (vm.deliveryFee ?: 0), { formatDa(Math.round(it).toDouble()) }, MaterialTheme.typography.headlineSmall, Lux.Gold)
@@ -241,6 +244,19 @@ private fun ImagesStep(vm: NewOrderViewModel, pick: () -> Unit) {
             style = MaterialTheme.typography.bodyMedium, color = Lux.Muted,
         )
         Spacer(Modifier.height(12.dp))
+        if (vm.services.isNotEmpty()) {
+            Text("نوع الطباعة", style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(8.dp))
+            KindCard("DTF", "للأقمشة والملابس", vm.special ?: vm.settings?.pricePerMeter, null, vm.service == null) { vm.service = null }
+            vm.services.forEach { s ->
+                KindCard(s.name, if (s.name.contains("uv", ignoreCase = true)) "للأسطح الصلبة: زجاج، بلاستيك، خشب" else "خدمة طباعة", s.pricePerMeter, s.minOrderAmount, vm.service?.id == s.id) { vm.service = s }
+            }
+            Spacer(Modifier.height(6.dp))
+        } else if (vm.servicesError) {
+            Text("تعذر تحميل خدمات الطباعة الأخرى، المتاح الآن DTF فقط.", style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
+            GhostButton("إعادة المحاولة", { vm.loadServices() })
+            Spacer(Modifier.height(8.dp))
+        }
         vm.images.forEachIndexed { i, img -> ImageCard(i, img, onRemove = { vm.remove(img) }) }
         // zone d'ajout
         Box(
@@ -260,6 +276,21 @@ private fun ImagesStep(vm: NewOrderViewModel, pick: () -> Unit) {
         }
         vm.nestState.error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 10.dp)) }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun KindCard(name: String, desc: String, price: Double?, min: Double?, selected: Boolean, onClick: () -> Unit) {
+    LuxCard(Modifier.fillMaxWidth().padding(bottom = 8.dp), highlight = selected, onClick = onClick, padding = PaddingValues(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.titleMedium, color = if (selected) Lux.Gold else Lux.Ivory)
+                Text(desc, style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
+                if (min != null && min > 0) Text("الحد الأدنى للطلبية: ${formatDa(min)}", style = MaterialTheme.typography.bodySmall, color = Lux.Muted)
+            }
+            if (price != null) Text("${formatDa(price)} / م", style = MaterialTheme.typography.titleSmall, color = Lux.GoldLight)
+            if (selected) { Spacer(Modifier.width(8.dp)); Icon(Icons.Rounded.CheckCircle, null, tint = Lux.Gold) }
+        }
     }
 }
 
@@ -463,6 +494,7 @@ private fun ConfirmStep(vm: NewOrderViewModel) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionTitle("ملخّص الطلبية")
         LuxCard(Modifier.fillMaxWidth(), highlight = true) {
+            KeyValue("نوع الطباعة", vm.service?.name ?: "DTF", strong = true)
             KeyValue("عدد الصور", "${vm.images.size}")
             KeyValue("عدد النسخ", "${vm.copies}")
             q?.let {

@@ -30,7 +30,7 @@
  <div class="row between wrap"><div><h3>خدمات الطباعة · NEXUS</h3><p class="muted small">تعريف الخدمات وأسعارها وإعدادات الرولو والآلة.</p></div><button class="btn" disabled={busy} on:click={()=>{draft=blank();error=''}}>＋ إضافة خدمة</button></div>
  <div class="service-row"><div><b>DTF</b><p class="muted small">الخدمة الأصلية · إعدادات الأسعار والفيلم أعلاه</p></div><span class="chip c-green">مفعلة</span></div>
  {#each rows as row (row.id)}
- <div class="service-row"><div><b>{row.name}</b><p class="muted small">{row.price_per_meter==null?'السعر غير محدد':row.price_per_meter+' دج / م'} · {row.film_width_cm==null?'العرض غير محدد':row.film_width_cm+' سم'}</p><p class="muted small">{machines.find(m=>m.id===row.machine_id)?.name||'الآلة غير محددة'}</p></div><div class="service-actions"><span class="chip c-amber">{configured(row)?'الإعدادات محفوظة':'غير مكتملة'}</span><button class="btn quiet sm" disabled={busy} on:click={()=>edit(row)}>تعديل</button></div></div>
+ <div class="service-row"><div><b>{row.name}</b><p class="muted small">{row.price_per_meter==null?'السعر غير محدد':row.price_per_meter+' دج / م'} · {row.film_width_cm==null?'العرض غير محدد':row.film_width_cm+' سم'}</p><p class="muted small">{machines.find(m=>m.id===row.machine_id)?.name||'الآلة غير محددة'}</p></div><div class="service-actions"><span class="chip {configured(row)?'c-green':'c-amber'}">{configured(row)?'مفعلة':'غير مكتملة'}</span><button class="btn quiet sm" disabled={busy} on:click={()=>edit(row)}>تعديل</button></div></div>
  {/each}
  {#if error}<div class="notice red">{error}</div>{/if}
  {#if draft}<div class="service-editor">
@@ -41,7 +41,7 @@
  {#if machine&&n(draft.film_width_cm)>Number(machine.width_cm)}<p class="red small">عرض الفيلم أكبر من عرض الآلة.</p>{/if}
  <div class="row"><button class="btn grow" disabled={busy||!ready} on:click={save}>حفظ الخدمة</button><button class="btn quiet" disabled={busy} on:click={()=>draft=null}>إلغاء</button></div>
  </div>{/if}
- <p class="notice small">حفظ الإعدادات لا يفعّل إنشاء طلبيات الخدمات الجديدة بعد. يجب التحقق من ربط التسعير النهائي وطابور الإنتاج أولاً.</p>
+ <p class="notice small">الخدمة المكتملة تظهر للزبائن عند إنشاء الطلبية وتذهب إلى آلتها فقط. عيّن عاملاً للآلة من صفحة الآلات. تغيير السعر يسري على الطلبيات الجديدة وعلى التي ينهي المصمم قياسها بعد التغيير.</p>
 </section>
 {/if}
 <style>

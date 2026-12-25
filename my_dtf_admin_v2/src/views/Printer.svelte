@@ -16,7 +16,7 @@
   let list = null, th = {}, busy = '';
   async function load() {
     try {
-      const [w] = await Promise.all([rpc('dtf_work_orders'), loadBoard()]);
+      const [w] = await Promise.all([rpc('dtf_work_orders_v2'), loadBoard()]);
       list = w; th = await orderThumbs(w.filter(o => ['ready_to_print', 'printing'].includes(o.status)).map(o => o.id));
     } catch (e) { toast(errMsg(e), true); list = []; }
   }
@@ -80,7 +80,7 @@
         {#each mine as o (o.id)}
           <div class="tile live">
             <Thumbs list={th[o.id]} max={3} h={58} />
-            <div class="grow"><b>طلبية {num(o.code)}</b><div class="muted small">{m(o.billed_meters)} · {mName(o.machine_id)}</div></div>
+            <div class="grow"><b>طلبية {num(o.code)}</b>{#if o.print_service} <span class="svc">{o.print_service}</span>{/if}<div class="muted small">{m(o.billed_meters)} · {mName(o.machine_id)}</div></div>
             <div class="timer"><LiveTimer since={o.print_started_at || o.updated_at} /></div>
             <button class="btn ok lg" disabled={busy === o.id} on:click={() => finish(o)}><Icon name="check" size={20} />انتهت</button>
           </div>
@@ -90,7 +90,7 @@
       {#each queue as o, i (o.id)}
         <div class="tile" class:first={i === 0}>
           <button class="tb" on:click={() => openSheet(OrderSheet, { id: o.id, work: true })}><Thumbs list={th[o.id]} max={3} h={58} /></button>
-          <div class="grow"><b>طلبية {num(o.code)}</b> <span class="faint tiny">{o.client_name}</span>
+          <div class="grow"><b>طلبية {num(o.code)}</b>{#if o.print_service} <span class="svc">{o.print_service}</span>{/if} <span class="faint tiny">{o.client_name}</span>
             <div class="muted small"><b class="accent">{m(o.billed_meters)}</b> · ينتظر منذ {dur(minsSince(o.updated_at))}</div>
             {#if o.client_note}<div class="faint tiny note">{o.client_note}</div>{/if}</div>
           <button class="btn lg" disabled={busy === o.id || blocked || !cur} on:click={() => start(o)}><Icon name="play" size={18} />اطبع على {cur?.name || '...'}</button>

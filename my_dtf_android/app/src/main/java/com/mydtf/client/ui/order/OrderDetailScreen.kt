@@ -98,7 +98,7 @@ fun OrderDetailScreen(orderId: String, main: MainViewModel, onBack: () -> Unit, 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "رجوع", tint = Lux.Ivory) }
-            Text(order?.let { "طلبية CMD${it.code}" } ?: "الطلبية", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            Text(order?.let { "طلبية CMD${it.label}" } ?: "الطلبية", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             order?.let { StatusChip(it.status, Modifier.padding(end = 10.dp)) }
         }
         val o = order

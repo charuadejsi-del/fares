@@ -168,7 +168,7 @@ private fun historyLabel(k:String)=when(k){
             TextButton(onClick={vm.act{WorkforceData.timer(a.orderId,false)}}){Text("إيقاف المؤقّت")}
         }}
         todo.minByOrNull{it.updatedAt}?.let{o->LuxCard(Modifier.fillMaxWidth(),highlight=true,onClick={go(taskTab)}){
-            Text("المهمة التالية · #"+o.code,style=MaterialTheme.typography.titleLarge)
+            Text("المهمة التالية · #"+o.label,style=MaterialTheme.typography.titleLarge)
             Text("الطول التقديري: "+com.mydtf.core.ltr("%.1f".format(o.estimatedLengthCm))+" سم",color=Lux.Muted)
             Text("فتح قائمة العمل",color=Lux.GoldLight,fontWeight=FontWeight.Bold)
         }}

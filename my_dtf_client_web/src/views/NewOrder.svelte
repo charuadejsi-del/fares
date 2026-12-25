@@ -3,7 +3,7 @@
   // Nouvelle commande en 4 étapes : images → film → livraison → confirmation.
   import { onMount } from 'svelte';
   import { sb, q, errMsg, BUCKET } from '../lib/sb.js';
-  import { me, settings, toast } from '../lib/store.js';
+  import { me, settings, services, orders, toast } from '../lib/store.js';
   import { createOrder, loadAll } from '../lib/api.js';
   import { nest } from '../lib/nest.js';
   import { quote } from '../lib/pricing.js';
@@ -19,6 +19,11 @@
   let step = 0, images = [], seq = 0, dz = null, sending = false, progress = '', err = '', upD = 0, upT = 0;
   let mode = 'pickup', name = '', phone = '', wilaya = null, commune = null, address = '', note = '';
   let fileInput, dragging = false;
+  // Type d'impression : '' = DTF classique, sinon l'id du service (UV DTF).
+  let service = '';
+  $: svc = $services.find(s => s.id === service) || null;
+  $: cfg = svc || $settings;
+  $: special = svc ? null : $me?.special_price ?? null;
 
   // Frais : tarifs de la société de livraison (wilaya.home / wilaya.desk), recalculés aussi côté serveur.
   $: fee = mode === 'pickup' ? 0 : wilaya ? (mode === 'stopdesk' ? wilaya.desk : wilaya.home) || null : null;
@@ -51,6 +56,7 @@
   function remove(it) { URL.revokeObjectURL(it.url); images = images.filter(x => x !== it); }
 
   async function reorder(orderId) {
+    service = $orders.find(x => x.id === orderId)?.print_service_id || '';
     try {
       const imgs = await q(sb.from('dtf_order_images').select('*').eq('order_id', orderId));
       progress = 'تحميل صور الطلبية السابقة...';
@@ -66,9 +72,9 @@
   const n = v => +String(v).replace(',', '.');
   $: items = images.map(it => ({ id: it.id, width_cm: n(it.w), height_cm: n(it.h), quantity: Math.round(n(it.q)) }));
   $: valid = images.length > 0 && items.every(x => x.width_cm > 0 && x.height_cm > 0 && x.quantity >= 1);
-  $: res = valid && $settings ? nest(items, +$settings.film_width_cm || 58, +$settings.gap_cm || 0.3, $settings.allow_rotation !== false) : null;
+  $: res = valid && cfg ? nest(items, +cfg.film_width_cm || 58, +cfg.gap_cm || 0.3, cfg.allow_rotation !== false) : null;
   $: tooWide = res?.error ? images.findIndex(i => i.id === res.error) + 1 : 0;
-  $: Q = res && !res.error && res.length > 0 && $settings ? quote(res.length, $settings, $me?.special_price ?? null) : null;
+  $: Q = res && !res.error && res.length > 0 && cfg ? quote(res.length, cfg, special) : null;
   $: meta = Object.fromEntries(images.map((it, k) => [it.id, { url: it.url, index: k }]));
   $: copies = items.reduce((s, x) => s + (x.quantity || 0), 0);
   $: shipOk = mode === 'pickup' || (name.trim() && phone.replace(/\D/g, '').length >= 9 && wilaya && commune && (mode === 'stopdesk' || address.trim()));
@@ -80,7 +86,7 @@
   async function send() {
     sending = true; err = '';
     try {
-      const o = await createOrder({ lengthCm: res.length, mode,
+      const o = await createOrder({ lengthCm: res.length, mode, service: svc?.id,
         ship: mode === 'pickup' ? { name: name.trim(), phone: phone.trim() } : { name: name.trim(), phone: phone.trim(), wilaya: wilaya?.fr, commune: commune?.fr, address: address.trim() || null },
         note, images: images.map((it, k) => ({ file: it.file, w: items[k].width_cm, h: items[k].height_cm, q: items[k].quantity })) },
         (d, t) => { upD = d; upT = t; progress = `رفع الصور ${d}/${t}...`; });
@@ -96,6 +102,14 @@
 <div class="steps">{#each STEPS as t, i}<button class:on={i === step} class:done={i < step} disabled={i > step} on:click={() => (step = i)}><span class="num">{i + 1}</span>{t}</button>{/each}</div>
 
 {#if step === 0}
+  {#if $services.length}
+    <div class="section-title">نوع الطباعة</div>
+    <div class="kinds" role="radiogroup" aria-label="نوع الطباعة">
+      <button role="radio" aria-checked={!svc} class:on={!svc} on:click={() => (service = '')}><b>DTF</b><small>للأقمشة والملابس</small><em>{da($me?.special_price ?? $settings?.price_per_meter ?? 0)} / م</em></button>
+      {#each $services as s (s.id)}<button role="radio" aria-checked={svc === s} class:on={svc === s} on:click={() => (service = s.id)}><b>{s.name}</b><small>{s.name.toLowerCase().includes('uv') ? 'للأسطح الصلبة: زجاج، بلاستيك، خشب' : 'خدمة طباعة'}</small><em>{da(s.price_per_meter)} / م</em></button>{/each}
+    </div>
+    {#if svc && +svc.min_order_amount > 0}<p class="muted small" style="margin:0 0 12px">الحد الأدنى لطلبية {svc.name}: {da(svc.min_order_amount)}</p>{/if}
+  {/if}
   <div class="drop" class:dragging role="button" tabindex="0" on:click={() => fileInput.click()} on:keydown={e => e.key === 'Enter' && fileInput.click()}
     on:dragover|preventDefault={() => (dragging = true)} on:dragleave={() => (dragging = false)} on:drop|preventDefault={e => { dragging = false; pick(e.dataTransfer.files); }}>
     <Icon name="image" size={34} /><b>اضغط أو اسحب صورك هنا</b><span class="faint small">PNG بخلفية شفافة هو الأفضل · حتى 40 ميغا للصورة</span>
@@ -118,13 +132,13 @@
       </div>
     {/each}
   </div>
-  {#if tooWide}<div class="notice bad small" style="margin-top:10px">الصورة رقم {tooWide} أعرض من الفيلم ({num(+$settings.film_width_cm)} سم) حتى بعد تدويرها.</div>{/if}
+  {#if tooWide}<div class="notice bad small" style="margin-top:10px">الصورة رقم {tooWide} أعرض من الفيلم ({num(+cfg.film_width_cm)} سم) حتى بعد تدويرها.</div>{/if}
 
 {:else if step === 1}
   <div class="card">
     <div class="section-title">ترتيب صورك على الفيلم<span class="end small muted">{cm(res.length)} · {num(copies)} نسخة</span></div>
     <FilmCanvas result={res} images={meta} height={460} />
-    <p class="faint tiny" style="margin-top:8px">عرض الفيلم {cm(res.width)} · مسافة {cm(+$settings.gap_cm)} بين الصور. المصمّم يضبط الترتيب النهائي، وإن تغيّر السعر يصلك إشعار.</p>
+    <p class="faint tiny" style="margin-top:8px">عرض الفيلم {cm(res.width)} · مسافة {cm(+cfg.gap_cm)} بين الصور. المصمّم يضبط الترتيب النهائي، وإن تغيّر السعر يصلك إشعار.</p>
   </div>
 
 {:else if step === 2}
@@ -143,6 +157,7 @@
 {:else}
   <div class="card">
     <div class="section-title">ملخّص الطلبية</div>
+    <div class="kv"><span>نوع الطباعة</span><b class="accent">{svc ? svc.name : 'DTF'}</b></div>
     <div class="kv"><span>الصور</span><b>{num(images.length)} صورة · {num(copies)} نسخة</b></div>
     <div class="kv"><span>الطول التقديري</span><b>{cm(res.length)}</b></div>
     <div class="kv"><span>الأمتار المحسوبة</span><b>{m(Q.meters)}</b></div>
@@ -161,9 +176,9 @@
   {#if sending && upT}<div class="up" role="progressbar" aria-valuemin="0" aria-valuemax={upT} aria-valuenow={upD}><i style="width:{Math.max(6, (upD / upT) * 100)}%"></i><span>رفع الصور {upD} من {upT} — لا تغلق الصفحة</span></div>{/if}
   {#if err}<div class="berr" role="alert">{err}</div>{:else if hint}<div class="bhint">{hint}</div>{/if}
   <div class="grow">
-    <div class="muted tiny">{Q ? `${m(Q.meters)} · ${num(copies)} نسخة` : 'أضف صورك ومقاساتها'}</div>
+    <div class="muted tiny">{Q ? `${svc ? svc.name : 'DTF'} · ${m(Q.meters)} · ${num(copies)} نسخة` : 'أضف صورك ومقاساتها'}</div>
     {#if Q}<div class="price" use:countUp={{ value: Q.amount + (fee || 0), format: v => da(Math.round(v)) }}></div>{#if fee}<div class="faint tiny">منها التوصيل {da(fee)}</div>{/if}{:else}<div class="price">—</div>{/if}
-    {#if Q && (Q.ppm < Q.base || $me?.special_price != null)}<div class="green tiny">سعرك: {da(Q.ppm)} للمتر</div>{/if}
+    {#if Q && (Q.ppm < Q.base || special != null)}<div class="green tiny">سعرك: {da(Q.ppm)} للمتر</div>{/if}
     {#if Q?.next}<div class="accent tiny">اطلب {m(Q.next.min, 0)} أو أكثر ويصبح المتر {da(Q.next.price)}</div>{/if}
   </div>
   {#if step > 0}<button class="btn quiet" disabled={sending} on:click={() => step--}>رجوع</button>{/if}
@@ -172,6 +187,10 @@
 </div>
 
 <style>
+  .kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .kinds button { display: grid; gap: 3px; justify-items: center; text-align: center; padding: 14px 8px; border-radius: 16px; background: var(--card); border: 2px solid var(--line); color: var(--text); }
+  .kinds b { font-size: 18px; } .kinds small { color: var(--muted); font-size: 12px; } .kinds em { font-style: normal; font-size: 13.5px; color: var(--accent3); }
+  .kinds .on { border-color: var(--accent); background: var(--accent-soft); }
   .steps { display: flex; gap: 6px; margin-bottom: 14px; overflow-x: auto; }
   .steps button { flex: 1; min-width: 90px; display: flex; align-items: center; gap: 8px; justify-content: center; padding: 9px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); color: var(--muted); font-size: 13.5px; }
   .steps button span { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--card3); font-size: 12px; }

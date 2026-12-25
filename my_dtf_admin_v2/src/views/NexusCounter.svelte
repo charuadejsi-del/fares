@@ -37,7 +37,7 @@
  function clearPhotos(){photos.forEach(p=>URL.revokeObjectURL(p.url));photos=[];photoDraft=null;}
  onDestroy(()=>photos.forEach(p=>URL.revokeObjectURL(p.url)));
  async function createWithPhotos(ship){
- const key=JSON.stringify([client,lengthCm,note.trim(),items,ship]);
+ const key=JSON.stringify([client,lengthCm,note.trim(),items,ship,service]);
  if(photoDraft?.key!==key)photoDraft={key,id:crypto.randomUUID(),uploaded:new Set()};
  const d=photoDraft;
  const manifest=[];
@@ -46,7 +46,7 @@
  if(!d.uploaded.has(path)){const {error:e}=await sb.storage.from('dtf-images').upload(path,p.file,{upsert:false,contentType:p.file.type});
  if(e){const {data:list,error:le}=await sb.storage.from('dtf-images').list(prefix,{search:name,limit:20});if(le||!list?.some(x=>x.name===name&&Number(x.metadata?.size)===p.file.size))throw e;}d.uploaded.add(path);}
  manifest.push({storage_path:path,width_cm:it.width_cm,height_cm:it.height_cm,quantity:it.quantity});}
- return await rpc('dtf_nexus_counter_fulfillment',{p_request:d.id,p_client:client,p_length_cm:lengthCm,p_note:note.trim(),p_images:manifest,p_delivery:ship});
+ return await rpc('dtf_nexus_counter_fulfillment_v2',{p_service:service==='dtf'?null:service,p_request:d.id,p_client:client,p_length_cm:lengthCm,p_note:note.trim(),p_images:manifest,p_delivery:ship});
  }
 
  $: guestValid=fullName.trim().length>=2&&validPhone(phone);
@@ -86,11 +86,11 @@
  async function quickAccount(g){if(busy||!qaValid||$me?.role!=='admin')return;busy=true;error='';try{if(!await confirmAction('إنشاء حساب للزبون '+g.full_name+'؟ سيتحول من زبون عابر إلى زبون بحساب وتبقى طلباته.'))return;await invokeAdmin({promote_id:g.id,email:qaEmail.trim(),password:qaPassword,email_verified:true},'dtf-nexus-counter-client');qaDone=qaEmail.trim();promoting='';toast('تم إنشاء الحساب');await load();}catch(e){error=errMsg(e)}finally{busy=false}}
  async function refresh(){if(busy)return;busy=true;error='';try{await Promise.all([load(),loadRates()])}catch(e){error=errMsg(e)}finally{busy=false}}
  async function create(){
- if(busy||service!=='dtf'||!(lengthCm>0&&lengthCm<=100000)||(photos.length&&$me?.role!=='admin')||(!newClient&&!guest&&!client)||(newClient&&(!validAccount||$me?.role!=='admin'))||(guest&&!guestValid)||!deliveryValid||!routeValid||resume)return;
+ if(busy||!serviceCfg||!(lengthCm>0&&lengthCm<=100000)||(photos.length&&$me?.role!=='admin')||(!newClient&&!guest&&!client)||(newClient&&(!validAccount||$me?.role!=='admin'))||(guest&&!guestValid)||!deliveryValid||!routeValid||resume)return;
  busy=true;error='';lastOrder='';
  try{
  const ship=deliveryPayload();
- if(!await confirmAction('إنشاء طلبية طباعة بطول '+lengthCm+' سم — '+(delivery==='pickup'?'استلام في الورشة':delivery==='home'?'توصيل إلى المنزل':'استلام من مكتب التوصيل')+'؟'+(newClient?' سيتم إنشاء حساب زبون أيضاً.':'')))return;
+ if(!await confirmAction('إنشاء طلبية '+(service==='dtf'?'DTF':serviceCfg.name)+' بطول '+lengthCm+' سم — '+(delivery==='pickup'?'استلام في الورشة':delivery==='home'?'توصيل إلى المنزل':'استلام من مكتب التوصيل')+'؟'+(newClient?' سيتم إنشاء حساب زبون أيضاً.':'')))return;
  if(guest){const k=JSON.stringify([fullName.trim(),phone.trim()]);if(guestRequest?.k!==k)guestRequest={k,id:crypto.randomUUID()};client=await rpc('dtf_nexus_counter_guest',{p_id:guestRequest.id,p_name:fullName.trim(),p_phone:phone.trim()});}
  if(newClient){
  const account=await invokeAdmin({full_name:fullName.trim(),phone:phone.trim(),email:email.trim(),password,email_verified:verified},'dtf-nexus-counter-client');
@@ -98,11 +98,11 @@
  clients=[...clients,{id:client,full_name:fullName.trim(),phone:phone.trim()}].filter((c,i,a)=>a.findIndex(x=>x.id===c.id)===i);
  createdAccount=email.trim();newClient=false;verified=false;fullName='';phone='';email='';showPassword=false;
  }
- const args={p_client:client,p_length_cm:lengthCm,p_note:note.trim(),p_images:null,p_delivery:ship};
+ const args={p_service:service==='dtf'?null:service,p_client:client,p_length_cm:lengthCm,p_note:note.trim(),p_images:null,p_delivery:ship};
  const k=JSON.stringify(args);
  if(createRequest?.k!==k)createRequest={k,id:crypto.randomUUID()};
- const id=photos.length?await createWithPhotos(ship):await rpc('dtf_nexus_counter_fulfillment',{...args,p_request:createRequest.id});
- createRequest=null;clearPhotos();if(guest){guest=false;guestRequest=null;client='';fullName='';phone='';}resetDelivery();lastOrder=id;length='';liveTick.update(n=>n+1);
+ const id=photos.length?await createWithPhotos(ship):await rpc('dtf_nexus_counter_fulfillment_v2',{...args,p_request:createRequest.id});
+ createRequest=null;clearPhotos();if(guest){guest=false;guestRequest=null;client='';fullName='';phone='';}resetDelivery();service='dtf';lastOrder=id;length='';liveTick.update(n=>n+1);
  resume={id};
  try{await routeOrder(id);}catch(e){error='أُنشئت الطلبية لكن لم يكتمل توجيهها: '+errMsg(e);return;}
  resume=null;readyFile=null;readyPending=null;designerId='';printerId='';note='';toast('تم إنشاء الطلبية');
@@ -111,7 +111,7 @@
  }
  async function pay(){const n=parse(amount);if(busy||!current||!(n>0)||n>Number(current.debt))return;busy=true;error='';try{if(!await confirmAction('تأكيد مبلغ مستلم فعلاً '+da(n)+' للطلبية MD'+current.code+'؟'))return;const k=JSON.stringify([selected,n,method]);if(request?.k!==k)request={k,id:crypto.randomUUID()};await rpc('dtf_nexus_pickup_payment',{p_request:request.id,p_order:selected,p_amount:n,p_method:method,p_deliver:false});request=null;amount='';toast('تم تسجيل التسديد');liveTick.update(n=>n+1);await load();}catch(e){error=errMsg(e)}finally{busy=false}}
  function receipt(o){const w=window.open('','_blank');if(!w){error='اسمح بفتح نافذة الطباعة';return}w.opener=null;w.document.body.dir='rtl';w.document.body.style.cssText='font-family:Arial;padding:20px;line-height:1.6';for(const [t,v] of [['h2','MY DTF · MD'+o.code],['p','الزبون: '+o.client],['p','المجموع: '+da(o.total)],['p','المبلغ المدفوع: '+da(o.paid)],['p','الباقي: '+da(o.debt)],['p','كشف حساب داخلي — ليس فاتورة ضريبية']]){const el=w.document.createElement(t);el.textContent=v;w.document.body.appendChild(el)}w.print()}
- onMount(async()=>{await refresh();if($me?.role==='admin'){try{serviceConfigs=await q(sb.from('dtf_print_service_config').select('*').order('name'))||[];}catch(e){error=errMsg(e);}}});
+ onMount(async()=>{await refresh();try{serviceConfigs=await rpc('dtf_print_services')||[];}catch(e){error=errMsg(e);}});
 </script>
 <div class="nx" dir="rtl"><NexusHeader title="NEXUS COUNTER" sub="الاستقبال · الطلبيات اليدوية · تسديد الديون" icon="orders" code="COUNTER"><button class="btn quiet" disabled={busy} on:click={refresh}>تحديث</button></NexusHeader>
 {#if error}<p class="notice red">{error}</p>{/if}
@@ -141,7 +141,7 @@
 {:else}<p class="muted">استلام في الورشة — دون مصاريف التوصيل.</p>{/if}
 <div class="section-title">02 · نوع الطباعة</div>
 <div class="service-grid"><button class:active={service==='dtf'} disabled={busy} on:click={()=>service='dtf'}><b>DTF</b><small>الطباعة على النسيج</small></button>{#each serviceConfigs as cfg (cfg.id)}<button class:active={service===cfg.id} disabled={busy} on:click={()=>service=cfg.id}><b>{cfg.name}</b><small>{cfg.price_per_meter==null?'السعر غير محدد':cfg.price_per_meter+' دج / م'}</small></button>{/each}</div>
-{#if service!=='dtf'}<div class="notice">معاينة المقاسات والسعر فقط. تفعيل الطلبية يتطلب ربط مسار الإنتاج. <a href="#settings">إعدادات الخدمات</a></div>{/if}
+{#if service!=='dtf'&&serviceCfg}<div class="notice">تذهب هذه الطلبية إلى آلة {serviceCfg.name} فقط · الحد الأدنى {da(serviceCfg.min_order_amount)}</div>{/if}
 <div class="section-title">03 · نوع الطلب والتوجيه</div>
 <div class="row wrap"><button class="btn {route==='photos'?'':'quiet'}" disabled={busy||!!resume} on:click={()=>{route='photos';readyFile=null;readyPending=null}}>صور للتحضير ← المصمم</button><button class="btn {route==='ready'?'':'quiet'}" disabled={busy||!!resume} on:click={()=>{route='ready';clearPhotos()}}>ملف جاهز ← عامل الآلة</button></div>
 {#if route==='photos'}<label>المصمم (إلزامي عند إضافة صور)<select bind:value={designerId} disabled={busy||!!resume}><option value="">اختر المصمم</option>{#each designers as d}<option value={d.id}>{d.full_name}</option>{/each}</select></label>
@@ -156,10 +156,10 @@
 {#if photos.length&&!photoValid}<p class="red">تحقق من المقاسات والكميات (2000 نسخة كحد أقصى).</p>{:else if film?.error}<p class="red">إحدى الصور أعرض من الفيلم.</p>{:else if film&&film.length}<div class="film-preview"><div class="row between"><b>ترتيب الصور على الفيلم</b><span>{photos.length} صور · {copies} نسخة</span></div><FilmCanvas result={film} images={imgMeta} height={250}/></div>{/if}
 {/if}
 {#if !photos.length}<div class="row"><label style="flex:1">طول التصميم<input inputmode="decimal" bind:value={length} disabled={busy}/></label><label>الوحدة<select bind:value={unit} disabled={busy}><option value="m">متر</option><option value="cm">سم</option></select></label></div>{/if}
-{#if preview}<div class="price-panel"><div><small>الأمتار المحسوبة</small><b>{preview.m} m</b></div><div><small>سعر المتر</small><b>{da(preview.ppm)}</b></div><div><small>المجموع التقديري مع التوصيل</small><strong>{deliveryFee==null?'—':da(preview.total+Number(deliveryFee))}</strong></div><p>{service==='dtf'?'السعر النهائي يحسب في الخادم حسب تعريفة الزبون.':'معاينة حسب سعر الخدمة المسجل؛ لا يمكن حفظ الطلبية بعد.'}</p></div>{/if}
+{#if preview}<div class="price-panel"><div><small>الأمتار المحسوبة</small><b>{preview.m} m</b></div><div><small>سعر المتر</small><b>{da(preview.ppm)}</b></div><div><small>المجموع التقديري مع التوصيل</small><strong>{deliveryFee==null?'—':da(preview.total+Number(deliveryFee))}</strong></div><p>{service==='dtf'?'السعر النهائي يحسب في الخادم حسب تعريفة الزبون.':'سعر الخدمة المسجل، يحسبه الخادم.'}</p></div>{/if}
 {#if uploadProgress}<p>رفع الصور: {uploadProgress}</p>{/if}
 <label>ملاحظة<textarea maxlength="450" bind:value={note} disabled={busy}></textarea></label>
-<button class="btn" disabled={busy||service!=='dtf'||!(lengthCm>0&&lengthCm<=100000)||(newClient?!validAccount:guest?!guestValid:!client)||!deliveryValid||!routeValid||!!resume} on:click={create}>{newClient?'إنشاء الحساب والطلبية':'إنشاء الطلبية'}</button>
+<button class="btn" disabled={busy||!serviceCfg||!(lengthCm>0&&lengthCm<=100000)||(newClient?!validAccount:guest?!guestValid:!client)||!deliveryValid||!routeValid||!!resume} on:click={create}>{newClient?'إنشاء الحساب والطلبية':'إنشاء الطلبية'}</button>
 {#if resume}<div class="notice red"><p>الطلبية أُنشئت لكن التوجيه لم يكتمل (لا حاجة لإعادة إدخال شيء).</p><button class="btn" disabled={busy} on:click={finishRoute}>إعادة محاولة التوجيه</button></div>{/if}
 {#if createdAccount}<div class="notice"><b>تم إنشاء حساب الزبون: {createdAccount}</b><p>سلّم بيانات الدخول مباشرة للزبون. لا يتم إرسال كلمة السر بالبريد.</p>{#if showPassword}<p class="ltr">{password}</p>{/if}<div class="row wrap"><button class="btn quiet" on:click={()=>showPassword=!showPassword}>{showPassword?'إخفاء كلمة السر':'إظهار كلمة السر'}</button><button class="btn quiet" on:click={clearCredentials}>تم التسليم — مسح كلمة السر</button></div></div>{/if}
 {#if lastOrder}<button class="btn ok" on:click={()=>openSheet(OrderSheet,{id:lastOrder})}>فتح الطلبية</button>{/if}

@@ -50,6 +50,7 @@ data class WorkOrder(
     val id: String,
     val code: Long,
     val status: String,
+    @SerialName("print_service") val printService: String? = null,
     @SerialName("billed_meters") val billedMeters: Double = 0.0,
     @SerialName("estimated_length_cm") val estimatedLengthCm: Double = 0.0,
     @SerialName("final_length_cm") val finalLengthCm: Double? = null,
@@ -62,7 +63,10 @@ data class WorkOrder(
     @SerialName("created_at") val createdAt: String,
     @SerialName("updated_at") val updatedAt: String,
     @SerialName("client_name") val clientName: String? = null,
-)
+) {
+    /** « 125 · UV DTF » */
+    val label: String get() = "$code" + (printService?.let { " · $it" } ?: "")
+}
 
 /** Commande complète (gérant / administrateur — prix visibles). */
 @Serializable
@@ -70,6 +74,7 @@ data class MgrOrder(
     val id: String,
     val code: Long,
     val status: String,
+    @SerialName("print_service") val printService: String? = null,
     @SerialName("client_id") val clientId: String,
     @SerialName("billed_meters") val billedMeters: Double = 0.0,
     @SerialName("print_amount") val printAmount: Double = 0.0,
@@ -94,7 +99,10 @@ data class MgrOrder(
     @SerialName("designer_id") val designerId: String? = null,
     @SerialName("created_at") val createdAt: String,
     @SerialName("updated_at") val updatedAt: String,
-)
+) {
+    /** « 125 · UV DTF » */
+    val label: String get() = "$code" + (printService?.let { " · $it" } ?: "")
+}
 
 @Serializable
 data class Img(
@@ -192,7 +200,7 @@ object Pro {
     suspend fun clockIn(pin: String): Attendance = call("dtf_clock_in", buildJsonObject { put("p_pin", pin) })
     suspend fun clockOut(pin: String): Attendance = call("dtf_clock_out", buildJsonObject { put("p_pin", pin) })
 
-    suspend fun workOrders(): List<WorkOrder> = call("dtf_work_orders")
+    suspend fun workOrders(): List<WorkOrder> = call("dtf_work_orders_v2")
     suspend fun board(): List<Machine> = call("dtf_machine_board")
     suspend fun assignMachine(machine:String,operator:String?) = exec("dtf_industrial_assign",buildJsonObject{put("p_machine",machine);put("p_operator",operator)})
     suspend fun setQueue(order:String,machine:String?,priority:Int) = exec("dtf_industrial_queue",buildJsonObject{put("p_order",order);put("p_machine",machine);put("p_priority",priority)})

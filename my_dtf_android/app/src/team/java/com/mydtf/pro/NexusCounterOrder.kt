@@ -118,7 +118,11 @@ fun NexusCounterManualOrder(role: String, owner: String?, onChanged: () -> Unit)
     var printers by remember { mutableStateOf<List<StaffLite>>(emptyList()) }
     var rates by remember { mutableStateOf<List<JsonObject>>(emptyList()) }
     var communes by remember { mutableStateOf<List<JsonObject>>(emptyList()) }
-    var filmWidth by remember { mutableStateOf(58.0) }
+    var dtfWidth by remember { mutableStateOf(58.0) }
+    var services by remember { mutableStateOf<List<com.mydtf.client.data.PrintService>>(emptyList()) }
+    var serviceId by remember { mutableStateOf("") }
+    val service = services.firstOrNull { it.id == serviceId }
+    val filmWidth = service?.filmWidthCm ?: dtfWidth
     var who by remember { mutableStateOf("existing") }
     var query by remember { mutableStateOf("") }
     var clientId by remember { mutableStateOf("") }
@@ -168,7 +172,8 @@ fun NexusCounterManualOrder(role: String, owner: String?, onChanged: () -> Unit)
             designers = staff.filter { it.role == "designer" }.map { StaffLite(it.id, it.role, it.fullName, it.active) }
             printers = staff.filter { it.role == "printer" }.map { StaffLite(it.id, it.role, it.fullName, it.active) }
             rates = sb.from("dtf_ship_rates").select(columns = Columns.list("wilaya_code", "name", "home", "desk")) { filter { eq("carrier", "dhd") }; order("wilaya_code", SortOrder.ASCENDING) }.decodeList<JsonObject>()
-            sb.from("dtf_settings").select(columns = Columns.list("film_width_cm")) { filter { eq("id", 1) } }.decodeList<JsonObject>().firstOrNull()?.cs("film_width_cm")?.toDoubleOrNull()?.takeIf { it > 0 }?.let { filmWidth = it }
+            sb.from("dtf_settings").select(columns = Columns.list("film_width_cm")) { filter { eq("id", 1) } }.decodeList<JsonObject>().firstOrNull()?.cs("film_width_cm")?.toDoubleOrNull()?.takeIf { it > 0 }?.let { dtfWidth = it }
+            services = com.mydtf.client.data.Repo.printServices()
         } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message ?: "تعذر تحميل البيانات" }
     }
     LaunchedEffect(wilaya) {
@@ -244,7 +249,7 @@ fun NexusCounterManualOrder(role: String, owner: String?, onChanged: () -> Unit)
         }
     }
     fun resetForm() {
-        clientId = ""; gName = ""; gPhone = ""; delivery = "pickup"; wilaya = ""; commune = ""; address = ""; shipName = ""; shipPhone = ""
+        serviceId = ""; clientId = ""; gName = ""; gPhone = ""; delivery = "pickup"; wilaya = ""; commune = ""; address = ""; shipName = ""; shipPhone = ""
         designerId = ""; printerId = ""; length = ""; note = ""; photos.clear(); readyUri = null; readyName = ""; readySize = 0L
         resumeOrder = ""; uploaded.clear(); readyState.clear(); reqId = UUID.randomUUID().toString(); reqSig = ""; guestReq = UUID.randomUUID().toString(); guestSig = ""
     }
@@ -253,7 +258,7 @@ fun NexusCounterManualOrder(role: String, owner: String?, onChanged: () -> Unit)
         busy = true; error = ""; info = ""
         scope.launch {
             try {
-                val sig = listOf(who, clientId, gName.trim(), cPhone(gPhone), delivery, wilaya, commune, address.trim(), recipient, cPhone(recipientPhone), route, lengthCm.toString(), note.trim(),
+                val sig = listOf(who, clientId, gName.trim(), cPhone(gPhone), delivery, wilaya, commune, address.trim(), recipient, cPhone(recipientPhone), route, serviceId, lengthCm.toString(), note.trim(),
                     photos.joinToString(",") { it.id + ":" + it.w + "x" + it.h + "x" + it.qty }).joinToString("|")
                 if (sig != reqSig) { reqSig = sig; reqId = UUID.randomUUID().toString() }
                 var client = clientId
@@ -286,7 +291,8 @@ fun NexusCounterManualOrder(role: String, owner: String?, onChanged: () -> Unit)
                     }
                     images = arr
                 }
-                val order = sb.postgrest.rpc("dtf_nexus_counter_fulfillment", buildJsonObject {
+                val order = sb.postgrest.rpc("dtf_nexus_counter_fulfillment_v2", buildJsonObject {
+                    put("p_service", if (serviceId.isEmpty()) JsonNull else JsonPrimitive(serviceId))
                     put("p_request", reqId); put("p_client", client); put("p_length_cm", lengthCm!!); put("p_note", note.trim()); put("p_images", images); put("p_delivery", ship)
                 }).decodeAs<JsonElement>().jsonPrimitive.content
                 resumeOrder = order
@@ -344,6 +350,9 @@ fun NexusCounterManualOrder(role: String, owner: String?, onChanged: () -> Unit)
         if (delivery == "home") OutlinedTextField(address, { address = it.take(250) }, label = { Text("العنوان الكامل") }, enabled = !busy, modifier = Modifier.fillMaxWidth())
         Text(if (deliveryFee == null) "اختر ولاية ذات تعريفة متاحة" else "مصاريف التوصيل: " + deliveryFee.toLong() + " دج")
     }
+    Text("نوع الطباعة")
+    CChoose(listOf("" to "DTF") + services.map { it.id to it.name }, serviceId, !busy && resumeOrder.isEmpty()) { serviceId = it }
+    service?.let { Text("سعر المتر: ${it.pricePerMeter.toLong()} دج · الحد الأدنى: ${it.minOrderAmount.toLong()} دج · تذهب إلى آلة ${it.name} فقط", color = Lux.GoldLight) }
     Text("نوع الطلب والتوجيه")
     CChoose(listOf("photos" to "صور ← المصمم", "ready" to "ملف جاهز ← الآلة"), route, !busy && resumeOrder.isEmpty()) { route = it; if (it == "ready") photos.clear() else { readyUri = null; readyName = ""; readySize = 0L } }
     if (route == "photos") {

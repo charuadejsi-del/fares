@@ -7,7 +7,7 @@
   $: p = pos(o.status);
 </script>
 <a class="oc" href="#/order/{o.id}">
-  <div class="row between"><b>طلبية <span class="ltr">CMD{o.code}</span></b><Chip status={o.status} /></div>
+  <div class="row between"><b>طلبية <span class="ltr">CMD{o.code}</span>{#if o.print_service} <span class="svc">{o.print_service}</span>{/if}</b><Chip status={o.status} /></div>
   <div class="row between small"><span class="muted">{m(o.billed_meters)} · {date(o.created_at)}</span><b class="accent">{da(+o.print_amount + +o.delivery_fee)}</b></div>
   {#if p >= 0 && p < 5}<div class="steps">{#each STEPS.slice(0, 5) as _, i}<i class:on={i <= p}></i>{/each}</div>{/if}
 </a>

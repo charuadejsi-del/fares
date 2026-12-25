@@ -37,11 +37,25 @@ data class Settings(
     @SerialName("price_tiers") val priceTiers: List<PriceTier> = emptyList(),
 )
 
+/** Service d'impression supplémentaire (UV DTF). DTF classique = aucun service. */
+@Serializable
+data class PrintService(
+    val id: String,
+    val name: String,
+    @SerialName("price_per_meter") val pricePerMeter: Double,
+    @SerialName("min_order_amount") val minOrderAmount: Double,
+    @SerialName("film_width_cm") val filmWidthCm: Double,
+    @SerialName("gap_cm") val gapCm: Double,
+    @SerialName("allow_rotation") val allowRotation: Boolean = true,
+)
+
 @Serializable
 data class Order(
     val id: String,
     val code: Long,
     val status: String,
+    @SerialName("print_service") val printService: String? = null,
+    @SerialName("print_service_id") val printServiceId: String? = null,
     @SerialName("estimated_length_cm") val estimatedLengthCm: Double,
     @SerialName("final_length_cm") val finalLengthCm: Double? = null,
     @SerialName("billed_meters") val billedMeters: Double,
@@ -67,6 +81,8 @@ data class Order(
     @SerialName("nexus_cmd_read_at") val cmdReadAt: String? = null,
 ) {
     val total: Double get() = printAmount + deliveryFee
+    /** « 125 · UV DTF » */
+    val label: String get() = "$code" + (printService?.let { " · $it" } ?: "")
 }
 
 /** Étape de suivi renvoyée par la société de livraison (s = statut, d = date, w = lieu). */

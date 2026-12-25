@@ -1,7 +1,7 @@
 import { CONFIG } from '../config.js';
 // Accès aux données du client connecté.
 import { sb, q, rpc, BUCKET } from './sb.js';
-import { me, settings, orders, messages, notifs, liveTick } from './store.js';
+import { me, settings, services, orders, messages, notifs, liveTick } from './store.js';
 import { get } from 'svelte/store';
 
 export const uid = () => get(me)?.id;
@@ -24,12 +24,14 @@ export async function createProfile(f) {
 }
 export async function loadAll() {
   const id = uid(); if (!id) return;
-  const [s, o, m, n] = await Promise.all([
+  const [s, o, m, n, sv] = await Promise.all([
     q(sb.from('dtf_settings').select('*').limit(1).maybeSingle()),
     q(sb.from('dtf_orders').select('*').eq('client_id', id).order('created_at', { ascending: false })),
     q(sb.from('dtf_messages').select('*').eq('client_id', id).order('created_at').limit(500)),
     q(sb.from('dtf_notifications').select('*').eq('user_id', id).order('created_at', { ascending: false }).limit(100)),
+    rpc('dtf_print_services').catch(() => null),
   ]);
+  if (sv) services.set(sv);
   settings.set(s); orders.set(o); messages.set(m); notifs.set(n);
   try { localStorage.setItem('mydtf.orders.' + id, JSON.stringify(o)); } catch (_) {}
 }
@@ -67,8 +69,9 @@ export function makeThumb(file, max = 400) {
   });
 }
 
-export async function createOrder({ lengthCm, mode, ship, note, images }, onProgress) {
-  const o = await rpc('dtf_create_order', {
+export async function createOrder({ lengthCm, mode, ship, note, images, service }, onProgress) {
+  const o = await rpc('dtf_create_order_v2', {
+    p_service: service || null,
     p_estimated_length_cm: lengthCm, p_delivery_mode: mode, p_delivery_fee: 0,
     p_ship_name: ship.name ?? null, p_ship_phone: ship.phone ?? null, p_ship_wilaya: ship.wilaya ?? null, p_ship_commune: ship.commune ?? null, p_ship_address: ship.address ?? null, p_note: note || null,
   });
