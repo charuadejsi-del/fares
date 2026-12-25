@@ -56,7 +56,7 @@
  $: recipient=shipName.trim()||((newClient||guest)?fullName.trim():chosen?.full_name||'');
  $: recipientPhone=shipPhone.trim()||((newClient||guest)?phone.trim():chosen?.phone||'');
  $: deliveryValid=delivery==='pickup'||(!shipLoading&&rate&&deliveryFee!=null&&availableCommunes.some(c=>c.name===commune)&&recipient.trim().length>=2&&validPhone(recipientPhone)&&(delivery==='stopdesk'||address.trim()));
- function validPhone(v){return /^(0|\\+213|00213|213)[567]\\d{8}$/.test(String(v||'').replace(/[\\s().-]/g,''));}
+ function validPhone(v){return /^(0|\+213|00213|213)[567]\d{8}$/.test(String(v||'').replace(/[\s().-]/g,''));}
  function chooseMode(m){newClient=m==='new';guest=m==='guest';client='';shipName='';shipPhone='';if(!guest)guestRequest=null;}
  function resetDelivery(){delivery='pickup';wilayaCode='';commune='';communes=[];address='';shipName='';shipPhone='';shipSeq++;shipLoading=false;}
  async function loadRates(){rates=await q(sb.from('dtf_ship_rates').select('wilaya_code,name,home,desk,carrier').eq('carrier','dhd').order('wilaya_code'))||[];}
