@@ -74,7 +74,29 @@ jobs:
           $BT/aapt dump badging build/dzair-moto.apk | grep -E "^package|sdkVersion" || { echo "APK illisible"; exit 1; }
           ls -la build/dzair-moto.apk | awk '{printf "TAILLE APK : %.1f Mo\n", $5/1048576}'
 
-      - uses: softprops/action-gh-release@v2
+      - name: Version navigateur
+        run: |
+          sh web/build.sh build/site
+          cd build/site && python3 -m zipfile -c ../dzair-moto-site.zip * 2>/dev/null || (apt-get update -qq && apt-get install -y -qq zip && zip -q -r ../dzair-moto-site.zip .)
+          ls -la ../dzair-moto-site.zip | awk '{printf "TAILLE SITE : %.1f Mo\n", $5/1048576}'
+
+      - name: Version de test (APK + site)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: dzair-moto-test
+          name: Dzair Moto, version de test
+          prerelease: true
+          make_latest: false
+          target_commitish: ${{ github.sha }}
+          body: "Version de test, pas encore validée. L'APK validé reste dans dzair-moto-latest."
+          files: |
+            jeu-moto/build/dzair-moto.apk
+            jeu-moto/build/dzair-moto-site.zip
+          fail_on_unmatched_files: true
+
+      - name: Version finale numérotée
+        if: contains(github.event.head_commit.message, '[final]')
+        uses: softprops/action-gh-release@v2
         with:
           tag_name: dzair-moto-build-${{ github.run_number }}
           name: Dzair Moto, version ${{ github.run_number }}
@@ -84,13 +106,14 @@ jobs:
           files: jeu-moto/build/dzair-moto.apk
           fail_on_unmatched_files: true
 
-      - name: Dernière version (lien fixe)
+      - name: Dernière version validée (lien fixe)
+        if: contains(github.event.head_commit.message, '[final]')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: dzair-moto-latest
           name: Dzair Moto, dernière version
           prerelease: true
           make_latest: false
-          body: "Lien fixe vers la dernière version de Dzair Moto (mis à jour à chaque compilation)."
+          body: "Lien fixe vers la dernière version validée de Dzair Moto."
           files: jeu-moto/build/dzair-moto.apk
           fail_on_unmatched_files: true

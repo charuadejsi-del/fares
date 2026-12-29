@@ -24,8 +24,9 @@ func layout() -> void:
 		btn.start = [Vector2(s.x - 250, s.y * 0.56), Vector2(360, 86)]
 		btn.time = [Vector2(s.x - 345, s.y * 0.56 + 104), Vector2(170, 64)]
 		btn.rain = [Vector2(s.x - 155, s.y * 0.56 + 104), Vector2(170, 64)]
+		btn.qual = [Vector2(s.x - 303, s.y * 0.56 + 182), Vector2(254, 64)]; btn.fps = [Vector2(s.x - 113, s.y * 0.56 + 182), Vector2(86, 64)]
 	elif mode == "pause":
-		btn.resume = [s / 2 + Vector2(0, -70), Vector2(340, 78)]; btn.time = [s / 2 + Vector2(-88, 22), Vector2(164, 66)]; btn.rain = [s / 2 + Vector2(88, 22), Vector2(164, 66)]; btn.menu = [s / 2 + Vector2(0, 112), Vector2(340, 66)]
+		btn.resume = [s / 2 + Vector2(0, -70), Vector2(340, 78)]; btn.time = [s / 2 + Vector2(-88, 22), Vector2(164, 66)]; btn.rain = [s / 2 + Vector2(88, 22), Vector2(164, 66)]; btn.qual = [s / 2 + Vector2(-46, 98), Vector2(248, 66)]; btn.fps = [s / 2 + Vector2(128, 98), Vector2(84, 66)]; btn.menu = [s / 2 + Vector2(0, 174), Vector2(340, 66)]
 	else:
 		btn.left = [Vector2(118, s.y - 128), 78.0]; btn.right = [Vector2(296, s.y - 128), 78.0]
 		btn.gas = [Vector2(s.x - 122, s.y - 150), 92.0]; btn.brake = [Vector2(s.x - 318, s.y - 108), 68.0]
@@ -84,8 +85,12 @@ func _draw() -> void:
 		"menu": _menu()
 		"pause":
 			draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.03, 0.05, 0.66)); text(Vector2(size.x / 2, size.y / 2 - 180), "استراحة", 60, Color.WHITE)
-			_button("resume", "تابع", true); _button("time", game.time_name()); _button("rain", "مطر: " + ("نعم" if game.rain else "لا")); _button("menu", "القائمة الرئيسية")
+			_button("resume", "تابع", true); _button("time", game.time_name()); _button("rain", "مطر: " + ("نعم" if game.rain else "لا")); _qual(); _button("menu", "القائمة الرئيسية")
 		_: _play()
+
+func _qual() -> void:
+	_button("qual", "الجودة: " + game.quality_name()); _button("fps", "FPS")
+	if game.show_fps: var b = btn.fps; draw_arc(b[0] + Vector2(b[1].x / 2 - 12, -b[1].y / 2 + 12), 5, 0, TAU, 14, GOLD, 5, true)
 
 func _menu() -> void:
 	var k := maxf(size.x / 1280.0, size.y / 853.0); var d := Vector2(1280, 853) * k
@@ -95,13 +100,15 @@ func _menu() -> void:
 	text(Vector2(x, size.y * 0.17), "DZAIR", 118, Color.WHITE, 2); text(Vector2(x, size.y * 0.17 + 100), "MOTO", 118, GOLD, 2)
 	text(Vector2(x, size.y * 0.17 + 178), "وصّل الطلبيات في شوارع البهجة قبل نفاد الوقت", 25, Color(1, 1, 1, 0.92), 2)
 	_button("start", "انطلق", true); _button("time", game.time_name()); _button("rain", "مطر: " + ("نعم" if game.rain else "لا"))
-	if game.best > 0: text(Vector2(x, size.y * 0.56 + 174), "أفضل رصيد: %d دج" % game.best, 24, GOLD, 2)
+	_qual()
+	if game.best > 0: text(Vector2(x, size.y * 0.56 + 238), "أفضل رصيد: %d دج" % game.best, 24, GOLD, 2)
 
 func _ring(p: Vector2, r: float, dn: bool, c := Color.WHITE) -> void:
 	draw_circle(p, r, Color(INK, 0.62 if dn else 0.36)); draw_arc(p, r, 0, TAU, 48, Color(c, 0.95 if dn else 0.55), 3.0, true)
 
 func _play() -> void:
 	var b: Bike = game.bike
+	if game.show_fps: text(Vector2(size.x - 344, 98), "%d FPS   min %d   %d%%" % [roundi(game.fps_now), roundi(game.fps_low), roundi(game.base_scale * 100)], 19, Color(1, 1, 1, 0.85), 0)
 	# mini-carte
 	var mc := Vector2(112, 112); var mr := 88.0; draw_circle(mc, mr + 4, Color(INK, 0.85)); draw_circle(mc, mr, Color(0.10, 0.13, 0.17, 0.95))
 	var sc := 0.62; var R := Transform2D(b.yaw, Vector2.ZERO); var o := Vector2(b.position.x, b.position.z)
@@ -131,7 +138,7 @@ func _play() -> void:
 	for i in pops.size():
 		var q = pops[i]; text(Vector2(size.x / 2, size.y - 190 - i * 36 - q[1] * 22.0), q[0], 30, Color(GOLD, clampf(1.7 - q[1], 0.0, 1.0)))
 	# compteur
-	var sp := absf(b.v) * 3.6; var c := Vector2(size.x / 2, size.y - 64); text(c + Vector2(0, -18), str(int(sp)), 66, Color.WHITE); text(c + Vector2(0, 28), "كم/س", 20, Color(1, 1, 1, 0.75))
+	var sp := b.shown * 3.6; var c := Vector2(size.x * 0.5 - 168.0, size.y - 64); text(c + Vector2(0, -18), str(int(sp)), 66, Color.WHITE); text(c + Vector2(0, 28), "كم/س", 20, Color(1, 1, 1, 0.75))
 	draw_arc(c + Vector2(0, -8), 74, PI * 0.8, PI * 2.2, 40, Color(INK, 0.55), 9, true); draw_arc(c + Vector2(0, -8), 74, PI * 0.8, PI * 0.8 + PI * 1.4 * clampf(sp / 125.0, 0, 1), 40, GOLD if sp < 100 else Color(1, 0.35, 0.2), 9, true)
 	# commandes
 	for id in ["left", "right"]:

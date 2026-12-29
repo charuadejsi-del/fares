@@ -20,7 +20,7 @@ void vertex() {
 	p.y += pv + abs(cos(ph)) * 0.025;
 	VERTEX = p;
 	c_top = COLOR.rgb;
-	c_pants = pick(INSTANCE_CUSTOM.y, vec3(0.06, 0.12, 0.27), vec3(0.008, 0.008, 0.01), vec3(0.30, 0.25, 0.17), vec3(0.07, 0.072, 0.08));
+	c_pants = pick(INSTANCE_CUSTOM.y, vec3(0.045, 0.075, 0.14), vec3(0.008, 0.008, 0.01), vec3(0.30, 0.25, 0.17), vec3(0.07, 0.072, 0.08));
 	c_scarf = pick(INSTANCE_CUSTOM.z, vec3(0.11, 0.17, 0.28), vec3(0.66, 0.63, 0.55), vec3(0.01, 0.01, 0.012), vec3(0.48, 0.2, 0.25));
 }
 void fragment() {

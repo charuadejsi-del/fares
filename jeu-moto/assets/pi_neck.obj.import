@@ -1,0 +1,22 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://g16bo4v4x3io"
+path="res://.godot/imported/pi_neck.obj-8a094c5d1eaaced8f63ee58cc69b2cbf.mesh"
+
+[deps]
+
+files=["res://.godot/imported/pi_neck.obj-8a094c5d1eaaced8f63ee58cc69b2cbf.mesh"]
+
+source_file="res://assets/pi_neck.obj"
+dest_files=["res://.godot/imported/pi_neck.obj-8a094c5d1eaaced8f63ee58cc69b2cbf.mesh", "res://.godot/imported/pi_neck.obj-8a094c5d1eaaced8f63ee58cc69b2cbf.mesh"]
+
+[params]
+
+generate_tangents=true
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+optimize_mesh=true
+force_disable_mesh_compression=false

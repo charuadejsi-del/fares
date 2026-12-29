@@ -1,0 +1,22 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://c8gmmva2bnfua"
+path="res://.godot/imported/sc_seat.obj-ead3986bece4d4ea7556bedf2738cea5.mesh"
+
+[deps]
+
+files=["res://.godot/imported/sc_seat.obj-ead3986bece4d4ea7556bedf2738cea5.mesh"]
+
+source_file="res://assets/sc_seat.obj"
+dest_files=["res://.godot/imported/sc_seat.obj-ead3986bece4d4ea7556bedf2738cea5.mesh", "res://.godot/imported/sc_seat.obj-ead3986bece4d4ea7556bedf2738cea5.mesh"]
+
+[params]
+
+generate_tangents=true
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+optimize_mesh=true
+force_disable_mesh_compression=false

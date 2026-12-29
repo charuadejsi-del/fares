@@ -9,7 +9,7 @@ var stage := 0; var target = null; var from_i := -1; var time_left := 0.0; var t
 var route := PackedVector3Array(); var route_t := 0.0; var route_node: MeshInstance3D; var route_mat: StandardMaterial3D; var beacon: Node3D
 var cam_mode := 0; var cam_yaw := 0.0; var cam_pos := Vector3.ZERO; var shake := 0.0
 var snd := {}
-var coins: MultiMesh; var coin_pos: Array = []; var coin_on: Array = []
+var coins_node: Node3D; var coins: MultiMesh; var coin_pos: Array = []; var coin_on: Array = []
 var auto := false; var stuck := 0.0; var headless := DisplayServer.get_name() == "headless"
 const SAVE := "user://dzair.cfg"
 
@@ -22,35 +22,41 @@ func _ready() -> void:
 	env = Environment.new(); var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	env.background_mode = Environment.BG_SKY; env.sky = Sky.new(); env.sky.sky_material = PanoramaSkyMaterial.new(); env.sky.radiance_size = Sky.RADIANCE_SIZE_256
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY; env.tonemap_mode = Environment.TONE_MAPPER_ACES; env.tonemap_white = 6.0; env.tonemap_exposure = 1.0
-	env.fog_enabled = true; env.fog_sky_affect = 0.0; env.glow_enabled = true; env.glow_intensity = 0.55; env.glow_bloom = 0.02; env.glow_hdr_threshold = 1.0
+	env.fog_enabled = true; env.fog_sky_affect = 0.0; env.glow_enabled = false
 	sun = DirectionalLight3D.new(); sun.shadow_enabled = true; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS; sun.directional_shadow_max_distance = 75.0; sun.directional_shadow_split_1 = 0.2; sun.shadow_bias = 0.04; sun.shadow_normal_bias = 1.2; sun.directional_shadow_fade_start = 0.85; add_child(sun)
 	_rain(); _coins(); _markers(); _sounds()
 	var cl := CanvasLayer.new(); add_child(cl); hud = Hud.new(); hud.game = self; cl.add_child(hud); hud.pressed.connect(_on_button)
 	var cf := ConfigFile.new(); if cf.load(SAVE) == OK: best = cf.get_value("s", "best", 0)
 	bike.reset_to(Vector3(2.7, 0, 150), 0.0); cam_yaw = bike.yaw; apply_time()
-	if OS.has_feature("mobile"):      # inutile de calculer la 3D au-dela de 900 lignes sur un telephone
-		base_scale = clampf(900.0 / float(maxi(1, mini(DisplayServer.window_get_size().x, DisplayServer.window_get_size().y))), 0.6, 1.0); get_viewport().scaling_3d_scale = base_scale
+	quality = clampi(int(cf.get_value("s", "quality", 2)), 0, 3); show_fps = cf.get_value("s", "fps", OS.has_feature("web")); apply_quality(true)
 	print("Dzair Moto pret en ", Time.get_ticks_msec(), " ms")
 	if OS.get_environment("DZ_AUDIT") != "":
 		var acc := {}; _audit(self, acc); var ks := acc.keys(); ks.sort_custom(func(a, b): return acc[a].x > acc[b].x)
 		for k in ks.slice(0, 22): print("AUDIT ", acc[k], " ", k)
 		get_tree().quit(); return
+	if OS.has_feature("web"): web_q = str(JavaScriptBridge.eval("location.search"))
 	if OS.get_environment("DZ_SMOKE") != "": _smoke()
-	elif OS.get_environment("DZ_SHOT") != "": _shots()
+	elif OS.get_environment("DZ_SHOT") != "": quality = int(OS.get_environment("DZ_Q")) if OS.get_environment("DZ_Q") != "" else 2; apply_quality(true); _shots()
+
+var web_q := ""
+## place la moto dans le virage de reference (route de la colline, descente vers la ville)
+func to_bend() -> void:
+	var A := city.hillroad.at(106.0); var f: Vector3 = -A[2]; bike.reset_to(A[0] + f.cross(Vector3.UP) * 1.6, atan2(-f.x, -f.z)); cam_yaw = bike.yaw; cam_pos = Vector3.ZERO
+	if target: _reroute()
 
 func time_name() -> String: return ["نهار", "غروب", "ليل"][time_i]
 
 func apply_time() -> void:
 	var T = [
-		{sky = "sky_day", d = Vector3(-0.66, 0.85, 0), c = Color(1.0, 0.89, 0.72), e = 1.7, a = 0.8, fog = Color(0.70, 0.80, 0.90), fd = 0.0006, n = 0.0},
-		{sky = "sky_sunset", d = Vector3(-0.30, 1.02, 0), c = Color(1.0, 0.76, 0.54), e = 1.5, a = 0.75, fog = Color(0.80, 0.60, 0.52), fd = 0.0009, n = 0.35},
+		{sky = "sky_day", d = Vector3(-0.72, -0.62, 0), c = Color(1.0, 0.92, 0.78), e = 1.6, a = 0.98, fog = Color(0.74, 0.80, 0.86), fd = 0.0005, n = 0.0},
+		{sky = "sky_sunset", d = Vector3(-0.44, -0.42, 0), c = Color(1.0, 0.85, 0.68), e = 1.65, a = 1.0, fog = Color(0.86, 0.74, 0.70), fd = 0.0006, n = 0.0},
 		{sky = "sky_night", d = Vector3(-0.8, -0.6, 0), c = Color(0.55, 0.66, 1.0), e = 0.3, a = 0.62, fog = Color(0.07, 0.09, 0.15), fd = 0.0022, n = 1.0}][time_i]
 	night = T.n; var sky: String = T.sky; var e: float = T.e; var fog: Color = T.fog; var fd: float = T.fd; var am: float = T.a
 	if rain and time_i < 2: sky = "sky_rain"; e *= 0.22; fog = Color(0.60, 0.63, 0.66) if time_i == 0 else Color(0.52, 0.47, 0.47); fd = 0.0042; am = 0.8 if time_i == 0 else 0.6; night = maxf(night, 0.3)
 	elif rain: fd = 0.0045
 	var sk := Sky.new(); var pm := PanoramaSkyMaterial.new(); pm.panorama = City.tx(sky); sk.sky_material = pm; sk.radiance_size = Sky.RADIANCE_SIZE_128; env.sky = sk
-	env.sky_rotation = Vector3(0, [0.0, 2.6, 0.0][time_i], 0)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if time_i == 2 else Environment.AMBIENT_SOURCE_SKY; env.ambient_light_color = Color(0.30, 0.38, 0.62) if time_i == 2 else Color(0.62, 0.66, 0.74); env.ambient_light_sky_contribution = [1.0, 0.45, 0.0][time_i]; env.tonemap_exposure = [1.0, 0.95, 1.25][time_i]
+	env.sky_rotation = Vector3(0, [0.0, -0.42, 0.0][time_i], 0)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if time_i == 2 else Environment.AMBIENT_SOURCE_SKY; env.ambient_light_color = Color(0.30, 0.38, 0.62) if time_i == 2 else Color(0.74, 0.74, 0.75); env.ambient_light_sky_contribution = [0.55, 0.85, 0.0][time_i]; env.tonemap_exposure = [0.92, 1.05, 1.25][time_i]
 	env.ambient_light_energy = am; env.background_energy_multiplier = 1.0; env.fog_light_color = fog; env.fog_density = fd
 	sun.rotation = T.d; sun.light_color = T.c; sun.light_energy = e; sun.shadow_opacity = 0.96
 	city.set_time(night, 1.0 if rain else 0.0); life.set_night(night); bike.set_light(night); bike.wet = 1.0 if rain else 0.0
@@ -71,7 +77,7 @@ func _coins() -> void:
 		for ix in City.XS.size() - 1:
 			if (ix + iz) % 3 == 0: for k in 4: coin_pos.append(Vector3(City.XS[ix + 1] + 30 + k * 6, 0.8, City.ZS[iz] + 2.2))
 	coins = MultiMesh.new(); coins.transform_format = MultiMesh.TRANSFORM_3D; coins.mesh = g.mesh(); coins.instance_count = coin_pos.size(); coin_on.resize(coin_pos.size()); coin_on.fill(0.0)
-	var mi := MultiMeshInstance3D.new(); mi.multimesh = coins; mi.custom_aabb = AABB(Vector3(-400, -5, -400), Vector3(800, 20, 800)); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)
+	var mi := MultiMeshInstance3D.new(); coins_node = mi; mi.multimesh = coins; mi.custom_aabb = AABB(Vector3(-400, -5, -400), Vector3(800, 20, 800)); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)
 
 func _markers() -> void:
 	route_mat = StandardMaterial3D.new(); route_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; route_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; route_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -93,12 +99,16 @@ func _sounds() -> void:
 
 func _on_button(id: String) -> void:
 	match id:
-		"start": start_game()
+		"start":
+			start_game()
+			if web_q.contains("virage"): to_bend()
 		"time": time_i = (time_i + 1) % 3; apply_time()
 		"rain": rain = not rain; apply_time()
 		"pause": hud.mode = "pause"
 		"resume": hud.mode = "play"
-		"menu": _save(); hud.mode = "menu"; target = null; beacon.visible = false; route = PackedVector3Array(); route_node.mesh = null; bike.reset_to(Vector3(2.7, 0, 150), 0.0)
+		"qual": quality = (quality + 1) % QUAL.size(); soft = 0; apply_quality(true); _save()
+		"fps": show_fps = not show_fps; _save()
+		"menu": _save(); hud.mode = "menu"; warm = 0; target = null; beacon.visible = false; route = PackedVector3Array(); route_node.mesh = null; bike.reset_to(Vector3(2.7, 0, 150), 0.0)
 		"cam": cam_mode = (cam_mode + 1) % 3
 		"horn": snd.horn.play()
 
@@ -133,7 +143,7 @@ func path_len() -> float:
 var hill_len := 0.0
 
 func _save() -> void:
-	if money > best: best = money; var cf := ConfigFile.new(); cf.set_value("s", "best", best); cf.save(SAVE)
+	best = maxi(best, money); var cf := ConfigFile.new(); cf.set_value("s", "best", best); cf.set_value("s", "quality", quality); cf.set_value("s", "fps", show_fps); cf.save(SAVE)
 
 func _on_crash() -> void:
 	snd.crash.play(); shake = 1.0; hud.say("آي! انتبه للطريق", Color(1, 0.5, 0.4), 2.2); if stage == 1: time_left -= 3.0
@@ -171,18 +181,18 @@ func _grid_route(from: Vector3, to: Vector3, heading: bool) -> PackedVector3Arra
 
 func _hill_span(ia: int, ta: float, ib: int, tb: float) -> PackedVector3Array:
 	# points de l'axe de la route de la colline entre deux projections
-	var h := city.hillroad; var o := PackedVector3Array(); o.append(h.pts[ia].lerp(h.pts[ia + 1], ta))
+	var h = city.hillroad; var o := PackedVector3Array(); o.append(h.pts[ia].lerp(h.pts[ia + 1], ta))
 	if ia < ib: for i in range(ia + 1, ib + 1): o.append(h.pts[i])
 	elif ia > ib: for i in range(ia, ib, -1): o.append(h.pts[i])
 	o.append(h.pts[ib].lerp(h.pts[ib + 1], tb)); return o
 
 func _reroute() -> void:
 	if target == null: return
-	var h := city.hillroad; var from := bike.position; var to: Vector3 = target.pos; var raw := PackedVector3Array()
+	var h = city.hillroad; var from := bike.position; var to: Vector3 = target.pos; var raw := PackedVector3Array()
 	var fh := from.x < Hill.X0; var th := to.x < Hill.X0; var node := Vector3(City.XS[3], 0, 42.0)
 	var ec := Vector2(Hill.EC.x, Hill.EC.y); var top: Vector3 = h.pts[h.pts.size() - 1]
 	var fe := fh and Vector2(from.x, from.z).distance_to(ec) < Hill.ER + 5.0; var te := th and Vector2(to.x, to.z).distance_to(ec) < Hill.ER + 5.0
-	var qa := h.proj(Vector2(from.x, from.z), false) if fh else [0, 0.0]; var qb := h.proj(Vector2(to.x, to.z), false) if th else [0, 0.0]
+	var qa = h.proj(Vector2(from.x, from.z), false) if fh else [0, 0.0]; var qb = h.proj(Vector2(to.x, to.z), false) if th else [0, 0.0]
 	if fe: raw.append(from); qa = [h.exit_i, 0.0]
 	if te: qb = [h.exit_i, 0.0]
 	if fe and te: pass
@@ -208,23 +218,51 @@ func _reroute() -> void:
 		L += ln
 	im.surface_add_vertex(Vector3.ZERO); im.surface_add_vertex(Vector3.ZERO); im.surface_add_vertex(Vector3.ZERO); im.surface_end(); route_node.mesh = im
 
-var q_t := 0.0; var q_n := 0; var q_lvl := 0; var base_scale := 1.0
+## --- qualite graphique ---
+## Regle de surete : jamais de MSAA en meme temps qu'un tampon 3D intermediaire (resolution reduite, halo, reglages d'image).
+## Sur Android, Godot perd alors de la memoire graphique a chaque image (godotengine/godot, tickets 124258 et 126228).
+const QUAL := [
+	{name = "منخفضة", scale = 0.60, msaa = 0, sh = 26.0, split = false, atlas = 1024, lod = 4.0, far = 0.60},
+	{name = "متوسطة", scale = 0.78, msaa = 0, sh = 42.0, split = false, atlas = 2048, lod = 2.0, far = 0.80},
+	{name = "عالية", scale = 1.0, msaa = 1, sh = 70.0, split = true, atlas = 2048, lod = 1.0, far = 1.0},
+	{name = "قصوى", scale = 1.0, msaa = 1, sh = 110.0, split = true, atlas = 4096, lod = 0.7, far = 1.45}]
+var quality := 2; var soft := 0; var show_fps := false; var base_scale := 1.0
+var q_t := 0.0; var q_n := 0; var fps_now := 0.0; var fps_low := 0.0; var worst := 0.0
+func quality_name() -> String: return QUAL[quality].name
+func apply_quality(buffers: bool) -> void:
+	var Q: Dictionary = QUAL[quality]; var S: Dictionary = QUAL[maxi(0, quality - soft)]; var vp := get_viewport()
+	if buffers:      # change la taille des tampons : seulement au lancement, dans le menu ou en pause
+		var w := DisplayServer.window_get_size(); base_scale = clampf(1080.0 / float(maxi(1, mini(w.x, w.y))), 0.5, 1.0) * float(Q.scale)
+		if base_scale > 0.97: base_scale = 1.0
+		vp.scaling_3d_scale = base_scale; vp.msaa_3d = Viewport.MSAA_2X if Q.msaa > 0 and base_scale == 1.0 else Viewport.MSAA_DISABLED
+		RenderingServer.directional_shadow_atlas_set_size(Q.atlas, true)
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if S.split else DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = S.sh; vp.mesh_lod_threshold = S.lod
+	for n in city.find_children("*", "GeometryInstance3D", true, false):      # distances d'affichage
+		if not n.has_meta("r0"):
+			if n.visibility_range_end <= 0.0: continue
+			n.set_meta("r0", Vector2(n.visibility_range_begin, n.visibility_range_end))
+		var r0: Vector2 = n.get_meta("r0"); n.visibility_range_begin = r0.x * S.far; n.visibility_range_end = r0.y * S.far
 func _quality(dt: float) -> void:
-	# baisse progressivement le rendu si le telephone ne suit pas
-	q_t += dt; q_n += 1
-	if q_t < 3.0: return
-	var fps := q_n / q_t; q_t = 0.0; q_n = 0
-	if t < 6.0 or q_lvl >= 4 or fps > (40.0 if q_lvl < 2 else 27.0): return
-	q_lvl += 1; var vp := get_viewport()
-	match q_lvl:
-		1: vp.scaling_3d_scale = base_scale * 0.87; sun.directional_shadow_max_distance = 60.0
-		2: vp.scaling_3d_scale = base_scale * 0.76; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL; sun.directional_shadow_max_distance = 42.0; cam.far = 1100.0
-		3: vp.scaling_3d_scale = base_scale * 0.66; vp.msaa_3d = Viewport.MSAA_DISABLED; env.glow_enabled = false; vp.mesh_lod_threshold = 4.0
-		4: vp.scaling_3d_scale = base_scale * 0.56; sun.directional_shadow_max_distance = 26.0; get_tree().root.get_viewport().positional_shadow_atlas_size = 0
+	q_t += dt; q_n += 1; worst = maxf(worst, dt)
+	if q_t < 1.0: return
+	fps_now = q_n / q_t; fps_low = 1.0 / maxf(worst, 0.001); q_t = 0.0; q_n = 0; worst = 0.0
+	if hud.mode != "play" or t < 8.0 or auto: slow = 0; return
+	slow = slow + 1 if fps_now < 32.0 else maxi(0, slow - 1)
+	if slow >= 5 and soft < quality: slow = 0; soft += 1; apply_quality(false)      # allege sans toucher aux tampons
+var slow := 0
+
+var warm := 0
+func _show_world(on: bool) -> void:
+	for n in [city, life, bike]: if n.visible != on: n.visible = on
+	coins_node.visible = on
 
 func _process(dt: float) -> void:
 	_quality(dt)
 	dt = minf(dt, 0.05)
+	if hud.mode == "menu":      # le menu couvre tout l'ecran : la ville est calculee une fois (chargement des shaders) puis masquee
+		warm += 1; if warm == 24: _show_world(false)
+	elif not city.visible: _show_world(true)
 	if hud.mode == "pause": return
 	t += dt; city.update_signals(t)
 	if hud.mode == "play": _controls()
@@ -242,7 +280,7 @@ func _process(dt: float) -> void:
 
 func _respawn() -> void:
 	if bike.position.x < Hill.X0:
-		var h := city.hillroad; var q := h.proj(Vector2(bike.position.x, bike.position.z), false); var i: int = q[0]; var t3: Vector3 = h.tan[i]
+		var h = city.hillroad; var q = h.proj(Vector2(bike.position.x, bike.position.z), false); var i: int = q[0]; var t3: Vector3 = h.tan[i]
 		var dn := t3 if t3.dot(bike.fwd()) >= 0.0 else -t3; var c: Vector3 = h.pts[i].lerp(h.pts[i + 1], q[1])
 		bike.reset_to(c + dn.cross(Vector3.UP) * 1.4, atan2(-dn.x, -dn.z)); cam_pos = Vector3.ZERO; cam_yaw = bike.yaw; return
 	var A := _near_edges(bike.position); var p: Vector3 = A[0]; var f := bike.fwd(); var along_x: bool = absf(life.npos(A[1]).x - life.npos(A[2]).x) > 1.0
@@ -305,7 +343,7 @@ func _camera(dt: float) -> void:
 	if cam_mode == 2 and bike.fall <= 0.0:
 		var hb := Basis(Vector3.UP, bike.yaw); cam.transform = Transform3D(hb * Basis(Vector3.BACK, -bike.lean * 0.55) * Basis(Vector3.RIGHT, -0.10 + bike.wheelie * 0.7), bike.position + hb * Vector3(bike.lean * 0.55, 1.52 + bike.wheelie * 0.4, -0.12)); cam.fov = lerpf(70, 88, sp)
 	else:
-		var dist: float = [lerpf(3.5, 4.3, sp), lerpf(5.6, 6.8, sp)][mini(cam_mode, 1)]; var hh: float = [1.72, 2.6][mini(cam_mode, 1)]
+		var dist: float = [lerpf(3.15, 3.9, sp), lerpf(5.4, 6.6, sp)][mini(cam_mode, 1)]; var hh: float = [1.62, 2.5][mini(cam_mode, 1)]
 		var want := foc + B * Vector3(0, hh, dist)
 		var k := 1.0
 		for i in 7:      # evite de traverser les murs
@@ -360,7 +398,7 @@ func _autopilot(dt: float) -> void:
 
 func _smoke() -> void:
 	await get_tree().process_frame
-	var h := city.hillroad
+	var h = city.hillroad
 	print("SMOKE scene ok, magasins=", city.shop_spots.size(), " murs=", city.rects.size(), " voitures=", life.cars.size(), " garees=", city.parked.size(), " lieux=", city.places.size(), " route colline=", int(h.total), "m pente=", snappedf(Hill.EH / (h.total - 76.0) * 100.0, 0.1), "%")
 	# l'ecran doit suivre le jeu : un appui sur « انطلق » lance la partie et l'affichage se redessine
 	for i in 3: await get_tree().process_frame
@@ -383,6 +421,7 @@ func _smoke() -> void:
 	print("SMOKE livraisons=", done, " ramassages=", picks, " temps=", steps / 30, "s distance=", int(moved), "m chutes=", cr[0], " argent=", money)
 	# montee au Maqam Echahid puis retour en ville
 	var res := []
+	bike.reset_to(Vector3(-86.2, 0, 60), 0.0); from_i = -1      # depart en ville : la montee est toujours faite en entier
 	for nm in ["مقام الشهيد", "مقهى الميناء"]:
 		var k := 0
 		for i in city.places.size(): if city.places[i].name == nm: k = i
@@ -392,6 +431,17 @@ func _smoke() -> void:
 			if is_nan(bike.position.x) or bike.position.y < -1.0: print("SMOKE hors route ", bike.position); get_tree().quit(1); return
 		res.append(done > d0); print("SMOKE ", "montee" if res.size() == 1 else "retour", "=", done > d0, " temps=", steps / 30, "s altitude max=", snappedf(top, 0.1), " chutes=", cr[0] - c0)
 	# chute volontaire contre un mur
+	# le compteur doit suivre le deplacement reel, meme quand la moto est bloquee contre un mur
+	auto = false; var bad := 0.0; var wall_v := 0.0
+	for tst in 2:
+		bike.reset_to(Vector3(2.7, 0, 100) if tst == 0 else Vector3(-26.0, 0, 34.0), 0.0); var acc := 0.0; var real := 0.0; var p2 := bike.position
+		for k in 240:
+			bike.in_gas = 1.0; bike.in_brake = 0.0; bike.in_steer = 0.0; bike.in_wheelie = false; bike.tick(dt * 0.5)
+			if k >= 120: real += bike.position.distance_to(p2); acc += bike.shown * dt * 0.5
+			p2 = bike.position
+		bad = maxf(bad, absf(acc - real)); if tst == 1: wall_v = bike.shown
+	print("SMOKE compteur=", bad < 2.0, " ecart=", snappedf(bad, 0.01), "m sur 2 essais, contre un mur=", snappedf(wall_v * 3.6, 0.1), "km/h")
+	if bad >= 2.0: print("SMOKE ECHEC : compteur faux"); get_tree().quit(1); return
 	auto = false; bike.reset_to(Vector3(-40, 0, 42), 0.0); bike.v = 25.0; var c1: int = cr[0]
 	for i in 200: bike.tick(1.0 / 60.0)
 	print("SMOKE chute=", cr[0] > c1)
@@ -400,6 +450,7 @@ func _smoke() -> void:
 	print("SMOKE all ok" if ok else "SMOKE ECHEC"); get_tree().quit(0 if ok else 1)
 
 func _shots() -> void:
+	show_fps = false
 	var dir := OS.get_environment("DZ_SHOT"); var only := OS.get_environment("DZ_ONLY"); set_process(false)
 	var want := func(k: String) -> bool: return only == "" or only.contains(k)
 	var shot := func(n: String):
@@ -414,7 +465,7 @@ func _shots() -> void:
 		for i in 30: bike.in_gas = 1.0; bike.in_steer = 0.0; bike.tick(0.016); bike.update_tail(night); _camera(0.016)
 		life.tick(0.0, t, cam.position, 0.0)
 	var on_hill := func(fr: float, sp: float):
-		var h := city.hillroad; var k := 0
+		var h = city.hillroad; var k := 0
 		while h.arc[k] < h.total * fr: k += 1
 		var t3: Vector3 = h.tan[k]; ride.call(h.pts[k] + t3.cross(Vector3.UP) * 1.6, atan2(-t3.x, -t3.z), sp)
 	start_game(); auto = true; var t0 := Time.get_ticks_usec(); for i in 600: _process(1.0 / 60.0)
@@ -436,6 +487,24 @@ func _shots() -> void:
 		on_hill.call(0.33, 9.0); await shot.call("10_lacet")
 		on_hill.call(0.62, 12.0); await shot.call("11_corniche")
 		on_hill.call(0.9, 12.0); await shot.call("12_arrivee")
+	if want.call("virage"):
+		# le virage de la video du 29/12 : descente vers la ville, mur a gauche, moto penchee a droite
+		var tms: Array = [1] if OS.get_environment("DZ_ALLT") == "" else [1, 0, 2]
+		for tm in tms:
+			time_i = tm; apply_time(); var h2 = city.hillroad; var k2 := 0
+			while h2.arc[k2] < 78.0: k2 += 1
+			var t4: Vector3 = -h2.tan[k2]; var r4 := t4.cross(Vector3.UP); hud.visible = true; stage = 0; money = 1257; bike.box_case.visible = false; hud.msg_t = 0.0
+			ride.call(h2.pts[k2] - r4 * (h2.width(k2) - 1.55), atan2(-t4.x, -t4.z) - 0.10, 13.4)
+			for i in 26: bike.in_gas = 1.0; bike.in_steer = 0.55; bike.tick(0.016); bike.update_tail(night); _camera(0.016)
+			life.tick(0.0, t, cam.position, 0.0); print("SHOT virage pos=", bike.position.snapped(Vector3.ONE * 0.1), " fov=", cam.fov); await shot.call("30_virage_%d" % tm)
+	if want.call("moto"):
+		time_i = 1; apply_time(); hud.visible = false; stage = 0; ride.call(Vector3(-86.2, 0, 60), 0.0, 12.0); if bike.box_case: bike.box_case.visible = false
+		var bp := bike.position; var bi := 0
+		for v3 in [Vector3(0.5, 1.15, 2.7), Vector3(-2.3, 0.95, 1.5), Vector3(2.4, 1.0, -0.2), Vector3(-1.7, 1.1, -2.1)]:
+			cam.position = bp + v3; cam.look_at(bp + Vector3(0, 0.82, 0)); cam.fov = 46; await shot.call("40_moto_%d" % bi); bi += 1
+	if want.call("ciel"):
+		time_i = 1; apply_time(); hud.visible = false; ride.call(Vector3(2.7, 0, 150), 0.0, 8.0); var kk := 0
+		for yv in [0.0, PI / 2, PI, -PI / 2]: cam.position = Vector3(2.7, 2.0, 150); cam.rotation = Vector3(0.18, yv, 0); cam.fov = 75; await shot.call("50_ciel_%d" % kk); kk += 1
 	if want.call("maqam"):
 		var c := Vector3(Hill.EC.x, Hill.EH, Hill.EC.y)
 		ride.call(c + Vector3(34, 0, 6), PI / 2, 4.0); cam.position = c + Vector3(39, 2.2, 9); cam.look_at(c + Vector3(0, 30, 0)); cam.fov = 78; await shot.call("13_maqam")

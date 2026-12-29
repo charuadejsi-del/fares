@@ -20,6 +20,7 @@ var hill_lamps: Array = []
 var hill_pools: Array = []
 var pines: Array = []
 var pine_mesh: Mesh
+var pine_near: Mesh
 
 static func hw(ix: int) -> float: return 8.0 if ix == 0 else 6.5
 static func tx(n: String) -> Texture2D: return load("res://assets/" + n + ".png")
@@ -40,21 +41,21 @@ func shm(sh: String, p: Dictionary) -> ShaderMaterial:
 
 func _materials() -> void:
 	for f in ["colonial", "modern", "arcade"]:
-		M[f] = shm("facade", {tex = tx("fac_" + f), nrm = tx("fac_" + f + "_n"), msk = tx("fac_" + f + "_m"), cells = {colonial = Vector2(5, 3), modern = Vector2(4, 3), arcade = Vector2(5, 2)}[f]})
-	M.road = shm("road", {tex = tx("asphalt"), nrm = tx("asphalt_n"), noise = tx("noise"), dark = 0.86})
-	M.walk = shm("road", {tex = tx("sidewalk"), nrm = tx("sidewalk_n"), noise = tx("noise"), dark = 0.9})
+		M[f] = shm("facade", {tex = tx("fac_" + f), nrm = tx("fac_" + f + "_n"), msk = tx("fac_" + f + "_m"), noise = tx("noise"), white = {colonial = 0.5, modern = 0.92, arcade = 0.5}[f], cells = {colonial = Vector2(5, 3), modern = Vector2(4, 3), arcade = Vector2(5, 2)}[f]})
+	M.road = shm("road", {tex = tx("asphalt"), nrm = tx("asphalt_n"), noise = tx("noise"), dark = 0.90, flat_mix = 0.5, mean_col = Color(0.40, 0.40, 0.405), depth = 0.42})
+	M.walk = shm("road", {tex = tx("sidewalk"), nrm = tx("sidewalk_n"), noise = tx("noise"), dark = 0.58, flat_mix = 0.12, mean_col = Color(0.60, 0.56, 0.50), depth = 0.8})
+	M.wall = shm("wall", {tex = tx("wall"), nrm = tx("wall_n"), noise = tx("noise")}); M.curb = shm("curb", {tex = tx("curb")})
 	M.plaster = std("plaster", "plaster_n")
-	M.stone = std("stone", "stone_n"); M.ground = std("ground", "ground_n")
+	M.ground = std("ground", "ground_n"); M.ground.albedo_color = Color(0.60, 0.66, 0.60)
 	M.paint = std("", "", 1.0, 0.65)
 	M.metal = std("", "", 1.0, 0.4); M.metal.metallic = 0.5
 	M.bark = std("bark", "bark_n")
-	M.leaf = std("palm_leaf"); M.leaf.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR; M.leaf.alpha_scissor_threshold = 0.4
-	M.leaf.cull_mode = BaseMaterial3D.CULL_DISABLED; M.leaf.roughness = 0.75
+	M.leaf = shm("foliage", {tex = tx("palm_leaf"), cut = 0.38, sway = 0.55, sat = 0.85, gain = 0.92, vary = 0.7})
 	M.rail = std("rail"); M.rail.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR; M.rail.alpha_scissor_threshold = 0.42; M.rail.cull_mode = BaseMaterial3D.CULL_DISABLED
 	M.mark = std("mark", "", 0.6, 0.75)
-	M.leaves = std("leaves"); M.leaves.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR; M.leaves.alpha_scissor_threshold = 0.45; M.leaves.cull_mode = BaseMaterial3D.CULL_DISABLED; M.leaves.roughness = 0.7
-	for k in ["pine", "bougain"]:
-		var lm := std(k); lm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR; lm.alpha_scissor_threshold = 0.45; lm.cull_mode = BaseMaterial3D.CULL_DISABLED; lm.roughness = 0.7; M[k] = lm
+	M.leaves = shm("foliage", {tex = tx("leaves")}); M.pine = shm("foliage", {tex = tx("pine")}); M.bougain = shm("foliage", {tex = tx("bougain"), vary = 0.35})
+	M.tuft = shm("foliage", {tex = tx("tuft"), vary = 0.0, cut = 0.35}); M.drape = shm("foliage", {tex = tx("drape"), vary = 0.0})
+	M.decal = std("decals", "", 1.0, 0.92); M.decal.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; M.decal.metallic_specular = 0.2; M.decal.render_priority = -1
 	M.shop = shm("shop", {tex = tx("shops")})
 	M.flag = std("flag"); M.flag.cull_mode = BaseMaterial3D.CULL_DISABLED; M.flag.roughness = 0.8
 	M.poste = std("poste", "poste_n"); M.poste.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR; M.poste.alpha_scissor_threshold = 0.5
@@ -67,7 +68,7 @@ func build(sd := 5) -> void:
 	rng.seed = sd
 	_materials(); _places()
 	hillroad = Hill.new(); add_child(hillroad); hillroad.setup(self)
-	_ground(); _blocks(); _ring(); _coast(); _hills(); hillroad.build(); _furniture(); _signals(); _parked(); _index()
+	_ground(); _street_wear(); _blocks(); _ring(); _coast(); _hills(); hillroad.build(); _furniture(); _signals(); _parked(); _index()
 
 func _places() -> void:
 	var names := ["مقهى الميناء", "مخبزة البهجة", "صيدلية الساحل", "البريد المركزي", "العيادة", "فندق البحر", "المكتبة", "عمارة الياسمين", "ورشة الحومة", "مطعم السردين"]
@@ -91,7 +92,7 @@ func _ground() -> void:
 		g.top(M.road, XS[-1] - 11.0, z0, XS[-1], z1, 0.0, 0.34)
 		g.node(self, false)
 	# marquages
-	var m := Geo.new(); var white := Color(0.80, 0.80, 0.77)
+	var m := Geo.new(); var white := Color(0.60, 0.59, 0.55)
 	for ix in XS.size():
 		var x: float = XS[ix]; var h := hw(ix)
 		for iz in ZS.size() - 1:
@@ -129,18 +130,38 @@ func slab(g: Geo, r: Rect2) -> void:
 	var cs := [Color(0.72, 0.71, 0.68), Color(0.52, 0.09, 0.07)]
 	for e in 4:
 		var L := r.size.x if e % 2 == 0 else r.size.y
-		var n := int(L / 2.0); var st := L / n
-		for i in n:
-			var c: Color = cs[i % 2] * rng.randf_range(0.8, 1.0)
-			var a: Vector3; var b: Vector3; var o: Vector3
-			match e:
-				0: a = Vector3(x0 + i * st, 0, z1); b = a + Vector3(st, 0, 0); o = Vector3(0, 0, -0.25)
-				1: a = Vector3(x1, 0, z1 - i * st); b = a - Vector3(0, 0, st); o = Vector3(-0.25, 0, 0)
-				2: a = Vector3(x1 - i * st, 0, z0); b = a - Vector3(st, 0, 0); o = Vector3(0, 0, 0.25)
-				3: a = Vector3(x0, 0, z0 + i * st); b = a + Vector3(0, 0, st); o = Vector3(0.25, 0, 0)
-			var up := Vector3(0, CURB, 0)
-			g.quad(M.paint, a, b, b + up, a + up, Rect2(0, 0, 1, 1), c * 0.8, c)
-			g.quad(M.paint, a + up, b + up, b + up + o, a + up + o, Rect2(0, 0, 1, 1), c)
+		for i in int(L / 2.0): rng.randf_range(0.8, 1.0)      # garde le meme tirage : le plan de la ville ne bouge pas
+		var a: Vector3; var b: Vector3; var o: Vector3; var up := Vector3(0, CURB, 0)
+		match e:
+			0: a = Vector3(x0, 0, z1); b = Vector3(x1, 0, z1); o = Vector3(0, 0, -0.25)
+			1: a = Vector3(x1, 0, z1); b = Vector3(x1, 0, z0); o = Vector3(-0.25, 0, 0)
+			2: a = Vector3(x1, 0, z0); b = Vector3(x0, 0, z0); o = Vector3(0, 0, 0.25)
+			3: a = Vector3(x0, 0, z0); b = Vector3(x0, 0, z1); o = Vector3(0.25, 0, 0)
+		var u0 := e * 31.7 + absf(x0) * 0.37
+		g.quad(M.curb, a, b, b + up, a + up); hillroad._setuv(g, M.curb, [Vector2(u0, 0), Vector2(u0 + L, 0), Vector2(u0 + L, 0.16), Vector2(u0, 0.16)])
+		g.quad(M.curb, a + up, b + up, b + up + o, a + up + o); hillroad._setuv(g, M.curb, [Vector2(u0, 0.16), Vector2(u0 + L, 0.16), Vector2(u0 + L, 0.41), Vector2(u0, 0.41)])
+
+## usure des rues : fissures, reparations, plaques, taches d'huile, feuilles mortes au caniveau
+func _street_wear() -> void:
+	var q := RandomNumberGenerator.new(); q.seed = 401; var segs := []
+	for ix in XS.size():
+		for iz in ZS.size() - 1: segs.append([Vector3(XS[ix], 0, ZS[iz] + 5.0), Vector3(0, 0, 1), ZS[iz + 1] - ZS[iz] - 10.0, hw(ix)])
+	for iz in ZS.size():
+		for ix in XS.size() - 1: segs.append([Vector3(XS[ix + 1] + 5.0, 0, ZS[iz]), Vector3(1, 0, 0), XS[ix] - XS[ix + 1] - 10.0, 6.5])
+	for sg in segs:
+		var g := Geo.new(); var f: Vector3 = sg[1]; var r := f.cross(Vector3.UP); var L: float = sg[2]; var h: float = sg[3]; var x := q.randf_range(0.0, 3.0)
+		while x < L:
+			var k := q.randf(); var lt := q.randf_range(-h + 2.8, h - 2.8); var fl := 1.0 if q.randf() < 0.5 else -1.0; var c: Vector3 = sg[0] + f * x + Vector3.UP * q.randf_range(0.005, 0.012); var lane := signf(lt) * h * 0.30
+			if k < 0.26: decal(g, c + r * lt, r * fl, f, q.randf_range(1.6, 3.2), q.randf_range(2.6, 5.0), [0, 1, 14, 3][q.randi() % 4], Color(1, 1, 1, 0.85))
+			elif k < 0.36: decal(g, c + r * lt, r * fl, f, q.randf_range(1.2, 2.4), q.randf_range(1.2, 2.4), 2, Color(1, 1, 1, 0.8))
+			elif k < 0.50: decal(g, c + r * lt, r * fl, f, q.randf_range(1.2, 3.0), q.randf_range(1.6, 5.0), [4, 5, 15][q.randi() % 3], Color(1.25, 1.25, 1.25, 0.75))
+			elif k < 0.66: decal(g, c + r * lane, r * fl, f, q.randf_range(0.8, 1.7), q.randf_range(1.0, 3.0), 9, Color(1, 1, 1, 0.5))
+			elif k < 0.76: decal(g, c + r * lane, r * fl, f, 1.5, q.randf_range(3.0, 7.0), 10, Color(1, 1, 1, 0.55))
+			else: decal(g, c + r * fl * (h - 0.5), r * fl, f, 1.0, q.randf_range(2.0, 4.0), 13 if q.randf() < 0.65 else 11, Color(1, 1, 1, 0.9))
+			x += q.randf_range(2.6, 5.4)
+		decal(g, sg[0] + f * L * q.randf_range(0.25, 0.4) + r * h * 0.30 + Vector3.UP * 0.014, r, f, 0.86, 0.86, 6); decal(g, sg[0] + f * L * q.randf_range(0.6, 0.8) - r * h * 0.28 + Vector3.UP * 0.014, r, f, 0.95, 0.95, 7 if q.randf() < 0.5 else 6)
+		for e in [-1.0, 1.0]: decal(g, sg[0] + f * L * 0.5 + r * e * (h - 0.24) + Vector3.UP * 0.014, f, r, 0.72, 0.44, 8)
+		g.node(self, false, 85.0)
 
 const TINT_C := [Color(1, 1, 1), Color(0.98, 0.95, 0.88), Color(0.93, 0.95, 0.98), Color(1.0, 0.93, 0.82), Color(0.9, 0.9, 0.88)]
 const TINT_M := [Color(1, 1, 1), Color(1.02, 0.98, 0.94), Color(0.92, 0.95, 1.0), Color(1.05, 0.92, 0.84), Color(0.88, 0.92, 0.88)]
@@ -491,7 +512,7 @@ func _hills() -> void:
 		var w := rng.randf_range(12, 22)
 		tr.append(Transform3D(Basis(Vector3.UP, roundf(rng.randf() * 4) * PI / 2 + rng.randf_range(-0.2, 0.2)).scaled(Vector3(w, rng.randf_range(9, 20), w)), Vector3(p.x, h - 3.0, p.y)))
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = hg.mesh(); mm.instance_count = tr.size()
-	for i in tr.size(): mm.set_instance_transform(i, tr[i]); mm.set_instance_color(i, TINT_C[i % 5] * rng.randf_range(0.8, 1.0))
+	for i in tr.size(): mm.set_instance_transform(i, tr[i]); mm.set_instance_color(i, TINT_C[i % 5] * rng.randf_range(0.8, 1.0) * 0.74)
 	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)
 	# pins : foret sur les pentes, plus dense autour du monument
 	var fg := Geo.new()
@@ -501,6 +522,15 @@ func _hills() -> void:
 	_card(fg, Vector3(0, 6.6, 0), Vector3(4.2, 0, 0), Vector3(0, 0, 4.2), Color(0.8, 0.88, 0.74), Vector3.INF, M.pine)
 	fg.tube(M.bark, Vector3.ZERO, Vector3(0, 4.6, 0), 0.32, 0.2, 5, Color(0.5, 0.4, 0.34), Vector2(1, 1.5), false)
 	pine_mesh = fg.mesh()
+	var pn := Geo.new(); var q := RandomNumberGenerator.new(); q.seed = 5; var bk := Color(0.52, 0.42, 0.36)
+	pn.tube(M.bark, Vector3.ZERO, Vector3(0.12, 2.6, 0.05), 0.30, 0.23, 8, bk, Vector2(1.5, 1.2), false); pn.tube(M.bark, Vector3(0.12, 2.6, 0.05), Vector3(-0.05, 5.4, 0.15), 0.23, 0.13, 7, bk, Vector2(1.5, 1.2), false)
+	for lb in [[Vector3(0, 6.9, 0.1), 1.9, 9], [Vector3(1.7, 5.5, 0.6), 1.5, 7], [Vector3(-1.6, 5.9, -0.5), 1.6, 7], [Vector3(0.3, 5.2, -1.9), 1.35, 6], [Vector3(-0.5, 4.9, 1.8), 1.3, 6], [Vector3(1.0, 6.4, -1.0), 1.4, 6]]:
+		pn.tube(M.bark, Vector3(0.0, lb[0].y - 1.7, 0.1), lb[0] - Vector3.UP * 0.2, 0.09, 0.04, 5, bk * 0.9, Vector2.ONE, false)
+		for i in lb[2]:
+			var h: float = 1.0 - 1.6 * (i + 0.5) / lb[2]; var an = i * 2.39996; var rr := sqrt(maxf(0.0, 1.0 - h * h)); var d := Vector3(cos(an) * rr, h * 0.55, sin(an) * rr); var pos: Vector3 = lb[0] + d * lb[1] * 0.62
+			var x := d.cross(Vector3(q.randf_range(-1, 1), 1.4, q.randf_range(-1, 1))).normalized(); var y := x.cross(d).normalized().lerp(d, 0.4).normalized(); var sz: float = lb[1] * q.randf_range(0.62, 0.85)
+			_card(pn, pos, x * sz, y * sz, Color(1, 1, 1) * lerpf(0.60, 1.15, clampf((pos.y - 4.2) / 3.4, 0.0, 1.0)), Vector3(0, 4.2, 0), M.pine)
+	pine_near = pn.mesh()
 	for i in 9000:
 		if pines.size() >= 1700: break
 		var p: Vector2 = Vector2(Hill.EC.x, Hill.EC.y) + Vector2.from_angle(rng.randf() * TAU) * (Hill.ER + 9.0 + 170.0 * sqrt(rng.randf())) if i % 3 > 0 else Vector2(rng.randf_range(-900, 10), rng.randf_range(-900, 900))
@@ -515,9 +545,35 @@ var shrubs: Array = []
 
 func _card(g: Geo, c: Vector3, u: Vector3, v: Vector3, col: Color, center := Vector3.INF, mat = null) -> void:
 	if mat == null: mat = M.leaves
-	g.quad(mat, c - u - v, c + u - v, c + u + v, c - u + v, Rect2(0, 0, 1, 1), col * 0.86, col * 1.1)
+	g.quad(mat, c - u - v, c + u - v, c + u + v, c - u + v, Rect2(0, 0, 1, 1), col * 0.80, col * 1.12, Vector2(1, 0))
 	var s = g.s[mat]; var k: int = s.n.size() - 4; var o := center if center != Vector3.INF else c - Vector3.UP * 2.0
 	for i in 4: s.n[k + i] = (s.v[k + i] - o).normalized()
+
+## decalque de chaussee : case de decals.png posee a plat (p = centre, rt = droite, fw = avant)
+func decal(g: Geo, p: Vector3, rt: Vector3, fw: Vector3, w: float, l: float, cell: int, col := Color.WHITE) -> void:
+	var u := rt * w * 0.5; var v := fw * l * 0.5; var e := 0.006
+	g.quad(M.decal, p - u - v, p + u - v, p + u + v, p - u + v, Rect2((cell % 4) * 0.25 + e, floorf(cell / 4.0) * 0.25 + e, 0.25 - 2 * e, 0.25 - 2 * e), col)
+
+## grand ficus : tronc noueux, charpentieres, houppier en trois masses
+func big_tree() -> Array:
+	var q := RandomNumberGenerator.new(); q.seed = 11; var g := Geo.new(); var bk := Color(0.60, 0.55, 0.49); var tips := []
+	var a0 := Vector3(0, -0.4, 0); var a1 := Vector3(0.12, 1.3, 0.05); var a2 := Vector3(0.05, 2.5, 0.12)
+	g.tube(M.bark, a0, Vector3(0.02, 0.35, 0), 0.62, 0.40, 10, bk, Vector2(2, 0.5), false); g.tube(M.bark, Vector3(0.02, 0.35, 0), a1, 0.40, 0.34, 10, bk, Vector2(2, 0.7), false); g.tube(M.bark, a1, a2, 0.34, 0.30, 10, bk, Vector2(2, 0.8), false)
+	for i in 6:
+		var an := i * 1.047 + q.randf_range(-0.25, 0.25); var d := Vector3(cos(an), 0, sin(an)); var m := a2 + d * q.randf_range(0.9, 1.3) + Vector3.UP * q.randf_range(0.9, 1.5); var t := m + d * q.randf_range(0.9, 1.6) + Vector3.UP * q.randf_range(0.7, 1.5)
+		g.tube(M.bark, a2 - Vector3.UP * 0.25, m, 0.19, 0.12, 7, bk * 0.95, Vector2(1, 1), false); g.tube(M.bark, m, t, 0.12, 0.05, 6, bk * 0.9, Vector2(1, 1), false); tips.append(t)
+	var lod := Geo.new(); lod.tube(M.bark, a0, a2, 0.42, 0.30, 6, bk, Vector2(2, 2), false)
+	var lobes := [[Vector3(0, 5.7, 0), Vector3(2.7, 1.5, 2.7), 30]]
+	for t in tips: lobes.append([t + Vector3.UP * 0.3, Vector3(1.55, 1.0, 1.55), 11])
+	for lb in lobes:
+		for i in lb[2]:
+			var h: float = 1.0 - 1.75 * (i + 0.5) / lb[2]; var an = i * 2.39996 + q.randf() * 0.5; var rr := sqrt(maxf(0.0, 1.0 - h * h)); var d := Vector3(cos(an) * rr, h, sin(an) * rr); var pos: Vector3 = lb[0] + d * lb[1]
+			var x := d.cross(Vector3(q.randf_range(-1, 1), 1, q.randf_range(-1, 1))).normalized(); var y := x.cross(d).normalized().lerp(d, 0.45).normalized(); var sz := q.randf_range(0.95, 1.4)
+			var lum := lerpf(0.62, 1.22, clampf((pos.y - 3.2) / 4.0, 0.0, 1.0)) * q.randf_range(0.88, 1.1); _card(g, pos, x * sz, y * sz, Color(1.0, 1.0, 0.94) * lum, Vector3(0, 3.6, 0))
+	for i in 5: var a := i * PI / 5; _card(lod, Vector3(0, 5.1, 0), Vector3(cos(a), 0, sin(a)) * 4.0, Vector3.UP * 2.3, Color(0.92, 0.95, 0.86), Vector3(0, 3.6, 0))
+	_card(lod, Vector3(0, 5.6, 0), Vector3(3.6, 0, 0), Vector3(0, 0, -3.6), Color(1.0, 1.02, 0.92), Vector3(0, 3.2, 0))
+	return [g.mesh(), lod.mesh()]
+var big_trees: Array = []
 
 func _ficus() -> void:
 	# ficus taille des trottoirs d'Alger, tronc blanchi a la chaux
@@ -551,6 +607,7 @@ func _ficus() -> void:
 	for p in trees:
 		var sc := rng.randf_range(0.86, 1.18); tr.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc * rng.randf_range(0.95, 1.12), sc)), p)); circles.append(Vector3(p.x, p.z, 0.25))
 	_mm(g.mesh(), tr, true, 62.0, 0.0, 42.0); _mm(lod.mesh(), tr, true, 300.0, 62.0, 42.0)
+	var bt := big_tree(); _mm(bt[0], big_trees, true, 95.0, 0.0, 60.0); _mm(bt[1], big_trees, true, 420.0, 95.0, 60.0)
 	var sg := Geo.new()
 	for i in 5: var a := i * PI / 5; _card(sg, Vector3(0, 0.5, 0), Vector3(cos(a), 0, sin(a)) * 0.9, Vector3.UP * 0.62, Color(0.9, 1.0, 0.75) if i % 2 else Color(1.06, 1.0, 1.06), Vector3(0, -0.5, 0), M.leaves if i % 2 else M.bougain)
 	tr = []; for p in shrubs: tr.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.3)), p))
@@ -628,7 +685,9 @@ func _furniture() -> void:
 	while z < 290.0: tr.append(Transform3D(Basis(Vector3.UP, -PI / 2), Vector3(8.7, CURB, z))); z += 26.0
 	for t in tr: circles.append(Vector3(t.origin.x, t.origin.z, 0.2))
 	_mm(lg.mesh(), tr, true, 150.0, 0.0, 63.0); _mm(lg.mesh(), hill_lamps, true, 170.0, 0.0, 84.0)
-	_mm(pine_mesh, pines, false, 0.0, 0.0, 160.0)
+	var pine_r := []; var pine_f := []      # pins du bord de route detailles, foret lointaine simplifiee
+	for t in pines: (pine_r if hillroad.inner(t.origin.x, t.origin.z, 14.0) else pine_f).append(t)
+	_mm(pine_mesh, pine_f, false, 0.0, 0.0, 160.0); _mm(pine_near, pine_r, true, 105.0, 0.0, 60.0); _mm(pine_mesh, pine_r, false, 0.0, 105.0, 60.0)
 	var dg := Geo.new(); dg.tube(M.metal, Vector3(0, 4.35, 0), Vector3(-0.75, 4.75, 0), 0.015, 0.012, 4, iron); _flag(dg, Vector3(-0.72, 4.72, 0), Vector3(-0.35, -0.94, 0).normalized(), 1.35, 0.0001)
 	var fl := []; for i in tr.size(): if i % 3 == 0: fl.append(tr[i])
 	var ds = dg.s[M.flag]; ds.v.clear(); ds.n.clear(); ds.t.clear(); ds.u.clear(); ds.w.clear(); ds.c.clear(); ds.i.clear()
@@ -726,7 +785,7 @@ func set_time(night: float, wet: float) -> void:
 	M.lamp.emission_energy_multiplier = night * 3.0
 	M.pool.albedo_color = Color(2.1, 1.25, 0.5, 0.8 * night)
 	for n in night_nodes: n.visible = night > 0.05
-	for k in ["plaster", "paint", "mark", "poste", "tour", "stone", "ground"]: M[k].roughness = lerpf(0.88, 0.45, wet)
+	for k in ["plaster", "paint", "mark", "poste", "tour", "ground"]: M[k].roughness = lerpf(0.88, 0.45, wet)
 	M.sea.set_shader_parameter("deep", Color(0.02, 0.13, 0.2).lerp(Color(0.004, 0.012, 0.03), night).lerp(Color(0.07, 0.11, 0.13), wet * (1.0 - night)))
 
 const CELL := 14.0

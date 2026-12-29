@@ -140,6 +140,15 @@ func _face(g: Geo, mat, bi: Vector3, bj: Vector3, ti: Vector3, tj: Vector3, sd: 
 	if sd > 0.0: g.quad(mat, bj, bi, ti, tj, Rect2(uj, 0, ui - uj, vh), col)
 	else: g.quad(mat, bi, bj, tj, ti, Rect2(ui, 0, uj - ui, vh), col)
 
+func _setuv(g: Geo, mat, a: Array) -> void:      # remplace les UV du dernier quadrilatere (bas-gauche, bas-droite, haut-droite, haut-gauche)
+	var u: PackedVector2Array = g.s[mat].u; for k in 4: u[u.size() - 4 + k] = a[k]
+	g.s[mat].u = u
+func _uv2(g: Geo, mat, a: Array) -> void:
+	var u: PackedVector2Array = g.s[mat].w; for k in 4: u[u.size() - 4 + k] = a[k]
+	g.s[mat].w = u
+func _uv(g: Geo, mat, sd: float, ai: float, aj: float, v0: float, v1: float) -> void:
+	_setuv(g, mat, [Vector2(aj, v0), Vector2(ai, v0), Vector2(ai, v1), Vector2(aj, v1)] if sd > 0.0 else [Vector2(ai, v0), Vector2(aj, v0), Vector2(aj, v1), Vector2(ai, v1)])
+
 func build() -> void:
 	var n := pts.size(); var a := 0
 	while arc[a] < 24.0: a += 1
@@ -149,32 +158,41 @@ func build() -> void:
 		if not fg.s.is_empty(): fg.node(self, false)
 		if not sg.s.is_empty(): sg.node(self, true)
 		a = b
-	_esplanade(); _decor()
+	_esplanade(); _decor(); _wear()
 
 func _segment(g: Geo, sg: Geo, i: int) -> void:
 	var M := city.M; var j := i + 1; var up := Vector3.UP
 	var pi := pts[i]; var pj := pts[j]; var ri := Vector3(right(i).x, 0, right(i).y); var rj := Vector3(right(j).x, 0, right(j).y)
 	var wi := width(i); var wj := width(j); var dei := Vector2(pi.x, pi.z).distance_to(EC); var dej := Vector2(pj.x, pj.z).distance_to(EC)
 	if maxf(dei, dej) < ER + 4.0: return
-	var k := 0.34
-	g.quad(M.road, pi - ri * wi, pi + ri * wi, pj + rj * wj, pj - rj * wj, Rect2(0, arc[j] * k, wi * 2.0 * k, (arc[i] - arc[j]) * k))
+	var k := 0.46
+	g.quad(M.road, pi - ri * wi, pi + ri * wi, pj + rj * wj, pj - rj * wj, Rect2(0, arc[j] * k, wi * 2.0 * k, (arc[i] - arc[j]) * k)); _uv2(g, M.road, [Vector2(-wi, wi), Vector2(wi, wi), Vector2(wj, wj), Vector2(-wj, wj)])
 	var lift := up * 0.022
-	if i % 2 == 0 and arc[i] > 30.0: g.quad(M.mark, pi - ri * 0.07 + lift, pi + ri * 0.07 + lift, pj + rj * 0.07 + lift, pj - rj * 0.07 + lift, Rect2(0, 0, 0.1, 1.5), Color(0.8, 0.8, 0.77))
+	if i % 2 == 0 and arc[i] > 30.0: g.quad(M.mark, pi - ri * 0.07 + lift, pi + ri * 0.07 + lift, pj + rj * 0.07 + lift, pj - rj * 0.07 + lift, Rect2(0, 0, 0.1, 1.5), Color(0.60, 0.59, 0.55))
 	for sd in [-1.0, 1.0]:
 		var e := 0.38
-		_strip(g, M.mark, pi + ri * sd * (wi - e - 0.12) + lift, pi + ri * sd * (wi - e) + lift, pj + rj * sd * (wj - e - 0.12) + lift, pj + rj * sd * (wj - e) + lift, sd, Rect2(0, 0, 0.1, 1.5), Color(0.8, 0.8, 0.77))
+		_strip(g, M.mark, pi + ri * sd * (wi - e - 0.12) + lift, pi + ri * sd * (wi - e) + lift, pj + rj * sd * (wj - e - 0.12) + lift, pj + rj * sd * (wj - e) + lift, sd, Rect2(0, 0, 0.1, 1.5), Color(0.60, 0.59, 0.55))
 		if minf(dei, dej) < ER + 5.0: continue
 		var oi := off(i, sd); var oj := off(j, sd); var cu := up * City.CURB
 		var e0 = pi + ri * sd * wi; var e1 = pj + rj * sd * wj
 		var s0 = pi + ri * sd * (wi + SWK) + cu; var s1 = pj + rj * sd * (wj + SWK) + cu
-		var cc: Color = (Color(0.74, 0.73, 0.7) if i % 2 == 0 else Color(0.5, 0.09, 0.07))
-		_face(g, M.paint, e0, e1, e0 + cu, e1 + cu, sd, 0.0, 1.0, 1.0, cc)
-		_strip(g, M.paint, e0 + cu, e0 + cu + ri * sd * 0.25, e1 + cu, e1 + cu + rj * sd * 0.25, sd, Rect2(0, 0, 1, 1), cc)
+		_face(g, M.curb, e0, e1, e0 + cu, e1 + cu, sd, arc[i], arc[j], 1.0); _uv(g, M.curb, sd, arc[i], arc[j], 0.0, 0.16)
+		if sd > 0.0: g.quad(M.curb, e0 + cu, e0 + cu + ri * 0.25, e1 + cu + rj * 0.25, e1 + cu)
+		else: g.quad(M.curb, e0 + cu - ri * 0.25, e0 + cu, e1 + cu, e1 + cu - rj * 0.25)
+		var qv := [Vector2(arc[i], 0.16), Vector2(arc[i], 0.41), Vector2(arc[j], 0.41), Vector2(arc[j], 0.16)] if sd > 0.0 else [Vector2(arc[i], 0.41), Vector2(arc[i], 0.16), Vector2(arc[j], 0.16), Vector2(arc[j], 0.41)]
+		_setuv(g, M.curb, qv)
 		_strip(g, M.walk, e0 + cu + ri * sd * 0.25, s0, e1 + cu + rj * sd * 0.25, s1, sd, Rect2(0, arc[j] * 0.3, 0.42, (arc[i] - arc[j]) * 0.3))
 		var ti = pi + ri * sd * (wi + SWK) + up * maxf(oi, City.CURB); var tj = pj + rj * sd * (wj + SWK) + up * maxf(oj, City.CURB)
 		if maxf(oi, oj) > 0.22:
-			_face(sg, M.stone, s0, s1, ti, tj, sd, arc[i] / 2.1, arc[j] / 2.1, maxf(oi, oj) / 2.1, Color(0.74, 0.71, 0.65))
-			_strip(sg, M.plaster, ti + up * 0.02 - ri * sd * 0.06, ti + up * 0.02 + ri * sd * 0.5, tj + up * 0.02 - rj * sd * 0.06, tj + up * 0.02 + rj * sd * 0.5, sd, Rect2(0, 0, 0.3, 1), Color(0.86, 0.83, 0.77))
+			_face(sg, M.wall, s0, s1, ti, tj, sd, 0.0, 1.0, 1.0, Color(0.70, 0.695, 0.69)); var hi: float = ti.y - s0.y; var hj: float = tj.y - s1.y
+			# UV en metres : les assises suivent le couronnement, le pied est coupe par le trottoir
+			_setuv(sg, M.wall, [Vector2(arc[j], hj), Vector2(arc[i], hi), Vector2(arc[i], 0), Vector2(arc[j], 0)] if sd > 0.0 else [Vector2(arc[i], hi), Vector2(arc[j], hj), Vector2(arc[j], 0), Vector2(arc[i], 0)])
+			_uv2(sg, M.wall, [Vector2(0, 0), Vector2(0, 0), Vector2(hi, 0), Vector2(hj, 0)] if sd > 0.0 else [Vector2(0, 0), Vector2(0, 0), Vector2(hj, 0), Vector2(hi, 0)])
+			# couronnement : dalle en debord, chant, dessous dans l'ombre
+			var cs := Color(0.60, 0.555, 0.48); var c0 = ti - ri * sd * 0.07; var c1 = tj - rj * sd * 0.07; var ch := up * 0.13
+			_face(sg, M.plaster, c0 - up * 0.02, c1 - up * 0.02, c0 + ch, c1 + ch, sd, arc[i] * 0.35, arc[j] * 0.35, 0.05, cs)
+			_strip(sg, M.plaster, c0 + ch, ti + ri * sd * 0.42 + ch, c1 + ch, tj + rj * sd * 0.42 + ch, sd, Rect2(arc[i] * 0.35, 0, (arc[j] - arc[i]) * 0.35, 0.2), cs * 1.05)
+			_face(sg, M.paint, ti - up * 0.10 - ri * sd * 0.012, tj - up * 0.10 - rj * sd * 0.012, c0 - up * 0.02, c1 - up * 0.02, sd, 0, 1, 1, Color(0.16, 0.13, 0.10))
 		if minf(oi, oj) < 0.55 and pi.x < -284.0:
 			var h := up * 1.0; var q0 = s0 - ri * sd * 0.12; var q1 = s1 - rj * sd * 0.12
 			sg.quad(M.rail, q0, q1, q1 + h, q0 + h, Rect2(arc[i] / 2.0, 0, (arc[j] - arc[i]) / 2.0, 1))
@@ -240,6 +258,59 @@ func _villa(g: Geo, c: Vector3, yaw: float, w: float, d: float, tint: Color) -> 
 		var o := c + n * ((d if s % 2 == 0 else w) * 0.5) - r * L * 0.5 - up * 1.2
 		g.quad(city.M.colonial, o, o + r * L, o + r * L + up * (h + 1.2), o + up * (h + 1.2), Rect2(0, -2.0 / 3.0, maxf(1.0, roundf(L / 3.1)) / 5.0, 2.0 / 3.0 + 0.12), tint, tint, Vector2(s * 3 + int(c.x) % 7, int(c.z) % 11))
 	g.box(city.M.paint, c + up * (h + 0.12), Vector3(w + 0.7, 0.3, d + 0.7), Color(0.6, 0.3, 0.2), 1.0, yaw, true)
+
+## repere sur la route a l'abscisse s : [centre, droite, avant, indice]
+func at(s: float) -> Array:
+	var i := clampi(int(s / total * (pts.size() - 1)), 0, pts.size() - 2)
+	while i > 0 and arc[i] > s: i -= 1
+	while i < pts.size() - 2 and arc[i + 1] < s: i += 1
+	var t := clampf((s - arc[i]) / maxf(0.01, arc[i + 1] - arc[i]), 0.0, 1.0); var c := pts[i].lerp(pts[i + 1], t); var fw := (pts[i + 1] - pts[i]).normalized(); var r2 := right(i).lerp(right(i + 1), t).normalized()
+	return [c, Vector3(r2.x, 0, r2.y), fw, i]
+
+## usure de la chaussee, herbes au pied des murs, bougainvilliers retombants, grands arbres
+func _wear() -> void:
+	var M := city.M; var q := RandomNumberGenerator.new(); q.seed = 77; var up := Vector3.UP; var s := 28.0; var end := arc[exit_i] - 2.0
+	while s < end:
+		var g := Geo.new(); var pg := Geo.new(); var s1 := minf(s + 60.0, end); var x := s
+		while x < s1:
+			var A := at(x); var w := width(A[3]); var c: Vector3 = A[0]; var r: Vector3 = A[1]; var f: Vector3 = A[2]; var lift := up * q.randf_range(0.006, 0.014)
+			var k := q.randf(); var lt := q.randf_range(-w + 1.0, w - 1.0); var fl := 1.0 if q.randf() < 0.5 else -1.0
+			if k < 0.30: city.decal(g, c + r * lt + lift, r * fl, f, q.randf_range(1.6, 3.0), q.randf_range(2.6, 4.6), [0, 1, 14, 3][q.randi() % 4], Color(1, 1, 1, 0.85))
+			elif k < 0.42: city.decal(g, c + r * lt + lift, r * fl, f, q.randf_range(1.2, 2.2), q.randf_range(1.2, 2.2), 2, Color(1, 1, 1, 0.8))
+			elif k < 0.56: city.decal(g, c + r * lt + lift, r * fl, f, q.randf_range(1.0, 2.6), q.randf_range(1.4, 3.6), [4, 5, 15][q.randi() % 3], Color(1.25, 1.25, 1.25, 0.8))
+			elif k < 0.70: city.decal(g, c + r * (signf(lt) * w * 0.5) + lift, r * fl, f, q.randf_range(0.7, 1.6), q.randf_range(0.9, 2.4), 9, Color(1, 1, 1, 0.55))
+			elif k < 0.78: city.decal(g, c + r * (signf(lt) * w * 0.5) + lift, r * fl, f, 1.5, q.randf_range(3.0, 6.0), 10, Color(1, 1, 1, 0.6))
+			else: city.decal(g, c + r * (fl * (w - 0.55)) + lift, r * fl, f, 1.1, q.randf_range(2.0, 4.0), 13 if q.randf() < 0.6 else 11, Color(1, 1, 1, 0.9))
+			x += q.randf_range(1.6, 3.4)
+		x = s + 9.0
+		while x < s1:      # plaque d'egout et avaloir tous les 30 m environ
+			var A := at(x); var w := width(A[3]); city.decal(g, A[0] + A[1] * w * 0.42 + up * 0.016, A[1], A[2], 0.86, 0.86, 6); var B := at(x + 6.0); for sd in [-1.0, 1.0]: city.decal(g, B[0] + B[1] * sd * (w - 0.24) + up * 0.016, B[2], B[1], 0.72, 0.44, 8)
+			x += 30.0
+		x = s
+		while x < s1:      # vegetation spontanee
+			var A := at(x); var i: int = A[3]; var w := width(i); var r: Vector3 = A[1]; var f: Vector3 = A[2]
+			for sd in [-1.0, 1.0]:
+				var o := off(i, sd); if o < 0.25 or Vector2(A[0].x, A[0].z).distance_to(EC) < ER + 6.0: continue
+				if q.randf() < 0.62:
+					var b: Vector3 = A[0] + r * sd * (w + SWK - 0.06) + up * City.CURB; var sz := q.randf_range(0.16, 0.42); var u0 := 0.0 if q.randf() < 0.55 else 0.5; var tn := Color(1, 1, 1) * q.randf_range(0.75, 1.05)
+					for a in [q.randf_range(-0.3, 0.3), q.randf_range(1.1, 1.7)]:
+						var h := (f * cos(a) + r * sin(a)) * sz * 0.62; pg.quad(M.tuft, b - h, b + h, b + h + up * sz * 1.15 - r * sd * sz * 0.2, b - h + up * sz * 1.15 - r * sd * sz * 0.2, Rect2(u0, 0, 0.5, 1), tn * 0.72, tn, Vector2(0.35, 1))
+						for m in 4: pg.s[M.tuft].n[pg.s[M.tuft].n.size() - 1 - m] = (up * 0.8 - r * sd * 0.6).normalized()
+				if o > 1.6 and (q.randf() < 0.055 or absf(x - 66.0) < 0.5 or absf(x - 100.0) < 0.5):
+					var top: Vector3 = A[0] + r * sd * (w + SWK - 0.10) + up * (o + 0.34); var L := q.randf_range(1.7, 2.6); var H2 := minf(o * 0.86, q.randf_range(1.7, 2.7)); var u0 := q.randf_range(0.0, 0.25)
+					for m in 3:
+						var pt = top + f * q.randf_range(-0.9, 0.9) - r * sd * (0.05 + 0.10 * m); var hh = H2 * [1.0, 0.8, 0.62][m]; var ww = f * L * [0.62, 0.55, 0.42][m] * (1.0 if m % 2 == 0 else -1.0); var out = -r * sd * 0.10
+						pg.quad(M.drape, pt - ww - up * hh + out, pt + ww - up * hh + out, pt + ww, pt - ww, Rect2(0, 0, 1, 1), Color(1, 1, 1) * [0.62, 0.84, 1.0][m], Color(1, 1, 1) * [0.75, 0.95, 1.08][m], Vector2(0.5, -1))
+						for nn in 4: pg.s[M.drape].n[pg.s[M.drape].n.size() - 1 - nn] = (-r * sd + up * 0.45 + f * q.randf_range(-0.3, 0.3)).normalized()
+					for m in 5: city.shrubs.append(top + f * q.randf_range(-L, L) * 0.6 + r * sd * q.randf_range(0.0, 0.7) - up * 0.45)
+					city.decal(g, A[0] + r * sd * (w + 0.9) + up * (City.CURB + 0.008), f, r, 2.6, 1.5, 12); city.decal(g, A[0] + r * sd * (w - 0.7) + up * 0.018, f, r, 2.6, 1.6, 12)
+			x += 1.05
+		g.node(self, false, 90.0); if not pg.s.is_empty(): pg.node(self, false, 110.0)
+		s = s1
+	# grands ficus derriere les murets : leur ombre tombe sur la route
+	for tr in [[46.0, 1], [58.0, 1], [71.0, 1], [88.0, 1], [52.0, -1], [80.0, -1], [97.0, -1], [118.0, 1], [141.0, -1], [168.0, 1], [204.0, -1], [330.0, 1], [372.0, -1], [420.0, 1], [610.0, 1]]:
+		var A := at(tr[0]); var i: int = A[3]; var sd: float = tr[1]; var o := off(i, sd); var sc := q.randf_range(0.85, 1.12)
+		city.big_trees.append(Transform3D(Basis(Vector3.UP, q.randf() * TAU).scaled(Vector3(sc, sc * q.randf_range(0.92, 1.1), sc)), A[0] + A[1] * sd * (width(i) + SWK + (2.6 if o < 1.5 else 3.4)) + up * (maxf(o, 0.0) - 0.3)))
 
 func _decor() -> void:
 	var n := pts.size(); var vg := Geo.new(); var last_villa := 60.0
