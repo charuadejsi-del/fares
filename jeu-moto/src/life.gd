@@ -6,7 +6,7 @@ const N_PEDS := 46
 var city: City
 var cars: Array = []
 var peds: Array = []
-var mm_peds: MultiMesh
+var mm_peds: Array = []        # [hommes, femmes]
 var light_mat: StandardMaterial3D
 var rng := RandomNumberGenerator.new()
 const PAINTS := [Color(0.52, 0.52, 0.51), Color(0.52, 0.52, 0.51), Color(0.52, 0.52, 0.51), Color(0.55, 0.57, 0.6), Color(0.55, 0.57, 0.6), Color(0.17, 0.18, 0.2), Color(0.05, 0.05, 0.06), Color(0.42, 0.05, 0.05), Color(0.07, 0.14, 0.3), Color(0.6, 0.56, 0.48)]
@@ -180,37 +180,44 @@ func _advance(c) -> void:
 		c.p0 = l[0]; c.p1 = l[1]; c.len = c.p0.distance_to(c.p1); c.dir = (c.p1 - c.p0).normalized(); c.turn = false
 
 ## --- passants ---
-static func body_part(g: Geo, mat, part: String, x: Transform3D, amp: float, pivot: float, kind: int) -> void:
-	g.add_mesh(mat, load("res://assets/p_" + part + ".obj"), x, Color.WHITE, Vector2(amp, pivot + 10.0 * kind))
+## Reperes mesures par tools/people.py sur les photos (metres) : entrejambe ou bas du manteau, bout des mains,
+## ligne de separation bras / corps (x = sa + sb * y), taille, part du balancement transmise au manteau.
+const PED := {
+	man = {split = 0.75, hand = 0.712, sa = 0.349, sb = -0.151, h = 1.76, coat = 1.0},
+	woman = {split = 0.38, hand = 0.68, sa = 0.368, sb = -0.199, h = 1.64, coat = 0.5}}
+const TOPS := [
+	[Color(0.5, 0.64, 0.84), Color(0.86, 0.85, 0.81), Color(0.33, 0.34, 0.36), Color(0.1, 0.1, 0.11), Color(0.5, 0.1, 0.1), Color(0.3, 0.36, 0.24), Color(0.72, 0.55, 0.2), Color(0.12, 0.18, 0.36)],
+	[Color(0.64, 0.5, 0.36), Color(0.1, 0.1, 0.11), Color(0.38, 0.38, 0.4), Color(0.14, 0.18, 0.32), Color(0.44, 0.11, 0.15), Color(0.32, 0.35, 0.24), Color(0.76, 0.7, 0.6)]]
+
+## Chaque sommet recoit son balancement : jambes autour de la hanche, bras autour de l'epaule.
+func _ped_mesh(nm: String, mt: ShaderMaterial) -> Mesh:
+	var L: Dictionary = PED[nm]; var hip: float = L.h * 0.52; var sh: float = L.h * 0.79
+	var g := Geo.new(); g.add_mesh(mt, load("res://assets/ped_%s.obj" % nm), Transform3D.IDENTITY)
+	var s = g.s[mt]
+	for i in s.v.size():
+		var p: Vector3 = s.v[i]; var ax := absf(p.x); var sg := signf(p.x); var amp := 0.0; var piv := 0.0
+		if p.y > L.hand - 0.03 and p.y < sh and ax > L.sa + L.sb * p.y: amp = -0.36 * sg; piv = sh
+		elif p.y < L.split: amp = 0.5 * sg; piv = hip
+		elif p.y < hip: amp = 0.5 * sg * L.coat * smoothstep(hip, L.split, p.y) * smoothstep(0.0, 0.05, ax); piv = hip
+		s.w[i] = Vector2(amp, piv)
+	return g.mesh()
 
 func _setup_peds() -> void:
-	var g := Geo.new(); var mt := city.shm("ped", {tex = City.tx("rider")})
-	body_part(g, mt, "torso", Transform3D(Basis.IDENTITY.scaled(Vector3(0.92, 1.0, 0.92)), Vector3(0, 1.42, 0)), 0.0, 0.0, 0)
-	for s in [-1.0, 1.0]:
-		body_part(g, mt, "thigh", Transform3D(Basis.IDENTITY.scaled(Vector3(0.9, 1, 0.9)), Vector3(0.095 * s, 0.93, 0)), 0.5 * s, 0.93, 1)
-		body_part(g, mt, "shin", Transform3D(Basis.IDENTITY.scaled(Vector3(0.9, 1, 0.9)), Vector3(0.095 * s, 0.50, 0)), 0.5 * s, 0.93, 1)
-		var bx := BoxMesh.new(); bx.size = Vector3(0.1, 0.09, 0.27); g.add_mesh(mt, bx, Transform3D(Basis.IDENTITY, Vector3(0.095 * s, 0.045, -0.05)), Color.WHITE, Vector2(0.5 * s, 0.93 + 40.0))
-		var tl := Basis(Vector3.BACK, 0.13 * s)
-		body_part(g, mt, "uparm", Transform3D(tl.scaled(Vector3(0.9, 1, 0.9)), Vector3(0.19 * s, 1.38, 0)), -0.42 * s, 1.38, 0)
-		body_part(g, mt, "forearm", Transform3D(Basis(Vector3.RIGHT, 0.25).scaled(Vector3(0.9, 1, 0.9)), Vector3(0.235 * s, 1.1, 0)), -0.42 * s, 1.38, 0)
-		body_part(g, mt, "hand", Transform3D(Basis(Vector3.RIGHT, 0.25), Vector3(0.24 * s, 0.86, -0.06)), -0.42 * s, 1.38, 2)
-	body_part(g, mt, "neck", Transform3D(Basis.IDENTITY.scaled(Vector3(0.8, 1, 0.8)), Vector3(0, 1.53, 0)), 0.0, 0.0, 2)
-	var sp := SphereMesh.new(); sp.radius = 0.5; sp.height = 1.0; sp.radial_segments = 9; sp.rings = 5
-	g.add_mesh(mt, sp, Transform3D(Basis.IDENTITY.scaled(Vector3(0.165, 0.235, 0.2)), Vector3(0, 1.625, -0.012)), Color.WHITE, Vector2(0, 20.0))
-	g.add_mesh(mt, sp, Transform3D(Basis(Vector3.RIGHT, -0.45).scaled(Vector3(0.185, 0.215, 0.21)), Vector3(0, 1.655, 0.022)), Color.WHITE, Vector2(0, 30.0))
-	var bl := Geo.new()
-	mm_peds = MultiMesh.new(); mm_peds.transform_format = MultiMesh.TRANSFORM_3D; mm_peds.use_colors = true; mm_peds.use_custom_data = true; mm_peds.mesh = g.mesh(); mm_peds.instance_count = N_PEDS
-	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm_peds; mi.custom_aabb = AABB(Vector3(-400, -5, -400), Vector3(800, 20, 800)); add_child(mi)
-	var tops := [Color(0.5, 0.08, 0.08), Color(0.85, 0.83, 0.78), Color(0.1, 0.2, 0.42), Color(0.12, 0.13, 0.14), Color(0.25, 0.36, 0.22), Color(0.72, 0.5, 0.16), Color(0.45, 0.25, 0.42), Color(0.35, 0.36, 0.38)]
+	var mt := city.shm("ped2", {tex = City.tx("peds"), msk = City.tx("peds_m")})
+	for k in 2:
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.use_custom_data = true
+		mm.mesh = _ped_mesh(["man", "woman"][k], mt); mm.instance_count = N_PEDS; mm_peds.append(mm)
+		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.custom_aabb = AABB(Vector3(-400, -5, -400), Vector3(800, 20, 800)); add_child(mi)
 	for i in N_PEDS:
-		var bi := rng.randi() % 21; var L := _per(city.blocks[bi])
-		peds.append({b = bi, s = rng.randf() * L, d = 1.0 if rng.randf() < 0.5 else -1.0, v = rng.randf_range(1.15, 1.6), off = rng.randf_range(1.3, 2.7), dodge = 0.0, pos = Vector3.ZERO})
-		peds[i].col = tops[rng.randi() % tops.size()]; peds[i].cust = Color(rng.randf(), rng.randf(), rng.randf(), 1.0 if rng.randf() < 0.35 else 0.0)
+		var bi := rng.randi() % 21; var L := _per(city.blocks[bi]); var k := 1 if rng.randf() < 0.42 else 0
+		peds.append({b = bi, s = rng.randf() * L, d = 1.0 if rng.randf() < 0.5 else -1.0, v = rng.randf_range(1.15, 1.6) * (0.9 if k == 1 else 1.0), off = rng.randf_range(1.3, 2.7), dodge = 0.0, pos = Vector3.ZERO, kind = k})
+		var tc: Color = TOPS[k][rng.randi() % TOPS[k].size()]
+		peds[i].col = tc.srgb_to_linear(); peds[i].cust = Color(rng.randf(), rng.randf(), rng.randf(), 0.0); peds[i].sc = rng.randf_range(0.95, 1.04)
 	_tick_peds(0.0, Vector3(999, 0, 0), 0.0)
 
 func _per(r: Rect2) -> float: return 2.0 * (r.size.x + r.size.y)
 func _tick_peds(dt: float, pp: Vector3, pv: float) -> void:
-	var shown := 0
+	var shown := [0, 0]
 	for i in peds.size():
 		var p = peds[i]; var r: Rect2 = city.blocks[p.b]
 		var near: float = Vector2(p.pos.x - pp.x, p.pos.z - pp.z).length()
@@ -225,5 +232,6 @@ func _tick_peds(dt: float, pp: Vector3, pv: float) -> void:
 		dir *= p.d; p.pos = Vector3(pos.x, City.CURB, pos.y)
 		var yaw := atan2(-dir.x, -dir.y); p.yaw = lerp_angle(p.get("yaw", yaw), yaw, minf(1.0, dt * 6.0))
 		if near < 105.0:
-			mm_peds.set_instance_transform(shown, Transform3D(Basis(Vector3.UP, p.yaw), p.pos)); mm_peds.set_instance_color(shown, p.col); mm_peds.set_instance_custom_data(shown, p.cust); shown += 1
-	mm_peds.visible_instance_count = shown
+			var mm: MultiMesh = mm_peds[p.kind]; var k: int = shown[p.kind]; shown[p.kind] += 1
+			mm.set_instance_transform(k, Transform3D(Basis(Vector3.UP, p.yaw).scaled(Vector3.ONE * p.sc), p.pos)); mm.set_instance_color(k, p.col); mm.set_instance_custom_data(k, p.cust)
+	for k in 2: mm_peds[k].visible_instance_count = shown[k]

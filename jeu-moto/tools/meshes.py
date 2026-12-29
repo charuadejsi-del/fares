@@ -156,7 +156,7 @@ def loft(rings,fpts,bpts,seg=14):
         m=N[i*n]+N[i*n+seg]; m/=max(np.linalg.norm(m),1e-9); N[i*n]=N[i*n+seg]=m
     return V,N,F,UV
 def limb(name,length,f,b,ratio=1.0,cap0=.7,cap1=.5,zo=None):
-    for pre,seg,k,q0,q1 in (('r_',14,9,(1,.9,.6,.25),(.3,.65,.92,1)),('p_',6,3,(1,.6),(.6,1))): _limb(pre+name,length,f,b,ratio,cap0,cap1,zo,seg,k,q0,q1)
+    for pre,seg,k,q0,q1 in (('r_',14,9,(1,.9,.6,.25),(.3,.65,.92,1)),): _limb(pre+name,length,f,b,ratio,cap0,cap1,zo,seg,k,q0,q1)
 def _limb(name,length,f,b,ratio,cap0,cap1,zo,seg,nk,q0,q1):
     """membre : origine a l'articulation, vers -Y."""
     S=1/814.; f=np.array(f,float); b=np.array(b,float)

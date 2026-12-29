@@ -53,6 +53,9 @@ func _materials() -> void:
 	M.rail = std("rail"); M.rail.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR; M.rail.alpha_scissor_threshold = 0.42; M.rail.cull_mode = BaseMaterial3D.CULL_DISABLED
 	M.mark = std("mark", "", 0.6, 0.75)
 	M.leaves = std("leaves"); M.leaves.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR; M.leaves.alpha_scissor_threshold = 0.45; M.leaves.cull_mode = BaseMaterial3D.CULL_DISABLED; M.leaves.roughness = 0.7
+	for k in ["pine", "bougain"]:
+		var lm := std(k); lm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR; lm.alpha_scissor_threshold = 0.45; lm.cull_mode = BaseMaterial3D.CULL_DISABLED; lm.roughness = 0.7; M[k] = lm
+	M.shop = shm("shop", {tex = tx("shops")})
 	M.flag = std("flag"); M.flag.cull_mode = BaseMaterial3D.CULL_DISABLED; M.flag.roughness = 0.8
 	M.poste = std("poste", "poste_n"); M.poste.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR; M.poste.alpha_scissor_threshold = 0.5
 	M.tour = std("poste_tour")
@@ -166,6 +169,7 @@ func building(g: Geo, cx: float, cz: float, w: float, d: float, vis: int, style 
 			g.quad(M.plaster, o, o + r * L, o + r * L + Vector3.UP * H, o + Vector3.UP * H, Rect2(0, 0, L / 5.0, H / 5.0), tint * 0.6, tint * 0.85)
 			continue
 		var ab := maxi(3, roundi(L / 2.7)) / 5.0
+		fac.append([o, r, n, L, maxi(3, roundi(L / 2.7))])
 		var ao := tint * 0.55
 		var yb := Vector3.UP * (y0 - 0.02)
 		var ym := Vector3.UP * (y0 + 1.6)
@@ -251,10 +255,35 @@ func _split(L: float, a: float, b: float) -> Array:
 	for i in n: o[i] *= L / s
 	return o
 
-const SHOPS := ["مخبزة", "مقهى", "صيدلية", "حلويات", "حلاق", "هواتف", "مواد غذائية", "فواكه", "أقمشة", "مكتبة", "بيتزا", "جزار"]
+## Magasins : enseigne, store et vitrine decoupes dans l'image shops.png, poses dans une travee d'arcade.
+const SHOP_X := [[14, 380, 22, 366], [400, 758, 406, 750], [780, 1140, 790, 1122], [1158, 1524, 1164, 1510]]     # pixels : enseigne x0 x1, vitrine x0 x1
+const SHOP_NAMES := [["مخبزة", "حلويات"], ["مقهى", "بيتزا"], ["صيدلية"], ["مواد غذائية", "فواكه"]]
+const SHOP_INK := [Color(0.16, 0.1, 0.04), Color(0.98, 0.94, 0.84), Color(0.04, 0.3, 0.15), Color(0.98, 0.95, 0.85)]
+const SHOP_EDGE := [Color(0.62, 0.45, 0.17), Color(0.36, 0.1, 0.13), Color(0.1, 0.36, 0.2), Color(0.38, 0.42, 0.26)]
+var fac: Array = []          # facades visibles du bloc en cours : [origine, droite, normale, longueur, travees]
+var shop_spots: Array = []   # [centre, normale] de chaque magasin (captures d'ecran)
+
+func _shop(g: Geo, f: Array, bay: int, kind: int, awning: bool, name_i: int) -> void:
+	var r: Vector3 = f[1]; var n: Vector3 = f[2]; var bw: float = f[3] / f[4]; var X: Array = SHOP_X[kind]; var up := Vector3.UP
+	var uw := clampf(bw * 0.95, 2.2, 2.8); var c: Vector3 = f[0] + r * ((bay + 0.5) * bw) + up * CURB
+	var fh := uw * 454.0 / float(X[3] - X[2]); var a := c - r * (uw / 2) + n * 0.05
+	shop_spots.append([c, n])
+	g.quad(M.shop, a, a + r * uw, a + r * uw + up * fh, a + up * fh, Rect2(X[2] / 1536.0, 412 / 1024.0, (X[3] - X[2]) / 1536.0, 454 / 1024.0), Color.WHITE, Color.WHITE, Vector2(1.0, 0))
+	var sw := uw + 0.12; var hs := uw * 140.0 / float(X[1] - X[0]); var sa := c - r * (sw / 2) + n * 0.2 + up * fh
+	g.quad(M.shop, sa, sa + r * sw, sa + r * sw + up * hs, sa + up * hs, Rect2(X[0] / 1536.0, 150 / 1024.0, (X[1] - X[0]) / 1536.0, 140 / 1024.0), Color.WHITE, Color.WHITE, Vector2(0.22, 0))
+	g.box(M.paint, c + up * (fh + hs / 2) + n * 0.08, Vector3(sw, hs, 0.16), Color(0.09, 0.09, 0.09), 1.0, atan2(n.x, n.z), true)
+	if awning:
+		var w := uw / 2 + 0.08; var q0 := c + up * (fh + 0.03) + n * 0.21; var q1 := q0 + n * 1.15 - up * 0.6; var e: Color = SHOP_EDGE[kind]
+		g.quad(M.shop, q1 - r * w, q1 + r * w, q0 + r * w, q0 - r * w, Rect2(X[0] / 1536.0, 298 / 1024.0, (X[1] - X[0]) / 1536.0, 98 / 1024.0))
+		g.quad(M.paint, q1 + r * w - n * 0.01, q1 - r * w - n * 0.01, q0 - r * w, q0 + r * w, Rect2(0, 0, 1, 1), e * 0.4)
+		g.quad(M.paint, q1 - r * w - up * 0.18, q1 + r * w - up * 0.18, q1 + r * w, q1 - r * w, Rect2(0, 0, 1, 1), e * 0.9)
+	var names: Array = SHOP_NAMES[kind]; var l := Label3D.new(); l.text = names[name_i % names.size()]; l.font = load("res://assets/Tajawal-Bold.ttf"); l.font_size = 72
+	l.pixel_size = clampf(sw * 0.72 / (maxi(4, l.text.length()) * 40.0), 0.004, 0.0075); l.outline_size = 0; l.modulate = SHOP_INK[kind]; l.shaded = false; l.double_sided = false
+	l.position = c + up * (fh + hs / 2) + n * 0.24; l.rotation.y = atan2(n.x, n.z); l.visibility_range_end = 55.0; l.alpha_cut = Label3D.ALPHA_CUT_DISCARD
+	add_child(l)
+
 func _shop_signs(b: Rect2) -> void:
-	var cols := [Color(0.07, 0.3, 0.16), Color(0.55, 0.1, 0.08), Color(0.08, 0.17, 0.4), Color(0.12, 0.12, 0.13), Color(0.6, 0.36, 0.06)]
-	var g := Geo.new()
+	var g := Geo.new(); var used := {}
 	for s in 4:
 		for k in 2:
 			if rng.randf() < 0.2: continue
@@ -266,19 +295,28 @@ func _shop_signs(b: Rect2) -> void:
 				1: p = Vector3(b.end.x, 0, lerpf(b.position.y, b.end.y, t))
 				2: p = Vector3(lerpf(b.position.x, b.end.x, t), 0, b.position.y)
 				3: p = Vector3(b.position.x, 0, lerpf(b.position.y, b.end.y, t))
-			p.y = 3.35
-			var c: Color = cols[rng.randi() % 5]
-			g.box(M.paint, p + n * 0.13, Vector3(3.2, 0.8, 0.2), c, 1.0, atan2(n.x, n.z), true)
-			if rng.randf() < 0.75:
-				var r := Vector3(n.z, 0, -n.x); var w := 1.75; var ac: Color = [Color(0.36, 0.07, 0.1), Color(0.62, 0.55, 0.47), Color(0.06, 0.1, 0.17), Color(0.05, 0.24, 0.2)][rng.randi() % 4]
-				var q0 := p + Vector3.DOWN * 0.42; var q1 := q0 + n * 1.5 + Vector3.DOWN * 0.62
-				g.quad(M.paint, q1 - r * w, q1 + r * w, q0 + r * w, q0 - r * w, Rect2(0, 0, 1, 1), ac, ac * 1.1); g.quad(M.paint, q1 + r * w - n * 0.01, q1 - r * w - n * 0.01, q0 - r * w, q0 + r * w, Rect2(0, 0, 1, 1), ac * 0.45)
-				g.quad(M.paint, q1 - r * w + Vector3.DOWN * 0.2, q1 + r * w + Vector3.DOWN * 0.2, q1 + r * w, q1 - r * w, Rect2(0, 0, 1, 1), ac * 0.9)
-			var l := Label3D.new(); l.text = SHOPS[rng.randi() % SHOPS.size()]; l.font = load("res://assets/Tajawal-Bold.ttf"); l.font_size = 72; l.pixel_size = 0.0075
-			l.outline_size = 0; l.modulate = Color(0.98, 0.95, 0.85); l.shaded = false; l.double_sided = false
-			l.position = p + n * 0.25; l.rotation.y = atan2(n.x, n.z); l.visibility_range_end = 75.0; l.alpha_cut = Label3D.ALPHA_CUT_DISCARD
-			add_child(l)
-	g.node(self, false, 150.0)
+			var kind := (rng.randi() % 5) % 4; var awning := rng.randf() < 0.75
+			if awning: rng.randi()
+			var ni := rng.randi()
+			var f = null          # facade a arcades qui porte ce point
+			for q in fac:
+				var u: float = (p - q[0]).dot(q[1])
+				if (q[2] as Vector3).dot(n) > 0.9 and absf((p - q[0]).dot(n)) < 0.4 and u > 0.0 and u < q[3]: f = q; break
+			if f == null: continue
+			var bay := int(floorf((p - f[0]).dot(f[1]) / (f[3] / f[4])))
+			var q2 := RandomNumberGenerator.new(); q2.seed = hash(Vector2(p.x, p.z))        # tirage a part : ne decale pas le reste de la ville
+			for j in q2.randi_range(1, 3):
+				var key := Vector3i(100 + fac.find(f), 0, bay + j)
+				if bay + j >= f[4] or used.has(key): break
+				used[key] = true; _shop(g, f, bay + j, kind, awning or j > 0, ni + j)
+				kind = (kind + 1 + q2.randi() % 3) % 4
+	var q3 := RandomNumberGenerator.new(); q3.seed = hash(b.position)          # d'autres boutiques au hasard des travees
+	for fi in fac.size():
+		var f: Array = fac[fi]
+		for bay in f[4]:
+			var key := Vector3i(100 + fi, 0, bay)
+			if q3.randf() < 0.19 and not used.has(Vector3i(100 + fi, 0, bay - 1)): used[key] = true; _shop(g, f, bay, q3.randi() % 4, q3.randf() < 0.8, q3.randi())
+	fac.clear(); g.node(self, false, 150.0)
 
 func _garden(g: Geo, r: Rect2) -> void:
 	# place de la Grande Poste, face au sud
@@ -432,7 +470,7 @@ func _terrain(x0: float, x1: float, z0: float, z1: float, st: float, fine: bool)
 				ok = ok and not (cx > FX0 and cx < FX1 and cz > FZ0 and cz < FZ1)
 			mr.append(1 if ok else 0)
 		mask.append(mr)
-	var g := Geo.new(); g.grid(M.ground, P, Color.WHITE, Vector2.ONE, false, 0.1, mask, C); g.node(self, false)
+	var g := Geo.new(); g.grid(M.ground, P, Color.WHITE, Vector2.ONE, false, 0.15, mask, C); g.node(self, false)
 
 func _hills() -> void:
 	_terrain(-1000.0, 75.0, -1100.0, 1100.0, 25.0, false)
@@ -459,8 +497,8 @@ func _hills() -> void:
 	var fg := Geo.new()
 	for i in 5:
 		var yw := i * 1.257; var d := Vector3(cos(yw), 0, sin(yw)); var o := Vector3(0, 5.0 + (i % 2) * 1.2, 0) + d.cross(Vector3.UP) * 1.2
-		_card(fg, o, d * 4.4, Vector3.UP * 3.0, Color(0.62, 0.78, 0.5))
-	_card(fg, Vector3(0, 6.6, 0), Vector3(4.2, 0, 0), Vector3(0, 0, 4.2), Color(0.72, 0.88, 0.56))
+		_card(fg, o, d * 4.4, Vector3.UP * 3.0, Color(0.7, 0.78, 0.68), Vector3.INF, M.pine)
+	_card(fg, Vector3(0, 6.6, 0), Vector3(4.2, 0, 0), Vector3(0, 0, 4.2), Color(0.8, 0.88, 0.74), Vector3.INF, M.pine)
 	fg.tube(M.bark, Vector3.ZERO, Vector3(0, 4.6, 0), 0.32, 0.2, 5, Color(0.5, 0.4, 0.34), Vector2(1, 1.5), false)
 	pine_mesh = fg.mesh()
 	for i in 9000:
@@ -475,9 +513,10 @@ var palms: Array = []
 var trees: Array = []
 var shrubs: Array = []
 
-func _card(g: Geo, c: Vector3, u: Vector3, v: Vector3, col: Color, center := Vector3.INF) -> void:
-	g.quad(M.leaves, c - u - v, c + u - v, c + u + v, c - u + v, Rect2(0, 0, 1, 1), col * 0.86, col * 1.1)
-	var s = g.s[M.leaves]; var k: int = s.n.size() - 4; var o := center if center != Vector3.INF else c - Vector3.UP * 2.0
+func _card(g: Geo, c: Vector3, u: Vector3, v: Vector3, col: Color, center := Vector3.INF, mat = null) -> void:
+	if mat == null: mat = M.leaves
+	g.quad(mat, c - u - v, c + u - v, c + u + v, c - u + v, Rect2(0, 0, 1, 1), col * 0.86, col * 1.1)
+	var s = g.s[mat]; var k: int = s.n.size() - 4; var o := center if center != Vector3.INF else c - Vector3.UP * 2.0
 	for i in 4: s.n[k + i] = (s.v[k + i] - o).normalized()
 
 func _ficus() -> void:
@@ -513,7 +552,7 @@ func _ficus() -> void:
 		var sc := rng.randf_range(0.86, 1.18); tr.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc * rng.randf_range(0.95, 1.12), sc)), p)); circles.append(Vector3(p.x, p.z, 0.25))
 	_mm(g.mesh(), tr, true, 62.0, 0.0, 42.0); _mm(lod.mesh(), tr, true, 300.0, 62.0, 42.0)
 	var sg := Geo.new()
-	for i in 5: var a := i * PI / 5; _card(sg, Vector3(0, 0.5, 0), Vector3(cos(a), 0, sin(a)) * 0.9, Vector3.UP * 0.62, Color(0.9, 1.0, 0.75) if i % 2 else Color(1.5, 0.62, 1.1), Vector3(0, -0.5, 0))
+	for i in 5: var a := i * PI / 5; _card(sg, Vector3(0, 0.5, 0), Vector3(cos(a), 0, sin(a)) * 0.9, Vector3.UP * 0.62, Color(0.9, 1.0, 0.75) if i % 2 else Color(1.06, 1.0, 1.06), Vector3(0, -0.5, 0), M.leaves if i % 2 else M.bougain)
 	tr = []; for p in shrubs: tr.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.3)), p))
 	_mm(sg.mesh(), tr, false, 120.0)
 

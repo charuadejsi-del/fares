@@ -361,7 +361,7 @@ func _autopilot(dt: float) -> void:
 func _smoke() -> void:
 	await get_tree().process_frame
 	var h := city.hillroad
-	print("SMOKE scene ok, murs=", city.rects.size(), " voitures=", life.cars.size(), " garees=", city.parked.size(), " lieux=", city.places.size(), " route colline=", int(h.total), "m pente=", snappedf(Hill.EH / (h.total - 76.0) * 100.0, 0.1), "%")
+	print("SMOKE scene ok, magasins=", city.shop_spots.size(), " murs=", city.rects.size(), " voitures=", life.cars.size(), " garees=", city.parked.size(), " lieux=", city.places.size(), " route colline=", int(h.total), "m pente=", snappedf(Hill.EH / (h.total - 76.0) * 100.0, 0.1), "%")
 	# l'ecran doit suivre le jeu : un appui sur « انطلق » lance la partie et l'affichage se redessine
 	for i in 3: await get_tree().process_frame
 	var dr0: int = hud.draws; var tp: Vector2 = hud.btn.start[0]
@@ -445,6 +445,23 @@ func _shots() -> void:
 	if want.call("aer"):
 		time_i = 0; apply_time(); hud.visible = false; cam.position = Vector3(60, 60, 260); cam.look_at(Vector3(-300, 20, 60)); cam.fov = 60; await shot.call("17_vue")
 		cam.position = Vector3(-330, 130, 330); cam.look_at(Vector3(-440, 30, 80)); await shot.call("18_lacets_haut")
+	if want.call("shop"):
+		time_i = 0; apply_time(); hud.visible = false
+		for k in [3, 40]:
+			var sp: Array = city.shop_spots[k]; var c: Vector3 = sp[0]; var n: Vector3 = sp[1]; var r := Vector3(n.z, 0, -n.x)
+			cam.position = c + n * 7.5 + r * 4.0 + Vector3.UP * 1.7; cam.look_at(c + Vector3.UP * 2.3 - r * 1.0); cam.fov = 62; life.tick(0.0, t, cam.position, 0.0); await shot.call("20_magasins_%d" % k)
+		time_i = 2; apply_time(); await shot.call("21_magasins_nuit")
+	if want.call("ped"):
+		time_i = 0; apply_time(); hud.visible = false
+		var pd = life.peds[0]; var b0 := Vector3(pd.pos); life._tick_peds(0.0, b0, 0.0)
+		var f := Vector3(-sin(pd.yaw), 0, -cos(pd.yaw)); var rt := f.cross(Vector3.UP)
+		for k in 2:
+			var mm: MultiMesh = life.mm_peds[k]
+			mm.set_instance_transform(0, Transform3D(Basis(Vector3.UP, pd.yaw + 0.35), b0 + rt * (k * 1.1 - 1.7)))
+			mm.set_instance_transform(1, Transform3D(Basis(Vector3.UP, pd.yaw + PI - 0.6), b0 + rt * (k * 1.1 + 0.7)))
+			mm.set_instance_transform(2, Transform3D(Basis(Vector3.UP, pd.yaw + PI / 2), b0 + rt * (k * 2.6 - 1.3) - f * 1.6))
+			mm.visible_instance_count = 3
+		cam.position = b0 + f * 4.4 + Vector3.UP * 1.25; cam.look_at(b0 + Vector3.UP * 0.9 - f); cam.fov = 46; await shot.call("19_passants")
 	get_tree().quit()
 
 func _audit(n: Node, acc: Dictionary, path := "") -> void:

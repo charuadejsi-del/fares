@@ -1,0 +1,22 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://fprpl38qkrwq"
+path="res://.godot/imported/ped_woman.obj-e6c7df6d91db89efd1002f0aa36247ca.mesh"
+
+[deps]
+
+files=["res://.godot/imported/ped_woman.obj-e6c7df6d91db89efd1002f0aa36247ca.mesh"]
+
+source_file="res://assets/ped_woman.obj"
+dest_files=["res://.godot/imported/ped_woman.obj-e6c7df6d91db89efd1002f0aa36247ca.mesh", "res://.godot/imported/ped_woman.obj-e6c7df6d91db89efd1002f0aa36247ca.mesh"]
+
+[params]
+
+generate_tangents=true
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+optimize_mesh=true
+force_disable_mesh_compression=false

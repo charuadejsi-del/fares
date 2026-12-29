@@ -173,7 +173,7 @@ func _segment(g: Geo, sg: Geo, i: int) -> void:
 		_strip(g, M.walk, e0 + cu + ri * sd * 0.25, s0, e1 + cu + rj * sd * 0.25, s1, sd, Rect2(0, arc[j] * 0.3, 0.42, (arc[i] - arc[j]) * 0.3))
 		var ti = pi + ri * sd * (wi + SWK) + up * maxf(oi, City.CURB); var tj = pj + rj * sd * (wj + SWK) + up * maxf(oj, City.CURB)
 		if maxf(oi, oj) > 0.22:
-			_face(sg, M.stone, s0, s1, ti, tj, sd, arc[i] / 2.56, arc[j] / 2.56, maxf(oi, oj) / 2.56, Color(0.74, 0.71, 0.65))
+			_face(sg, M.stone, s0, s1, ti, tj, sd, arc[i] / 2.1, arc[j] / 2.1, maxf(oi, oj) / 2.1, Color(0.74, 0.71, 0.65))
 			_strip(sg, M.plaster, ti + up * 0.02 - ri * sd * 0.06, ti + up * 0.02 + ri * sd * 0.5, tj + up * 0.02 - rj * sd * 0.06, tj + up * 0.02 + rj * sd * 0.5, sd, Rect2(0, 0, 0.3, 1), Color(0.86, 0.83, 0.77))
 		if minf(oi, oj) < 0.55 and pi.x < -284.0:
 			var h := up * 1.0; var q0 = s0 - ri * sd * 0.12; var q1 = s1 - rj * sd * 0.12
