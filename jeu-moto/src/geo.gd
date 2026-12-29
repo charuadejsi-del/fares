@@ -62,6 +62,29 @@ func tube(mat, a: Vector3, b: Vector3, r0: float, r1: float, seg := 8, col := Co
 			g.v.append(b + (x * cos(an) + z * sin(an)) * r1); g.n.append(d); g.t.append_array([x.x, x.y, x.z, 1.0]); g.u.append(Vector2.ZERO); g.w.append(Vector2.ZERO); g.c.append(col)
 		for i in seg: g.i.append_array([m, m + 2 + i, m + 1 + i])
 
+## grille lissee : P[i][j]. closed = boucle sur j. uvw > 0 : UV planaires (x, z). mask[i][j] = 0 : cellule sautee.
+func grid(mat, P: Array, col := Color.WHITE, uvs := Vector2(1, 1), closed := false, uvw := 0.0, mask = null, cols = null, flip := false) -> void:
+	var g = _b(mat); var ns := P.size(); var nr: int = P[0].size(); var k0: int = g.v.size(); var nc := nr + 1 if closed else nr
+	for i in ns:
+		for jj in nc:
+			var j := jj % nr
+			var p: Vector3 = P[i][j]
+			var a: Vector3 = P[maxi(i - 1, 0)][j]; var b: Vector3 = P[mini(i + 1, ns - 1)][j]
+			var c: Vector3 = P[i][(j - 1 + nr) % nr] if closed else P[i][maxi(j - 1, 0)]; var d: Vector3 = P[i][(j + 1) % nr] if closed else P[i][mini(j + 1, nr - 1)]
+			var du := d - c; var dv := b - a; var n := du.cross(dv)
+			if n.length_squared() < 1e-12: n = Vector3.UP
+			n = n.normalized() * (-1.0 if flip else 1.0)
+			var t := du.normalized() if du.length_squared() > 1e-12 else Vector3.RIGHT
+			g.v.append(p); g.n.append(n); g.t.append_array([t.x, t.y, t.z, 1.0])
+			g.u.append(Vector2(p.x, p.z) * uvw if uvw > 0.0 else Vector2(float(jj) / (nc - 1) * uvs.x, float(i) / (ns - 1) * uvs.y))
+			g.w.append(Vector2.ZERO); g.c.append(cols[i][j] if cols != null else col)
+	for i in ns - 1:
+		for j in nc - 1:
+			if mask != null and mask[i][j] == 0: continue
+			var q := k0 + i * nc + j
+			if flip: g.i.append_array([q, q + 1, q + nc + 1, q, q + nc + 1, q + nc])
+			else: g.i.append_array([q, q + nc + 1, q + 1, q, q + nc, q + nc + 1])
+
 func add_mesh(mat, m: Mesh, x: Transform3D, col := Color.WHITE, uv2 := Vector2.ZERO) -> void:
 	var g = _b(mat)
 	for si in m.get_surface_count():

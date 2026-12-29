@@ -14,7 +14,12 @@ var M := {}
 var lights_mm: MultiMesh
 var sig: Array = []               # [index, noeud, axe]
 var night_nodes: Array = []
-var parked: Array = []            # Transform3D, couleur
+var parked: Array = []            # Transform3D
+var hillroad: Hill
+var hill_lamps: Array = []
+var hill_pools: Array = []
+var pines: Array = []
+var pine_mesh: Mesh
 
 static func hw(ix: int) -> float: return 8.0 if ix == 0 else 6.5
 static func tx(n: String) -> Texture2D: return load("res://assets/" + n + ".png")
@@ -36,9 +41,10 @@ func shm(sh: String, p: Dictionary) -> ShaderMaterial:
 func _materials() -> void:
 	for f in ["colonial", "modern", "arcade"]:
 		M[f] = shm("facade", {tex = tx("fac_" + f), nrm = tx("fac_" + f + "_n"), msk = tx("fac_" + f + "_m"), cells = {colonial = Vector2(5, 3), modern = Vector2(4, 3), arcade = Vector2(5, 2)}[f]})
-	M.road = shm("road", {tex = tx("asphalt"), nrm = tx("asphalt_n"), noise = tx("noise"), dark = 0.62})
-	M.walk = shm("road", {tex = tx("sidewalk"), nrm = tx("sidewalk_n"), noise = tx("noise"), dark = 0.66})
+	M.road = shm("road", {tex = tx("asphalt"), nrm = tx("asphalt_n"), noise = tx("noise"), dark = 0.86})
+	M.walk = shm("road", {tex = tx("sidewalk"), nrm = tx("sidewalk_n"), noise = tx("noise"), dark = 0.9})
 	M.plaster = std("plaster", "plaster_n")
+	M.stone = std("stone", "stone_n"); M.ground = std("ground", "ground_n")
 	M.paint = std("", "", 1.0, 0.65)
 	M.metal = std("", "", 1.0, 0.4); M.metal.metallic = 0.5
 	M.bark = std("bark", "bark_n")
@@ -56,7 +62,9 @@ func _materials() -> void:
 
 func build(sd := 5) -> void:
 	rng.seed = sd
-	_materials(); _places(); _ground(); _blocks(); _ring(); _coast(); _hills(); _furniture(); _signals(); _parked(); _index()
+	_materials(); _places()
+	hillroad = Hill.new(); add_child(hillroad); hillroad.setup(self)
+	_ground(); _blocks(); _ring(); _coast(); _hills(); hillroad.build(); _furniture(); _signals(); _parked(); _index()
 
 func _places() -> void:
 	var names := ["مقهى الميناء", "مخبزة البهجة", "صيدلية الساحل", "البريد المركزي", "العيادة", "فندق البحر", "المكتبة", "عمارة الياسمين", "ورشة الحومة", "مطعم السردين"]
@@ -324,10 +332,15 @@ func _ring() -> void:
 	# cote ouest, nord et sud : la ville continue
 	var g := Geo.new()
 	var xw: float = XS[-1] - 6.5
-	slab(g, Rect2(xw - 24, ZS[0] - 30, 24, 648))
-	var z := ZS[0] - 26.0
-	while z < ZS[-1] + 24.0:
-		var w := rng.randf_range(15, 22); building(g, xw - SW - 6.5, z + w / 2, 13, w, 2); z += w
+	for part in [[ZS[0] - 30.0, 35.5], [48.5, ZS[-1] + 30.0]]:
+		slab(g, Rect2(xw - 24, part[0], 24, part[1] - part[0]))
+		var z0: float = part[0] + SW; var ws := _split(part[1] - part[0] - SW * 2.0, 15.0, 22.0)
+		for i in ws.size():
+			var v := 2 | 8
+			if i == 0: v |= 4
+			if i == ws.size() - 1: v |= 1
+			building(g, xw - SW - 6.5, z0 + ws[i] / 2, 13, ws[i], v); z0 += ws[i]
+	g.top(M.road, xw - 24.0, 35.5, XS[-1] - 11.0, 48.5, 0.0, 0.34)
 	g.node(self)
 	for s in [-1, 1]:
 		g = Geo.new()
@@ -377,28 +390,53 @@ func _coast() -> void:
 		for k in 5: g.box(M.paint, q + Vector3(0, 16, -44 + k * 16), Vector3(17, 8, 14), [Color(0.55, 0.2, 0.1), Color(0.12, 0.3, 0.5), Color(0.6, 0.45, 0.1)][k % 3])
 	g.node(self)
 
-func hill(x: float, z: float) -> float:
-	var dx := maxf(0.0, -285.0 - x); var dz := maxf(0.0, absf(z) - 330.0)
+func base_hill(x: float, z: float) -> float:
+	var dx := maxf(0.0, -281.0 - x); var dz := maxf(0.0, absf(z) - 330.0)
 	var d := sqrt(dx * dx + dz * dz)
 	if d <= 0.0: return -3.0
 	var coast := smoothstep(45.0, -160.0, x)
-	var h := (95.0 * smoothstep(0.0, 420.0, d) + 50.0 * smoothstep(300.0, 900.0, d))
-	h *= 0.8 + 0.3 * sin(x * 0.011 + 1.3) * cos(z * 0.009) + 0.08 * sin(z * 0.031 + x * 0.02)
+	var h := 62.0 * smoothstep(0.0, 270.0, d) + 40.0 * smoothstep(240.0, 700.0, d) + 45.0 * smoothstep(400.0, 1000.0, d)
+	h *= 0.86 + 0.2 * sin(x * 0.011 + 1.3) * cos(z * 0.009) + 0.06 * sin(z * 0.031 + x * 0.02)
 	return h * coast + 1.0 - (1.0 - coast) * 9.0
 
+func hill(x: float, z: float) -> float:
+	var b := base_hill(x, z)
+	if b <= -3.0: return b
+	var f := hillroad.flat(x, z)
+	return lerpf(b, f.y, f.x) if f.x > 0.0 else b
+
+const FX0 := -650.0
+const FX1 := -275.0
+const FZ0 := -125.0
+const FZ1 := 275.0
+func _terrain(x0: float, x1: float, z0: float, z1: float, st: float, fine: bool) -> void:
+	var nx := roundi((x1 - x0) / st) + 1; var nz := roundi((z1 - z0) / st) + 1; var P := []; var C := []; var I := []; var mask := []
+	for i in nx:
+		var row := PackedVector3Array(); var cr := PackedColorArray(); var ir := PackedByteArray(); var x := x0 + i * st
+		for j in nz:
+			var z := z0 + j * st; var h := hill(x, z)
+			if fine and (i == 0 or i == nx - 1):      # raccord sans fissure avec la grille large
+				var za := floorf(z / 25.0) * 25.0; h = lerpf(hill(x, za), hill(x, za + 25.0), (z - za) / 25.0)
+			elif fine and (j == 0 or j == nz - 1):
+				var xa := floorf(x / 25.0) * 25.0; h = lerpf(hill(xa, z), hill(xa + 25.0, z), (x - xa) / 25.0)
+			row.append(Vector3(x, h, z)); ir.append(1 if fine and hillroad.inner(x, z) else 0)
+			var k := 0.5 + 0.5 * sin(x * 0.03) * cos(z * 0.041); cr.append(Color(0.62, 0.7, 0.5).lerp(Color(0.98, 0.9, 0.74), k))
+		P.append(row); C.append(cr); I.append(ir)
+	for i in nx - 1:
+		var mr := PackedByteArray()
+		for j in nz - 1:
+			var ok := maxf(maxf(P[i][j].y, P[i + 1][j].y), maxf(P[i][j + 1].y, P[i + 1][j + 1].y)) > -2.5
+			if fine: ok = ok and not (I[i][j] == 1 and I[i + 1][j] == 1 and I[i][j + 1] == 1 and I[i + 1][j + 1] == 1)
+			else:
+				var cx: float = P[i][j].x + st * 0.5; var cz: float = P[i][j].z + st * 0.5
+				ok = ok and not (cx > FX0 and cx < FX1 and cz > FZ0 and cz < FZ1)
+			mr.append(1 if ok else 0)
+		mask.append(mr)
+	var g := Geo.new(); g.grid(M.ground, P, Color.WHITE, Vector2.ONE, false, 0.1, mask, C); g.node(self, false)
+
 func _hills() -> void:
-	var g := Geo.new(); var st := 25.0
-	var x := -1000.0
-	while x < 60.0:
-		var z := -1100.0
-		while z < 1100.0:
-			var a := hill(x, z); var b := hill(x + st, z); var c := hill(x, z + st); var e := hill(x + st, z + st)
-			if maxf(maxf(a, b), maxf(c, e)) > -2.5:
-				var gr := Color(0.24, 0.29, 0.14).lerp(Color(0.44, 0.37, 0.24), 0.5 + 0.5 * sin(x * 0.03) * cos(z * 0.041))
-				g.quad(M.plaster, Vector3(x, c, z + st), Vector3(x + st, e, z + st), Vector3(x + st, b, z), Vector3(x, a, z), Rect2(0, 0, 3, 3), gr)
-			z += st
-		x += st
-	g.node(self, false)
+	_terrain(-1000.0, 75.0, -1100.0, 1100.0, 25.0, false)
+	_terrain(FX0, FX1, FZ0, FZ1, 5.0, true)
 	# maisons blanches en amphitheatre
 	var hg := Geo.new()
 	for s in 4:
@@ -409,55 +447,36 @@ func _hills() -> void:
 	var tr := []
 	for i in 9000:
 		if tr.size() >= 1500: break
-		var p := Vector2(rng.randf_range(-820, 20), rng.randf_range(-900, 900)); var h := hill(p.x, p.y)
+		var p := Vector2(rng.randf_range(-820, 20), rng.randf_range(-900, 900)); var h := base_hill(p.x, p.y)
 		if h < 2.0 or h > 118.0 or rng.randf() < h / 190.0: continue
-		if p.distance_to(Vector2(-600, -150)) < 190: continue
+		if hillroad.flat(p.x, p.y).x > 0.0: continue
 		var w := rng.randf_range(12, 22)
 		tr.append(Transform3D(Basis(Vector3.UP, roundf(rng.randf() * 4) * PI / 2 + rng.randf_range(-0.2, 0.2)).scaled(Vector3(w, rng.randf_range(9, 20), w)), Vector3(p.x, h - 3.0, p.y)))
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = hg.mesh(); mm.instance_count = tr.size()
 	for i in tr.size(): mm.set_instance_transform(i, tr[i]); mm.set_instance_color(i, TINT_C[i % 5] * rng.randf_range(0.8, 1.0))
 	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)
-	# monument aux trois palmes, sur la crete
-	var mg := Geo.new(); var base := Vector3(-600, hill(-600, -150) - 3, -150)
-	for k in 3:
-		var an := TAU * k / 3.0 + 0.5; var dr := Vector3(cos(an), 0, sin(an)); var sd := Vector3(-dr.z, 0, dr.x)
-		var prev := []
-		for i in 15:
-			var t := i / 14.0
-			var rad := lerpf(24.0, 5.5, smoothstep(0.0, 0.62, t)) + 9.0 * smoothstep(0.62, 1.0, t)
-			var wd := lerpf(11.0, 5.0, smoothstep(0.0, 0.6, t)) * (1.0 - 0.75 * smoothstep(0.82, 1.0, t)); var th := lerpf(3.6, 1.6, t)
-			var c := base + dr * rad + Vector3.UP * t * 92.0
-			var q := [c - sd * wd + dr * th * 0.2, c + dr * th, c + sd * wd + dr * th * 0.2, c - dr * th]
-			if i > 0:
-				for e in 4: mg.quad(M.plaster, prev[(e + 1) % 4], prev[e], q[e], q[(e + 1) % 4], Rect2(0, 0, 1, 1), Color(0.86, 0.84, 0.8))
-			prev = q
-	mg.tube(M.plaster, base + Vector3.UP * 38, base + Vector3.UP * 50, 6, 6, 12, Color(0.8, 0.78, 0.74))
-	mg.tube(M.paint, base + Vector3.UP * 50, base + Vector3.UP * 104, 1.0, 0.25, 6, Color(0.3, 0.28, 0.26))
-	mg.box(M.plaster, base + Vector3.UP * 0.5, Vector3(76, 7, 76), Color(0.8, 0.77, 0.7), 0.1)
-	mg.node(self, false)
-	# pins et cypres
+	# pins : foret sur les pentes, plus dense autour du monument
 	var fg := Geo.new()
 	for i in 5:
 		var yw := i * 1.257; var d := Vector3(cos(yw), 0, sin(yw)); var o := Vector3(0, 5.0 + (i % 2) * 1.2, 0) + d.cross(Vector3.UP) * 1.2
-		_card(fg, o, d * 4.4, Vector3.UP * 3.0, Color(0.5, 0.62, 0.42))
-	_card(fg, Vector3(0, 6.6, 0), Vector3(4.2, 0, 0), Vector3(0, 0, 4.2), Color(0.6, 0.72, 0.48))
-	fg.tube(M.paint, Vector3.ZERO, Vector3(0, 4.5, 0), 0.35, 0.25, 5, Color(0.2, 0.14, 0.1), Vector2.ONE, false)
-	tr = []
+		_card(fg, o, d * 4.4, Vector3.UP * 3.0, Color(0.62, 0.78, 0.5))
+	_card(fg, Vector3(0, 6.6, 0), Vector3(4.2, 0, 0), Vector3(0, 0, 4.2), Color(0.72, 0.88, 0.56))
+	fg.tube(M.bark, Vector3.ZERO, Vector3(0, 4.6, 0), 0.32, 0.2, 5, Color(0.5, 0.4, 0.34), Vector2(1, 1.5), false)
+	pine_mesh = fg.mesh()
 	for i in 9000:
-		if tr.size() >= 1500: break
-		var near_m := i % 3 > 0; var p := Vector2(-600, -150) + Vector2.from_angle(rng.randf() * TAU) * (48.0 + 190.0 * sqrt(rng.randf())) if near_m else Vector2(rng.randf_range(-900, 10), rng.randf_range(-900, 900))
-		var h := hill(p.x, p.y); if h < 6.0: continue
-		var sc := rng.randf_range(0.9, 1.7); tr.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc * rng.randf_range(0.9, 1.35), sc)), Vector3(p.x, h - 0.6, p.y)))
-	var tm := MultiMesh.new(); tm.transform_format = MultiMesh.TRANSFORM_3D; tm.mesh = fg.mesh(); tm.instance_count = tr.size()
-	for i in tr.size(): tm.set_instance_transform(i, tr[i])
-	var ti := MultiMeshInstance3D.new(); ti.multimesh = tm; ti.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(ti)
+		if pines.size() >= 1700: break
+		var p: Vector2 = Vector2(Hill.EC.x, Hill.EC.y) + Vector2.from_angle(rng.randf() * TAU) * (Hill.ER + 9.0 + 170.0 * sqrt(rng.randf())) if i % 3 > 0 else Vector2(rng.randf_range(-900, 10), rng.randf_range(-900, 900))
+		if base_hill(p.x, p.y) < 6.0 or hillroad.inner(p.x, p.y, 1.5): continue
+		var ve := p - Vector2(Hill.EC.x, Hill.EC.y)      # vue degagee vers la ville et la baie
+		if ve.x > 0.0 and ve.length() < 150.0 and absf(ve.angle()) < 0.75: continue
+		var sc := rng.randf_range(0.9, 1.7); pines.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc * rng.randf_range(0.9, 1.35), sc)), Vector3(p.x, hill(p.x, p.y) - 0.5, p.y)))
 
 var palms: Array = []
 var trees: Array = []
 var shrubs: Array = []
 
 func _card(g: Geo, c: Vector3, u: Vector3, v: Vector3, col: Color, center := Vector3.INF) -> void:
-	g.quad(M.leaves, c - u - v, c + u - v, c + u + v, c - u + v, Rect2(0, 0, 1, 1), col * 0.72, col)
+	g.quad(M.leaves, c - u - v, c + u - v, c + u + v, c - u + v, Rect2(0, 0, 1, 1), col * 0.86, col * 1.1)
 	var s = g.s[M.leaves]; var k: int = s.n.size() - 4; var o := center if center != Vector3.INF else c - Vector3.UP * 2.0
 	for i in 4: s.n[k + i] = (s.v[k + i] - o).normalized()
 
@@ -508,7 +527,7 @@ func _bollards() -> void:
 			for cz in [0, 1]:
 				var c := Vector2(r.end.x if cx else r.position.x, r.end.y if cz else r.position.y); var s := Vector2(-1.0 if cx else 1.0, -1.0 if cz else 1.0)
 				for i in 5: for v in [Vector2(3.8 + i * 1.7, 0.5), Vector2(0.5, 3.8 + i * 1.7)]: var p: Vector2 = c + v * s; tr.append(Transform3D(Basis.IDENTITY, Vector3(p.x, CURB, p.y))); circles.append(Vector3(p.x, p.y, 0.08))
-	_mm(g.mesh(), tr, false, 70.0, 0.0, 42.0)
+	_mm(g.mesh(), tr, false, 65.0, 0.0, 63.0)
 
 func _furniture() -> void:
 	_ficus(); _bollards()
@@ -569,7 +588,8 @@ func _furniture() -> void:
 	z = -275.0
 	while z < 290.0: tr.append(Transform3D(Basis(Vector3.UP, -PI / 2), Vector3(8.7, CURB, z))); z += 26.0
 	for t in tr: circles.append(Vector3(t.origin.x, t.origin.z, 0.2))
-	_mm(lg.mesh(), tr, true, 160.0, 0.0, 42.0)
+	_mm(lg.mesh(), tr, true, 150.0, 0.0, 63.0); _mm(lg.mesh(), hill_lamps, true, 170.0, 0.0, 84.0)
+	_mm(pine_mesh, pines, false, 0.0, 0.0, 160.0)
 	var dg := Geo.new(); dg.tube(M.metal, Vector3(0, 4.35, 0), Vector3(-0.75, 4.75, 0), 0.015, 0.012, 4, iron); _flag(dg, Vector3(-0.72, 4.72, 0), Vector3(-0.35, -0.94, 0).normalized(), 1.35, 0.0001)
 	var fl := []; for i in tr.size(): if i % 3 == 0: fl.append(tr[i])
 	var ds = dg.s[M.flag]; ds.v.clear(); ds.n.clear(); ds.t.clear(); ds.u.clear(); ds.w.clear(); ds.c.clear(); ds.i.clear()
@@ -583,7 +603,7 @@ func _furniture() -> void:
 	var ps = pg.s[M.pool]; ps.u = PackedVector2Array([Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)])
 	var tr2 := []
 	for t in tr: tr2.append(t.translated(Vector3(0, 0.035, 0)))
-	night_nodes.append(_mm(pg.mesh(), tr2, false, 200.0))
+	night_nodes.append(_mm(pg.mesh(), tr2, false, 200.0)); night_nodes.append(_mm(pg.mesh(), hill_pools, false, 220.0, 0.0, 60.0))
 
 func _mm(m: Mesh, tr: Array, shadow: bool, far: float, begin := 0.0, Z := 84.0) -> Node3D:
 	# decoupe en zones pour que l'elimination hors-champ serve a quelque chose
@@ -594,6 +614,7 @@ func _mm(m: Mesh, tr: Array, shadow: bool, far: float, begin := 0.0, Z := 84.0) 
 		zones[k].append(t)
 	for k in zones:
 		var c := Vector3((k.x + 0.5) * Z, 0, (k.y + 0.5) * Z)
+		for t in zones[k]: c.y += t.origin.y / zones[k].size()
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = m; mm.instance_count = zones[k].size()
 		for i in zones[k].size(): mm.set_instance_transform(i, zones[k][i].translated(-c))
 		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.position = c; mi.visibility_range_end = far; mi.visibility_range_begin = begin
@@ -666,7 +687,7 @@ func set_time(night: float, wet: float) -> void:
 	M.lamp.emission_energy_multiplier = night * 3.0
 	M.pool.albedo_color = Color(2.1, 1.25, 0.5, 0.8 * night)
 	for n in night_nodes: n.visible = night > 0.05
-	for k in ["plaster", "paint", "mark", "poste", "tour"]: M[k].roughness = lerpf(0.88, 0.45, wet)
+	for k in ["plaster", "paint", "mark", "poste", "tour", "stone", "ground"]: M[k].roughness = lerpf(0.88, 0.45, wet)
 	M.sea.set_shader_parameter("deep", Color(0.02, 0.13, 0.2).lerp(Color(0.004, 0.012, 0.03), night).lerp(Color(0.07, 0.11, 0.13), wet * (1.0 - night)))
 
 const CELL := 14.0
@@ -686,5 +707,6 @@ func near(p: Vector2, k: int) -> Array:
 	var q := Vector2i(floori(p.x / CELL), floori(p.y / CELL)); return grid[q][k] if grid.has(q) else []
 
 func ground_y(p: Vector3) -> float:
+	if p.x < Hill.X0: return hillroad.height(Vector2(p.x, p.z))
 	for r in blocks: if r.has_point(Vector2(p.x, p.z)): return CURB
 	return 0.0

@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d3qnjyocg2sxo"
-path.s3tc="res://.godot/imported/car_m.png-35a98bb1af1945450fa94ce757667854.s3tc.ctex"
-path.etc2="res://.godot/imported/car_m.png-35a98bb1af1945450fa94ce757667854.etc2.ctex"
+uid="uid://dt88243rl043a"
+path.s3tc="res://.godot/imported/stone_n.png-85db301888ab15260e9cbc594fe1dc29.s3tc.ctex"
+path.etc2="res://.godot/imported/stone_n.png-85db301888ab15260e9cbc594fe1dc29.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/car_m.png"
-dest_files=["res://.godot/imported/car_m.png-35a98bb1af1945450fa94ce757667854.s3tc.ctex", "res://.godot/imported/car_m.png-35a98bb1af1945450fa94ce757667854.etc2.ctex"]
+source_file="res://assets/stone_n.png"
+dest_files=["res://.godot/imported/stone_n.png-85db301888ab15260e9cbc594fe1dc29.s3tc.ctex", "res://.godot/imported/stone_n.png-85db301888ab15260e9cbc594fe1dc29.etc2.ctex"]
 
 [params]
 

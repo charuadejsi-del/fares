@@ -20,7 +20,7 @@ for k in range(60):
 ang=np.linspace(0,6.283,N); yy,xx=np.mgrid[-1:1:N*1j,-1:1:N*1j]; nz=ndi.gaussian_filter(rng.random((N,N)),7); nz=(nz-nz.min())/(nz.max()-nz.min())
 alp*=(np.hypot(xx,yy)+(nz-.5)*.7<.9); alp*=(ndi.gaussian_filter(rng.random((N,N)),5)>.488)|(np.hypot(xx,yy)<.45)
 i=ndi.distance_transform_edt(alp<.6,return_distances=False,return_indices=True); col=col[i[0],i[1]]
-sv(np.dstack([col,alp*255]),'leaves.png')
+col=255*(col/255)**.74*np.array([1.0,1.05,.88]); sv(np.dstack([col,alp*255]),'leaves.png')
 # Grande Poste : facade centrale et tour
 im=ld('ref_poste'); f=im.crop((655,178,1030,582)).resize((1024,1024),Image.LANCZOS); a=np.asarray(f).astype(np.float32); ciel=(a[...,2]>a[...,0]+12)&(np.mgrid[:1024,:1024][0]<70); ciel=ndi.binary_dilation(ciel,iterations=2); i_=ndi.distance_transform_edt(ciel,return_distances=False,return_indices=True); sv(np.dstack([a[i_[0],i_[1]],np.where(ciel,0,255)]),'poste.png'); sv(normal(f,1.6),'poste_n.png')
 t=im.crop((1040,150,1108,582)).resize((256,1024),Image.LANCZOS); a=np.asarray(t).astype(np.float32); ciel=ndi.binary_dilation(a[...,2]>a[...,0]+14,iterations=3)&(np.mgrid[:1024,:256][1]>150); i_=ndi.distance_transform_edt(ciel,return_distances=False,return_indices=True); a=a[i_[0],i_[1]]; lum=a.mean(2)
@@ -35,10 +35,30 @@ d=ImageDraw.Draw(g); d.polygon(P,fill=(210,16,52)); g.resize((W,H),Image.LANCZOS
 # peinture routiere usee
 q=np.asarray(Image.open(OUT+'noise.png').convert('L')).astype(np.float32)/255; fine=ndi.gaussian_filter(rng.random((512,512)),1.2,mode='wrap'); fine=(fine-fine.mean())/fine.std()
 sv(np.repeat(np.clip(235+fine*9-np.clip(.42-q,0,1)*260-np.clip(fine-1.9,0,1)*110,95,255)[...,None],3,2),'mark.png')
-# plaques sur la voiture (blanche avant, jaune arriere) et cache sous la plaque de la moto
-ft=lambda s: ImageFont.truetype(OUT+'Tajawal-Bold.ttf',s)
-c=Image.open(OUT+'car.png').convert('RGB'); d=ImageDraw.Draw(c)
-def pl(x0,x1,y0,y1,ox,oy,sx,sy,bg,tx):
-    b=[ox+(x0)*sx,oy+(y0)*sy,ox+(x1)*sx,oy+(y1)*sy]; d.rounded_rectangle(b,3,fill=bg,outline=(30,30,30)); d.text(((b[0]+b[2])/2,(b[1]+b[3])/2+3),tx,font=ft(20),fill=(20,20,20),anchor='mm')
-pl(357-150,517-150,837-510,876-510,0,512,512/570,512/495,(240,240,236),'04718 119 16'); pl(1024-830,1182-830,847-510,886-510,512,512,512/540,512/495,(236,178,20),'04718 119 16'); c.save(OUT+'car.png')
+# cache sous la plaque de la moto
 b=Image.open(OUT+'bike.png').convert('RGB'); d=ImageDraw.Draw(b); sx,sy=1024/1199,1024/1312; d.rectangle((1024+505*sx,1024+722*sy,1024+692*sx,1024+870*sy),fill=(24,24,25)); b.save(OUT+'bike.png')
+
+# mur de soutenement en pierre de taille (raccord parfait dans les deux sens)
+def wrapn(sz, sig, seed):
+    q = ndi.gaussian_filter(np.random.default_rng(seed).random((sz, sz)), sig, mode='wrap'); return (q - q.mean()) / q.std()
+def stone():
+    N = 512; rs = np.random.default_rng(21); col = np.zeros((N, N, 3), np.float32); hg = np.zeros((N, N), np.float32); ch = N // 8
+    for c in range(8):
+        ws = []
+        while sum(ws) < N - 150: ws.append(int(rs.integers(84, 150)))
+        ws.append(N - sum(ws)); x = int(rs.integers(0, 90))
+        for w in ws:
+            tint = np.array([203, 188, 158.]) * rs.uniform(.84, 1.06) + rs.normal(0, 2.2, 3); xs = (x + np.arange(w)) % N; y0 = c * ch
+            yy, xx = np.mgrid[0:ch, 0:w]; d = np.minimum(np.minimum(xx, w - 1 - xx), np.minimum(yy, ch - 1 - yy)).astype(np.float32)
+            body = np.clip((d - 2.5) / 5.0, 0, 1); col[y0:y0 + ch, xs] = tint * (.52 + .48 * body[..., None]) + np.array([118, 104, 86.]) * (1 - body[..., None]) * .0
+            hg[y0:y0 + ch, xs] = body * (1 + rs.uniform(-.15, .15)); x += w
+    n = wrapn(N, 14, 1) * .5 + wrapn(N, 4, 2) * .3 + wrapn(N, 1.2, 3) * .25; col *= (1 + .09 * n)[..., None]
+    pit = wrapn(N, 1.0, 5) > 2.1; col[pit] *= .72; streak = np.clip(wrapn(N, 30, 8), 0, 3)[..., None]; col = col * (1 - .06 * streak)
+    sv(col, 'stone.png'); sv(normal(Image.fromarray((np.clip(hg * .8 + n * .06 + .1, 0, 1) * 255).astype(np.uint8)), 3.2), 'stone_n.png')
+def ground():
+    N = 512; a = wrapn(N, 26, 11); b = wrapn(N, 7, 12); c = wrapn(N, 1.3, 13); d = wrapn(N, 3, 14)
+    straw = np.array([176, 160, 104.]); olive = np.array([98, 112, 58.]); earth = np.array([138, 112, 84.])
+    m1 = np.clip(.5 + .55 * a + .3 * b, 0, 1)[..., None]; m2 = np.clip(.25 + .5 * d - .3 * a, 0, 1)[..., None]
+    col = (olive * m1 + straw * (1 - m1)) * (1 - m2 * .55) + earth * m2 * .55; col *= (1 + .16 * c + .07 * b)[..., None]
+    sv(col, 'ground.png'); sv(normal(Image.fromarray((np.clip(.5 + c * .16 + b * .1, 0, 1) * 255).astype(np.uint8)), 2.0), 'ground_n.png')
+stone(); ground()

@@ -98,7 +98,7 @@ c=ld('cover'); c.resize((1280,853),Image.LANCZOS).save(OUT+'cover.jpg',quality=8
 c.crop((420,190,1120,890)).resize((432,432),Image.LANCZOS).save(OUT+'icon.png')
 
 # les masques vont dans des fichiers a part (Godot modifie les couleurs sous un alpha nul)
-for n in('fac_colonial','fac_modern','fac_arcade','car'):
+for n in('fac_colonial','fac_modern','fac_arcade'):
     i=Image.open(OUT+n+'.png')
     if i.mode!='RGBA': continue
     i.getchannel('A').save(OUT+n+'_m.png'); i.convert('RGB').save(OUT+n+'.png')

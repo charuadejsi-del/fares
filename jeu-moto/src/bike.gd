@@ -24,6 +24,7 @@ var in_brake := 0.0
 var in_steer := 0.0
 var in_wheelie := false
 var hit_force := 0.0
+var slope := 0.0
 var root: Node3D             # tangage + inclinaison
 var chassis: Node3D
 var fwheel: Node3D
@@ -147,7 +148,7 @@ func pose_rider(_dt: float) -> void:
 		var e := _ik("thigh" + str(s), "shin" + str(s), hp, an, 0.44, 0.43, Vector3(0.35 * s, 0.55, -0.8)); parts["boot" + str(s)].transform = Transform3D(Basis(Vector3.UP, -0.15 * s), e)
 
 func reset_to(p: Vector3, y: float) -> void:
-	position = p; yaw = y; v = 0.0; slip = 0.0; lean = 0.0; wheelie = 0.0; pitch = 0.0; fall = 0.0; bump = 0.0; bump_v = 0.0; gy = city.ground_y(p); position.y = gy; rotation = Vector3(0, yaw, 0)
+	position = p; yaw = y; v = 0.0; slip = 0.0; lean = 0.0; wheelie = 0.0; pitch = 0.0; slope = 0.0; fall = 0.0; bump = 0.0; bump_v = 0.0; gy = city.ground_y(p); position.y = gy; rotation = Vector3(0, yaw, 0)
 	root.transform = Transform3D.IDENTITY; chassis.transform = Transform3D.IDENTITY; if rider.get_parent() != chassis: rider.reparent(chassis, false)
 	rider.transform = Transform3D.IDENTITY; pose_rider(0.0)
 
@@ -165,7 +166,8 @@ func tick(dt: float) -> void:
 		if v > 0.2: a -= 11.5 * grip * in_brake
 		else: a -= 2.2 if v > -2.6 else 0.0
 	a -= 0.35 * signf(v) + v * 0.03 if absf(v) > 0.05 else 0.0
-	if gy > 0.05 and v > 9.0: a -= 3.0
+	if gy > 0.05 and v > 9.0 and position.x > Hill.X0: a -= 3.0
+	a -= 9.0 * slope
 	var pv := v; v += a * dt
 	if in_brake > 0.0 and pv > 0.0 and v < 0.0: v = 0.0
 	if in_gas <= 0.0 and in_brake <= 0.0 and absf(v) < 0.25: v = 0.0
@@ -188,14 +190,19 @@ func tick(dt: float) -> void:
 	position += vel_dir() * v * dt
 	_collide()
 	var ng := city.ground_y(position)
-	if absf(ng - gy) > 0.01: bump_v += (ng - gy) * 9.0 * clampf(sp / 6.0, 0.3, 1.6); 
-	gy = lerpf(gy, ng, 1.0 - exp(-dt * 26.0)); position.y = gy
+	if position.x < Hill.X0:      # colline : la route est lisse, on suit la pente
+		gy = ng; var f := fwd(); slope = lerpf(slope, (city.ground_y(position + f) - city.ground_y(position - f)) * 0.5, 1.0 - exp(-dt * 10.0))
+	else:
+		slope = lerpf(slope, 0.0, 1.0 - exp(-dt * 10.0))
+		if absf(ng - gy) > 0.01: bump_v += (ng - gy) * 9.0 * clampf(sp / 6.0, 0.3, 1.6)
+		gy = lerpf(gy, ng, 1.0 - exp(-dt * 26.0))
+	position.y = gy
 	if sp > 4.0 and randf() < dt * 7.0: bump_v += randf_range(-0.12, 0.12) * minf(1.0, sp / 15.0)
 	bump_v += (-bump * 260.0 - bump_v * 15.0) * dt; bump = clampf(bump + bump_v * dt, -0.05, 0.07)
 	_visual(dt)
 
 func _visual(dt: float) -> void:
-	rotation = Vector3(0, yaw, 0)
+	rotation = Vector3(atan(slope), yaw, 0)
 	root.transform = Transform3D(Basis(Vector3.BACK, -lean), Vector3.ZERO)
 	var piv := Vector3(0, 0.0, 0.777); var B := Basis(Vector3.RIGHT, wheelie)
 	root.transform = root.transform * Transform3D(B, piv - B * piv)
@@ -229,13 +236,18 @@ func _collide() -> void:
 		p = Vector2(position.x, position.z)
 	for c in city.near(p, 1):
 		var d := p - Vector2(c.x, c.y)
-		if absf(d.x) > 5.0 or absf(d.y) > 5.0: continue
+		if absf(d.x) > c.z + 5.0 or absf(d.y) > c.z + 5.0: continue
 		var L := d.length(); var rr: float = c.z + 0.4
 		if L < rr and L > 0.001: _push(d / L, rr - L); if fall > 0.0: return
+	if position.x < Hill.X0:
+		var hp := city.hillroad.push(p)
+		if not hp.is_empty():
+			_push(hp[0], hp[1])
+			if fall > 0.0: return
 	for c in life.cars:
 		var d: Vector3 = position - c.pos
 		if absf(d.x) > 4.0 or absf(d.z) > 4.0: continue
-		var f: float = d.dot(c.dir); var rt: Vector3 = c.dir.cross(Vector3.UP); var s := d.dot(rt); var hx := 0.85 + 0.45; var hz := 1.9 + 0.5
+		var f: float = d.dot(c.dir); var rt: Vector3 = c.dir.cross(Vector3.UP); var s := d.dot(rt); var hx := 0.88 + 0.45; var hz: float = c.hl + 0.5
 		if absf(f) < hz and absf(s) < hx:
 			var n: Vector3 = rt * signf(s) if hx - absf(s) < hz - absf(f) else c.dir * signf(f); var pen := minf(hx - absf(s), hz - absf(f)); _push(Vector2(n.x, n.z), pen)
 			c.v = minf(c.v, 1.0)
@@ -247,7 +259,7 @@ func crash(n: Vector2) -> void:
 	rider.reparent(self, true); crashed.emit()
 
 func _tick_fall(dt: float) -> void:
-	fall += dt; v = move_toward(v, 0.0, dt * 7.0); position += fwd() * v * dt; yaw += v * 0.12 * dt; rotation.y = yaw
+	fall += dt; v = move_toward(v, 0.0, dt * 7.0); position += fwd() * v * dt; yaw += v * 0.12 * dt; rotation.y = yaw; gy = city.ground_y(position); position.y = gy
 	_wall_only()
 	var k := 1.0 - exp(-fall * 6.0); root.transform = Transform3D(Basis(Vector3.BACK, -fall_dir * k * 1.33), Vector3(0, 0.12 * k, 0)); spin -= dt * 14.0 * maxf(0.0, 1.0 - fall * 0.5); rwheel.rotation.x = spin
 	# pilote : vol plane puis glissade, il se releve ensuite avec la moto
@@ -260,6 +272,9 @@ func _tick_fall(dt: float) -> void:
 
 func _wall_only() -> void:
 	var p := Vector2(position.x, position.z)
+	if position.x < Hill.X0:
+		var hp := city.hillroad.push(p)
+		if not hp.is_empty(): position.x += hp[0].x * hp[1]; position.z += hp[0].y * hp[1]
 	for r in city.near(p, 0):
 		if r.grow(0.5).has_point(p):
 			var q := Vector2(clampf(p.x, r.position.x, r.end.x), clampf(p.y, r.position.y, r.end.y)); var d := p - q; var L := d.length()

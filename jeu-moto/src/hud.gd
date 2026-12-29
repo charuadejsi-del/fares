@@ -9,6 +9,7 @@ var mode := "menu"
 var touches := {}            # index -> id
 var keys := {}
 var msg := ""; var msg_t := 0.0; var msg_c := Color.WHITE
+var pops: Array = []        # [texte, age]
 var btn := {}
 const GOLD := Color(1.0, 0.74, 0.26)
 const INK := Color(0.035, 0.045, 0.07)
@@ -52,9 +53,14 @@ func held(id: String) -> bool:
 	return touches.values().has(id)
 
 func say(t: String, c := Color.WHITE, d := 3.0) -> void: msg = t; msg_c = c; msg_t = d
+func pop(t: String) -> void:
+	pops.append([t, 0.0])
+	if pops.size() > 3: pops.pop_front()
 
 func _process(dt: float) -> void:
-	msg_t -= dt; size = get_viewport_rect().size; layout(); queue_redraw()
+	msg_t -= dt; size = get_viewport_rect().size; layout()
+	for q in pops: q[1] += dt
+	while not pops.is_empty() and pops[0][1] > 1.6: pops.pop_front(); queue_redraw()
 
 func text(p: Vector2, t: String, sz: int, c: Color, al := 1, shadow := true) -> void:
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
@@ -102,6 +108,9 @@ func _play() -> void:
 	seg.call(Vector2(20, -330), Vector2(20, 330), 6.0, Color(0.1, 0.35, 0.5))
 	for x in City.XS: seg.call(Vector2(x, City.ZS[0]), Vector2(x, City.ZS[-1]), 8.0, Color(0.42, 0.45, 0.5))
 	for z in City.ZS: seg.call(Vector2(City.XS[-1], z), Vector2(0, z), 8.0, Color(0.42, 0.45, 0.5))
+	var hp: PackedVector3Array = game.city.hillroad.pts
+	for i in range(0, hp.size() - 3, 3): seg.call(Vector2(hp[i].x, hp[i].z), Vector2(hp[i + 3].x, hp[i + 3].z), 7.0, Color(0.42, 0.45, 0.5))
+	seg.call(Vector2(hp[-4].x, hp[-4].z), Vector2(Hill.EC.x, Hill.EC.y), 7.0, Color(0.42, 0.45, 0.5))
 	var rt: PackedVector3Array = game.route
 	for i in rt.size() - 1: seg.call(Vector2(rt[i].x, rt[i].z), Vector2(rt[i + 1].x, rt[i + 1].z), 5.0, GOLD)
 	if game.target:
@@ -115,7 +124,9 @@ func _play() -> void:
 		text(Vector2(r.end.x - 20, 73), "%d م" % int(dist), 21, GOLD, 2, false)
 		if game.stage == 1:
 			var tl: float = game.time_left; text(Vector2(r.position.x + 20, 57), "%d:%02d" % [int(tl) / 60, int(tl) % 60], 40, Color(1, 0.3, 0.22) if tl < 10 else Color.WHITE, 0, false)
-	text(Vector2(size.x - 188, 54), "%d دج" % game.money, 32, GOLD, 2)
+	panel(Rect2(size.x - 344, 30, 166, 48), Color(INK, 0.72)); text(Vector2(size.x - 196, 54), "%d دج" % game.money, 30, GOLD, 2, false)
+	for i in pops.size():
+		var q = pops[i]; text(Vector2(size.x / 2, size.y - 190 - i * 36 - q[1] * 22.0), q[0], 30, Color(GOLD, clampf(1.7 - q[1], 0.0, 1.0)))
 	# compteur
 	var sp := absf(b.v) * 3.6; var c := Vector2(size.x / 2, size.y - 64); text(c + Vector2(0, -18), str(int(sp)), 66, Color.WHITE); text(c + Vector2(0, 28), "كم/س", 20, Color(1, 1, 1, 0.75))
 	draw_arc(c + Vector2(0, -8), 74, PI * 0.8, PI * 2.2, 40, Color(INK, 0.55), 9, true); draw_arc(c + Vector2(0, -8), 74, PI * 0.8, PI * 0.8 + PI * 1.4 * clampf(sp / 125.0, 0, 1), 40, GOLD if sp < 100 else Color(1, 0.35, 0.2), 9, true)

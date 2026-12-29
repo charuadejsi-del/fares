@@ -80,7 +80,7 @@ jobs:
           name: Dzair Moto, version ${{ github.run_number }}
           prerelease: true
           target_commitish: ${{ github.sha }}
-          body: "Dzair Moto (première version). Installer dzair-moto.apk sur le téléphone."
+          body: "Dzair Moto. Installer dzair-moto.apk sur le téléphone."
           files: jeu-moto/build/dzair-moto.apk
           fail_on_unmatched_files: true
 

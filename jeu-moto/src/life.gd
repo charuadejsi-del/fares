@@ -6,53 +6,61 @@ const N_PEDS := 46
 var city: City
 var cars: Array = []
 var peds: Array = []
-var mm_cars: MultiMesh
 var mm_peds: MultiMesh
 var light_mat: StandardMaterial3D
 var rng := RandomNumberGenerator.new()
-const PAINTS := [Color(1, 1, 1), Color(1, 1, 1), Color(0.62, 0.64, 0.66), Color(0.12, 0.13, 0.15), Color(0.42, 0.05, 0.05), Color(0.08, 0.16, 0.34), Color(0.95, 0.72, 0.12), Color(0.55, 0.5, 0.42)]
+const PAINTS := [Color(0.52, 0.52, 0.51), Color(0.52, 0.52, 0.51), Color(0.52, 0.52, 0.51), Color(0.55, 0.57, 0.6), Color(0.55, 0.57, 0.6), Color(0.17, 0.18, 0.2), Color(0.05, 0.05, 0.06), Color(0.42, 0.05, 0.05), Color(0.07, 0.14, 0.3), Color(0.6, 0.56, 0.48)]
 
-static func wheel(g: Geo, rub, rim, c: Vector3, r: float, w: float, side := 1.0) -> void:
-	# seule la face visible est detaillee
-	var a := Vector3(w / 2, 0, 0) * side
-	g.tube(rub, c - a, c + a * 0.8, r, r, 14, Color.WHITE, Vector2(1, 1), false); g.tube(rub, c + a * 0.8, c + a, r, r * 0.9, 14)
-	g.tube(rim, c + a * 0.9, c + a * 1.04, r * 0.68, r * 0.64, 14, Color(0.10, 0.10, 0.105))
-	for k in 5:
-		var an := TAU * k / 5.0; var d := Vector3(0, cos(an), sin(an)); var t := Vector3(0, -sin(an), cos(an)); var o := c + a * 1.09
-		var q := [o + d * r * 0.08 - t * r * 0.09, o + d * r * 0.08 + t * r * 0.09, o + d * r * 0.63 + t * r * 0.13, o + d * r * 0.63 - t * r * 0.13]
-		if side > 0: g.quad(rim, q[1], q[0], q[3], q[2], Rect2(0, 0, 1, 1), Color(1, 1, 1))
-		else: g.quad(rim, q[0], q[1], q[2], q[3], Rect2(0, 0, 1, 1), Color(1, 1, 1))
+const CARS := {
+	hatch = {L = 4.0, wh = 0.87, r = 0.31, wz = [0.82, 3.28]},
+	sedan = {L = 4.36, wh = 0.87, r = 0.31, wz = [0.85, 3.48]},
+	van = {L = 4.45, wh = 0.90, r = 0.32, wz = [0.90, 3.60]},
+	suv = {L = 4.3, wh = 0.91, r = 0.35, wz = [0.86, 3.46]},
+}
+const KINDS := ["hatch", "sedan", "suv", "van", "taxi"]
+var body_mat: ShaderMaterial
+var meshes := {}          # carrosserie -> [circulation, lointaine, garee]
+var mm_kind := {}
+var mm_far := {}
 
-func car_mesh(far := false) -> ArrayMesh:
-	var g := Geo.new()
-	var body: ShaderMaterial = _body if _body else city.shm("car", {tex = City.tx("car"), msk = City.tx("car_m")})
-	_body = body
-	g.add_mesh(body, load("res://assets/car_%s.obj" % ("far" if far else "body")), Transform3D.IDENTITY)
-	if far:
-		var bk := StandardMaterial3D.new(); bk.albedo_color = Color(0.03, 0.03, 0.032); bk.roughness = 0.9; bk.vertex_color_use_as_albedo = false
-		for z in [-1.18, 1.36]: g.tube(bk, Vector3(-0.8, 0.31, z), Vector3(0.8, 0.31, z), 0.31, 0.31, 8); g.tube(bk, Vector3(0.8, 0.31, z), Vector3(-0.8, 0.31, z), 0.31, 0.31, 8)
-		g.box(bk, Vector3(0, 0.42, 0), Vector3(1.3, 0.42, 3.3)); g.quad(blob(), Vector3(-1.15, 0.03, 2.2), Vector3(1.15, 0.03, 2.2), Vector3(1.15, 0.03, -2.2), Vector3(-1.15, 0.03, -2.2)); return g.mesh()
-	var blk := StandardMaterial3D.new(); blk.albedo_color = Color(0.03, 0.03, 0.032); blk.roughness = 0.85
-	var rim := StandardMaterial3D.new(); rim.albedo_color = Color(0.55, 0.56, 0.58); rim.metallic = 0.3; rim.roughness = 0.4; rim.vertex_color_use_as_albedo = true
-	g.box(blk, Vector3(0, 0.42, 0), Vector3(1.3, 0.42, 3.3))
-	for x in [-0.7, 0.7]:
-		for z in [-1.18, 1.36]: wheel(g, blk, rim, Vector3(x, 0.31, z), 0.31, 0.2, signf(x))
-	for x in [-0.88, 0.88]: g.box(body, Vector3(x, 0.98, -0.62), Vector3(0.18, 0.13, 0.1), Color.WHITE, 0.0)
-	var i: int = 0
-	var gb = g.s[body]
-	for k in range(gb.u.size() - 40, gb.u.size()): gb.u[k] = Vector2(420 / 1024.0, 300 / 1024.0)
+func _lights() -> void:
 	light_mat = StandardMaterial3D.new(); light_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; light_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; light_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	light_mat.albedo_texture = City.tx("glow"); light_mat.vertex_color_use_as_albedo = false; light_mat.albedo_color = Color(1, 1, 1, 0); light_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	light_mat.albedo_texture = City.tx("glow"); light_mat.albedo_color = Color(1, 1, 1, 0); light_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var red := light_mat.duplicate(); red.albedo_color = Color(1, 0.05, 0.03, 0); lights = [light_mat, red]
-	for x in [-0.6, 0.6]:
-		var q := 0.36
-		g.quad(light_mat, Vector3(x + q, 0.78 - q, -1.98), Vector3(x - q, 0.78 - q, -1.98), Vector3(x - q, 0.78 + q, -1.98), Vector3(x + q, 0.78 + q, -1.98))
-		g.quad(red, Vector3(x - q, 0.98 - q, 1.96), Vector3(x + q, 0.98 - q, 1.96), Vector3(x + q, 0.98 + q, 1.96), Vector3(x - q, 0.98 + q, 1.96))
-	g.quad(light_mat, Vector3(-1.8, 0.05, -2.2), Vector3(1.8, 0.05, -2.2), Vector3(1.8, 0.05, -9), Vector3(-1.8, 0.05, -9))
-	g.quad(blob(), Vector3(-1.15, 0.03, 2.2), Vector3(1.15, 0.03, 2.2), Vector3(1.15, 0.03, -2.2), Vector3(-1.15, 0.03, -2.2))
+	body_mat = city.shm("car", {tex = City.tx("cars"), mat = City.tx("cars_m")})
+
+func car_mesh(kind: String, far := false) -> ArrayMesh:
+	var base: String = "sedan" if kind == "taxi" else kind; var d = CARS[base]; var L: float = d.L; var wh: float = d.wh; var g := Geo.new()
+	g.add_mesh(body_mat, load("res://assets/car_%s%s.obj" % [base, "_far" if far else ""]), Transform3D.IDENTITY)
+	if kind == "taxi":      # enseigne lumineuse sur le toit
+		var n0: int = g.s[body_mat].u.size(); g.box(body_mat, Vector3(0, 1.53, -0.1), Vector3(0.5, 0.13, 0.2))
+		for k in range(n0, g.s[body_mat].u.size()): g.s[body_mat].u[k] = Vector2(6.5 * 64.0 / 512.0, 32.0 / 512.0)
+	g.quad(blob(), Vector3(-wh - 0.3, 0.03, L / 2 + 0.3), Vector3(wh + 0.3, 0.03, L / 2 + 0.3), Vector3(wh + 0.3, 0.03, -L / 2 - 0.3), Vector3(-wh - 0.3, 0.03, -L / 2 - 0.3))
+	if far: return g.mesh()
+	var wm: Mesh = load("res://assets/wheel_%s.obj" % base)
+	for z in d.wz:
+		for s in [-1.0, 1.0]: g.add_mesh(body_mat, wm, Transform3D(Basis(Vector3.UP, 0.0 if s > 0.0 else PI), Vector3(s * (wh - 0.11), d.r, z - L / 2)), Color.WHITE, Vector2(d.r, z - L / 2))
+	for x in [-wh + 0.27, wh - 0.27]:
+		var q := 0.38; var zf := -L / 2 - 0.03; var zr := L / 2 + 0.03
+		g.quad(light_mat, Vector3(x + q, 0.6 - q, zf), Vector3(x - q, 0.6 - q, zf), Vector3(x - q, 0.6 + q, zf), Vector3(x + q, 0.6 + q, zf))
+		g.quad(lights[1], Vector3(x - q, 0.82 - q, zr), Vector3(x + q, 0.82 - q, zr), Vector3(x + q, 0.82 + q, zr), Vector3(x - q, 0.82 + q, zr))
+	g.quad(light_mat, Vector3(-1.8, 0.05, -L / 2 - 0.2), Vector3(1.8, 0.05, -L / 2 - 0.2), Vector3(1.8, 0.05, -L / 2 - 7.5), Vector3(-1.8, 0.05, -L / 2 - 7.5))
 	return g.mesh()
+
+func _without_lights(m: ArrayMesh) -> ArrayMesh:
+	var o := ArrayMesh.new()
+	for i in m.get_surface_count():
+		var mt := m.surface_get_material(i)
+		if mt in lights: continue
+		o.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, m.surface_get_arrays(i)); o.surface_set_material(o.get_surface_count() - 1, mt)
+	return o
+
+func paint(kind: String) -> Color:
+	if kind == "taxi": return Color(0.92, 0.64, 0.04)
+	if kind == "van" and rng.randf() < 0.75: return Color(0.52, 0.52, 0.51)
+	return PAINTS[rng.randi() % PAINTS.size()]
+
 var lights: Array = []
-var _body: ShaderMaterial
 static var _blob: StandardMaterial3D
 static func blob() -> StandardMaterial3D:
 	if _blob == null:
@@ -77,44 +85,51 @@ func lane(a: Vector2i, b: Vector2i) -> Array:
 	return [npos(a) + d * (ma + 0.5) + r * off, npos(b) - d * (mb + 5.6) + r * off]
 
 func setup(c: City) -> void:
-	city = c; rng.seed = 11
-	var m := car_mesh()
-	mm_cars = MultiMesh.new(); mm_cars.transform_format = MultiMesh.TRANSFORM_3D; mm_cars.use_colors = true; mm_cars.mesh = m; mm_cars.instance_count = N_CARS
-	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm_cars; mi.custom_aabb = AABB(Vector3(-400, -5, -400), Vector3(800, 20, 800)); add_child(mi)
+	city = c; rng.seed = 11; _lights()
+	for k in KINDS:
+		var near := car_mesh(k); meshes[k] = [near, car_mesh(k, true), _without_lights(near)]
+	var per := {}
 	for i in N_CARS:
 		var a := Vector2i(rng.randi() % City.XS.size(), rng.randi() % City.ZS.size()); var nb := neigh(a); var b: Vector2i = nb[rng.randi() % nb.size()]
-		var l := lane(a, b); var L: float = l[0].distance_to(l[1])
-		cars.append({a = a, b = b, p0 = l[0], p1 = l[1], c = Vector3.INF, len = L, t = rng.randf_range(0.0, 0.85) * L, v = 6.0, pos = l[0], dir = (l[1] - l[0]).normalized(), turn = false, wait = 0.0, vmax = rng.randf_range(9.0, 13.0), next = Vector2i.ZERO})
-		mm_cars.set_instance_color(i, PAINTS[rng.randi() % PAINTS.size()])
-		_place(i)
-	# voitures garees, par zones
+		var l := lane(a, b); var L: float = l[0].distance_to(l[1]); var kind: String = KINDS[[0, 1, 1, 2, 3, 4, 0, 1, 4, 2][i % 10]]
+		var d = CARS["sedan" if kind == "taxi" else kind]
+		cars.append({a = a, b = b, p0 = l[0], p1 = l[1], c = Vector3.INF, len = L, t = rng.randf_range(0.0, 0.85) * L, v = 6.0, pos = l[0], dir = (l[1] - l[0]).normalized(), turn = false, wait = 0.0, vmax = rng.randf_range(9.0, 13.0), next = Vector2i.ZERO,
+			kind = kind, slot = per.get(kind, 0), hl = d.L * 0.5, r = d.r, spin = 0.0, nm = 0.0, side = 0.0, col = paint(kind)})
+		per[kind] = per.get(kind, 0) + 1
+	for k in per:
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.use_custom_data = true; mm.mesh = meshes[k][0]; mm.instance_count = per[k]; mm_kind[k] = mm
+		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.custom_aabb = AABB(Vector3(-400, -5, -400), Vector3(800, 20, 800)); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)      # l'ombre au sol est un disque : pas de rayures sur la carrosserie
+		var mf := MultiMesh.new(); mf.transform_format = MultiMesh.TRANSFORM_3D; mf.use_colors = true; mf.mesh = meshes[k][1]; mf.instance_count = per[k]; mm_far[k] = mf
+		var mj := MultiMeshInstance3D.new(); mj.multimesh = mf; mj.custom_aabb = AABB(Vector3(-400, -5, -400), Vector3(800, 20, 800)); mj.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mj)
+	_place_all(Vector3(2.7, 0, 150))
+	# voitures garees : par zones, deux carrosseries par zone, modele simplifie au loin
 	var zones := {}
 	for t in city.parked:
 		var k := Vector2i(floori(t.origin.x / 42.0), floori(t.origin.z / 42.0))
-		if not zones.has(k): zones[k] = []
-		zones[k].append(t)
-	var fm := car_mesh(true)
+		if not zones.has(k): zones[k] = {}
+		var kind: String = KINDS[absi(k.x * 3 + k.y * 5) % 4]
+		if not zones[k].has(kind): zones[k][kind] = []
+		zones[k][kind].append(t)
 	for k in zones:
-		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = _parked_mesh(m); mm.instance_count = zones[k].size()
-		var o := Vector3(k.x * 42 + 21, 0, k.y * 42 + 21)
-		for i in zones[k].size(): mm.set_instance_transform(i, zones[k][i].translated(-o)); mm.set_instance_color(i, PAINTS[rng.randi() % PAINTS.size()])
-		var q := MultiMeshInstance3D.new(); q.multimesh = mm; q.position = o; q.visibility_range_end = 58.0; add_child(q)
-		var m2: MultiMesh = mm.duplicate(); m2.mesh = fm; var q2 := MultiMeshInstance3D.new(); q2.multimesh = m2; q2.position = o; q2.visibility_range_begin = 58.0; q2.visibility_range_end = 260.0; q2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(q2)
+		for kind in zones[k]:
+			var list: Array = zones[k][kind]; var o := Vector3(k.x * 42 + 21, list[0].origin.y, k.y * 42 + 21)
+			var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = meshes[kind][2]; mm.instance_count = list.size()
+			for i in list.size(): mm.set_instance_transform(i, list[i].translated(-o)); mm.set_instance_color(i, paint(kind))
+			var q := MultiMeshInstance3D.new(); q.multimesh = mm; q.position = o; q.visibility_range_end = 55.0; q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(q)
+			var m2: MultiMesh = mm.duplicate(); m2.mesh = meshes[kind][1]; var q2 := MultiMeshInstance3D.new(); q2.multimesh = m2; q2.position = o; q2.visibility_range_begin = 55.0; q2.visibility_range_end = 240.0; q2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(q2)
 	_setup_peds()
 
-var _pmesh: ArrayMesh
-func _parked_mesh(m: ArrayMesh) -> ArrayMesh:
-	if _pmesh: return _pmesh
-	_pmesh = ArrayMesh.new()
-	for i in m.get_surface_count():
-		var mt := m.surface_get_material(i)
-		if mt in lights: continue
-		_pmesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, m.surface_get_arrays(i)); _pmesh.surface_set_material(_pmesh.get_surface_count() - 1, mt)
-	return _pmesh
-
-func _place(i: int) -> void:
-	var c = cars[i]
-	mm_cars.set_instance_transform(i, Transform3D(Basis(Vector3.UP, atan2(-c.dir.x, -c.dir.z)), c.pos))
+func _place_all(pp: Vector3) -> void:
+	var nn := {}; var nf := {}
+	for c in cars:
+		var x := Transform3D(Basis(Vector3.UP, atan2(-c.dir.x, -c.dir.z)), c.pos)
+		if absf(c.pos.x - pp.x) + absf(c.pos.z - pp.z) < 130.0:
+			var k: int = nn.get(c.kind, 0); var mm: MultiMesh = mm_kind[c.kind]; nn[c.kind] = k + 1
+			mm.set_instance_transform(k, x); mm.set_instance_color(k, c.col); mm.set_instance_custom_data(k, Color(c.spin, 0, 0, 0))
+		else:
+			var k: int = nf.get(c.kind, 0); var mm: MultiMesh = mm_far[c.kind]; nf[c.kind] = k + 1
+			mm.set_instance_transform(k, x); mm.set_instance_color(k, c.col)
+	for k in mm_kind: mm_kind[k].visible_instance_count = nn.get(k, 0); mm_far[k].visible_instance_count = nf.get(k, 0)
 
 func tick(dt: float, time: float, pp: Vector3, _pv: float) -> void:
 	for i in cars.size():
@@ -140,14 +155,14 @@ func tick(dt: float, time: float, pp: Vector3, _pv: float) -> void:
 		if gap < 14.0: tv = minf(tv, maxf(0.0, gap * 0.9))
 		c.v = move_toward(c.v, tv, (9.0 if tv < c.v else 3.2) * dt)
 		c.wait = c.wait + dt if c.v < 0.3 and gap < 2.0 else maxf(0.0, c.wait - dt * 2.0)
-		c.t += c.v * dt
+		c.t += c.v * dt; c.spin = fposmod(c.spin - c.v * dt / c.r, TAU)
 		if c.t >= c.len: _advance(c)
 		var u: float = clampf(c.t / c.len, 0.0, 1.0)
 		if c.turn:
 			c.pos = c.p0.lerp(c.c, u).lerp(c.c.lerp(c.p1, u), u); var d2: Vector3 = (c.c - c.p0).lerp(c.p1 - c.c, u)
 			if d2.length() > 0.01: c.dir = d2.normalized()
 		else: c.pos = c.p0.lerp(c.p1, u)
-		_place(i)
+	_place_all(pp)
 	_tick_peds(dt, pp, _pv)
 
 func _advance(c) -> void:
@@ -190,11 +205,12 @@ func _setup_peds() -> void:
 	for i in N_PEDS:
 		var bi := rng.randi() % 21; var L := _per(city.blocks[bi])
 		peds.append({b = bi, s = rng.randf() * L, d = 1.0 if rng.randf() < 0.5 else -1.0, v = rng.randf_range(1.15, 1.6), off = rng.randf_range(1.3, 2.7), dodge = 0.0, pos = Vector3.ZERO})
-		mm_peds.set_instance_color(i, tops[rng.randi() % tops.size()]); mm_peds.set_instance_custom_data(i, Color(rng.randf(), rng.randf(), rng.randf(), 1.0 if rng.randf() < 0.35 else 0.0))
+		peds[i].col = tops[rng.randi() % tops.size()]; peds[i].cust = Color(rng.randf(), rng.randf(), rng.randf(), 1.0 if rng.randf() < 0.35 else 0.0)
 	_tick_peds(0.0, Vector3(999, 0, 0), 0.0)
 
 func _per(r: Rect2) -> float: return 2.0 * (r.size.x + r.size.y)
 func _tick_peds(dt: float, pp: Vector3, pv: float) -> void:
+	var shown := 0
 	for i in peds.size():
 		var p = peds[i]; var r: Rect2 = city.blocks[p.b]
 		var near: float = Vector2(p.pos.x - pp.x, p.pos.z - pp.z).length()
@@ -208,4 +224,6 @@ func _tick_peds(dt: float, pp: Vector3, pv: float) -> void:
 		else: pos = Vector2(q.position.x, q.end.y - (s - 2 * q.size.x - q.size.y)); dir = Vector2(0, -1)
 		dir *= p.d; p.pos = Vector3(pos.x, City.CURB, pos.y)
 		var yaw := atan2(-dir.x, -dir.y); p.yaw = lerp_angle(p.get("yaw", yaw), yaw, minf(1.0, dt * 6.0))
-		mm_peds.set_instance_transform(i, Transform3D(Basis(Vector3.UP, p.yaw), p.pos))
+		if near < 105.0:
+			mm_peds.set_instance_transform(shown, Transform3D(Basis(Vector3.UP, p.yaw), p.pos)); mm_peds.set_instance_color(shown, p.col); mm_peds.set_instance_custom_data(shown, p.cust); shown += 1
+	mm_peds.visible_instance_count = shown

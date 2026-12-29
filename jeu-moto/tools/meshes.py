@@ -132,59 +132,6 @@ def bike():
       'rear':(1024,1024,(1024/1199,1024/1312),2048,2048),'front':(0,1366,(1024/1199,682/1312),2048,2048)}
     build('bike_body',side,(m,sx0,ppm,gy),wt,wff,wfr,.085,res,9000,views,at,1.06,.45)
 
-def car():
-    im=load('car_sheet'); full=mask_of
-    g=np.abs(im-im[5,5]).max(2)
-    side=im[0:505]; front=im[510:1005,150:720]; rear=im[510:1005,830:1370]
-    def mk(a,th=244):
-        # carrosserie blanche sur fond blanc : contour + remplissage
-        e=(a.min(2)<th); e=ndi.binary_closing(e,iterations=5); e=ndi.binary_fill_holes(e); e=ndi.binary_opening(e,iterations=4)
-        l,n=ndi.label(e); s=ndi.sum(e,l,range(1,n+1)); return l==(1+int(np.argmax(s)))
-    ms,mf,mr=mk(side),mk(front),mk(rear)
-    Image.fromarray(np.hstack([ms[:495],mf,mr]).astype(np.uint8)*255).save('/tmp/carmask.png')
-    res=.02; L=3.75; x0=245; x1=1285; ppm=(x1-x0)/L; gy=488
-    ys=np.arange(0,int(1.66/res))*res; zs=np.arange(0,int(L/res)+1)*res
-    m=ms.copy(); Y,X=np.mgrid[:m.shape[0],:m.shape[1]]
-    m[(Y<40)]=0; m[Y>432]=0
-    for cx in (438,1142): m[(X-cx)**2+(Y-400)**2<94**2]=0
-    # demi-largeurs lues sur les vues avant/arriere (retros exclus)
-    def rows(mm,base,pp):
-        w=prof_rows(mm,0,pp,base,ys); return np.minimum(w,.83)
-    pf=(480)/1.68
-    wff=rows(mf,481,pf); wfr=rows(mr,481,pf)
-    for w in (wff,wfr):
-        w[ys<.3]=w[(ys>.3)&(ys<.6)].max()*.97
-        w[:]=ndi.gaussian_filter1d(np.maximum(w,.3),1.2)
-    u=zs/L; wt=.84*(1-.22*np.clip(1-u/.17,0,1)**2.2-.16*np.clip(1-(1-u)/.12,0,1)**2.2)
-    A=Image.new('RGB',(1024,1024))
-    bs,bf,br=bleed(side,ms),bleed(front,mf),bleed(rear,mr)
-    paste(A,bs[:, 225:1305],0,0,1024,512); paste(A,bf,0,512,512,512); paste(A,br,512,512,512,512)
-    # alpha = masque peinture (clair et peu sature)
-    a=np.asarray(A).astype(np.float32); lum=a.mean(2); sat=a.max(2)-a.min(2)
-    pm=np.clip((lum-165)/40,0,1)*np.clip((28-sat)/14,0,1)
-    pm=ndi.gaussian_filter(pm,.7)
-    # vitres : verre fume opaque
-    gl=np.zeros(pm.shape,bool)
-    yy,xx=np.mgrid[:1024,:1024]
-    def poly(pts,ox,oy,sx,sy):
-        from skimage.draw import polygon
-        p=np.array(pts,float); r,c=polygon(oy+p[:,1]*sy,ox+p[:,0]*sx,gl.shape); gl[r,c]=True
-    ss=(1024/1080,512/505)
-    poly([(612-225,150),(700-225,88),(858-225,66),(846-225,180),(625-225,196)],0,0,*ss)
-    poly([(890-225,66),(1050-225,82),(1112-225,110),(1118-225,140),(1085-225,160),(888-225,178)],0,0,*ss)
-    f=(512/570,512/495)
-    poly([(288-150,588-510),(585-150,588-510),(615-150,690-510),(258-150,690-510)],0,512,*f)
-    f=(512/540,512/495)
-    poly([(955-830,594-510),(1255-830,594-510),(1285-830,680-510),(925-830,680-510)],512,512,*f)
-    dark=np.array([26,32,36.]); g=ndi.gaussian_filter(gl.astype(np.float32),1)[...,None]
-    a=a*(1-g)+(a*.18+dark*.8)*g; pm=pm*(1-g[...,0])
-    out=np.dstack([a,pm*255]).clip(0,255).astype(np.uint8); Image.fromarray(out).save(OUT+'car.png')
-    views={'side':lambda v:(x0-225+v[2]*ppm,gy-v[1]*ppm),'front':lambda v:(437-150-v[0]*pf,481-v[1]*pf),'rear':lambda v:(1104-830+v[0]*pf,481-v[1]*pf)}
-    at={'side':(0,0,ss,1024,1024),'front':(0,512,(512/570,512/495),1024,1024),'rear':(512,512,(512/540,512/495),1024,1024)}
-    build('car_body',side,(m,x0,ppm,gy),wt,wff,wfr,.16,res,1700,views,at,L/2,.5,True)
-    build('car_far',side,(m,x0,ppm,gy),wt,wff,wfr,.16,res,420,views,at,L/2,.5,True)
-
-
 def loft(rings,fpts,bpts,seg=14):
     """rings: [(y, a, b, zoff)] ; fpts/bpts: (cx,cy,demi-largeur px) alignes sur les anneaux."""
     V=[];F=[];UV=[]
@@ -244,4 +191,4 @@ def rider():
     limb('neck',.10,[(512,235,56),(512,275,62)],[(508,205,56),(508,245,62)],1.0,.3,.3)
     limb('helmet',.17,[(512,55,70),(512,80,86),(512,125,93),(512,170,84),(512,215,62)],[(506,40,76),(506,70,92),(506,125,100),(506,175,90),(506,222,66)],1.18,.55,.25)
 if __name__=='__main__':
-    bike(); car(); rider()
+    bike(); rider()

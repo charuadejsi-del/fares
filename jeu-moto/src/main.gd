@@ -10,7 +10,7 @@ var route := PackedVector3Array(); var route_t := 0.0; var route_node: MeshInsta
 var cam_mode := 0; var cam_yaw := 0.0; var cam_pos := Vector3.ZERO; var shake := 0.0
 var snd := {}
 var coins: MultiMesh; var coin_pos: Array = []; var coin_on: Array = []
-var auto := false; var stuck := 0.0
+var auto := false; var stuck := 0.0; var headless := DisplayServer.get_name() == "headless"
 const SAVE := "user://dzair.cfg"
 
 func _ready() -> void:
@@ -28,6 +28,9 @@ func _ready() -> void:
 	var cl := CanvasLayer.new(); add_child(cl); hud = Hud.new(); hud.game = self; cl.add_child(hud); hud.pressed.connect(_on_button)
 	var cf := ConfigFile.new(); if cf.load(SAVE) == OK: best = cf.get_value("s", "best", 0)
 	bike.reset_to(Vector3(2.7, 0, 150), 0.0); cam_yaw = bike.yaw; apply_time()
+	if OS.has_feature("mobile"):      # inutile de calculer la 3D au-dela de 900 lignes sur un telephone
+		base_scale = clampf(900.0 / float(maxi(1, mini(DisplayServer.window_get_size().x, DisplayServer.window_get_size().y))), 0.6, 1.0); get_viewport().scaling_3d_scale = base_scale
+	print("Dzair Moto pret en ", Time.get_ticks_msec(), " ms")
 	if OS.get_environment("DZ_AUDIT") != "":
 		var acc := {}; _audit(self, acc); var ks := acc.keys(); ks.sort_custom(func(a, b): return acc[a].x > acc[b].x)
 		for k in ks.slice(0, 22): print("AUDIT ", acc[k], " ", k)
@@ -116,14 +119,18 @@ func _reach() -> void:
 		for k in 30:
 			i = randi() % city.places.size(); d = city.places[i].pos.distance_to(target.pos)
 			if i != from_i and d > 120.0: break
-		from_i = i; set_target(i); time_tot = maxf(26.0, path_len() / maxf(8.5, 7.4 + done * 0.35) + 10.0); time_left = time_tot; hud.say("انطلق! الزبون ينتظر", Hud.GOLD)
+		from_i = i; set_target(i); time_tot = maxf(26.0, (path_len() - hill_len) / maxf(8.5, 7.4 + done * 0.35) + hill_len / 6.2 + 10.0); time_left = time_tot; hud.say("انطلق! الزبون ينتظر", Hud.GOLD)
 	else:
 		snd.win.play(); done += 1; var tip := int(time_left * 6.0); var pay := 250 + int(path_len_from * 0.5) + tip; money += pay; hud.say("تم التوصيل  +%d دج" % pay, Hud.GOLD, 3.5); _save(); new_pickup()
 var path_len_from := 0.0
 
 func path_len() -> float:
-	var L := 0.0; for i in route.size() - 1: L += route[i].distance_to(route[i + 1])
+	var L := 0.0; hill_len = 0.0
+	for i in route.size() - 1:
+		var d := route[i].distance_to(route[i + 1]); L += d
+		if route[i].x < Hill.X0: hill_len += d
 	path_len_from = L; return L
+var hill_len := 0.0
 
 func _save() -> void:
 	if money > best: best = money; var cf := ConfigFile.new(); cf.set_value("s", "best", best); cf.save(SAVE)
@@ -145,39 +152,63 @@ func _near_edges(p: Vector3) -> Array:
 	while k < City.XS.size() - 2 and City.XS[k + 1] > pr2.x: k += 1
 	return [pr2, Vector2i(k, bz), Vector2i(k + 1, bz)]
 
+func _grid_route(from: Vector3, to: Vector3, heading: bool) -> PackedVector3Array:
+	var A := _near_edges(from); var B := _near_edges(to); var pts := PackedVector3Array()
+	if A[1] == B[1] and A[2] == B[2]: return PackedVector3Array([A[0], B[0]])
+	var dist := {}; var prev := {}; var open := []
+	for n in [A[1], A[2]]: dist[n] = life.npos(n).distance_to(A[0]) + (6.0 if heading and (life.npos(n) - A[0]).dot(bike.fwd()) < -2.0 else 0.0); open.append(n)
+	while open.size() > 0:
+		var bi := 0
+		for i in open.size(): if dist[open[i]] < dist[open[bi]]: bi = i
+		var n: Vector2i = open.pop_at(bi)
+		for q in life.neigh(n):
+			var d: float = dist[n] + life.npos(n).distance_to(life.npos(q))
+			if not dist.has(q) or d < dist[q] - 0.01: dist[q] = d; prev[q] = n; if not open.has(q): open.append(q)
+	var e: Vector2i = B[1] if dist[B[1]] + life.npos(B[1]).distance_to(B[0]) < dist[B[2]] + life.npos(B[2]).distance_to(B[0]) else B[2]
+	var rev := [e]; while prev.has(rev[-1]): rev.append(prev[rev[-1]])
+	rev.reverse(); pts.append(A[0]); for n in rev: pts.append(life.npos(n))
+	pts.append(B[0]); return pts
+
+func _hill_span(ia: int, ta: float, ib: int, tb: float) -> PackedVector3Array:
+	# points de l'axe de la route de la colline entre deux projections
+	var h := city.hillroad; var o := PackedVector3Array(); o.append(h.pts[ia].lerp(h.pts[ia + 1], ta))
+	if ia < ib: for i in range(ia + 1, ib + 1): o.append(h.pts[i])
+	elif ia > ib: for i in range(ia, ib, -1): o.append(h.pts[i])
+	o.append(h.pts[ib].lerp(h.pts[ib + 1], tb)); return o
+
 func _reroute() -> void:
 	if target == null: return
-	var A := _near_edges(bike.position); var B := _near_edges(target.pos); var pts := PackedVector3Array()
-	var same: bool = (A[1] == B[1] and A[2] == B[2])
-	if same: pts = PackedVector3Array([A[0], B[0], target.pos])
-	else:
-		var dist := {}; var prev := {}; var open := []
-		for n in [A[1], A[2]]: dist[n] = life.npos(n).distance_to(A[0]) + (6.0 if (life.npos(n) - A[0]).dot(bike.fwd()) < -2.0 else 0.0); open.append(n)
-		while open.size() > 0:
-			var bi := 0
-			for i in open.size(): if dist[open[i]] < dist[open[bi]]: bi = i
-			var n: Vector2i = open.pop_at(bi)
-			for q in life.neigh(n):
-				var d: float = dist[n] + life.npos(n).distance_to(life.npos(q))
-				if not dist.has(q) or d < dist[q] - 0.01: dist[q] = d; prev[q] = n; if not open.has(q): open.append(q)
-		var e: Vector2i = B[1] if dist[B[1]] + life.npos(B[1]).distance_to(B[0]) < dist[B[2]] + life.npos(B[2]).distance_to(B[0]) else B[2]
-		var rev := [e]; while prev.has(rev[-1]): rev.append(prev[rev[-1]])
-		rev.reverse(); pts.append(A[0]); for n in rev: pts.append(life.npos(n))
-		pts.append(B[0]); pts.append(target.pos)
+	var h := city.hillroad; var from := bike.position; var to: Vector3 = target.pos; var raw := PackedVector3Array()
+	var fh := from.x < Hill.X0; var th := to.x < Hill.X0; var node := Vector3(City.XS[3], 0, 42.0)
+	var ec := Vector2(Hill.EC.x, Hill.EC.y); var top: Vector3 = h.pts[h.pts.size() - 1]
+	var fe := fh and Vector2(from.x, from.z).distance_to(ec) < Hill.ER + 5.0; var te := th and Vector2(to.x, to.z).distance_to(ec) < Hill.ER + 5.0
+	var qa := h.proj(Vector2(from.x, from.z), false) if fh else [0, 0.0]; var qb := h.proj(Vector2(to.x, to.z), false) if th else [0, 0.0]
+	if fe: raw.append(from); qa = [h.exit_i, 0.0]
+	if te: qb = [h.exit_i, 0.0]
+	if fe and te: pass
+	elif not fh and not th: raw = _grid_route(from, to, true)
+	elif not fh:
+		raw = _grid_route(from, node, true); raw.append_array(_hill_span(0, 0.0, qb[0], qb[1]))
+	elif not th:
+		raw.append_array(_hill_span(qa[0], qa[1], 0, 0.0)); raw.append_array(_grid_route(node, to, false))
+	else: raw.append_array(_hill_span(qa[0], qa[1], qb[0], qb[1]))
+	raw.append(to)
+	var pts := PackedVector3Array()
+	for p in raw: if pts.is_empty() or pts[-1].distance_to(p) > 0.05: pts.append(p)
 	route = pts
 	var im := ImmediateMesh.new(); im.surface_begin(Mesh.PRIMITIVE_TRIANGLES, route_mat); var L := 0.0
 	for i in pts.size() - 1:
 		var a := pts[i]; var d := pts[i + 1] - a; var ln := d.length(); if ln < 0.1: continue
-		d /= ln; var r := d.cross(Vector3.UP); var s := fposmod(-L, 4.0)
-		while s < ln - 1.4 and L + s < 170.0:
-			var p := a + d * s + Vector3.UP * 0.05
+		d /= ln; var r := Vector3(d.x, 0, d.z).normalized().cross(Vector3.UP); var s := fposmod(-L, 4.0)
+		while s < ln - (1.4 if ln > 6.0 else 0.0) and L + s < 170.0:
+			var p := a + d * s + Vector3.UP * 0.06
 			for q in [[p - r * 0.55, p + d * 0.7, p + d * 1.35], [p - r * 0.55, p + d * 1.35, p - r * 0.55 + d * 0.65], [p + r * 0.55, p + d * 1.35, p + d * 0.7], [p + r * 0.55, p + r * 0.55 + d * 0.65, p + d * 1.35]]:
 				for v in q: im.surface_add_vertex(v)
 			s += 4.0
 		L += ln
 	im.surface_add_vertex(Vector3.ZERO); im.surface_add_vertex(Vector3.ZERO); im.surface_add_vertex(Vector3.ZERO); im.surface_end(); route_node.mesh = im
 
-var q_t := 0.0; var q_n := 0; var q_lvl := 0
+var q_t := 0.0; var q_n := 0; var q_lvl := 0; var base_scale := 1.0
 func _quality(dt: float) -> void:
 	# baisse progressivement le rendu si le telephone ne suit pas
 	q_t += dt; q_n += 1
@@ -186,10 +217,10 @@ func _quality(dt: float) -> void:
 	if t < 6.0 or q_lvl >= 4 or fps > (40.0 if q_lvl < 2 else 27.0): return
 	q_lvl += 1; var vp := get_viewport()
 	match q_lvl:
-		1: vp.scaling_3d_scale = 0.85; sun.directional_shadow_max_distance = 60.0
-		2: vp.scaling_3d_scale = 0.72; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL; sun.directional_shadow_max_distance = 42.0; cam.far = 1100.0
-		3: vp.scaling_3d_scale = 0.62; vp.msaa_3d = Viewport.MSAA_DISABLED; env.glow_enabled = false; vp.mesh_lod_threshold = 4.0
-		4: vp.scaling_3d_scale = 0.52; sun.directional_shadow_max_distance = 26.0; get_tree().root.get_viewport().positional_shadow_atlas_size = 0
+		1: vp.scaling_3d_scale = base_scale * 0.87; sun.directional_shadow_max_distance = 60.0
+		2: vp.scaling_3d_scale = base_scale * 0.76; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL; sun.directional_shadow_max_distance = 42.0; cam.far = 1100.0
+		3: vp.scaling_3d_scale = base_scale * 0.66; vp.msaa_3d = Viewport.MSAA_DISABLED; env.glow_enabled = false; vp.mesh_lod_threshold = 4.0
+		4: vp.scaling_3d_scale = base_scale * 0.56; sun.directional_shadow_max_distance = 26.0; get_tree().root.get_viewport().positional_shadow_atlas_size = 0
 
 func _process(dt: float) -> void:
 	_quality(dt)
@@ -205,10 +236,15 @@ func _process(dt: float) -> void:
 	bike.update_tail(night)
 	if bike.fall > 2.6: _respawn()
 	life.tick(dt, t, bike.position, absf(bike.v))
-	if hud.mode == "play": _mission(dt); _coin(dt)
-	_camera(dt); _audio(dt)
+	if hud.mode == "play": _mission(dt); _coin(dt); _bonus(dt)
+	_camera(dt)
+	if not headless: _audio(dt)      # sans sortie son, les reglages de volume s'accumulent et bloquent le test
 
 func _respawn() -> void:
+	if bike.position.x < Hill.X0:
+		var h := city.hillroad; var q := h.proj(Vector2(bike.position.x, bike.position.z), false); var i: int = q[0]; var t3: Vector3 = h.tan[i]
+		var dn := t3 if t3.dot(bike.fwd()) >= 0.0 else -t3; var c: Vector3 = h.pts[i].lerp(h.pts[i + 1], q[1])
+		bike.reset_to(c + dn.cross(Vector3.UP) * 1.4, atan2(-dn.x, -dn.z)); cam_pos = Vector3.ZERO; cam_yaw = bike.yaw; return
 	var A := _near_edges(bike.position); var p: Vector3 = A[0]; var f := bike.fwd(); var along_x: bool = absf(life.npos(A[1]).x - life.npos(A[2]).x) > 1.0
 	var d := Vector3(signf(f.x) if absf(f.x) > 0.01 else 1.0, 0, 0) if along_x else Vector3(0, 0, signf(f.z) if absf(f.z) > 0.01 else 1.0)
 	var r := d.cross(Vector3.UP); bike.reset_to(p + r * 1.4, atan2(-d.x, -d.z)); cam_pos = Vector3.ZERO; cam_yaw = bike.yaw
@@ -231,6 +267,24 @@ func _mission(dt: float) -> void:
 	if stage == 1:
 		time_left -= dt
 		if time_left <= 0.0: snd.fail.play(); hud.say("فات الوقت، ضاعت الطلبية", Color(1, 0.45, 0.35), 3.5); new_pickup()
+
+var wheelie_m := 0.0
+func _bonus(dt: float) -> void:
+	# roue arriere tenue et depassements serres
+	if bike.fall > 0.0: wheelie_m = 0.0; return
+	var sp := absf(bike.v)
+	if bike.wheelie > 0.4 and sp > 4.0:
+		wheelie_m += sp * dt
+		if wheelie_m > 15.0: wheelie_m -= 15.0; money += 10; hud.pop("ويلي  +10")
+	else: wheelie_m = 0.0
+	var f := bike.fwd()
+	for c in life.cars:
+		c.nm = maxf(0.0, c.nm - dt)
+		var d: Vector3 = c.pos - bike.position
+		if absf(d.x) > 6.0 or absf(d.z) > 6.0: c.side = 0.0; continue
+		var along := d.dot(f)
+		if sp > 11.0 and absf(d.cross(f).y) < 2.5 and c.side > 0.0 and along <= 0.0 and c.nm <= 0.0 and bike.hit_force <= 0.0: c.nm = 4.0; money += 20; hud.pop("مرور قريب  +20"); snd.coin.play()
+		c.side = 1.0 if along > 0.0 else -1.0
 
 func _coin(dt: float) -> void:
 	var by := Basis(Vector3.UP, t * 2.6)
@@ -297,6 +351,7 @@ func _autopilot(dt: float) -> void:
 		if d0.dot(d1) < 0.7 and route[i].distance_to(route[i + 1]) > 0.5: turn = acc; break
 	var to := aim - pos; var ang := wrapf(atan2(-to.x, -to.z) - bike.yaw, -PI, PI); bike.in_steer = clampf(-ang * 2.6, -1, 1)
 	var dt_t := Vector2(target.pos.x - pos.x, target.pos.z - pos.z).length(); var tv := minf(14.0, 5.5 + maxf(0.0, turn - 9.0) * 0.4); tv = minf(tv, 2.5 + dt_t * 0.35); if absf(ang) > 0.8: tv = minf(tv, 4.0)
+	if pos.x < Hill.X0: tv = minf(tv, 9.5)
 	for c in life.cars:
 		var d: Vector3 = c.pos - pos; var f := d.dot(bike.fwd()); if f > 0 and f < 14 and absf(d.cross(bike.fwd()).y) < 1.7: tv = minf(tv, maxf(0.0, (f - 5.0) * 0.8))
 	stuck = stuck + dt if absf(bike.v) < 0.4 else 0.0
@@ -305,27 +360,39 @@ func _autopilot(dt: float) -> void:
 
 func _smoke() -> void:
 	await get_tree().process_frame
-	print("SMOKE scene ok, murs=", city.rects.size(), " voitures=", life.cars.size(), " garees=", city.parked.size())
+	var h := city.hillroad
+	print("SMOKE scene ok, murs=", city.rects.size(), " voitures=", life.cars.size(), " garees=", city.parked.size(), " lieux=", city.places.size(), " route colline=", int(h.total), "m pente=", snappedf(Hill.EH / (h.total - 76.0) * 100.0, 0.1), "%")
 	seed(7); start_game(); auto = true
-	var steps := 0; var picks := 0; var ls := 0; var cr := [0]; bike.crashed.connect(func(): cr[0] += 1)
-	var moved := 0.0; var lp := bike.position
+	var steps := 0; var picks := 0; var ls := 0; var cr := [0]; bike.crashed.connect(func(): cr[0] += 1; print("SMOKE   chute a ", bike.position.snapped(Vector3.ONE), " vitesse=", snappedf(bike.v, 0.1)))
+	var moved := 0.0; var lp := bike.position; var dt := 1.0 / 30.0
 	set_process(false)
-	while steps < 60 * 420 and done < 3:
-		_process(1.0 / 60.0); steps += 1; moved += bike.position.distance_to(lp); lp = bike.position
+	while steps < 30 * 900 and done < 3:
+		_process(dt); steps += 1; moved += bike.position.distance_to(lp); lp = bike.position
 		if stage == 1 and ls == 0: picks += 1
 		ls = stage
 		if is_nan(bike.position.x) or bike.position.x > 17.5 or absf(bike.position.z) > 312.0: print("SMOKE hors carte ", bike.position); get_tree().quit(1); return
-	print("SMOKE livraisons=", done, " ramassages=", picks, " temps=", steps / 60, "s distance=", int(moved), "m chutes=", cr[0], " argent=", money)
+	print("SMOKE livraisons=", done, " ramassages=", picks, " temps=", steps / 30, "s distance=", int(moved), "m chutes=", cr[0], " argent=", money)
+	# montee au Maqam Echahid puis retour en ville
+	var res := []
+	for nm in ["مقام الشهيد", "مقهى الميناء"]:
+		var k := 0
+		for i in city.places.size(): if city.places[i].name == nm: k = i
+		stage = 1; from_i = k; set_target(k); time_left = 9999.0; var d0 := done; steps = 0; var top := 0.0; var c0: int = cr[0]
+		while steps < 30 * 420 and done == d0:
+			_process(dt); steps += 1; top = maxf(top, bike.position.y); time_left = 9999.0
+			if is_nan(bike.position.x) or bike.position.y < -1.0: print("SMOKE hors route ", bike.position); get_tree().quit(1); return
+		res.append(done > d0); print("SMOKE ", "montee" if res.size() == 1 else "retour", "=", done > d0, " temps=", steps / 30, "s altitude max=", snappedf(top, 0.1), " chutes=", cr[0] - c0)
 	# chute volontaire contre un mur
-	auto = false; bike.reset_to(Vector3(-40, 0, 42), 0.0); bike.v = 25.0; var c0: int = cr[0]
+	auto = false; bike.reset_to(Vector3(-40, 0, 42), 0.0); bike.v = 25.0; var c1: int = cr[0]
 	for i in 200: bike.tick(1.0 / 60.0)
-	print("SMOKE chute=", cr[0] > c0)
+	print("SMOKE chute=", cr[0] > c1)
 	for m in 3: time_i = m; rain = m == 1; apply_time(); await get_tree().process_frame
-	var ok: bool = done >= 2 and picks >= 2 and cr[0] > c0
+	var ok: bool = done >= 3 and picks >= 3 and cr[0] > c1 and res[0] and res[1]
 	print("SMOKE all ok" if ok else "SMOKE ECHEC"); get_tree().quit(0 if ok else 1)
 
 func _shots() -> void:
 	var dir := OS.get_environment("DZ_SHOT"); var only := OS.get_environment("DZ_ONLY"); set_process(false)
+	var want := func(k: String) -> bool: return only == "" or only.contains(k)
 	var shot := func(n: String):
 		_coin(0.0); hud._process(0.0)
 		for i in 4: await get_tree().process_frame
@@ -333,26 +400,42 @@ func _shots() -> void:
 		get_viewport().get_texture().get_image().save_jpg(dir + "/" + n + ".jpg", 0.9)
 		print("SHOT ", n, " appels=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " tris=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
 	var run := func(n: int): for i in n: _process(1.0 / 60.0)
+	var ride := func(p: Vector3, yaw: float, sp: float):
+		bike.reset_to(p, yaw); cam_yaw = yaw; cam_pos = Vector3.ZERO; bike.v = sp
+		for i in 30: bike.in_gas = 1.0; bike.in_steer = 0.0; bike.tick(0.016); bike.update_tail(night); _camera(0.016)
+		life.tick(0.0, t, cam.position, 0.0)
+	var on_hill := func(fr: float, sp: float):
+		var h := city.hillroad; var k := 0
+		while h.arc[k] < h.total * fr: k += 1
+		var t3: Vector3 = h.tan[k]; ride.call(h.pts[k] + t3.cross(Vector3.UP) * 1.6, atan2(-t3.x, -t3.z), sp)
 	start_game(); auto = true; var t0 := Time.get_ticks_usec(); for i in 600: _process(1.0 / 60.0)
 	print("SHOT logique par image = %.2f ms" % ((Time.get_ticks_usec() - t0) / 600000.0)); _on_button("menu"); auto = false
-	run.call(2); if only == "" or only.contains("menu"): await shot.call("01_menu")
-	start_game(); auto = true; time_i = 0; apply_time(); run.call(230); if only == "" or only.contains("day"): await shot.call("02_jour")
-	run.call(500); if only == "" or only.contains("day"): await shot.call("03_ville")
-	auto = false; time_i = 1; apply_time(); bike.reset_to(Vector3(3, 0, -60), 0.0); cam_yaw = 0; bike.v = 24; bike.in_steer = 1.0; run.call(0); bike.steer = 0.9; bike.lean = 0.55
-	for i in 6: bike.in_gas = 1; bike.in_steer = 0.8; bike.tick(0.016)
-	cam_pos = Vector3.ZERO; _camera(0.1); if only == "" or only.contains("sun"): await shot.call("04_coucher")
-	bike.reset_to(Vector3(-1.6, 0, 60), 0.0); cam.position = bike.position + Vector3(-3.0, 1.1, -3.1); cam.look_at(bike.position + Vector3.UP * 0.75); cam.fov = 42
-	if only == "" or only.contains("bike"): await shot.call("05_moto")
-	time_i = 2; apply_time(); bike.reset_to(Vector3(-86.2, 0, -30), PI); cam_yaw = PI; bike.v = 15; cam_pos = Vector3.ZERO
-	for i in 30: bike.in_steer = 0; bike.in_gas = 1; bike.tick(0.016); bike.update_tail(1.0); _camera(0.016)
-	if only == "" or only.contains("night"): await shot.call("06_nuit")
-	if only.contains("night"): cam.position = bike.position + Vector3(4, 9, -14); cam.look_at(bike.position + Vector3(0, 0, 14)); await shot.call("06b_nuit_haut")
-	rain = true; apply_time(); bike.reset_to(Vector3(-126, 0, -40), PI / 2); cam_yaw = PI / 2; bike.v = 15; cam_pos = Vector3.ZERO
-	for i in 30: bike.tick(0.016); _camera(0.016)
-	if only == "" or only.contains("rain"): await shot.call("07_pluie_nuit")
-	time_i = 0; apply_time(); if only == "" or only.contains("rain"): await shot.call("08_pluie_jour")
-	rain = false; time_i = 1; apply_time(); hud.visible = false; cam.position = Vector3(60, 34, 190); cam.look_at(Vector3(-120, 12, -60)); cam.fov = 60; if only == "" or only.contains("aer"): await shot.call("09_vue")
-	time_i = 0; apply_time(); if only == "" or only.contains("aer"): await shot.call("10_vue_jour")
+	run.call(2); if want.call("menu"): await shot.call("01_menu")
+	start_game(); auto = true; time_i = 0; apply_time(); run.call(230); if want.call("day"): await shot.call("02_jour")
+	run.call(500); if want.call("day"): await shot.call("03_ville")
+	auto = false
+	if want.call("cars"):
+		ride.call(Vector3(-82.0, 0, 30), 0.0, 6.0); cam.position = bike.position + Vector3(-1.2, 1.25, 4.6); cam.look_at(bike.position + Vector3(2.5, 0.7, -9)); cam.fov = 55; await shot.call("04_voitures")
+		var c0 = life.cars[0]; cam.position = Vector3(c0.pos) + Vector3(c0.dir).rotated(Vector3.UP, 0.55) * 6.5 + Vector3.UP * 1.5; cam.look_at(Vector3(c0.pos) + Vector3.UP * 0.7); cam.fov = 42; life._place_all(cam.position); await shot.call("04b_voiture")
+	if want.call("sun"): time_i = 1; apply_time(); ride.call(Vector3(3, 0, -60), 0.0, 22.0); await shot.call("05_coucher")
+	if want.call("night"): time_i = 2; apply_time(); ride.call(Vector3(-86.2, 0, -30), PI, 15.0); await shot.call("06_nuit")
+	if want.call("rain"): time_i = 0; rain = true; apply_time(); ride.call(Vector3(-126, 0, -40), PI / 2, 15.0); await shot.call("07_pluie")
+	rain = false; time_i = 0; apply_time()
+	if want.call("hill"):
+		ride.call(Vector3(-200, 0, 44), PI / 2, 14.0); await shot.call("08_vers_la_colline")
+		on_hill.call(0.2, 12.0); await shot.call("09_montee")
+		on_hill.call(0.33, 9.0); await shot.call("10_lacet")
+		on_hill.call(0.62, 12.0); await shot.call("11_corniche")
+		on_hill.call(0.9, 12.0); await shot.call("12_arrivee")
+	if want.call("maqam"):
+		var c := Vector3(Hill.EC.x, Hill.EH, Hill.EC.y)
+		ride.call(c + Vector3(34, 0, 6), PI / 2, 4.0); cam.position = c + Vector3(39, 2.2, 9); cam.look_at(c + Vector3(0, 30, 0)); cam.fov = 78; await shot.call("13_maqam")
+		ride.call(c + Vector3(37, 0, -8), -PI / 2, 0.0); hud.visible = false; cam.position = c + Vector3(33, 2.4, -14); cam.look_at(Vector3(-120, 0, 20)); cam.fov = 66; await shot.call("14_vue_baie")
+		time_i = 1; apply_time(); cam.position = c + Vector3(55, 30, 70); cam.look_at(c + Vector3(0, 28, 0)); cam.fov = 60; await shot.call("15_maqam_coucher")
+		time_i = 2; apply_time(); ride.call(c + Vector3(34, 0, 6), PI / 2, 4.0); hud.visible = true; await shot.call("16_maqam_nuit")
+	if want.call("aer"):
+		time_i = 0; apply_time(); hud.visible = false; cam.position = Vector3(60, 60, 260); cam.look_at(Vector3(-300, 20, 60)); cam.fov = 60; await shot.call("17_vue")
+		cam.position = Vector3(-330, 130, 330); cam.look_at(Vector3(-440, 30, 80)); await shot.call("18_lacets_haut")
 	get_tree().quit()
 
 func _audit(n: Node, acc: Dictionary, path := "") -> void:
