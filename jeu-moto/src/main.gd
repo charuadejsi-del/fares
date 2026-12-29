@@ -362,6 +362,15 @@ func _smoke() -> void:
 	await get_tree().process_frame
 	var h := city.hillroad
 	print("SMOKE scene ok, murs=", city.rects.size(), " voitures=", life.cars.size(), " garees=", city.parked.size(), " lieux=", city.places.size(), " route colline=", int(h.total), "m pente=", snappedf(Hill.EH / (h.total - 76.0) * 100.0, 0.1), "%")
+	# l'ecran doit suivre le jeu : un appui sur « انطلق » lance la partie et l'affichage se redessine
+	for i in 3: await get_tree().process_frame
+	var dr0: int = hud.draws; var tp: Vector2 = hud.btn.start[0]
+	for dn in [true, false]:
+		var te = InputEventScreenTouch.new(); te.index = 0; te.position = tp; te.pressed = dn; get_viewport().push_input(te, true)
+		for i in 3: await get_tree().process_frame
+	var ecran: bool = hud.mode == "play" and hud.draws >= dr0 + 4
+	print("SMOKE ecran=", ecran, " mode=", hud.mode, " dessins=", hud.draws - dr0)
+	if not ecran: print("SMOKE ECHEC : ecran fige ou bouton sans effet"); get_tree().quit(1); return
 	seed(7); start_game(); auto = true
 	var steps := 0; var picks := 0; var ls := 0; var cr := [0]; bike.crashed.connect(func(): cr[0] += 1; print("SMOKE   chute a ", bike.position.snapped(Vector3.ONE), " vitesse=", snappedf(bike.v, 0.1)))
 	var moved := 0.0; var lp := bike.position; var dt := 1.0 / 30.0

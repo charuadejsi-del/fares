@@ -10,6 +10,7 @@ var touches := {}            # index -> id
 var keys := {}
 var msg := ""; var msg_t := 0.0; var msg_c := Color.WHITE
 var pops: Array = []        # [texte, age]
+var draws := 0              # nombre de dessins, verifie par le test automatique
 var btn := {}
 const GOLD := Color(1.0, 0.74, 0.26)
 const INK := Color(0.035, 0.045, 0.07)
@@ -60,7 +61,8 @@ func pop(t: String) -> void:
 func _process(dt: float) -> void:
 	msg_t -= dt; size = get_viewport_rect().size; layout()
 	for q in pops: q[1] += dt
-	while not pops.is_empty() and pops[0][1] > 1.6: pops.pop_front(); queue_redraw()
+	while not pops.is_empty() and pops[0][1] > 1.6: pops.pop_front()
+	queue_redraw()        # a chaque image : sans cela l'ecran reste fige sur le menu
 
 func text(p: Vector2, t: String, sz: int, c: Color, al := 1, shadow := true) -> void:
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
@@ -76,6 +78,7 @@ func _button(id: String, label: String, main := false) -> void:
 	panel(r, (GOLD if main else Color(INK, 0.82)).darkened(0.15 if dn else 0.0), 16); text(b[0], label, 36 if main else 26, INK if main else Color.WHITE, 1, not main)
 
 func _draw() -> void:
+	draws += 1
 	if btn.is_empty() or game == null: return
 	match mode:
 		"menu": _menu()
