@@ -1,0 +1,98 @@
+class_name Geo
+extends RefCounted
+## Assembleur de maillages : une surface par materiau, pour limiter les appels de dessin.
+var s := {}
+
+func _b(mat):
+	if not s.has(mat):
+		s[mat] = {v = PackedVector3Array(), n = PackedVector3Array(), t = PackedFloat32Array(), u = PackedVector2Array(), w = PackedVector2Array(), c = PackedColorArray(), i = PackedInt32Array()}
+	return s[mat]
+
+## a bas-gauche, b bas-droite, c haut-droite, d haut-gauche (vu de face)
+func quad(mat, a: Vector3, b: Vector3, c: Vector3, d: Vector3, uv := Rect2(0, 0, 1, 1), cb := Color.WHITE, ct := Color(-1, 0, 0), seed2 := Vector2.ZERO) -> void:
+	var g = _b(mat)
+	var k: int = g.v.size()
+	if ct.r < 0.0: ct = cb
+	var r := (b - a).normalized()
+	var n := r.cross(d - a).normalized()
+	g.v.append_array([a, b, c, d])
+	g.n.append_array([n, n, n, n])
+	for q in 4: g.t.append_array([r.x, r.y, r.z, 1.0])
+	var e := uv.end
+	g.u.append_array([Vector2(uv.position.x, e.y), e, Vector2(e.x, uv.position.y), uv.position])
+	g.w.append_array([seed2, seed2, seed2, seed2])
+	g.c.append_array([cb, cb, ct, ct])
+	g.i.append_array([k, k + 2, k + 1, k, k + 3, k + 2])
+
+func top(mat, x0: float, z0: float, x1: float, z1: float, y: float, sc := 1.0, col := Color.WHITE) -> void:
+	quad(mat, Vector3(x0, y, z1), Vector3(x1, y, z1), Vector3(x1, y, z0), Vector3(x0, y, z0), Rect2(x0 * sc, z0 * sc, (x1 - x0) * sc, (z1 - z0) * sc), col)
+
+func box(mat, c: Vector3, sz: Vector3, col := Color.WHITE, sc := 1.0, yaw := 0.0, bottom := false) -> void:
+	var h := sz * 0.5
+	var bs := Basis(Vector3.UP, yaw)
+	var p := func(x, y, z): return c + bs * Vector3(x * h.x, y * h.y, z * h.z)
+	quad(mat, p.call(-1, -1, 1), p.call(1, -1, 1), p.call(1, 1, 1), p.call(-1, 1, 1), Rect2(0, 0, sz.x * sc, sz.y * sc), col)
+	quad(mat, p.call(1, -1, -1), p.call(-1, -1, -1), p.call(-1, 1, -1), p.call(1, 1, -1), Rect2(0, 0, sz.x * sc, sz.y * sc), col)
+	quad(mat, p.call(1, -1, 1), p.call(1, -1, -1), p.call(1, 1, -1), p.call(1, 1, 1), Rect2(0, 0, sz.z * sc, sz.y * sc), col)
+	quad(mat, p.call(-1, -1, -1), p.call(-1, -1, 1), p.call(-1, 1, 1), p.call(-1, 1, -1), Rect2(0, 0, sz.z * sc, sz.y * sc), col)
+	quad(mat, p.call(-1, 1, 1), p.call(1, 1, 1), p.call(1, 1, -1), p.call(-1, 1, -1), Rect2(0, 0, sz.x * sc, sz.z * sc), col)
+	if bottom: quad(mat, p.call(-1, -1, -1), p.call(1, -1, -1), p.call(1, -1, 1), p.call(-1, -1, 1), Rect2(0, 0, sz.x * sc, sz.z * sc), col * Color(0.6, 0.6, 0.6))
+
+func tube(mat, a: Vector3, b: Vector3, r0: float, r1: float, seg := 8, col := Color.WHITE, uv := Vector2(1, 1), cap := true) -> void:
+	var g = _b(mat)
+	var d := (b - a).normalized()
+	var x := d.cross(Vector3.RIGHT if absf(d.x) < 0.8 else Vector3.UP).normalized()
+	var z := d.cross(x)
+	var k: int = g.v.size()
+	for i in seg + 1:
+		var an := TAU * i / seg
+		var o := x * cos(an) + z * sin(an)
+		for e in 2:
+			g.v.append((a + o * r0) if e == 0 else (b + o * r1)); g.n.append(o)
+			var t := (z * cos(an) - x * sin(an)); g.t.append_array([t.x, t.y, t.z, 1.0])
+			g.u.append(Vector2(float(i) / seg * uv.x, uv.y * (1 - e))); g.w.append(Vector2.ZERO); g.c.append(col)
+	for i in seg:
+		var q := k + i * 2
+		g.i.append_array([q, q + 1, q + 2, q + 1, q + 3, q + 2])
+	if cap:
+		var m: int = g.v.size()
+		g.v.append(b); g.n.append(d); g.t.append_array([x.x, x.y, x.z, 1.0]); g.u.append(Vector2.ZERO); g.w.append(Vector2.ZERO); g.c.append(col)
+		for i in seg + 1:
+			var an := TAU * i / seg
+			g.v.append(b + (x * cos(an) + z * sin(an)) * r1); g.n.append(d); g.t.append_array([x.x, x.y, x.z, 1.0]); g.u.append(Vector2.ZERO); g.w.append(Vector2.ZERO); g.c.append(col)
+		for i in seg: g.i.append_array([m, m + 2 + i, m + 1 + i])
+
+func add_mesh(mat, m: Mesh, x: Transform3D, col := Color.WHITE, uv2 := Vector2.ZERO) -> void:
+	var g = _b(mat)
+	for si in m.get_surface_count():
+		var a := m.surface_get_arrays(si)
+		var k: int = g.v.size()
+		var vs: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var ns: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		var us = a[Mesh.ARRAY_TEX_UV]
+		for i in vs.size():
+			g.v.append(x * vs[i]); g.n.append((x.basis * ns[i]).normalized()); g.t.append_array([1.0, 0.0, 0.0, 1.0])
+			g.u.append(us[i] if us != null else Vector2.ZERO); g.w.append(uv2); g.c.append(col)
+		var ix = a[Mesh.ARRAY_INDEX]
+		if ix != null and ix.size() > 0:
+			for i in ix: g.i.append(k + i)
+		else:
+			for i in vs.size(): g.i.append(k + i)
+
+func mesh() -> ArrayMesh:
+	var m := ArrayMesh.new()
+	for mat in s:
+		var g = s[mat]
+		var a := []; a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = g.v; a[Mesh.ARRAY_NORMAL] = g.n; a[Mesh.ARRAY_TANGENT] = g.t
+		a[Mesh.ARRAY_TEX_UV] = g.u; a[Mesh.ARRAY_TEX_UV2] = g.w; a[Mesh.ARRAY_COLOR] = g.c; a[Mesh.ARRAY_INDEX] = g.i
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		m.surface_set_material(m.get_surface_count() - 1, mat)
+	return m
+
+func node(parent: Node, shadow := true, far := 0.0) -> MeshInstance3D:
+	var mi := MeshInstance3D.new(); mi.mesh = mesh()
+	if not shadow: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if far > 0.0: mi.visibility_range_end = far
+	parent.add_child(mi)
+	return mi

@@ -1,0 +1,96 @@
+# Dzair Moto (Godot 4.3) : compile l'APK quand le dossier jeu-moto change sur la branche jeu-moto.
+name: Dzair Moto (Godot)
+
+on:
+  push:
+    branches: [jeu-moto]
+    paths:
+      - 'jeu-moto/**'
+      - '.github/workflows/dzair-moto.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dzair-moto-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: barichello/godot-ci:4.3
+    defaults:
+      run:
+        working-directory: jeu-moto
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Préparation (modèles d'export et clé de signature)
+        run: |
+          mkdir -p ~/.local/share/godot/export_templates ~/.config /tmp/logs
+          [ -d ~/.config/godot ] || cp -r /root/.config/godot ~/.config/godot || true
+          [ -d ~/.local/share/godot/export_templates/4.3.stable ] || cp -r /root/.local/share/godot/export_templates/4.3.stable ~/.local/share/godot/export_templates/ || true
+          ls ~/.local/share/godot/export_templates/
+          keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android -keystore /tmp/debug.keystore \
+            -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
+
+      - name: Import des fichiers
+        run: |
+          godot --headless --path . --import 2>&1 | tail -20 || true
+          [ -d .godot/imported ] || godot --headless --path . --editor --quit 2>&1 | tail -20 || true
+          ls .godot/imported | wc -l
+
+      - name: Vérification des scripts
+        run: |
+          godot --headless --path . --quit-after 2 > /tmp/logs/compile.log 2>&1 || true
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" /tmp/logs/compile.log; then echo "Erreur de script"; exit 1; fi
+
+      - name: Test de jeu automatique
+        run: |
+          DZ_SMOKE=1 timeout 600 godot --headless --path . 2>&1 | grep -E "SMOKE|SCRIPT ERROR|Parse Error|Invalid (call|get|set|access)" > /tmp/logs/smoke.log || true
+          cat /tmp/logs/smoke.log
+          if grep -E "SCRIPT ERROR|Parse Error|Invalid (call|get|set|access)" /tmp/logs/smoke.log; then echo "Erreur de script"; exit 1; fi
+          grep -q "SMOKE all ok" /tmp/logs/smoke.log || { echo "Le test de jeu a échoué"; exit 1; }
+
+      - name: APK Android
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /tmp/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        run: |
+          mkdir -p build
+          godot --headless --path . --export-debug "Android" build/dzair-moto.apk 2>&1 | tail -30
+          test -f build/dzair-moto.apk
+          SDK=${ANDROID_HOME:-/usr/lib/android-sdk}
+          BT=$(ls -d $SDK/build-tools/* | sort -V | tail -1)
+          if ! $BT/apksigner verify build/dzair-moto.apk >/dev/null 2>&1; then
+            echo "::warning::APK non signé, signature maintenant"
+            $BT/zipalign -f -p 4 build/dzair-moto.apk build/aligned.apk
+            $BT/apksigner sign --ks /tmp/debug.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey --out build/dzair-moto.apk build/aligned.apk
+            rm -f build/aligned.apk build/dzair-moto.apk.idsig
+          fi
+          $BT/apksigner verify build/dzair-moto.apk || { echo "Signature invalide"; exit 1; }
+          $BT/aapt dump badging build/dzair-moto.apk | grep -E "^package|sdkVersion" || { echo "APK illisible"; exit 1; }
+          ls -la build/dzair-moto.apk | awk '{printf "TAILLE APK : %.1f Mo\n", $5/1048576}'
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: dzair-moto-build-${{ github.run_number }}
+          name: Dzair Moto, version ${{ github.run_number }}
+          prerelease: true
+          target_commitish: ${{ github.sha }}
+          body: "Dzair Moto (première version). Installer dzair-moto.apk sur le téléphone."
+          files: jeu-moto/build/dzair-moto.apk
+          fail_on_unmatched_files: true
+
+      - name: Dernière version (lien fixe)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: dzair-moto-latest
+          name: Dzair Moto, dernière version
+          prerelease: true
+          make_latest: false
+          body: "Lien fixe vers la dernière version de Dzair Moto (mis à jour à chaque compilation)."
+          files: jeu-moto/build/dzair-moto.apk
+          fail_on_unmatched_files: true

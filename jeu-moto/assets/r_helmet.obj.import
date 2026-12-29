@@ -1,0 +1,22 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://bnw5yfldgau58"
+path="res://.godot/imported/r_helmet.obj-c63a5ce6a9f0fa82402c582615c16b63.mesh"
+
+[deps]
+
+files=["res://.godot/imported/r_helmet.obj-c63a5ce6a9f0fa82402c582615c16b63.mesh"]
+
+source_file="res://assets/r_helmet.obj"
+dest_files=["res://.godot/imported/r_helmet.obj-c63a5ce6a9f0fa82402c582615c16b63.mesh", "res://.godot/imported/r_helmet.obj-c63a5ce6a9f0fa82402c582615c16b63.mesh"]
+
+[params]
+
+generate_tangents=true
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+optimize_mesh=true
+force_disable_mesh_compression=false

@@ -1,0 +1,690 @@
+class_name City
+extends Node3D
+## Le quartier : front de mer, rues, immeubles, colline, mobilier.
+const XS := [0.0, -84.0, -168.0, -252.0]
+const ZS := [-294.0, -210.0, -126.0, -42.0, 42.0, 126.0, 210.0, 294.0]
+const SW := 4.0
+const CURB := 0.16
+var rects: Array[Rect2] = []      # murs (x,z)
+var circles: Array = []           # Vector3(x, z, r)
+var blocks: Array[Rect2] = []     # trottoirs sureleves
+var places: Array = []            # {pos, name}
+var rng := RandomNumberGenerator.new()
+var M := {}
+var lights_mm: MultiMesh
+var sig: Array = []               # [index, noeud, axe]
+var night_nodes: Array = []
+var parked: Array = []            # Transform3D, couleur
+
+static func hw(ix: int) -> float: return 8.0 if ix == 0 else 6.5
+static func tx(n: String) -> Texture2D: return load("res://assets/" + n + ".png")
+
+func std(t := "", n := "", sc := 1.0, rough := 0.9) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true; m.roughness = rough; m.metallic_specular = 0.3
+	if t != "": m.albedo_texture = tx(t)
+	if n != "": m.normal_enabled = true; m.normal_texture = tx(n); m.normal_scale = 1.0
+	m.uv1_scale = Vector3(sc, sc, sc)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return m
+
+func shm(sh: String, p: Dictionary) -> ShaderMaterial:
+	var m := ShaderMaterial.new(); m.shader = load("res://shaders/" + sh + ".gdshader")
+	for k in p: m.set_shader_parameter(k, p[k])
+	return m
+
+func _materials() -> void:
+	for f in ["colonial", "modern", "arcade"]:
+		M[f] = shm("facade", {tex = tx("fac_" + f), nrm = tx("fac_" + f + "_n"), msk = tx("fac_" + f + "_m"), cells = {colonial = Vector2(5, 3), modern = Vector2(4, 3), arcade = Vector2(5, 2)}[f]})
+	M.road = shm("road", {tex = tx("asphalt"), nrm = tx("asphalt_n"), noise = tx("noise"), dark = 0.62})
+	M.walk = shm("road", {tex = tx("sidewalk"), nrm = tx("sidewalk_n"), noise = tx("noise"), dark = 0.66})
+	M.plaster = std("plaster", "plaster_n")
+	M.paint = std("", "", 1.0, 0.65)
+	M.metal = std("", "", 1.0, 0.4); M.metal.metallic = 0.5
+	M.bark = std("bark", "bark_n")
+	M.leaf = std("palm_leaf"); M.leaf.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR; M.leaf.alpha_scissor_threshold = 0.4
+	M.leaf.cull_mode = BaseMaterial3D.CULL_DISABLED; M.leaf.roughness = 0.75
+	M.rail = std("rail"); M.rail.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR; M.rail.alpha_scissor_threshold = 0.42; M.rail.cull_mode = BaseMaterial3D.CULL_DISABLED
+	M.mark = std("mark", "", 0.6, 0.75)
+	M.leaves = std("leaves"); M.leaves.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR; M.leaves.alpha_scissor_threshold = 0.45; M.leaves.cull_mode = BaseMaterial3D.CULL_DISABLED; M.leaves.roughness = 0.7
+	M.flag = std("flag"); M.flag.cull_mode = BaseMaterial3D.CULL_DISABLED; M.flag.roughness = 0.8
+	M.poste = std("poste", "poste_n"); M.poste.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR; M.poste.alpha_scissor_threshold = 0.5
+	M.tour = std("poste_tour")
+	M.lamp = std("", "", 1.0, 0.4); M.lamp.emission_enabled = true; M.lamp.emission = Color(1.0, 0.78, 0.5); M.lamp.emission_energy_multiplier = 0.0
+	M.pool = StandardMaterial3D.new(); M.pool.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; M.pool.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; M.pool.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	M.pool.albedo_texture = tx("glow"); M.pool.albedo_color = Color(1.0, 0.66, 0.32, 0.0); M.pool.disable_receive_shadows = true
+
+func build(sd := 5) -> void:
+	rng.seed = sd
+	_materials(); _places(); _ground(); _blocks(); _ring(); _coast(); _hills(); _furniture(); _signals(); _parked(); _index()
+
+func _places() -> void:
+	var names := ["مقهى الميناء", "مخبزة البهجة", "صيدلية الساحل", "البريد المركزي", "العيادة", "فندق البحر", "المكتبة", "عمارة الياسمين", "ورشة الحومة", "مطعم السردين"]
+	var pts := [Vector2(-5.6, 84), Vector2(-88.8, -84), Vector2(-126, 37.0), Vector2(-163.2, 168), Vector2(-247.2, -84), Vector2(-5.6, -252), Vector2(-210, 121.3), Vector2(-247.2, 168), Vector2(-126, 214.8), Vector2(-79.2, 0)]
+	for i in names.size(): places.append({name = names[i], pos = Vector3(pts[i].x, 0, pts[i].y)})
+
+func near_place(p: Vector3, d: float) -> bool:
+	for q in places: if Vector2(q.pos.x - p.x, q.pos.z - p.z).length() < d: return true
+	return false
+
+func _ground() -> void:
+	var W := Color.WHITE
+	for iz in range(-1, ZS.size()):
+		var g := Geo.new()
+		var z0: float = ZS[iz] if iz >= 0 else ZS[0] - 10.5
+		var z1: float = ZS[iz + 1] if iz < ZS.size() - 1 else ZS[-1] + 10.5
+		for ix in XS.size():
+			var x1: float = XS[ix - 1] if ix > 0 else 9.0
+			var x0: float = XS[ix]
+			g.top(M.road, x0, z0, x1, z1, 0.0, 0.34)
+		g.top(M.road, XS[-1] - 11.0, z0, XS[-1], z1, 0.0, 0.34)
+		g.node(self, false)
+	# marquages
+	var m := Geo.new(); var white := Color(0.80, 0.80, 0.77)
+	for ix in XS.size():
+		var x: float = XS[ix]; var h := hw(ix)
+		for iz in ZS.size() - 1:
+			var a: float = ZS[iz] + 6.5; var b: float = ZS[iz + 1] - 6.5
+			_zebra(m, x, a + 2.2, h, true, white); _zebra(m, x, b - 2.2, h, true, white)
+			var z := a + 6.0
+			while z < b - 7.0:
+				m.top(M.mark, x - 0.07, z, x + 0.07, z + 2.6, 0.02, 0.6, white); z += 5.2
+			m.top(M.mark, x + 0.3, a + 4.6, x + h - 2.6, a + 5.0, 0.02, 0.6, white)
+			m.top(M.mark, x - h + 2.6, b - 5.0, x - 0.3, b - 4.6, 0.02, 0.6, white)
+			for s in [-1, 1]: m.top(M.mark, x + s * (h - 2.35) - 0.05, a + 5, x + s * (h - 2.35) + 0.05, b - 5, 0.02, 0.6, white)
+	for iz in ZS.size():
+		var z: float = ZS[iz]
+		for ix in XS.size() - 1:
+			var b: float = XS[ix] - hw(ix); var a: float = XS[ix + 1] + hw(ix + 1)
+			_zebra(m, z, a + 2.2, 6.5, false, white); _zebra(m, z, b - 2.2, 6.5, false, white)
+			var x := a + 6.0
+			while x < b - 7.0:
+				m.top(M.mark, x, z - 0.07, x + 2.6, z + 0.07, 0.02, 0.6, white); x += 5.2
+			m.top(M.mark, a + 4.6, z - 3.9, a + 5.0, z - 0.3, 0.02, 0.6, white)
+			m.top(M.mark, b - 5.0, z + 0.3, b - 4.6, z + 3.9, 0.02, 0.6, white)
+	m.node(self, false, 260.0)
+
+func _zebra(g: Geo, c: float, at: float, h: float, along_z: bool, col: Color) -> void:
+	var u := c - h + 0.5
+	while u < c + h - 0.5:
+		if along_z: g.top(M.mark, u, at - 1.5, u + 0.5, at + 1.5, 0.021, 0.6, col)
+		else: g.top(M.mark, at - 1.5, u, at + 1.5, u + 0.5, 0.021, 0.6, col)
+		u += 1.0
+
+func slab(g: Geo, r: Rect2) -> void:
+	blocks.append(r)
+	var x0 := r.position.x; var z0 := r.position.y; var x1 := r.end.x; var z1 := r.end.y
+	g.top(M.walk, x0 + 0.25, z0 + 0.25, x1 - 0.25, z1 - 0.25, CURB, 0.3)
+	var cs := [Color(0.72, 0.71, 0.68), Color(0.52, 0.09, 0.07)]
+	for e in 4:
+		var L := r.size.x if e % 2 == 0 else r.size.y
+		var n := int(L / 2.0); var st := L / n
+		for i in n:
+			var c: Color = cs[i % 2] * rng.randf_range(0.8, 1.0)
+			var a: Vector3; var b: Vector3; var o: Vector3
+			match e:
+				0: a = Vector3(x0 + i * st, 0, z1); b = a + Vector3(st, 0, 0); o = Vector3(0, 0, -0.25)
+				1: a = Vector3(x1, 0, z1 - i * st); b = a - Vector3(0, 0, st); o = Vector3(-0.25, 0, 0)
+				2: a = Vector3(x1 - i * st, 0, z0); b = a - Vector3(st, 0, 0); o = Vector3(0, 0, 0.25)
+				3: a = Vector3(x0, 0, z0 + i * st); b = a + Vector3(0, 0, st); o = Vector3(0.25, 0, 0)
+			var up := Vector3(0, CURB, 0)
+			g.quad(M.paint, a, b, b + up, a + up, Rect2(0, 0, 1, 1), c * 0.8, c)
+			g.quad(M.paint, a + up, b + up, b + up + o, a + up + o, Rect2(0, 0, 1, 1), c)
+
+const TINT_C := [Color(1, 1, 1), Color(0.98, 0.95, 0.88), Color(0.93, 0.95, 0.98), Color(1.0, 0.93, 0.82), Color(0.9, 0.9, 0.88)]
+const TINT_M := [Color(1, 1, 1), Color(1.02, 0.98, 0.94), Color(0.92, 0.95, 1.0), Color(1.05, 0.92, 0.84), Color(0.88, 0.92, 0.88)]
+
+## immeuble : cotes visibles = masque (1 +z, 2 +x, 4 -z, 8 -x)
+func building(g: Geo, cx: float, cz: float, w: float, d: float, vis: int, style := -1, floors := -1) -> void:
+	rects.append(Rect2(cx - w / 2, cz - d / 2, w, d))
+	if style < 0: style = 0 if rng.randf() < 0.62 else 1
+	if floors < 0: floors = rng.randi_range(3, 6)
+	var y0 := CURB
+	var tall := style == 0 and rng.randf() < 0.45
+	var gh := 10.4 if tall else 5.0
+	var fh := 3.4 if style == 0 else 3.05
+	var H := y0 + gh + floors * fh
+	var tint: Color = (TINT_C if style == 0 else TINT_M)[rng.randi() % 5]
+	var seed2 := Vector2(rng.randi() % 97, rng.randi() % 89)
+	var top_floor := rng.randi_range(1, floors - 1)
+	for s in 4:
+		var L := w if s % 2 == 0 else d
+		var n: Vector3 = [Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(-1, 0, 0)][s]
+		var r := Vector3(n.z, 0, -n.x)
+		var o := Vector3(cx, 0, cz) + n * ((d if s % 2 == 0 else w) / 2) - r * L / 2
+		var seen := (vis >> s) & 1
+		var y1 := y0 + gh
+		if not seen:
+			g.quad(M.plaster, o, o + r * L, o + r * L + Vector3.UP * H, o + Vector3.UP * H, Rect2(0, 0, L / 5.0, H / 5.0), tint * 0.6, tint * 0.85)
+			continue
+		var ab := maxi(3, roundi(L / 2.7)) / 5.0
+		var ao := tint * 0.55
+		var yb := Vector3.UP * (y0 - 0.02)
+		var ym := Vector3.UP * (y0 + 1.6)
+		var v0 := 0.0 if tall else 0.525
+		var vm := 1.0 - (1.0 - v0) * 1.6 / gh
+		g.quad(M.arcade, o + yb, o + r * L + yb, o + r * L + ym, o + ym, Rect2(0, vm, ab, 1 - vm), ao, tint, seed2)
+		g.quad(M.arcade, o + ym, o + r * L + ym, o + r * L + Vector3.UP * y1, o + Vector3.UP * y1, Rect2(0, v0, ab, vm - v0), tint, tint, seed2)
+		var bays := maxi(3, roundi(L / 3.1)) if style == 0 else maxi(1, roundi(L / 13.2))
+		var ub := bays / 5.0 if style == 0 else float(bays)
+		var u0 := 0.0
+		if style == 1 and L < 9.0: ub = 0.5; u0 = 0.0
+		g.quad(M.colonial if style == 0 else M.modern, o + Vector3.UP * y1, o + r * L + Vector3.UP * y1, o + r * L + Vector3.UP * H, o + Vector3.UP * H, Rect2(u0, -floors / 3.0, ub, floors / 3.0), tint, tint, seed2)
+		var mid := o + r * L / 2
+		var yaw := atan2(n.x, n.z)
+		var pc := Color(0.86, 0.84, 0.79) * tint
+		# bandeau au-dessus du rez-de-chaussee et corniche
+		g.box(M.plaster, mid + n * 0.2 + Vector3.UP * y1, Vector3(L + 0.4, 0.28, 0.5), pc, 0.3, yaw, true)
+		g.box(M.plaster, mid + n * 0.25 + Vector3.UP * (H + 0.05), Vector3(L + 0.6, 0.35, 0.7), pc, 0.3, yaw, true)
+		g.box(M.plaster, mid - n * 0.12 + Vector3.UP * (H + 0.6), Vector3(L, 0.9, 0.24), pc, 0.3, yaw)
+		if style == 0:
+			for f in [0, top_floor]:
+				var y = y1 + f * fh
+				var dp := 0.95
+				if f > 0: g.box(M.plaster, mid + n * dp / 2 + Vector3.UP * (y + 0.02), Vector3(L - 0.6, 0.2, dp), pc, 0.3, yaw, true)
+				else: g.box(M.plaster, mid + n * dp / 2 + Vector3.UP * (y + 0.06), Vector3(L - 0.6, 0.22, dp), pc, 0.3, yaw, true)
+				_rail(g, o + r * 0.35 + n * (dp - 0.06), r, L - 0.7, y + 0.12, n, dp - 0.06)
+		else:
+			for b in bays:
+				var bw := L / bays
+				for q in [[0.088, 0.327], [0.682, 0.923]]:
+					if L < 9.0 and q[0] > 0.5: continue
+					var k := bw if L >= 9.0 else L / 0.5
+					var a0: float = b * bw + q[0] * k; var a1: float = b * bw + q[1] * k
+					for f in floors:
+						var y := y1 + f * fh
+						var c := o + r * (a0 + a1) / 2
+						g.box(M.plaster, c + n * 0.55 + Vector3.UP * (y + 0.04), Vector3(a1 - a0, 0.2, 1.1), pc, 0.3, yaw, true)
+						_rail(g, o + r * a0 + n * 1.05, r, a1 - a0, y + 0.13, n, 1.05)
+	# toit : citernes, cage d'escalier, paraboles
+	g.top(M.plaster, cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2, H, 0.2, Color(0.62, 0.58, 0.54))
+	g.box(M.plaster, Vector3(cx, H + 1.2, cz), Vector3(3.4, 2.4, 3.0), tint * 0.9, 0.3)
+	for i in rng.randi_range(2, 4):
+		var p := Vector3(cx + rng.randf_range(-0.38, 0.38) * w, H, cz + rng.randf_range(-0.3, 0.3) * d)
+		var c: Color = [Color(0.1, 0.22, 0.5), Color(0.75, 0.75, 0.72), Color(0.5, 0.52, 0.54)][rng.randi() % 3]
+		g.tube(M.paint, p + Vector3(0, 0.5, 0), p + Vector3(0, 1.9, 0), 0.6, 0.6, 8, c)
+
+func _rail(g: Geo, o: Vector3, r: Vector3, L: float, y: float, n: Vector3, dp: float) -> void:
+	var u := Vector3.UP * y; var h := Vector3.UP * 0.98
+	g.quad(M.rail, o + u, o + r * L + u, o + r * L + u + h, o + u + h, Rect2(0, 0, roundf(L / 2.0) if L > 2 else 1.0, 1))
+	for e in [o, o + r * L]:
+		g.quad(M.rail, e + u - n * dp, e + u, e + u + h, e + u - n * dp + h, Rect2(0, 0, dp / 2.0, 1))
+
+func _blocks() -> void:
+	for ix in XS.size() - 1:
+		for iz in ZS.size() - 1:
+			var r := Rect2(XS[ix + 1] + hw(ix + 1), ZS[iz] + 6.5, 0, 0)
+			r.end = Vector2(XS[ix] - hw(ix), ZS[iz + 1] - 6.5)
+			var g := Geo.new()
+			slab(g, r)
+			if ix == 1 and iz == 3: _garden(g, r)
+			else:
+				var b := r.grow(-SW); var dp := 13.0
+				for side in 2:       # rangees nord et sud, pleine largeur
+					var z := b.position.y + dp / 2 if side == 0 else b.end.y - dp / 2
+					var ws := _split(b.size.x, 15.0, 22.0); var x := b.position.x
+					for i in ws.size():
+						var v := 4 if side == 0 else 1
+						if i == 0: v |= 8
+						if i == ws.size() - 1: v |= 2
+						building(g, x + ws[i] / 2, z, ws[i], dp, v, 0 if ix == 0 and i == ws.size() - 1 else -1); x += ws[i]
+				for side in 2:
+					var x := b.position.x + dp / 2 if side == 0 else b.end.x - dp / 2
+					var ws := _split(b.size.y - dp * 2, 14.0, 23.0); var z := b.position.y + dp
+					for w in ws:
+						building(g, x, z + w / 2, dp, w, 8 if side == 0 else 2, 0 if ix == 0 and side == 1 else -1); z += w
+				rects.append(b.grow(-dp + 1))
+				_shop_signs(b)
+			g.node(self)
+
+func _split(L: float, a: float, b: float) -> Array:
+	var n := maxi(1, roundi(L / rng.randf_range(a, b))); var o := []; var s := 0.0
+	for i in n: o.append(rng.randf_range(0.85, 1.15)); s += o[-1]
+	for i in n: o[i] *= L / s
+	return o
+
+const SHOPS := ["مخبزة", "مقهى", "صيدلية", "حلويات", "حلاق", "هواتف", "مواد غذائية", "فواكه", "أقمشة", "مكتبة", "بيتزا", "جزار"]
+func _shop_signs(b: Rect2) -> void:
+	var cols := [Color(0.07, 0.3, 0.16), Color(0.55, 0.1, 0.08), Color(0.08, 0.17, 0.4), Color(0.12, 0.12, 0.13), Color(0.6, 0.36, 0.06)]
+	var g := Geo.new()
+	for s in 4:
+		for k in 2:
+			if rng.randf() < 0.2: continue
+			var t := rng.randf_range(0.14, 0.4) + k * 0.45
+			var n: Vector3 = [Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(-1, 0, 0)][s]
+			var p: Vector3
+			match s:
+				0: p = Vector3(lerpf(b.position.x, b.end.x, t), 0, b.end.y)
+				1: p = Vector3(b.end.x, 0, lerpf(b.position.y, b.end.y, t))
+				2: p = Vector3(lerpf(b.position.x, b.end.x, t), 0, b.position.y)
+				3: p = Vector3(b.position.x, 0, lerpf(b.position.y, b.end.y, t))
+			p.y = 3.35
+			var c: Color = cols[rng.randi() % 5]
+			g.box(M.paint, p + n * 0.13, Vector3(3.2, 0.8, 0.2), c, 1.0, atan2(n.x, n.z), true)
+			if rng.randf() < 0.75:
+				var r := Vector3(n.z, 0, -n.x); var w := 1.75; var ac: Color = [Color(0.36, 0.07, 0.1), Color(0.62, 0.55, 0.47), Color(0.06, 0.1, 0.17), Color(0.05, 0.24, 0.2)][rng.randi() % 4]
+				var q0 := p + Vector3.DOWN * 0.42; var q1 := q0 + n * 1.5 + Vector3.DOWN * 0.62
+				g.quad(M.paint, q1 - r * w, q1 + r * w, q0 + r * w, q0 - r * w, Rect2(0, 0, 1, 1), ac, ac * 1.1); g.quad(M.paint, q1 + r * w - n * 0.01, q1 - r * w - n * 0.01, q0 - r * w, q0 + r * w, Rect2(0, 0, 1, 1), ac * 0.45)
+				g.quad(M.paint, q1 - r * w + Vector3.DOWN * 0.2, q1 + r * w + Vector3.DOWN * 0.2, q1 + r * w, q1 - r * w, Rect2(0, 0, 1, 1), ac * 0.9)
+			var l := Label3D.new(); l.text = SHOPS[rng.randi() % SHOPS.size()]; l.font = load("res://assets/Tajawal-Bold.ttf"); l.font_size = 72; l.pixel_size = 0.0075
+			l.outline_size = 0; l.modulate = Color(0.98, 0.95, 0.85); l.shaded = false; l.double_sided = false
+			l.position = p + n * 0.25; l.rotation.y = atan2(n.x, n.z); l.visibility_range_end = 75.0; l.alpha_cut = Label3D.ALPHA_CUT_DISCARD
+			add_child(l)
+	g.node(self, false, 150.0)
+
+func _garden(g: Geo, r: Rect2) -> void:
+	# place de la Grande Poste, face au sud
+	var c := r.get_center(); var W := 20.0; var H := 21.5; var z := c.y - 8.0; var D := 24.0; var cream := Color(0.97, 0.95, 0.9)
+	var x0 := c.x - W / 2; var x1 := c.x + W / 2; var y0 := 1.5
+	g.quad(M.poste, Vector3(x0, y0, z), Vector3(x1, y0, z), Vector3(x1, y0 + H, z), Vector3(x0, y0 + H, z))
+	for s in [-1.0, 1.0]:
+		var tx0 = c.x + s * (W / 2 + 2.6); var R := 3.4
+		# tour : demi-cylindre texture, couronne et coupole
+		var n := 14
+		for i in n:
+			var a0 := PI * i / n; var a1 := PI * (i + 1) / n
+			var p := Vector3(tx0 - cos(a0) * R, 0, z - 0.4 + sin(a0) * R); var q := Vector3(tx0 - cos(a1) * R, 0, z - 0.4 + sin(a1) * R)
+			g.quad(M.tour, p + Vector3.UP * y0, q + Vector3.UP * y0, q + Vector3.UP * (y0 + H + 1.6), p + Vector3.UP * (y0 + H + 1.6), Rect2(float(i) / n, 0, 1.0 / n, 1), cream)
+		g.tube(M.plaster, Vector3(tx0, y0 + H + 1.6, z - 0.4), Vector3(tx0, y0 + H + 2.2, z - 0.4), R + 0.25, R + 0.25, 20, cream, Vector2(6, 0.3))
+		g.tube(M.plaster, Vector3(tx0, y0 + H + 2.2, z - 0.4), Vector3(tx0, y0 + H + 5.0, z - 0.4), R * 0.82, R * 0.82, 20, cream, Vector2(5, 0.8))
+		for i in 10:
+			var an := TAU * i / 10.0; g.box(M.paint, Vector3(tx0 + cos(an) * R * 0.82, y0 + H + 3.7, z - 0.4 + sin(an) * R * 0.82), Vector3(0.6, 1.3, 0.12), Color(0.08, 0.08, 0.09), 1.0, PI / 2 - an)
+		for i in 7:
+			var t0 := PI / 2 * i / 7.0; var t1 := PI / 2 * (i + 1) / 7.0; var rr := R * 0.86
+			g.tube(M.plaster, Vector3(tx0, y0 + H + 5.0 + sin(t0) * rr * 1.25, z - 0.4), Vector3(tx0, y0 + H + 5.0 + sin(t1) * rr * 1.25, z - 0.4), cos(t0) * rr, cos(t1) * rr, 20, cream, Vector2(4, 0.3), false)
+		# ailes laterales
+		var xe = c.x + s * (W / 2 + 5.6)
+		var p0 := Vector3(xe, y0 - 1.4, z if s > 0 else z - D); var p1 := Vector3(xe, y0 - 1.4, z - D if s > 0 else z)
+		var up := Vector3.UP * (H + 1.0)
+		g.quad(M.colonial, p0, p1, p1 + up, p0 + up, Rect2(0, 0, 1.4, 2.0), cream)
+		g.box(M.paint, Vector3(c.x + s * 9, y0 + H + 0.5, z - 1.5), Vector3(0.2, 1.0, 0.2), cream)
+	var hw2 := W / 2 + 5.6
+	g.quad(M.colonial, Vector3(c.x + hw2, 0.1, z - D), Vector3(c.x - hw2, 0.1, z - D), Vector3(c.x - hw2, H + 1.1, z - D), Vector3(c.x + hw2, H + 1.1, z - D), Rect2(0, 0, 2, 2.0), cream)
+	g.top(M.plaster, c.x - hw2, z - D, c.x + hw2, z - 0.1, H + 1.1, 0.2, cream * 0.8)
+	g.box(M.plaster, Vector3(c.x, 0.8, z - 2), Vector3(hw2 * 2, 1.4, 4.6), cream * 0.9, 0.3)
+	for i in 7: g.box(M.plaster, Vector3(c.x, 0.1 + (1.4 - i * 0.2) / 2, z + 0.4 + i * 0.42), Vector3(W - 1.0 + i * 0.5, 1.4 - i * 0.2, 0.46), cream * 0.88, 0.4)
+	g.tube(M.metal, Vector3(c.x, y0 + H - 0.5, z - 0.6), Vector3(c.x, y0 + H + 6.0, z - 0.6), 0.06, 0.04, 6, Color(0.8, 0.8, 0.8)); _flag(g, Vector3(c.x, y0 + H + 5.9, z - 0.6), Vector3(1, 0, 0.1).normalized(), 2.6, 1.75)
+	rects.append(Rect2(c.x - hw2, z - D, hw2 * 2, D + 3.0))
+	# parterres et bancs
+	for s in [-1.0, 1.0]:
+		for k in 2:
+			var bc := Vector2(c.x + s * (17.0 + k * 13.0), c.y + 17.0); var sz := Vector2(9.0, 12.0)
+			g.box(M.plaster, Vector3(bc.x, 0.32, bc.y), Vector3(sz.x + 0.6, 0.42, sz.y + 0.6), cream * 0.85, 0.3); g.top(M.plaster, bc.x - sz.x / 2, bc.y - sz.y / 2, bc.x + sz.x / 2, bc.y + sz.y / 2, 0.55, 0.4, Color(0.13, 0.2, 0.06))
+			rects.append(Rect2(bc - sz / 2 - Vector2(0.3, 0.3), sz + Vector2(0.6, 0.6)))
+			for i in 8: shrubs.append(Vector3(bc.x + rng.randf_range(-3.6, 3.6), 0.5, bc.y + rng.randf_range(-5, 5)))
+			palms.append(Vector3(bc.x, 0.5, bc.y)); trees.append(Vector3(bc.x + s * 2, 0.5, c.y - 12.0 - k * 8.0) if k == 1 else Vector3(bc.x, 0.5, bc.y - 4.5))
+	for x in [-6.0, 6.0]: g.box(M.paint, Vector3(c.x + x, 0.62, c.y + 20), Vector3(2.2, 0.1, 0.6), Color(0.3, 0.18, 0.09)); g.box(M.paint, Vector3(c.x + x, 0.36, c.y + 20), Vector3(1.8, 0.42, 0.4), Color(0.5, 0.5, 0.48))
+
+func _flag(g: Geo, o: Vector3, d: Vector3, w: float, h: float) -> void:
+	var n := 6; var sd := d.cross(Vector3.UP); var f := func(t: float) -> Vector3: return o + d * w * t + sd * sin(t * 5.0) * 0.12 * w * t + Vector3.DOWN * t * t * h * 0.22
+	for i in n:
+		var a: Vector3 = f.call(i / float(n)); var b: Vector3 = f.call((i + 1) / float(n)); g.quad(M.flag, a - Vector3.UP * h, b - Vector3.UP * h, b, a, Rect2(i / float(n), 0, 1.0 / n, 1))
+
+func _ring() -> void:
+	# cote ouest, nord et sud : la ville continue
+	var g := Geo.new()
+	var xw: float = XS[-1] - 6.5
+	slab(g, Rect2(xw - 24, ZS[0] - 30, 24, 648))
+	var z := ZS[0] - 26.0
+	while z < ZS[-1] + 24.0:
+		var w := rng.randf_range(15, 22); building(g, xw - SW - 6.5, z + w / 2, 13, w, 2); z += w
+	g.node(self)
+	for s in [-1, 1]:
+		g = Geo.new()
+		var zz: float = s * (294.0 + 6.5)
+		var r := Rect2(xw, minf(zz, zz + s * 24.0), -xw + 17.0, 24.0)
+		slab(g, r)
+		var x := xw + 0.0
+		while x < 6.0:
+			var w := minf(rng.randf_range(15, 22), 17.0 - x) if x < -14 else 17.0 - x
+			building(g, x + w / 2, zz + s * (SW + 6.5), w, 13, 4 if s > 0 else 1); x += w
+		g.node(self)
+
+func _coast() -> void:
+	var g := Geo.new(); var x0 := 8.0; var x1 := 17.0; var L := 602.0
+	slab(g, Rect2(x0, -L / 2, x1 - x0, L))
+	var stone := Color(0.93, 0.9, 0.84)
+	g.quad(M.plaster, Vector3(x1, -8, L / 2 + 30), Vector3(x1, -8, -L / 2 - 30), Vector3(x1, CURB, -L / 2 - 30), Vector3(x1, CURB, L / 2 + 30), Rect2(0, 0, 130, 1.6), stone * 0.6, stone * 0.9)
+	g.box(M.plaster, Vector3(x1 - 0.25, CURB + 0.12, 0), Vector3(0.5, 0.24, L), stone, 0.3)
+	g.box(M.plaster, Vector3(x1 - 0.25, CURB + 1.02, 0), Vector3(0.46, 0.16, L), stone, 0.3, 0.0, true)
+	g.node(self)
+	var z := -L / 2
+	while z < L / 2:
+		var bal := Geo.new(); var ze := z + 86.0
+		while z < ze - 0.01 and z < L / 2:
+			bal.tube(M.plaster, Vector3(x1 - 0.25, CURB + 0.24, z), Vector3(x1 - 0.25, CURB + 0.6, z), 0.07, 0.11, 5, stone, Vector2(1, 1), false)
+			bal.tube(M.plaster, Vector3(x1 - 0.25, CURB + 0.6, z), Vector3(x1 - 0.25, CURB + 0.95, z), 0.11, 0.06, 5, stone, Vector2(1, 1), false)
+			if absf(fposmod(z + 0.2, 8.0)) < 0.4: bal.box(M.plaster, Vector3(x1 - 0.25, CURB + 0.6, z), Vector3(0.6, 1.2, 0.6), stone, 0.4)
+			z += 0.4
+		var bn := bal.node(self, true, 120.0); 
+	rects.append(Rect2(x1 - 0.5, -400, 30, 800))
+	var sea := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(3000, 5000); sea.mesh = pm; sea.position = Vector3(1500, -6.0, 0)
+	sea.material_override = shm("sea", {nrm = tx("water_n")}); sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(sea); M.sea = sea.material_override
+	# jetee, phare, bateaux, bacs
+	g = Geo.new()
+	g.box(M.plaster, Vector3(170, -4.8, -40), Vector3(9, 4.4, 330), Color(0.62, 0.58, 0.52), 0.3)
+	for i in 120: g.box(M.plaster, Vector3(176 + rng.randf() * 4, -5.6 + rng.randf(), -200 + i * 2.7), Vector3(2.6, 2.0, 2.4), Color(0.5, 0.47, 0.43), 0.3, rng.randf() * 3)
+	var lp := Vector3(170, -2.6, -192)
+	g.tube(M.plaster, lp, lp + Vector3(0, 15, 0), 2.4, 1.7, 14, Color(1, 1, 1), Vector2(3, 4)); g.tube(M.paint, lp + Vector3(0, 15, 0), lp + Vector3(0, 15.6, 0), 2.5, 2.5, 14, Color(0.6, 0.1, 0.08))
+	g.tube(M.lamp, lp + Vector3(0, 15.6, 0), lp + Vector3(0, 17.4, 0), 1.2, 1.2, 10, Color(0.9, 0.9, 0.8)); g.tube(M.paint, lp + Vector3(0, 17.4, 0), lp + Vector3(0, 19, 0), 1.6, 0.1, 10, Color(0.6, 0.1, 0.08))
+	for i in 14:
+		var p := Vector3(rng.randf_range(34, 145), -5.9, rng.randf_range(-190, 230)); var yw := rng.randf() * TAU
+		var hull: Color = [Color(0.1, 0.25, 0.5), Color(0.85, 0.85, 0.82), Color(0.1, 0.4, 0.35), Color(0.6, 0.12, 0.1)][i % 4]
+		g.box(M.paint, p + Vector3(0, 0.5, 0), Vector3(2.6, 1.3, 7.5), hull, 1.0, yw); g.box(M.paint, p + Vector3(0, 1.2, 0), Vector3(2.8, 0.16, 7.8), Color(0.9, 0.88, 0.8), 1.0, yw)
+		g.box(M.paint, p + Basis(Vector3.UP, yw) * Vector3(0, 2.1, 1.2), Vector3(1.7, 1.7, 2.2), Color(0.9, 0.9, 0.88), 1.0, yw); g.tube(M.paint, p + Vector3(0, 1, 0), p + Vector3(0, 6.5, 0), 0.07, 0.04, 5, Color(0.3, 0.25, 0.2))
+	for q in [Vector3(620, -6, -260), Vector3(760, -6, 180)]:
+		g.box(M.paint, q + Vector3(0, 6, 0), Vector3(20, 12, 120), Color(0.14, 0.18, 0.26)); g.box(M.paint, q + Vector3(0, 20, 42), Vector3(18, 16, 14), Color(0.85, 0.85, 0.83))
+		for k in 5: g.box(M.paint, q + Vector3(0, 16, -44 + k * 16), Vector3(17, 8, 14), [Color(0.55, 0.2, 0.1), Color(0.12, 0.3, 0.5), Color(0.6, 0.45, 0.1)][k % 3])
+	g.node(self)
+
+func hill(x: float, z: float) -> float:
+	var dx := maxf(0.0, -285.0 - x); var dz := maxf(0.0, absf(z) - 330.0)
+	var d := sqrt(dx * dx + dz * dz)
+	if d <= 0.0: return -3.0
+	var coast := smoothstep(45.0, -160.0, x)
+	var h := (95.0 * smoothstep(0.0, 420.0, d) + 50.0 * smoothstep(300.0, 900.0, d))
+	h *= 0.8 + 0.3 * sin(x * 0.011 + 1.3) * cos(z * 0.009) + 0.08 * sin(z * 0.031 + x * 0.02)
+	return h * coast + 1.0 - (1.0 - coast) * 9.0
+
+func _hills() -> void:
+	var g := Geo.new(); var st := 25.0
+	var x := -1000.0
+	while x < 60.0:
+		var z := -1100.0
+		while z < 1100.0:
+			var a := hill(x, z); var b := hill(x + st, z); var c := hill(x, z + st); var e := hill(x + st, z + st)
+			if maxf(maxf(a, b), maxf(c, e)) > -2.5:
+				var gr := Color(0.24, 0.29, 0.14).lerp(Color(0.44, 0.37, 0.24), 0.5 + 0.5 * sin(x * 0.03) * cos(z * 0.041))
+				g.quad(M.plaster, Vector3(x, c, z + st), Vector3(x + st, e, z + st), Vector3(x + st, b, z), Vector3(x, a, z), Rect2(0, 0, 3, 3), gr)
+			z += st
+		x += st
+	g.node(self, false)
+	# maisons blanches en amphitheatre
+	var hg := Geo.new()
+	for s in 4:
+		var n: Vector3 = [Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(-1, 0, 0)][s]; var r := Vector3(n.z, 0, -n.x)
+		var o := n * 0.5 - r * 0.5
+		hg.quad(M.colonial, o, o + r, o + r + Vector3.UP, o + Vector3.UP, Rect2(0, 0, 1, 1))
+	hg.quad(M.plaster, Vector3(-0.5, 1, 0.5), Vector3(0.5, 1, 0.5), Vector3(0.5, 1, -0.5), Vector3(-0.5, 1, -0.5), Rect2(0, 0, 1, 1), Color(0.7, 0.66, 0.6))
+	var tr := []
+	for i in 9000:
+		if tr.size() >= 1500: break
+		var p := Vector2(rng.randf_range(-820, 20), rng.randf_range(-900, 900)); var h := hill(p.x, p.y)
+		if h < 2.0 or h > 118.0 or rng.randf() < h / 190.0: continue
+		if p.distance_to(Vector2(-600, -150)) < 190: continue
+		var w := rng.randf_range(12, 22)
+		tr.append(Transform3D(Basis(Vector3.UP, roundf(rng.randf() * 4) * PI / 2 + rng.randf_range(-0.2, 0.2)).scaled(Vector3(w, rng.randf_range(9, 20), w)), Vector3(p.x, h - 3.0, p.y)))
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = hg.mesh(); mm.instance_count = tr.size()
+	for i in tr.size(): mm.set_instance_transform(i, tr[i]); mm.set_instance_color(i, TINT_C[i % 5] * rng.randf_range(0.8, 1.0))
+	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)
+	# monument aux trois palmes, sur la crete
+	var mg := Geo.new(); var base := Vector3(-600, hill(-600, -150) - 3, -150)
+	for k in 3:
+		var an := TAU * k / 3.0 + 0.5; var dr := Vector3(cos(an), 0, sin(an)); var sd := Vector3(-dr.z, 0, dr.x)
+		var prev := []
+		for i in 15:
+			var t := i / 14.0
+			var rad := lerpf(24.0, 5.5, smoothstep(0.0, 0.62, t)) + 9.0 * smoothstep(0.62, 1.0, t)
+			var wd := lerpf(11.0, 5.0, smoothstep(0.0, 0.6, t)) * (1.0 - 0.75 * smoothstep(0.82, 1.0, t)); var th := lerpf(3.6, 1.6, t)
+			var c := base + dr * rad + Vector3.UP * t * 92.0
+			var q := [c - sd * wd + dr * th * 0.2, c + dr * th, c + sd * wd + dr * th * 0.2, c - dr * th]
+			if i > 0:
+				for e in 4: mg.quad(M.plaster, prev[(e + 1) % 4], prev[e], q[e], q[(e + 1) % 4], Rect2(0, 0, 1, 1), Color(0.86, 0.84, 0.8))
+			prev = q
+	mg.tube(M.plaster, base + Vector3.UP * 38, base + Vector3.UP * 50, 6, 6, 12, Color(0.8, 0.78, 0.74))
+	mg.tube(M.paint, base + Vector3.UP * 50, base + Vector3.UP * 104, 1.0, 0.25, 6, Color(0.3, 0.28, 0.26))
+	mg.box(M.plaster, base + Vector3.UP * 0.5, Vector3(76, 7, 76), Color(0.8, 0.77, 0.7), 0.1)
+	mg.node(self, false)
+	# pins et cypres
+	var fg := Geo.new()
+	for i in 5:
+		var yw := i * 1.257; var d := Vector3(cos(yw), 0, sin(yw)); var o := Vector3(0, 5.0 + (i % 2) * 1.2, 0) + d.cross(Vector3.UP) * 1.2
+		_card(fg, o, d * 4.4, Vector3.UP * 3.0, Color(0.5, 0.62, 0.42))
+	_card(fg, Vector3(0, 6.6, 0), Vector3(4.2, 0, 0), Vector3(0, 0, 4.2), Color(0.6, 0.72, 0.48))
+	fg.tube(M.paint, Vector3.ZERO, Vector3(0, 4.5, 0), 0.35, 0.25, 5, Color(0.2, 0.14, 0.1), Vector2.ONE, false)
+	tr = []
+	for i in 9000:
+		if tr.size() >= 1500: break
+		var near_m := i % 3 > 0; var p := Vector2(-600, -150) + Vector2.from_angle(rng.randf() * TAU) * (48.0 + 190.0 * sqrt(rng.randf())) if near_m else Vector2(rng.randf_range(-900, 10), rng.randf_range(-900, 900))
+		var h := hill(p.x, p.y); if h < 6.0: continue
+		var sc := rng.randf_range(0.9, 1.7); tr.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc * rng.randf_range(0.9, 1.35), sc)), Vector3(p.x, h - 0.6, p.y)))
+	var tm := MultiMesh.new(); tm.transform_format = MultiMesh.TRANSFORM_3D; tm.mesh = fg.mesh(); tm.instance_count = tr.size()
+	for i in tr.size(): tm.set_instance_transform(i, tr[i])
+	var ti := MultiMeshInstance3D.new(); ti.multimesh = tm; ti.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(ti)
+
+var palms: Array = []
+var trees: Array = []
+var shrubs: Array = []
+
+func _card(g: Geo, c: Vector3, u: Vector3, v: Vector3, col: Color, center := Vector3.INF) -> void:
+	g.quad(M.leaves, c - u - v, c + u - v, c + u + v, c - u + v, Rect2(0, 0, 1, 1), col * 0.72, col)
+	var s = g.s[M.leaves]; var k: int = s.n.size() - 4; var o := center if center != Vector3.INF else c - Vector3.UP * 2.0
+	for i in 4: s.n[k + i] = (s.v[k + i] - o).normalized()
+
+func _ficus() -> void:
+	# ficus taille des trottoirs d'Alger, tronc blanchi a la chaux
+	for bi in blocks.size():
+		var r := blocks[bi]; if r.size.x < 10.0 or r.size.x > 100.0 or r.size.y > 200.0: continue
+		for e in 4:
+			if e == 1 and r.end.x > -9.0: continue        # cote mer : palmiers
+			var L := r.size.x if e % 2 == 0 else r.size.y; var u := 13.0
+			while u < L - 11.0:
+				var p: Vector3
+				match e:
+					0: p = Vector3(r.position.x + u, CURB, r.end.y - 1.0)
+					1: p = Vector3(r.end.x - 1.0, CURB, r.position.y + u)
+					2: p = Vector3(r.position.x + u, CURB, r.position.y + 1.0)
+					3: p = Vector3(r.position.x + 1.0, CURB, r.position.y + u)
+				if rng.randf() < 0.86 and not near_place(p, 4.0): trees.append(p)
+				u += 9.3
+	var g := Geo.new(); var lod := Geo.new(); var c := Vector3(0, 4.3, 0)
+	g.tube(M.plaster, Vector3(0, -0.1, 0), Vector3(0.02, 1.25, 0), 0.19, 0.145, 8, Color(0.95, 0.94, 0.9), Vector2(1, 1), false); g.tube(M.bark, Vector3(0.02, 1.25, 0), Vector3(0.05, 2.3, 0.03), 0.145, 0.13, 8, Color(0.62, 0.56, 0.5), Vector2(1, 0.5), false)
+	for i in 4:
+		var a := i * 1.7; g.tube(M.bark, Vector3(0.05, 2.25, 0.03), Vector3(cos(a) * 1.1, 3.9 + 0.3 * (i % 2), sin(a) * 1.1), 0.085, 0.04, 5, Color(0.55, 0.5, 0.45), Vector2(1, 0.5), false)
+	var q := RandomNumberGenerator.new(); q.seed = 4
+	for i in 26:
+		var a := i * 2.39996; var h := 1.0 - 2.0 * (i + 0.5) / 26.0; var rr := sqrt(1.0 - h * h); var d := Vector3(cos(a) * rr, h, sin(a) * rr)
+		var pos := c + d * Vector3(1.45, 0.72, 1.45); var x := d.cross(Vector3(q.randf_range(-1, 1), 1, q.randf_range(-1, 1))).normalized(); var y := x.cross(d).normalized().lerp(d, 0.35).normalized(); var sz := q.randf_range(0.75, 1.0)
+		_card(g, pos, x * sz, y * sz, Color(0.92, 1.0, 0.78) * q.randf_range(0.8, 1.15), c - Vector3.UP * 0.6)
+	lod.tube(M.plaster, Vector3(0, -0.1, 0), Vector3(0, 1.25, 0), 0.19, 0.145, 5, Color(0.95, 0.94, 0.9), Vector2(1, 1), false); lod.tube(M.bark, Vector3(0, 1.25, 0), Vector3(0, 3.6, 0), 0.145, 0.1, 5, Color(0.6, 0.55, 0.5), Vector2(1, 1), false)
+	for i in 4: var a := i * PI / 4; _card(lod, c + Vector3(0, 0.1, 0), Vector3(cos(a), 0, sin(a)) * 2.15, Vector3.UP * 1.5, Color(0.85, 0.95, 0.72), c - Vector3.UP)
+	_card(lod, c + Vector3(0, 0.5, 0), Vector3(2, 0, 0), Vector3(0, 0, -2), Color(0.95, 1.05, 0.8), c - Vector3.UP * 2)
+	var tr := []
+	for p in trees:
+		var sc := rng.randf_range(0.86, 1.18); tr.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc * rng.randf_range(0.95, 1.12), sc)), p)); circles.append(Vector3(p.x, p.z, 0.25))
+	_mm(g.mesh(), tr, true, 62.0, 0.0, 42.0); _mm(lod.mesh(), tr, true, 300.0, 62.0, 42.0)
+	var sg := Geo.new()
+	for i in 5: var a := i * PI / 5; _card(sg, Vector3(0, 0.5, 0), Vector3(cos(a), 0, sin(a)) * 0.9, Vector3.UP * 0.62, Color(0.9, 1.0, 0.75) if i % 2 else Color(1.5, 0.62, 1.1), Vector3(0, -0.5, 0))
+	tr = []; for p in shrubs: tr.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.3)), p))
+	_mm(sg.mesh(), tr, false, 120.0)
+
+func _bollards() -> void:
+	var g := Geo.new(); var k := Color(0.035, 0.037, 0.04)
+	g.tube(M.metal, Vector3(0, 0, 0), Vector3(0, 0.1, 0), 0.09, 0.085, 6, k); g.tube(M.metal, Vector3(0, 0.1, 0), Vector3(0, 0.82, 0), 0.055, 0.05, 6, k); g.tube(M.metal, Vector3(0, 0.82, 0), Vector3(0, 0.88, 0), 0.075, 0.075, 6, k); g.tube(M.metal, Vector3(0, 0.88, 0), Vector3(0, 1.0, 0), 0.06, 0.02, 6, k)
+	var tr := []
+	for r in blocks:
+		if r.size.x < 10.0 or r.size.x > 100.0 or r.size.y > 200.0: continue
+		for cx in [0, 1]:
+			for cz in [0, 1]:
+				var c := Vector2(r.end.x if cx else r.position.x, r.end.y if cz else r.position.y); var s := Vector2(-1.0 if cx else 1.0, -1.0 if cz else 1.0)
+				for i in 5: for v in [Vector2(3.8 + i * 1.7, 0.5), Vector2(0.5, 3.8 + i * 1.7)]: var p: Vector2 = c + v * s; tr.append(Transform3D(Basis.IDENTITY, Vector3(p.x, CURB, p.y))); circles.append(Vector3(p.x, p.y, 0.08))
+	_mm(g.mesh(), tr, false, 70.0, 0.0, 42.0)
+
+func _furniture() -> void:
+	_ficus(); _bollards()
+	# palmiers
+	var z := -282.0
+	while z < 290.0:
+		for x in [10.2, -11.0]:
+			var ok := true
+			for q in ZS: if absf(q - z) < 11.0 and x < 0: ok = false
+			if ok and not near_place(Vector3(x, 0, z), 6.0): palms.append(Vector3(x, CURB, z))
+		z += 14.0
+	var g := Geo.new(); var pr := Vector3.ZERO
+	for i in 9:
+		var t := (i + 1) / 9.0; var p := Vector3(sin(t * 1.5) * 0.35, t * 7.2, 0)
+		g.tube(M.bark, pr, p, lerpf(0.34, 0.24, (i) / 9.0) + (0.1 if i == 0 else 0.0), lerpf(0.34, 0.24, t), 9, Color(0.85, 0.82, 0.78), Vector2(1, 0.8), false); pr = p
+	g.tube(M.bark, pr, pr + Vector3(0, 0.7, 0), 0.24, 0.4, 9, Color(0.7, 0.66, 0.5), Vector2(1, 0.8))
+	pr.y += 0.5
+	for i in 24:
+		var an := i * 2.39996; var ring := i / 24.0
+		var up := lerpf(1.25, -0.45, ring); var ln := lerpf(2.6, 3.5, sin(ring * PI)); var d := Vector3(cos(an), 0, sin(an)); var sd := Vector3(-d.z, 0, d.x)
+		var a := pr; var ang := up; var seg := 5; var cc := Color(0.8, 0.9, 0.62).lerp(Color(0.95, 0.86, 0.55), ring * ring)
+		for k in seg:
+			var b := a + (d * cos(ang) + Vector3.UP * sin(ang)) * ln / seg
+			var wd := sd * 0.52
+			g.quad(M.leaf, a - wd, a + wd, b + wd, b - wd)      # UV reecrites ci-dessous
+			var s = g.s[M.leaf]; var q: int = s.u.size() - 4; var u0 := k / float(seg); var u1 := (k + 1) / float(seg)
+			s.u[q] = Vector2(u0, 1); s.u[q + 1] = Vector2(u0, 0); s.u[q + 2] = Vector2(u1, 0); s.u[q + 3] = Vector2(u1, 1)
+			for e in 4: s.n[q + e] = (Vector3.UP * 0.8 + d * 0.5).normalized(); s.c[q + e] = cc
+			a = b; ang -= lerpf(0.28, 0.42, ring)
+	var tr := []
+	for p in palms:
+		tr.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.85, 1.2)), p)); circles.append(Vector3(p.x, p.z, 0.4))
+	_mm(g.mesh(), tr, true, 300.0)
+	# lampadaires
+	var lg := Geo.new(); var iron := Color(0.03, 0.034, 0.036); var gold := Color(0.42, 0.27, 0.07)
+	lg.tube(M.metal, Vector3.ZERO, Vector3(0, 0.22, 0), 0.2, 0.17, 7, iron); lg.tube(M.metal, Vector3(0, 0.22, 0), Vector3(0, 0.95, 0), 0.115, 0.095, 7, iron); lg.tube(M.metal, Vector3(0, 0.95, 0), Vector3(0, 1.03, 0), 0.13, 0.13, 7, gold); lg.tube(M.metal, Vector3(0, 1.03, 0), Vector3(0, 5.6, 0), 0.07, 0.045, 6, iron)
+	for y in [2.4, 4.9]: lg.tube(M.metal, Vector3(0, y, 0), Vector3(0, y + 0.09, 0), 0.08, 0.08, 6, gold)
+	var pv := Vector3(0, 5.55, 0)
+	for i in 6:
+		var an := PI * (1.0 - (i + 1) / 6.0); var p := Vector3(0, 5.55 + sin(an) * 0.72, 0.72 + cos(an) * 0.72); lg.tube(M.metal, pv, p, 0.034, 0.03, 4, iron, Vector2.ONE, false); pv = p
+	for i in 6:
+		var an := PI * 1.75 * i / 6.0; var a2 := PI * 1.75 * (i + 1) / 6.0; var f := func(q: float) -> Vector3: return Vector3(0, 5.78 + sin(q) * (0.3 - q * 0.035), 0.55 - cos(q) * (0.3 - q * 0.035))
+		lg.tube(M.metal, f.call(an), f.call(a2), 0.016, 0.016, 3, iron, Vector2.ONE, false)
+	lg.tube(M.metal, Vector3(0, 5.55, 1.44), Vector3(0, 5.42, 1.44), 0.03, 0.09, 6, iron, Vector2.ONE, false); lg.tube(M.metal, Vector3(0, 5.42, 1.44), Vector3(0, 5.3, 1.44), 0.09, 0.24, 8, iron, Vector2.ONE, false)
+	lg.tube(M.lamp, Vector3(0, 5.3, 1.44), Vector3(0, 5.02, 1.44), 0.17, 0.11, 8, Color(0.9, 0.87, 0.78))
+	tr = []
+	for r in blocks:
+		if r.size.x < 10.0 or r.size.y > 200.0: continue
+		for e in 4:
+			for t in [0.2, 0.55, 0.88]:
+				var p: Vector3; var yw: float
+				match e:
+					0: p = Vector3(lerpf(r.position.x, r.end.x, t), CURB, r.end.y - 0.6); yw = 0.0
+					1: p = Vector3(r.end.x - 0.6, CURB, lerpf(r.position.y, r.end.y, t)); yw = PI / 2
+					2: p = Vector3(lerpf(r.position.x, r.end.x, t), CURB, r.position.y + 0.6); yw = PI
+					3: p = Vector3(r.position.x + 0.6, CURB, lerpf(r.position.y, r.end.y, t)); yw = -PI / 2
+				tr.append(Transform3D(Basis(Vector3.UP, yw), p))
+	z = -275.0
+	while z < 290.0: tr.append(Transform3D(Basis(Vector3.UP, -PI / 2), Vector3(8.7, CURB, z))); z += 26.0
+	for t in tr: circles.append(Vector3(t.origin.x, t.origin.z, 0.2))
+	_mm(lg.mesh(), tr, true, 160.0, 0.0, 42.0)
+	var dg := Geo.new(); dg.tube(M.metal, Vector3(0, 4.35, 0), Vector3(-0.75, 4.75, 0), 0.015, 0.012, 4, iron); _flag(dg, Vector3(-0.72, 4.72, 0), Vector3(-0.35, -0.94, 0).normalized(), 1.35, 0.0001)
+	var fl := []; for i in tr.size(): if i % 3 == 0: fl.append(tr[i])
+	var ds = dg.s[M.flag]; ds.v.clear(); ds.n.clear(); ds.t.clear(); ds.u.clear(); ds.w.clear(); ds.c.clear(); ds.i.clear()
+	for sgn in 1:      # drapeau pendant le long du mat
+		for i in 5:
+			var y := func(t: float, w: float) -> Vector3: return Vector3(-0.08 - w * (0.78 - 0.25 * t), 4.75 - t * 1.25 + w * 0.02 - (1.0 - w) * 0.42, sin(t * 4.0 + w * 2.0) * 0.07)
+			dg.quad(M.flag, y.call((i + 1) / 5.0, 0.0), y.call((i + 1) / 5.0, 1.0), y.call(i / 5.0, 1.0), y.call(i / 5.0, 0.0), Rect2(0, 0, 1, 1))
+			var k2: int = ds.u.size() - 4; ds.u[k2] = Vector2((i + 1) / 5.0, 1); ds.u[k2 + 1] = Vector2((i + 1) / 5.0, 0); ds.u[k2 + 2] = Vector2(i / 5.0, 0); ds.u[k2 + 3] = Vector2(i / 5.0, 1)
+	_mm(dg.mesh(), fl, true, 130.0)
+	var pg := Geo.new(); pg.top(M.pool, -7.5, -5.5, 7.5, 9.5, 0.0); 
+	var ps = pg.s[M.pool]; ps.u = PackedVector2Array([Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)])
+	var tr2 := []
+	for t in tr: tr2.append(t.translated(Vector3(0, 0.035, 0)))
+	night_nodes.append(_mm(pg.mesh(), tr2, false, 200.0))
+
+func _mm(m: Mesh, tr: Array, shadow: bool, far: float, begin := 0.0, Z := 84.0) -> Node3D:
+	# decoupe en zones pour que l'elimination hors-champ serve a quelque chose
+	var zones := {}; var root := Node3D.new(); add_child(root)
+	for t in tr:
+		var k := Vector2i(floori(t.origin.x / Z), floori(t.origin.z / Z))
+		if not zones.has(k): zones[k] = []
+		zones[k].append(t)
+	for k in zones:
+		var c := Vector3((k.x + 0.5) * Z, 0, (k.y + 0.5) * Z)
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = m; mm.instance_count = zones[k].size()
+		for i in zones[k].size(): mm.set_instance_transform(i, zones[k][i].translated(-c))
+		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.position = c; mi.visibility_range_end = far; mi.visibility_range_begin = begin
+		if not shadow or begin > 0.0: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+	return root
+
+## phase des feux : 0 vert, 1 orange, 2 rouge ; axe 0 = nord-sud, 1 = est-ouest
+static func phase(ix: int, iz: int, axis: int, t: float) -> int:
+	var c := fposmod(t + (8.0 if (ix + iz) % 2 else 0.0), 16.0)
+	if axis == 1: c = fposmod(c + 8.0, 16.0)
+	return 0 if c < 6.0 else (1 if c < 7.4 else 2)
+
+func _signals() -> void:
+	var g := Geo.new(); var dk := Color(0.07, 0.07, 0.07); var lamps := []
+	for ix in XS.size():
+		for iz in ZS.size():
+			for d in 4:       # sens d'arrivee : 0 vers -z, 1 vers +z, 2 vers -x, 3 vers +x
+				var f: Vector3 = [Vector3(0, 0, -1), Vector3(0, 0, 1), Vector3(-1, 0, 0), Vector3(1, 0, 0)][d]
+				if (d == 0 and iz == ZS.size() - 1) or (d == 1 and iz == 0) or (d == 2 and ix == 0) or (d == 3 and ix == XS.size() - 1): continue
+				var r := f.cross(Vector3.UP)
+				var across := hw(ix) if d < 2 else 6.5; var back := (6.5 if d < 2 else hw(ix))
+				var p := Vector3(XS[ix], CURB, ZS[iz]) - f * (back + 0.8) + r * (across + 0.7)
+				g.tube(M.paint, p, p + Vector3.UP * 3.0, 0.06, 0.06, 6, dk); g.box(M.paint, p + Vector3.UP * 3.35, Vector3(0.34, 0.95, 0.26), dk, 1.0, atan2(f.x, f.z), true)
+				circles.append(Vector3(p.x, p.z, 0.2))
+				for k in 3:
+					sig.append([ix, iz, 0 if d < 2 else 1, k]); lamps.append(Transform3D(Basis(Vector3.UP, atan2(-f.x, -f.z)), p + Vector3.UP * (3.05 + 0.3 * k) - f * 0.135))
+	g.node(self, false, 180.0)
+	var qm := QuadMesh.new(); qm.size = Vector2(0.24, 0.24)
+	var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.vertex_color_use_as_albedo = true; m.albedo_texture = tx("glow"); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR; m.alpha_scissor_threshold = 0.05; qm.material = m
+	lights_mm = MultiMesh.new(); lights_mm.transform_format = MultiMesh.TRANSFORM_3D; lights_mm.use_colors = true; lights_mm.mesh = qm; lights_mm.instance_count = lamps.size()
+	for i in lamps.size(): lights_mm.set_instance_transform(i, lamps[i])
+	var mi := MultiMeshInstance3D.new(); mi.multimesh = lights_mm; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)
+
+var _sigt := 0.0
+func update_signals(t: float) -> void:
+	if t - _sigt < 0.25 and t > 0.3: return
+	_sigt = t
+	for i in sig.size():
+		var s = sig[i]; var ph := phase(s[0], s[1], s[2], t); var on: bool = s[3] == ph
+		var c: Color = [Color(0.1, 1.0, 0.35), Color(1.0, 0.62, 0.05), Color(1.0, 0.08, 0.05)][s[3]]
+		lights_mm.set_instance_color(i, c * 1.6 if on else c * 0.12)
+
+func _parked() -> void:
+	for ix in XS.size():
+		for iz in ZS.size() - 1:
+			var z: float = ZS[iz] + 21.0
+			while z < ZS[iz + 1] - 20.0:
+				for s in [-1, 1]:
+					var p := Vector3(XS[ix] + s * (hw(ix) - 1.2), 0, z)
+					if rng.randf() < 0.42 and not near_place(p, 9.0): _park(p, 0.0 if s > 0 else PI)
+				z += 5.6
+	for iz in ZS.size():
+		for ix in XS.size() - 1:
+			var x: float = XS[ix + 1] + 21.0
+			while x < XS[ix] - 21.0:
+				for s in [-1, 1]:
+					var p := Vector3(x, 0, ZS[iz] + s * 5.3)
+					if rng.randf() < 0.42 and not near_place(p, 9.0): _park(p, -PI / 2 if s > 0 else PI / 2)
+				x += 5.6
+
+func _park(p: Vector3, yaw: float) -> void:
+	yaw += rng.randf_range(-0.03, 0.03)
+	parked.append(Transform3D(Basis(Vector3.UP, yaw), p))
+	var a := absf(cos(yaw)) > 0.7; var w := 1.7 if a else 3.8; var d := 3.8 if a else 1.7
+	rects.append(Rect2(p.x - w / 2, p.z - d / 2, w, d))
+
+func set_time(night: float, wet: float) -> void:
+	RenderingServer.global_shader_parameter_set("night", night); RenderingServer.global_shader_parameter_set("wet", wet)
+	M.lamp.emission_energy_multiplier = night * 3.0
+	M.pool.albedo_color = Color(2.1, 1.25, 0.5, 0.8 * night)
+	for n in night_nodes: n.visible = night > 0.05
+	for k in ["plaster", "paint", "mark", "poste", "tour"]: M[k].roughness = lerpf(0.88, 0.45, wet)
+	M.sea.set_shader_parameter("deep", Color(0.02, 0.13, 0.2).lerp(Color(0.004, 0.012, 0.03), night).lerp(Color(0.07, 0.11, 0.13), wet * (1.0 - night)))
+
+const CELL := 14.0
+var grid := {}
+func _index() -> void:
+	for k in 2:
+		var src = rects if k == 0 else circles
+		for o in src:
+			var r: Rect2 = o if k == 0 else Rect2(o.x - o.z, o.y - o.z, o.z * 2, o.z * 2)
+			r = r.grow(0.8); if r.size.x > 700.0 or r.size.y > 900.0: continue
+			for x in range(floori(r.position.x / CELL), floori(r.end.x / CELL) + 1):
+				for z in range(floori(r.position.y / CELL), floori(r.end.y / CELL) + 1):
+					var q := Vector2i(x, z)
+					if not grid.has(q): grid[q] = [[], []]
+					grid[q][k].append(o)
+func near(p: Vector2, k: int) -> Array:
+	var q := Vector2i(floori(p.x / CELL), floori(p.y / CELL)); return grid[q][k] if grid.has(q) else []
+
+func ground_y(p: Vector3) -> float:
+	for r in blocks: if r.has_point(Vector2(p.x, p.z)): return CURB
+	return 0.0
