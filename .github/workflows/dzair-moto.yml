@@ -1,4 +1,4 @@
-# Dzair Moto (Godot 4.3) : compile l'APK quand le dossier jeu-moto change sur la branche jeu-moto.
+# Dzair Moto (Godot 4.7) : version Windows haute qualite, site de test et APK, quand jeu-moto change sur la branche jeu-moto.
 name: Dzair Moto (Godot)
 
 on:
@@ -16,29 +16,54 @@ concurrency:
   group: dzair-moto-build
   cancel-in-progress: true
 
+env:
+  GODOT: 4.7.2
+
 jobs:
   build:
     runs-on: ubuntu-latest
-    container: barichello/godot-ci:4.3
     defaults:
       run:
         working-directory: jeu-moto
     steps:
       - uses: actions/checkout@v4
 
-      - name: Préparation (modèles d'export et clé de signature)
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Godot et modèles d'export (cache)
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/godot47
+          key: godot-${{ env.GODOT }}-win-web-android
+
+      - name: Téléchargement de Godot
+        if: steps.cache.outputs.cache-hit != 'true'
         run: |
-          mkdir -p ~/.local/share/godot/export_templates ~/.config /tmp/logs
-          [ -d ~/.config/godot ] || cp -r /root/.config/godot ~/.config/godot || true
-          [ -d ~/.local/share/godot/export_templates/4.3.stable ] || cp -r /root/.local/share/godot/export_templates/4.3.stable ~/.local/share/godot/export_templates/ || true
-          ls ~/.local/share/godot/export_templates/
+          mkdir -p ~/godot47 && cd ~/godot47
+          B=https://github.com/godotengine/godot/releases/download/$GODOT-stable
+          curl -sSfL -o g.zip $B/Godot_v$GODOT-stable_linux.x86_64.zip && unzip -q g.zip && rm g.zip && mv Godot_v$GODOT-stable_linux.x86_64 godot
+          curl -sSfL -o t.tpz $B/Godot_v$GODOT-stable_export_templates.tpz
+          unzip -q -j t.tpz templates/version.txt templates/android_debug.apk templates/android_release.apk templates/icudt_godot.dat templates/web_nothreads_release.zip templates/web_nothreads_debug.zip templates/windows_release_x86_64.exe templates/windows_release_x86_64_console.exe templates/windows_debug_x86_64.exe templates/windows_debug_x86_64_console.exe -d templates || true
+          rm t.tpz; ls -la templates
+
+      - name: Préparation
+        run: |
+          mkdir -p ~/.local/share/godot/export_templates /tmp/logs ~/.config/godot
+          ln -sfn ~/godot47/templates ~/.local/share/godot/export_templates/$GODOT.stable
+          sudo ln -sf ~/godot47/godot /usr/local/bin/godot
           keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android -keystore /tmp/debug.keystore \
             -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
+          V=${GODOT%.*}
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "/tmp/debug.keystore"\nexport/android/debug_keystore_user = "androiddebugkey"\nexport/android/debug_keystore_pass = "android"\n' "$ANDROID_HOME" "$JAVA_HOME" > ~/.config/godot/editor_settings-$V.tres
+          godot --version
 
       - name: Import des fichiers
         run: |
-          godot --headless --path . --import 2>&1 | tail -20 || true
-          [ -d .godot/imported ] || godot --headless --path . --editor --quit 2>&1 | tail -20 || true
+          godot --headless --path . --import > /tmp/logs/import.log 2>&1 || true
           ls .godot/imported | wc -l
 
       - name: Vérification des scripts
@@ -48,24 +73,43 @@ jobs:
 
       - name: Test de jeu automatique
         run: |
-          DZ_SMOKE=1 timeout 600 godot --headless --path . 2>&1 | grep -E "SMOKE|SCRIPT ERROR|Parse Error|Invalid (call|get|set|access)" > /tmp/logs/smoke.log || true
+          DZ_SMOKE=1 timeout 900 godot --headless --path . 2>&1 | grep -E "SMOKE|SCRIPT ERROR|Parse Error|Invalid (call|get|set|access)" > /tmp/logs/smoke.log || true
           cat /tmp/logs/smoke.log
           if grep -E "SCRIPT ERROR|Parse Error|Invalid (call|get|set|access)" /tmp/logs/smoke.log; then echo "Erreur de script"; exit 1; fi
           grep -q "SMOKE all ok" /tmp/logs/smoke.log || { echo "Le test de jeu a échoué"; exit 1; }
 
-      - name: APK Android
+      - name: Version PC (Windows)
+        run: |
+          mkdir -p build/win
+          godot --headless --path . --export-release "Windows Desktop" build/win/DzairMoto.exe 2>&1 | tail -15
+          test -s build/win/DzairMoto.exe
+          cp LISEZMOI-PC.txt CREDITS.txt build/win/
+          (cd build/win && zip -q -r ../dzair-moto-pc.zip .)
+          ls -la build/dzair-moto-pc.zip | awk '{printf "TAILLE PC : %.1f Mo\n", $5/1048576}'
+
+      - name: Copie allégée pour le site et le téléphone
+        run: |
+          python3 -m pip install --quiet pillow --break-system-packages || python3 -m pip install --quiet pillow
+          python3 tools/lite.py /tmp/lite
+          cd /tmp/lite && godot --headless --path . --import > /tmp/logs/import-lite.log 2>&1 || true
+          ls /tmp/lite/.godot/imported | wc -l
+
+      - name: Version navigateur
+        run: |
+          (cd /tmp/lite && sh web/build.sh $GITHUB_WORKSPACE/jeu-moto/build/site)
+          (cd build/site && zip -q -r ../dzair-moto-site.zip .)
+          ls -la build/dzair-moto-site.zip | awk '{printf "TAILLE SITE : %.1f Mo\n", $5/1048576}'
+
+      - name: APK Android (test)
         env:
           GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /tmp/debug.keystore
           GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
           GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
         run: |
-          mkdir -p build
-          godot --headless --path . --export-debug "Android" build/dzair-moto.apk 2>&1 | tail -30
+          godot --headless --path /tmp/lite --export-debug "Android" $GITHUB_WORKSPACE/jeu-moto/build/dzair-moto.apk 2>&1 | tail -30
           test -f build/dzair-moto.apk
-          SDK=${ANDROID_HOME:-/usr/lib/android-sdk}
-          BT=$(ls -d $SDK/build-tools/* | sort -V | tail -1)
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
           if ! $BT/apksigner verify build/dzair-moto.apk >/dev/null 2>&1; then
-            echo "::warning::APK non signé, signature maintenant"
             $BT/zipalign -f -p 4 build/dzair-moto.apk build/aligned.apk
             $BT/apksigner sign --ks /tmp/debug.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey --out build/dzair-moto.apk build/aligned.apk
             rm -f build/aligned.apk build/dzair-moto.apk.idsig
@@ -74,13 +118,63 @@ jobs:
           $BT/aapt dump badging build/dzair-moto.apk | grep -E "^package|sdkVersion" || { echo "APK illisible"; exit 1; }
           ls -la build/dzair-moto.apk | awk '{printf "TAILLE APK : %.1f Mo\n", $5/1048576}'
 
-      - name: Version navigateur
-        run: |
-          sh web/build.sh build/site
-          cd build/site && python3 -m zipfile -c ../dzair-moto-site.zip * 2>/dev/null || (apt-get update -qq && apt-get install -y -qq zip && zip -q -r ../dzair-moto-site.zip .)
-          ls -la ../dzair-moto-site.zip | awk '{printf "TAILLE SITE : %.1f Mo\n", $5/1048576}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: livrables
+          retention-days: 2
+          compression-level: 0
+          path: |
+            jeu-moto/build/dzair-moto-pc.zip
+            jeu-moto/build/dzair-moto-site.zip
+            jeu-moto/build/dzair-moto.apk
 
-      - name: Version de test (APK + site)
+  windows:
+    name: Test sur un vrai Windows
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: livrables
+      - name: Test de jeu dans DzairMoto.exe
+        shell: pwsh
+        run: |
+          Expand-Archive dzair-moto-pc.zip -DestinationPath jeu
+          $env:DZ_SMOKE = "1"
+          $p = Start-Process jeu\DzairMoto.exe -ArgumentList "--headless","--log-file","$PWD\smoke.log" -PassThru
+          if (-not $p.WaitForExit(900000)) { $p.Kill(); Write-Host "Delai depasse" }
+          Get-Content smoke.log | Select-String "SMOKE|SCRIPT ERROR"
+          if (-not (Select-String -Path smoke.log -Pattern "SMOKE all ok" -Quiet)) { exit 1 }
+      - name: Rendu haute qualité (carte graphique simulée)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force captures | Out-Null
+          $env:DZ_SMOKE = ""; $env:DZ_SHOT = "$PWD\captures" -replace "\\","/"; $env:DZ_ONLY = "cars"; $env:DZ_Q = "1"
+          $p = Start-Process jeu\DzairMoto.exe -ArgumentList "--rendering-driver","d3d12","--resolution","1280x720","--audio-driver","Dummy","--log-file","$PWD\rendu.log" -PassThru
+          if (-not $p.WaitForExit(1200000)) { $p.Kill(); Write-Host "Delai depasse" }
+          Get-Content rendu.log | Select-Object -First 40
+          Get-ChildItem captures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-windows
+          retention-days: 5
+          path: |
+            captures
+            *.log
+
+  publier:
+    needs: [build, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: livrables
+          path: livrables
+
+      - name: Version de test (PC + site + APK)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: dzair-moto-test
@@ -88,10 +182,11 @@ jobs:
           prerelease: true
           make_latest: false
           target_commitish: ${{ github.sha }}
-          body: "Version de test, pas encore validée. L'APK validé reste dans dzair-moto-latest."
+          body: "Version de test, pas encore validée. PC : dzair-moto-pc.zip. L'APK validé reste dans dzair-moto-latest."
           files: |
-            jeu-moto/build/dzair-moto.apk
-            jeu-moto/build/dzair-moto-site.zip
+            livrables/dzair-moto-pc.zip
+            livrables/dzair-moto-site.zip
+            livrables/dzair-moto.apk
           fail_on_unmatched_files: true
 
       - name: Version finale numérotée
@@ -103,7 +198,7 @@ jobs:
           prerelease: true
           target_commitish: ${{ github.sha }}
           body: "Dzair Moto. Installer dzair-moto.apk sur le téléphone."
-          files: jeu-moto/build/dzair-moto.apk
+          files: livrables/dzair-moto.apk
           fail_on_unmatched_files: true
 
       - name: Dernière version validée (lien fixe)
@@ -115,5 +210,5 @@ jobs:
           prerelease: true
           make_latest: false
           body: "Lien fixe vers la dernière version validée de Dzair Moto."
-          files: jeu-moto/build/dzair-moto.apk
+          files: livrables/dzair-moto.apk
           fail_on_unmatched_files: true

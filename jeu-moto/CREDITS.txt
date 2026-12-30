@@ -1,0 +1,33 @@
+DZAIR MOTO - CREDITS / المصادر
+
+Moteur : Godot Engine 4.7 (licence MIT, godotengine.org/license)
+
+MODELES 3D (Sketchfab, modifies : alleges, decoupes, logos et plaques remplaces)
+- Scooter "BMW C 600 Sport" : AXL Visual & Design (Thomas Axel Leclair), CC BY 4.0
+- "Volkswagen Golf IV" : Fratzica, CC BY 4.0
+- "TOYOTA BUS ALGERIAN" : Belmihoub
+- "van hool a500 algerian bus", "ALGERIAN AMBULANCE", "skoda rapid spaceback algeria",
+  "police algerian 2", "renault symbol", "Vintage Gas Station algerian",
+  "station naftal algerian", "Maqam Echahid" : auteurs a confirmer avant publication
+- "Dacia Logan low poly", "2025 Volkswagen Saveiro Robust", "2025 Volkswagen Golf R Variant",
+  "Standing, looking at phone (HSR0015)", "Construction worker in high visibility",
+  "Waving flag Algeria" : auteurs a confirmer avant publication
+
+PERSONNAGES
+- Microsoft Rocketbox Avatar Library, Copyright (c) 2020 Microsoft Corporation, licence MIT
+
+ARBRES
+- ez-tree, Copyright (c) 2024 Daniel Greenheck, licence MIT
+
+Texte de la licence MIT :
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+associated documentation files (the "Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the
+following conditions: The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT
+LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN
+NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

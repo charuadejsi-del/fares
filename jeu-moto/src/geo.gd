@@ -24,6 +24,8 @@ func quad(mat, a: Vector3, b: Vector3, c: Vector3, d: Vector3, uv := Rect2(0, 0,
 	g.c.append_array([cb, cb, ct, ct])
 	g.i.append_array([k, k + 2, k + 1, k, k + 3, k + 2])
 
+func tri(mat, a: Vector3, b: Vector3, c: Vector3) -> void: quad(mat, a, b, c, c)
+
 func top(mat, x0: float, z0: float, x1: float, z1: float, y: float, sc := 1.0, col := Color.WHITE) -> void:
 	quad(mat, Vector3(x0, y, z1), Vector3(x1, y, z1), Vector3(x1, y, z0), Vector3(x0, y, z0), Rect2(x0 * sc, z0 * sc, (x1 - x0) * sc, (z1 - z0) * sc), col)
 

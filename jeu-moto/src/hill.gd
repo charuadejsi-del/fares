@@ -213,20 +213,11 @@ func _esplanade() -> void:
 	# monument : socle, trois palmes de beton, tourelle
 	var m := Geo.new(); var conc := Color(0.57, 0.54, 0.48)
 	for k in 3: m.tube(M.plaster, c + Vector3.UP * (k * 0.5 - 0.05), c + Vector3.UP * (k * 0.5 + 0.5), MR - k * 1.6, MR - k * 1.6, 40, stone, Vector2(18, 0.2))
-	for k in 3:
-		var an := TAU * k / 3.0 + 0.52; var d := Vector3(cos(an), 0, sin(an)); var sd := d.cross(Vector3.UP); var P := []
-		for i in 21:
-			var t := i / 20.0; var row := PackedVector3Array()
-			var r := 3.0 + 14.6 * pow(1.0 - smoothstep(0.0, 0.5, t), 1.3) + 1.6 * smoothstep(0.7, 1.0, t)
-			var w := lerpf(6.6, 3.0, smoothstep(0.0, 0.5, t)) * (1.0 - 0.9 * smoothstep(0.86, 1.0, t)) + 0.15; var th := lerpf(2.4, 1.1, t); var bu := 0.18 * w
-			var o := c + Vector3.UP * (1.4 + t * MH)
-			for u in [-1.0, -0.5, 0.0, 0.5, 1.0]: row.append(o + d * (r + th * 0.5 + bu * (1.0 - u * u)) + sd * (u * w))
-			for u in [1.0, 0.5, 0.0, -0.5, -1.0]: row.append(o + d * (r - th * 0.5 + bu * 0.6 * (1.0 - u * u)) + sd * (u * w))
-			P.append(row)
-		m.grid(M.plaster, P, conc, Vector2(3, 14), true, 0.0, null, null, true)
-	var ty := c + Vector3.UP * (1.4 + MH * 0.6)
-	m.tube(M.plaster, ty, ty + Vector3.UP * 11.0, 3.6, 3.6, 16, conc, Vector2(5, 2)); m.tube(M.paint, ty + Vector3.UP * 3.0, ty + Vector3.UP * 8.0, 3.66, 3.66, 16, Color(0.2, 0.2, 0.2), Vector2.ONE, false)
-	m.tube(M.plaster, ty + Vector3.UP * 11.0, ty + Vector3.UP * 13.5, 3.6, 1.6, 16, conc); m.tube(M.paint, c + Vector3.UP * (MH + 1.0), c + Vector3.UP * (MH + 13.0), 0.5, 0.12, 6, Color(0.3, 0.28, 0.26))
+	# les trois palmes : modele du monument
+	var sc: Node = (load("res://models/maqam_%d.glb" % (0 if Gfx.PC else 1)) as PackedScene).instantiate(); var mq := MeshInstance3D.new()
+	for q in [sc] + sc.find_children("*", "MeshInstance3D", true, false): if q is MeshInstance3D: mq.mesh = q.mesh
+	sc.free(); var cm := StandardMaterial3D.new(); cm.albedo_texture = City.tx("plaster"); cm.normal_enabled = true; cm.normal_texture = City.tx("plaster_n"); cm.normal_scale = 0.8; cm.uv1_triplanar = true; cm.uv1_world_triplanar = true; cm.uv1_scale = Vector3.ONE * 0.12; cm.albedo_color = Color(0.86, 0.83, 0.77); cm.roughness = 0.88
+	mq.material_override = cm; mq.position = c + Vector3.UP * 1.3; mq.scale = Vector3(1.0, 1.12, 1.0); mq.rotation.y = 0.3; add_child(mq)
 	m.node(self, true)
 	city.circles.append(Vector3(EC.x, EC.y, MR))
 	# balustrade, lampadaires, palmiers, voitures garees

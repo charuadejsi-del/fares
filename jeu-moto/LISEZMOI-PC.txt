@@ -1,0 +1,14 @@
+DZAIR MOTO - version PC de test
+
+1. Extraire tout le dossier, puis ouvrir DzairMoto.exe.
+2. Windows peut afficher "Windows a protege votre ordinateur" car le programme n'est pas signe :
+   Informations complementaires, puis Executer quand meme.
+3. Le premier lancement est plus long : la carte graphique prepare les effets.
+
+COMMANDES
+Fleches ou WASD : conduire     Espace : roue arriere     C : camera     H : klaxon
+Echap : pause     F11 : plein ecran     F : images par seconde     Entree : demarrer
+Manette : gachettes pour gaz et frein, stick gauche pour tourner, A pour la roue arriere.
+
+QUALITE (menu ou pause) : 4 niveaux. Si le jeu n'est pas fluide, choisir un niveau plus bas.
+Carte graphique conseillee : compatible Vulkan, 4 Go de memoire ou plus.

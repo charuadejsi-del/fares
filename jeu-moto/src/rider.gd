@@ -1,0 +1,87 @@
+class_name Rider
+extends Node3D
+## Pilote reel (avatar Rocketbox, squelette complet) : assis, pieds sur le plancher, mains sur les poignees.
+## Repere du squelette : regard vers +Z ; le noeud est tourne de 180 degres pour regarder vers l'avant du scooter (-Z).
+const B := "Bip01 "
+var sk: Skeleton3D
+var rest: Array[Transform3D] = []
+var gp: Array[Transform3D] = []      # pose globale en cours
+var par: PackedInt32Array
+var helmet: Node3D
+var kids := {}
+
+func build(mat_helm: Material, mat_visor: Material, mat_glove: Material) -> void:
+	var s: Node3D = (load("res://models/rider/rider.fbx") as PackedScene).instantiate(); add_child(s); s.rotation.y = PI
+	sk = s.find_children("*", "Skeleton3D", true, false)[0]
+	for a in s.find_children("*", "AnimationPlayer", true, false): a.queue_free()
+	for m in s.find_children("*", "MeshInstance3D", true, false):
+		for i in m.mesh.get_surface_count():
+			var nm: String = m.mesh.surface_get_material(i).resource_name; var o := StandardMaterial3D.new(); var d := "res://models/rider/"
+			if nm.contains("opacity"): o.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR; o.alpha_scissor_threshold = 0.99; o.albedo_color = Color(0, 0, 0, 0); m.set_surface_override_material(i, o); continue
+			o.albedo_texture = load(d + nm + "_color.png"); o.normal_enabled = true; o.normal_texture = load(d + nm + "_normal.png"); o.normal_scale = 1.1; o.roughness = 0.74; o.metallic_specular = 0.35
+			if Gfx.PC: o.rim_enabled = true; o.rim = 0.18; o.rim_tint = 0.4
+			m.set_surface_override_material(i, o)
+		m.extra_cull_margin = 1.0
+	for i in sk.get_bone_count(): rest.append(sk.get_bone_rest(i)); par.append(sk.get_bone_parent(i))
+	gp.resize(rest.size()); helmet = Node3D.new(); s.add_child(helmet)
+	for q in [["pi_helmet", mat_helm], ["pi_visor", mat_visor]]:
+		var mi := MeshInstance3D.new(); mi.mesh = load("res://assets/" + q[0] + ".obj"); mi.material_override = q[1]; helmet.add_child(mi)
+
+func bi(n: String) -> int: return sk.find_bone(B + n)
+func _loc(i: int) -> Transform3D: return sk.get_bone_pose(i)
+## recalcule la pose globale a partir de i (les os sont ranges parent avant enfant)
+func _fk(i0 := 0) -> void:
+	for i in range(i0, rest.size()): gp[i] = _loc(i) if par[i] < 0 else gp[par[i]] * _loc(i)
+func _set_global_basis(i: int, b: Basis) -> void:
+	var pb := gp[par[i]].basis; sk.set_bone_pose_rotation(i, (pb.orthonormalized().inverse() * b.orthonormalized()).get_rotation_quaternion())
+func _turn(i: int, q: Quaternion) -> void:      # rotation dans le repere du squelette, autour de l'os
+	_set_global_basis(i, Basis(q) * gp[i].basis); _fk(i)
+static func _arc(a: Vector3, b: Vector3) -> Quaternion:
+	a = a.normalized(); b = b.normalized(); return Quaternion.IDENTITY if a.dot(b) > 0.99999 else Quaternion(a, b)
+
+func _limb(a: int, b: int, c: int, t: Vector3, pole: Vector3) -> void:
+	var A := gp[a].origin; var l0 := A.distance_to(gp[b].origin); var l1 := gp[b].origin.distance_to(gp[c].origin)
+	var d := t - A; var L := clampf(d.length(), 0.08, l0 + l1 - 0.004); d = d.normalized(); var x := (l0 * l0 + L * L - l1 * l1) / (2.0 * L); var h := sqrt(maxf(0.0, l0 * l0 - x * x)); var p := (pole - d * pole.dot(d)).normalized(); var K := A + d * x + p * h
+	# plan de flexion : l'axe de l'articulation suit le plan (epaule, coude, main)
+	var n0 := (gp[b].origin - A).cross(gp[c].origin - gp[b].origin); _turn(a, _arc(gp[b].origin - A, K - A))
+	var n1 := (gp[b].origin - A).cross(gp[c].origin - gp[b].origin); var want := (K - A).cross(A + d * L - K); var ax := (K - A).normalized()
+	if n1.length() > 0.002 and want.length() > 0.002: _turn(a, Quaternion(ax, (n1 - ax * n1.dot(ax)).signed_angle_to(want - ax * want.dot(ax), ax)))
+	_turn(b, _arc(gp[c].origin - gp[b].origin, A + d * L - gp[b].origin))
+
+## conversion repere du scooter -> squelette
+func _s(p: Vector3) -> Vector3: return Vector3(-p.x, p.y, -p.z)
+
+## hip : bassin ; tilt : buste vers l'avant ; gl, gr : poignees [centre, axe] ; ft : chevilles ; look : regard
+func pose(hip: Vector3, tilt: float, roll: float, hands: Array, ft: Array, look: Basis) -> void:
+	for i in rest.size(): sk.set_bone_pose_rotation(i, rest[i].basis.get_rotation_quaternion()); sk.set_bone_pose_position(i, rest[i].origin)
+	sk.set_bone_pose_position(0, _s(hip)); _fk()
+	var X := Vector3.RIGHT; var Z := Vector3.BACK      # +X : pencher vers l'avant (+Z du squelette)
+	_turn(bi("Pelvis"), Quaternion(X, -0.22 + tilt * 0.3)); _turn(bi("Spine"), Quaternion(X, 0.20 + tilt * 0.35) * Quaternion(Z, roll * 0.3))
+	_turn(bi("Spine1"), Quaternion(X, 0.12 + tilt * 0.25) * Quaternion(Z, roll * 0.3)); _turn(bi("Spine2"), Quaternion(X, 0.06 + tilt * 0.10)); _turn(bi("Neck"), Quaternion(X, -0.06 - tilt * 0.45))
+	# tete : regard horizontal
+	var hd := bi("Head"); var lb := Basis(Vector3(look.x.x, look.x.y, -look.x.z), Vector3(-look.y.x, look.y.y, -look.y.z), Vector3(-look.z.x, -look.z.y, look.z.z)) if false else Basis(Vector3.UP, PI) * look * Basis(Vector3.UP, -PI)
+	_set_global_basis(hd, lb * _rest_global(hd).basis); _fk(hd)
+	for k in 2:
+		var S: String = ["L ", "R "][k]; var sg := 1.0 if k == 0 else -1.0
+		# epaules legerement avancees
+		_turn(bi(S + "Clavicle"), Quaternion(Vector3.UP, -0.16 * sg) * Quaternion(Z, -0.05 * sg))
+		var g: Vector3 = _s(hands[k][0]); var ax := _s(hands[k][1]).normalized() * (1.0 if k == 0 else -1.0)      # axe de la poignee, vers la gauche du pilote (+X)
+		var fwd := ax.cross(Vector3.UP).normalized(); if fwd.z < 0.0: fwd = -fwd
+		var fx := (fwd * 0.93 - Vector3.UP * 0.34).normalized(); var fy := (-Vector3.UP + fx * fx.dot(Vector3.UP)).normalized(); var fz := fx.cross(fy)
+		var wr := g - fx * 0.082 - fy * 0.030
+		_limb(bi(S + "UpperArm"), bi(S + "Forearm"), bi(S + "Hand"), wr, Vector3(0.80 * sg, -0.75, -0.25))
+		_set_global_basis(bi(S + "Hand"), Basis(fx, fy, fz)); _fk(bi(S + "Hand"))
+		for f in range(1, 5):
+			for j in 3: var b := bi(S + "Finger%d%s" % [f, ["", "1", "2"][j]]); sk.set_bone_pose_rotation(b, sk.get_bone_pose_rotation(b) * Quaternion(Vector3.BACK, [0.78, 1.15, 0.80][j]))
+		for j in 3: var b := bi(S + "Finger0" + ["", "1", "2"][j]); sk.set_bone_pose_rotation(b, sk.get_bone_pose_rotation(b) * Quaternion(Vector3.BACK, [0.25, 0.35, 0.45][j]))
+		# jambes
+		_limb(bi(S + "Thigh"), bi(S + "Calf"), bi(S + "Foot"), _s(ft[k][0]), Vector3(0.42 * sg, 0.75, 0.55))
+		var fr := _rest_global(bi(S + "Foot")).basis; _set_global_basis(bi(S + "Foot"), Basis(Vector3.UP, 0.12 * sg) * Basis(X, ft[k][1]) * fr); _fk(bi(S + "Foot"))
+	sk.set_bone_pose_scale(hd, Vector3.ONE * 0.86)
+	var hb := gp[hd]; helmet.transform = Transform3D(lb * Basis(Vector3.UP, PI), hb.origin + lb * HELM)
+const HELM := Vector3(0, 0.088, 0.024)
+
+var _rg := {}
+func _rest_global(i: int) -> Transform3D:
+	if not _rg.has(i): _rg[i] = sk.get_bone_global_rest(i)
+	return _rg[i]

@@ -7,7 +7,7 @@ uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
-	vec2 uv = UV / 5.4;
+	vec2 uv = UV / 4.1;
 	vec3 c = texture(tex, uv).rgb;
 	float n = texture(noise, vec2(UV.x * 0.031, wp.y * 0.05)).r;
 	float n2 = texture(noise, vec2(UV.x * 0.17, wp.y * 0.13) + 0.4).r;

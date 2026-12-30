@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+"""Copie allegee du projet pour le site et le telephone : tools/lite.py <destination>
+Retire les fichiers reserves a la version PC et reduit les textures."""
+import os, shutil, sys, fnmatch
+from PIL import Image
+SRC = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); DST = sys.argv[1]
+DROP = ['.godot', 'build', 'test', 'tools', '*.md', 'models/*_0.glb*', 'models/trees/*_0.res',  'assets/fac_*_h.png*', 'models/*.json'] + ['models/peds/%s*' % k for k in ('m02', 'm20', 'm13', 'b07', 'm10', 'f14', 'bf1')]
+LIMIT = [('models/station/*', 384), ('models/peds/*_color.png', 1024), ('models/peds/*_normal.png', 512), ('models/rider/*body*', 1024), ('models/rider/*head*', 256), ('models/tex/*', 512), ('models/trees/*', 512)]
+KEEP = {'logan_t0.png': 1024, 'golf4_t4.png': 1024, 'scoot_t0_s.png': 2048, 'plate.png': 512}
+shutil.rmtree(DST, ignore_errors=True); n = 0
+for d, ds, fs in os.walk(SRC):
+    r = os.path.relpath(d, SRC); r = '' if r == '.' else r + '/'
+    ds[:] = [x for x in ds if not any(fnmatch.fnmatch(r + x, p) for p in DROP)]
+    for f in fs:
+        p = r + f
+        if p.startswith('models/tex/scoot_t0.png') or p.startswith(('models/scoot_1', 'models/scootf_1')): continue
+        if any(fnmatch.fnmatch(p, q) for q in DROP) and not p.startswith('models/scoot'): continue
+        os.makedirs(os.path.join(DST, r), exist_ok=True); o = os.path.join(DST, p); shutil.copy2(os.path.join(d, f), o)
+        if f.endswith(('.png', '.jpg')):
+            for q, m in LIMIT:
+                if fnmatch.fnmatch(p, q):
+                    m = KEEP.get(f, m); im = Image.open(o)
+                    if max(im.size) > m: s = m / max(im.size); im.resize((max(4, round(im.width * s / 4) * 4), max(4, round(im.height * s / 4) * 4)), Image.LANCZOS).save(o); n += 1
+                    break
+print('copie allegee :', DST, n, 'textures reduites')

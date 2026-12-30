@@ -12,6 +12,12 @@ var msg := ""; var msg_t := 0.0; var msg_c := Color.WHITE
 var pops: Array = []        # [texte, age]
 var draws := 0              # nombre de dessins, verifie par le test automatique
 var btn := {}
+## ordinateur (programme Windows ou navigateur de bureau) : pas de boutons tactiles a l'ecran
+var desk: bool = Gfx.PC or OS.has_feature("windows") or (OS.has_feature("web") and str(JavaScriptBridge.eval("matchMedia('(pointer: coarse)').matches")) != "true")
+var hint := 14.0
+const KEYS := "الأسهم: القيادة    مسافة: ويلي    C: الكاميرا    H: المنبه    Esc: استراحة    F11: ملء الشاشة"
+const CREDITS := ["المصادر", "سكوتر BMW C 600: AXL Visual & Design (CC BY 4.0)", "Golf IV: Fratzica (CC BY 4.0)   —   حافلة تويوتا: Belmihoub (Sketchfab)", "الشخصيات: Microsoft Rocketbox (MIT)   —   الأشجار: ez-tree, Daniel Greenheck (MIT)", "المحرك: Godot Engine (MIT)   —   القائمة الكاملة في ملف CREDITS.txt"]
+var cred := false
 const GOLD := Color(1.0, 0.74, 0.26)
 const INK := Color(0.035, 0.045, 0.07)
 
@@ -24,10 +30,11 @@ func layout() -> void:
 		btn.start = [Vector2(s.x - 250, s.y * 0.56), Vector2(360, 86)]
 		btn.time = [Vector2(s.x - 345, s.y * 0.56 + 104), Vector2(170, 64)]
 		btn.rain = [Vector2(s.x - 155, s.y * 0.56 + 104), Vector2(170, 64)]
-		btn.qual = [Vector2(s.x - 303, s.y * 0.56 + 182), Vector2(254, 64)]; btn.fps = [Vector2(s.x - 113, s.y * 0.56 + 182), Vector2(86, 64)]
+		btn.qual = [Vector2(s.x - 303, s.y * 0.56 + 182), Vector2(254, 64)]; btn.fps = [Vector2(s.x - 113, s.y * 0.56 + 182), Vector2(86, 64)]; btn.cred = [Vector2(92, s.y - 44), Vector2(132, 48)]
 	elif mode == "pause":
 		btn.resume = [s / 2 + Vector2(0, -70), Vector2(340, 78)]; btn.time = [s / 2 + Vector2(-88, 22), Vector2(164, 66)]; btn.rain = [s / 2 + Vector2(88, 22), Vector2(164, 66)]; btn.qual = [s / 2 + Vector2(-46, 98), Vector2(248, 66)]; btn.fps = [s / 2 + Vector2(128, 98), Vector2(84, 66)]; btn.menu = [s / 2 + Vector2(0, 174), Vector2(340, 66)]
 	else:
+		if desk: btn.cam = [Vector2(s.x - 132, 54), 32.0]; btn.pause = [Vector2(s.x - 54, 54), 32.0]; return
 		btn.left = [Vector2(118, s.y - 128), 78.0]; btn.right = [Vector2(296, s.y - 128), 78.0]
 		btn.gas = [Vector2(s.x - 122, s.y - 150), 92.0]; btn.brake = [Vector2(s.x - 318, s.y - 108), 68.0]
 		btn.wheelie = [Vector2(s.x - 300, s.y - 258), 46.0]; btn.horn = [Vector2(s.x - 92, s.y - 318), 40.0]
@@ -42,6 +49,7 @@ func _hit(p: Vector2) -> String:
 
 func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
+		if desk and e.device != InputEvent.DEVICE_ID_EMULATION and e.device != 0 and not Gfx.PC: desk = false
 		var p: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * e.position
 		if e.pressed:
 			var id := _hit(p); touches[e.index] = id
@@ -61,6 +69,7 @@ func pop(t: String) -> void:
 
 func _process(dt: float) -> void:
 	msg_t -= dt; size = get_viewport_rect().size; layout()
+	if mode == "play": hint = maxf(0.0, hint - dt)
 	for q in pops: q[1] += dt
 	while not pops.is_empty() and pops[0][1] > 1.6: pops.pop_front()
 	queue_redraw()        # a chaque image : sans cela l'ecran reste fige sur le menu
@@ -100,7 +109,11 @@ func _menu() -> void:
 	text(Vector2(x, size.y * 0.17), "DZAIR", 118, Color.WHITE, 2); text(Vector2(x, size.y * 0.17 + 100), "MOTO", 118, GOLD, 2)
 	text(Vector2(x, size.y * 0.17 + 178), "وصّل الطلبيات في شوارع البهجة قبل نفاد الوقت", 25, Color(1, 1, 1, 0.92), 2)
 	_button("start", "انطلق", true); _button("time", game.time_name()); _button("rain", "مطر: " + ("نعم" if game.rain else "لا"))
-	_qual()
+	_qual(); _button("cred", "المصادر")
+	if cred:
+		var r := Rect2(24, size.y - 330, 820, 246); panel(r, Color(INK, 0.92))
+		for i in CREDITS.size(): text(Vector2(r.end.x - 26, r.position.y + 40 + i * 44), CREDITS[i], 30 if i == 0 else 21, GOLD if i == 0 else Color.WHITE, 2, false)
+	if desk: text(Vector2(x, size.y - 34), KEYS, 18, Color(1, 1, 1, 0.75), 2)
 	if game.best > 0: text(Vector2(x, size.y * 0.56 + 238), "أفضل رصيد: %d دج" % game.best, 24, GOLD, 2)
 
 func _ring(p: Vector2, r: float, dn: bool, c := Color.WHITE) -> void:
@@ -138,20 +151,24 @@ func _play() -> void:
 	for i in pops.size():
 		var q = pops[i]; text(Vector2(size.x / 2, size.y - 190 - i * 36 - q[1] * 22.0), q[0], 30, Color(GOLD, clampf(1.7 - q[1], 0.0, 1.0)))
 	# compteur
-	var sp := b.shown * 3.6; var c := Vector2(size.x * 0.5 - 168.0, size.y - 64); text(c + Vector2(0, -18), str(int(sp)), 66, Color.WHITE); text(c + Vector2(0, 28), "كم/س", 20, Color(1, 1, 1, 0.75))
+	var sp := b.shown * 3.6; var c := Vector2(size.x - 128.0, size.y - 104.0) if desk else Vector2(size.x * 0.5 - 168.0, size.y - 64); text(c + Vector2(0, -18), str(int(sp)), 66, Color.WHITE); text(c + Vector2(0, 28), "كم/س", 20, Color(1, 1, 1, 0.75))
 	draw_arc(c + Vector2(0, -8), 74, PI * 0.8, PI * 2.2, 40, Color(INK, 0.55), 9, true); draw_arc(c + Vector2(0, -8), 74, PI * 0.8, PI * 0.8 + PI * 1.4 * clampf(sp / 125.0, 0, 1), 40, GOLD if sp < 100 else Color(1, 0.35, 0.2), 9, true)
 	# commandes
-	for id in ["left", "right"]:
+	for id in ([] if desk else ["left", "right"]):
 		var q = btn[id]; _ring(q[0], q[1], held(id)); var s := -1.0 if id == "left" else 1.0
 		draw_polyline(PackedVector2Array([q[0] + Vector2(-12 * s, -28), q[0] + Vector2(16 * s, 0), q[0] + Vector2(-12 * s, 28)]), Color.WHITE, 9, true)
-	var gz = btn.gas; _ring(gz[0], gz[1], held("gas"), GOLD); text(gz[0], "غاز", 38, GOLD if held("gas") else Color.WHITE)
-	var br = btn.brake; _ring(br[0], br[1], held("brake"), Color(1, 0.35, 0.28)); text(br[0], "فرامل", 26, Color.WHITE)
-	var wh = btn.wheelie; _ring(wh[0], wh[1], held("wheelie")); text(wh[0], "ويلي", 24, Color.WHITE)
-	var hn = btn.horn; _ring(hn[0], hn[1], held("horn")); draw_colored_polygon(PackedVector2Array([hn[0] + Vector2(-14, -5), hn[0] + Vector2(-4, -5), hn[0] + Vector2(8, -14), hn[0] + Vector2(8, 14), hn[0] + Vector2(-4, 5), hn[0] + Vector2(-14, 5)]), Color.WHITE); draw_arc(hn[0] + Vector2(8, 0), 10, -0.9, 0.9, 12, Color.WHITE, 3, true)
+	if not desk: _touch_buttons()
+	elif hint > 0.0: var ha := clampf(hint, 0.0, 1.0); panel(Rect2(size.x / 2 - 430, size.y - 64, 860, 42), Color(INK, 0.62 * ha)); text(Vector2(size.x / 2, size.y - 43), KEYS, 20, Color(1, 1, 1, 0.92 * ha), 1, false)
 	var cm = btn.cam; _ring(cm[0], cm[1], held("cam")); draw_rect(Rect2(cm[0] - Vector2(14, 9), Vector2(28, 19)), Color.WHITE, false, 3); draw_circle(cm[0], 5, Color.WHITE)
 	var ps = btn.pause; _ring(ps[0], ps[1], held("pause")); draw_rect(Rect2(ps[0] + Vector2(-10, -11), Vector2(6, 22)), Color.WHITE); draw_rect(Rect2(ps[0] + Vector2(4, -11), Vector2(6, 22)), Color.WHITE)
 	if msg_t > 0.0:
 		var al := clampf(msg_t * 2.0, 0, 1); text(Vector2(size.x / 2, size.y * 0.26), msg, 42, Color(msg_c, al))
+
+func _touch_buttons() -> void:
+	var gz = btn.gas; _ring(gz[0], gz[1], held("gas"), GOLD); text(gz[0], "غاز", 38, GOLD if held("gas") else Color.WHITE)
+	var br = btn.brake; _ring(br[0], br[1], held("brake"), Color(1, 0.35, 0.28)); text(br[0], "فرامل", 26, Color.WHITE)
+	var wh = btn.wheelie; _ring(wh[0], wh[1], held("wheelie")); text(wh[0], "ويلي", 24, Color.WHITE)
+	var hn = btn.horn; _ring(hn[0], hn[1], held("horn")); draw_colored_polygon(PackedVector2Array([hn[0] + Vector2(-14, -5), hn[0] + Vector2(-4, -5), hn[0] + Vector2(8, -14), hn[0] + Vector2(8, 14), hn[0] + Vector2(-4, 5), hn[0] + Vector2(-14, 5)]), Color.WHITE); draw_arc(hn[0] + Vector2(8, 0), 10, -0.9, 0.9, 12, Color.WHITE, 3, true)
 
 func _clip(a: Vector2, b: Vector2, r: float):
 	var d := b - a; var A := d.dot(d); var B := 2 * a.dot(d); var C := a.dot(a) - r * r; var D := B * B - 4 * A * C
