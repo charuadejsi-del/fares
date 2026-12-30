@@ -152,7 +152,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force captures | Out-Null
-          $env:DZ_SMOKE = ""; $env:DZ_SHOT = "$PWD\captures" -replace "\\","/"; $env:DZ_ONLY = "cars"; $env:DZ_Q = "1"
+          $env:DZ_SMOKE = ""; $env:DZ_SHOT = "$PWD\captures" -replace "\\","/"; $env:DZ_ONLY = "poste,ville,night"; $env:DZ_Q = "1"
           $p = Start-Process jeu\DzairMoto.exe -ArgumentList "--rendering-driver","d3d12","--resolution","1280x720","--audio-driver","Dummy","--log-file","$PWD\rendu.log" -PassThru
           if (-not $p.WaitForExit(1200000)) { $p.Kill(); Write-Host "Delai depasse" }
           Get-Content rendu.log | Select-Object -First 40

@@ -1,12 +1,11 @@
 class_name Hill
 extends Node3D
-## Route en lacets jusqu'au Maqam Echahid : trace, talus, murs, esplanade et monument.
-const X0 := -258.5          # a l'ouest de cette ligne, le sol est celui de la colline
+## Montee en lacets du Jardin d'essai vers le Maqam Echahid (talus, murs, bougainvilliers), esplanade et monument.
 const HW := 5.0             # demi-largeur roulable
 const SWK := 1.6            # trottoir
 const SH := 16.5            # bord exterieur du talus construit avec la route
-const EC := Vector2(-562.0, 100.0)
-const EH := 60.0
+const EC := Vector2(-2012.0, 956.0)
+const EH := 87.0
 const ER := 40.0
 const MR := 21.0
 const MH := 92.0
@@ -16,6 +15,7 @@ var arc := PackedFloat32Array()
 var tan := PackedVector3Array()
 var off_l := PackedFloat32Array()
 var off_r := PackedFloat32Array()
+var lm_l := PackedFloat32Array(); var lm_r := PackedFloat32Array()      # largeur du talus sans empieter sur un autre lacet
 var bb := Rect2()
 var total := 0.0
 var chunks: Array = []
@@ -24,58 +24,24 @@ var _last := 0
 var rng := RandomNumberGenerator.new()
 
 func setup(c: City) -> void:
-	city = c; rng.seed = 31
-	var ctrl := [Vector2(-258.5, 42), Vector2(-272, 42), Vector2(-300, 42), Vector2(-328, 48), Vector2(-350, 82), Vector2(-360, 140), Vector2(-365, 195),
-		Vector2(-372, 216), Vector2(-388, 222), Vector2(-404, 216), Vector2(-411, 198), Vector2(-415, 150), Vector2(-421, 80), Vector2(-429, 10), Vector2(-436, -38),
-		Vector2(-443, -60), Vector2(-458, -66), Vector2(-473, -60), Vector2(-480, -42), Vector2(-486, 0), Vector2(-497, 45), Vector2(-512, 80), Vector2(-524, 96), Vector2(-534, 100)]
-	var flat := PackedVector2Array()
-	for i in ctrl.size() - 1:
-		var p0: Vector2 = ctrl[maxi(i - 1, 0)]; var p1: Vector2 = ctrl[i]; var p2: Vector2 = ctrl[i + 1]; var p3: Vector2 = ctrl[mini(i + 2, ctrl.size() - 1)]
-		var n := maxi(2, ceili(p1.distance_to(p2) / 3.0))
-		for k in n: flat.append(p1.cubic_interpolate(p2, p0, p3, float(k) / n))
-	flat.append(ctrl[-1])
-	var s := 0.0
-	for i in flat.size():
-		if i > 0: s += flat[i].distance_to(flat[i - 1])
-		arc.append(s)
-	total = s
-	var raw := PackedFloat32Array(); var s0 := 44.0; var s1 := total - 54.0
-	for i in flat.size(): raw.append(EH * clampf((arc[i] - s0) / (s1 - s0), 0.0, 1.0))
-	for i in flat.size():
-		var acc := 0.0
-		for k in range(-6, 7): acc += raw[clampi(i + k, 0, flat.size() - 1)]
-		pts.append(Vector3(flat[i].x, acc / 13.0, flat[i].y))
-	for i in pts.size():
-		var a := pts[maxi(i - 1, 0)]; var b := pts[mini(i + 1, pts.size() - 1)]; tan.append(Vector3(b.x - a.x, 0, b.z - a.z).normalized())
-	exit_i = pts.size() - 2
-	while exit_i > 0 and Vector2(pts[exit_i].x, pts[exit_i].z).distance_to(EC) < ER + 6.0: exit_i -= 1
-	bb = Rect2(flat[0], Vector2.ZERO)
-	for p in flat: bb = bb.expand(p)
+	city = c; rng.seed = 31; var h := c.K.hill; var n := h.size() / 8
+	for i in n: var k := i * 8; pts.append(Vector3(h[k], h[k + 2], h[k + 1])); off_l.append(h[k + 3]); off_r.append(h[k + 4]); arc.append(h[k + 5]); lm_l.append(h[k + 6]); lm_r.append(h[k + 7])
+	total = arc[n - 1]; bb = Rect2(Vector2(pts[0].x, pts[0].z), Vector2.ZERO); for p in pts: bb = bb.expand(Vector2(p.x, p.z))
+	for i in n: var a := pts[maxi(i - 1, 0)]; var b := pts[mini(i + 1, n - 1)]; tan.append(Vector3(b.x - a.x, 0, b.z - a.z).normalized())
+	exit_i = n - 2; while arc[exit_i] > total - 30.0: exit_i -= 1
 	var a0 := 0
-	while a0 < pts.size() - 1:      # groupes de segments, pour accelerer les projections
-		var b0 := mini(a0 + 12, pts.size() - 1); var cc := Vector2.ZERO
+	while a0 < n - 1:      # groupes de segments, pour accelerer les projections
+		var b0 := mini(a0 + 12, n - 1); var cc := Vector2.ZERO
 		for i in range(a0, b0 + 1): cc += Vector2(pts[i].x, pts[i].z)
 		cc /= float(b0 - a0 + 1); var rad := 0.0
 		for i in range(a0, b0 + 1): rad = maxf(rad, cc.distance_to(Vector2(pts[i].x, pts[i].z)))
 		chunks.append([cc, rad, a0, b0 - 1]); a0 = b0
-	# talus de chaque cote : mur si la colline monte, parapet si elle descend
-	var rl := PackedFloat32Array(); var rr := PackedFloat32Array()
-	for i in pts.size():
-		var p := pts[i]; var r := right(i)
-		for sd in [-1.0, 1.0]:
-			var q: Vector2 = Vector2(p.x, p.z) + r * sd * 24.0; var o := clampf(city.base_hill(q.x, q.y) - p.y, -1.0, 5.5)
-			if p.x > -292.0: o = 0.0
-			if Vector2(p.x, p.z).distance_to(EC) < ER + 14.0: o = -0.3
-			if sd < 0.0: rl.append(o)
-			else: rr.append(o)
-	for i in pts.size():
-		var a := 0.0; var b := 0.0
-		for k in range(-4, 5):
-			var j := clampi(i + k, 0, pts.size() - 1); a += rl[j]; b += rr[j]
-		off_l.append(a / 9.0); off_r.append(b / 9.0)
+	for e in c.K.en.size() / 2:      # rues qui arrivent sur l'esplanade
+		if c.K.etype(e) == 8: for q in 2: var p := c.K.nodes[c.K.en[e * 2 + q]] - EC; var an := p.angle(); if not gates.any(func(g): return absf(wrapf(g - an, -PI, PI)) < 0.1): gates.append(an)
+var gates: Array = []
 
 func right(i: int) -> Vector2: return Vector2(-tan[i].z, tan[i].x)
-func width(i: int) -> float: return lerpf(6.5, HW, smoothstep(8.0, 30.0, arc[i]))
+func width(_i: int) -> float: return HW
 func off(i: int, sd: float) -> float: return off_l[i] if sd < 0.0 else off_r[i]
 
 ## projection sur l'axe : [segment, t, ecart lateral signe, hauteur, distance, droite]
@@ -98,39 +64,18 @@ func proj(p: Vector2, local := true) -> Array:
 	var c := pts[best].lerp(pts[best + 1], bt); var tg := tan[best].lerp(tan[best + 1], bt).normalized(); var r := Vector2(-tg.z, tg.x)
 	return [best, bt, (p - Vector2(c.x, c.z)).dot(r), c.y, sqrt(bd), r]
 
+func owns(p: Vector2) -> bool:
+	if not bb.grow(9.0).has_point(p): return false
+	var q := proj(p); return q[4] < HW + SWK + 0.3 and arc[q[0]] > 28.0 and arc[q[0]] < total - 30.0
 func height(p: Vector2) -> float:
-	if p.distance_squared_to(EC) < (ER + 5.0) * (ER + 5.0): return EH
-	return proj(p)[3]
+	var q := proj(p); return q[3] + (city.CURB if q[4] > HW else 0.0)
 
-## repousse la moto dans la chaussee ou sur l'esplanade : [normale, penetration] ou []
+## repousse la moto dans la chaussee (ou hors du mur si elle vient du parc) : [normale, penetration] ou []
 func push(p: Vector2) -> Array:
-	var de := p.distance_to(EC)
-	if de < ER - 0.6: return []
-	var q := proj(p); var lim: float = width(q[0]) - 0.45; var lat: float = q[2]
-	if absf(lat) <= lim: return []
-	if de < ER + 8.0 and de - (ER - 0.6) < absf(lat) - lim: return [(EC - p).normalized(), de - (ER - 0.6)]
-	var r: Vector2 = q[5]
-	return [-r * signf(lat), absf(lat) - lim]
-
-## aplanissement du relief autour de la route : (poids, hauteur cible)
-func flat(x: float, z: float) -> Vector2:
-	var p := Vector2(x, z); var w := 0.0; var h := 0.0
-	if bb.grow(SH + 30.0).has_point(p):
-		var q := proj(p, false); var i: int = q[0]; var sd := signf(q[2])
-		w = 1.0 - smoothstep(SH - 0.5, SH + 26.0, q[4]); h = q[3] + lerpf(off(i, sd), off(i + 1, sd), q[1]) - 0.25
-		if q[4] < 13.5 and Vector2(pts[i].x, pts[i].z).distance_to(EC) < ER + 24.0: h = minf(h, q[3] - 0.35)      # jamais au-dessus de la chaussee pres de la place
-	var we := 1.0 - smoothstep(ER + 8.0, ER + 26.0, p.distance_to(EC))
-	if we > w: w = we; h = EH - 0.3
-	return Vector2(w, h)
-
-## vrai si le point est sous la route, ses talus ou l'esplanade
-func inner(x: float, z: float, margin := 0.0) -> bool:
-	var p := Vector2(x, z)
-	if p.distance_to(EC) < ER + 5.5 + margin: return true
-	if not bb.grow(SH + 2.0 + margin).has_point(p): return false
-	var q := proj(p, false); var i: int = q[0]
-	if margin == 0.0 and minf(Vector2(pts[i].x, pts[i].z).distance_to(EC), Vector2(pts[i + 1].x, pts[i + 1].z).distance_to(EC)) < ER + 15.5: return false
-	return q[4] < SH - 0.6 + margin
+	if not bb.grow(9.0).has_point(p): return []
+	var q := proj(p); var i: int = q[0]; if arc[i] < 32.0 or arc[i] > total - 34.0: return []
+	var lim := HW + SWK - 0.55; var lat: float = q[2]; var l := absf(lat); if l <= lim or l > lim + 1.9: return []
+	var r: Vector2 = q[5]; return [-r * signf(lat), l - lim] if l < lim + 1.0 else [r * signf(lat), lim + 1.9 - l]
 
 # ---------------------------------------------------------------- construction
 func _strip(g: Geo, mat, ai: Vector3, bi: Vector3, aj: Vector3, bj: Vector3, sd: float, uv: Rect2, col := Color.WHITE) -> void:
@@ -153,8 +98,8 @@ func _uv(g: Geo, mat, sd: float, ai: float, aj: float, v0: float, v1: float) -> 
 	_setuv(g, mat, [Vector2(aj, v0), Vector2(ai, v0), Vector2(ai, v1), Vector2(aj, v1)] if sd > 0.0 else [Vector2(ai, v0), Vector2(aj, v0), Vector2(aj, v1), Vector2(ai, v1)])
 
 func build() -> void:
-	var n := pts.size(); var a := 0
-	while arc[a] < 24.0: a += 1
+	var n := exit_i + 1; var a := 0
+	while arc[a] < 28.0: a += 1
 	while a < n - 1:
 		var b := mini(a + 40, n - 1); var fg := Geo.new(); var sg := Geo.new()
 		for i in range(a, b): _segment(fg, sg, i)
@@ -166,16 +111,14 @@ func build() -> void:
 func _segment(g: Geo, sg: Geo, i: int) -> void:
 	var M := city.M; var j := i + 1; var up := Vector3.UP
 	var pi := pts[i]; var pj := pts[j]; var ri := Vector3(right(i).x, 0, right(i).y); var rj := Vector3(right(j).x, 0, right(j).y)
-	var wi := width(i); var wj := width(j); var dei := Vector2(pi.x, pi.z).distance_to(EC); var dej := Vector2(pj.x, pj.z).distance_to(EC)
-	if maxf(dei, dej) < ER + 4.0: return
+	var wi := width(i); var wj := width(j); var mid := arc[i] > 40.0 and arc[i] < total - 42.0
 	var k := 0.46
 	g.quad(M.road, pi - ri * wi, pi + ri * wi, pj + rj * wj, pj - rj * wj, Rect2(0, arc[j] * k, wi * 2.0 * k, (arc[i] - arc[j]) * k)); _uv2(g, M.road, [Vector2(-wi, wi), Vector2(wi, wi), Vector2(wj, wj), Vector2(-wj, wj)])
 	var lift := up * 0.022
-	if i % 2 == 0 and arc[i] > 30.0: g.quad(M.mark, pi - ri * 0.07 + lift, pi + ri * 0.07 + lift, pj + rj * 0.07 + lift, pj - rj * 0.07 + lift, Rect2(0, 0, 0.1, 1.5), Color(0.60, 0.59, 0.55))
+	if i % 2 == 0: g.quad(M.mark, pi - ri * 0.07 + lift, pi + ri * 0.07 + lift, pj + rj * 0.07 + lift, pj - rj * 0.07 + lift, Rect2(0, 0, 0.1, 1.5), Color(0.60, 0.59, 0.55))
 	for sd in [-1.0, 1.0]:
 		var e := 0.38
 		_strip(g, M.mark, pi + ri * sd * (wi - e - 0.12) + lift, pi + ri * sd * (wi - e) + lift, pj + rj * sd * (wj - e - 0.12) + lift, pj + rj * sd * (wj - e) + lift, sd, Rect2(0, 0, 0.1, 1.5), Color(0.60, 0.59, 0.55))
-		if minf(dei, dej) < ER + 5.0: continue
 		var oi := off(i, sd); var oj := off(j, sd); var cu := up * City.CURB
 		var e0 = pi + ri * sd * wi; var e1 = pj + rj * sd * wj
 		var s0 = pi + ri * sd * (wi + SWK) + cu; var s1 = pj + rj * sd * (wj + SWK) + cu
@@ -196,12 +139,15 @@ func _segment(g: Geo, sg: Geo, i: int) -> void:
 			_face(sg, M.plaster, c0 - up * 0.02, c1 - up * 0.02, c0 + ch, c1 + ch, sd, arc[i] * 0.35, arc[j] * 0.35, 0.05, cs)
 			_strip(sg, M.plaster, c0 + ch, ti + ri * sd * 0.42 + ch, c1 + ch, tj + rj * sd * 0.42 + ch, sd, Rect2(arc[i] * 0.35, 0, (arc[j] - arc[i]) * 0.35, 0.2), cs * 1.05)
 			_face(sg, M.paint, ti - up * 0.10 - ri * sd * 0.012, tj - up * 0.10 - rj * sd * 0.012, c0 - up * 0.02, c1 - up * 0.02, sd, 0, 1, 1, Color(0.16, 0.13, 0.10))
-		if minf(oi, oj) < 0.55 and pi.x < -284.0:
+		if minf(oi, oj) < 0.55 and mid:
 			var h := up * 1.0; var q0 = s0 - ri * sd * 0.12; var q1 = s1 - rj * sd * 0.12
 			sg.quad(M.rail, q0, q1, q1 + h, q0 + h, Rect2(arc[i] / 2.0, 0, (arc[j] - arc[i]) / 2.0, 1))
-		if minf(dei, dej) > ER + 12.0 and pi.x < -284.0:
-			var ou = pi + ri * sd * SH + up * (oi - 0.5); var ov = pj + rj * sd * SH + up * (oj - 0.5)
-			_strip(g, M.ground, ti, ou, tj, ov, sd, Rect2(arc[i] * 0.12, 0, (arc[j] - arc[i]) * 0.12, 1.2), Color(0.86, 0.9, 0.78))
+		# talus : suit le relief, du haut du mur jusqu'au terrain
+		var lim := minf(lm_l[i], lm_l[j]) if sd < 0.0 else minf(lm_r[i], lm_r[j]); var a0: Vector3 = ti; var a1: Vector3 = tj
+		for L in [9.0, 12.5, 16.5, 21.0, 26.0]:
+			if L > lim + 0.01: break
+			var b0: Vector3 = pi + ri * sd * L; var b1: Vector3 = pj + rj * sd * L; b0.y = city.K.height(b0.x, b0.z) + 0.03; b1.y = city.K.height(b1.x, b1.z) + 0.03
+			_strip(g, M.pelouse, a0, b0, a1, b1, sd, Rect2(0, 0, 1, 1)); a0 = b0; a1 = b1
 
 func _ring_pts(c: Vector3, r: float, n: int) -> PackedVector3Array:
 	var o := PackedVector3Array()
@@ -229,12 +175,11 @@ func _esplanade() -> void:
 	m.node(self, true)
 	city.circles.append(Vector3(EC.x, EC.y, MR))
 	# balustrade, lampadaires, palmiers, voitures garees
-	var b := Geo.new(); var nseg := 120; var rr := ER + 1.6; var ie := pts.size() - 2
-	while ie > 0 and Vector2(pts[ie].x, pts[ie].z).distance_to(EC) < rr: ie -= 1
-	var ga := atan2(pts[ie].z - EC.y, pts[ie].x - EC.x)      # direction par laquelle la route arrive
+	var b := Geo.new(); var nseg := 120; var rr := ER + 1.6; var gate := func(x: float, m: float) -> bool: return gates.any(func(q): return absf(wrapf(x - q, -PI, PI)) < m)
 	for i in nseg:
 		var a0 := TAU * i / nseg; var a1 := TAU * (i + 1) / nseg
-		if absf(wrapf((a0 + a1) * 0.5 - ga, -PI, PI)) < 0.185: continue      # entree de la route
+		if gate.call((a0 + a1) * 0.5, 0.185): continue      # entrees des routes
+		city.walls.append([Vector2(c.x + cos(a0) * rr, c.z + sin(a0) * rr), Vector2(c.x + cos(a1) * rr, c.z + sin(a1) * rr)])
 		var p0 := c + Vector3(cos(a0), 0, sin(a0)) * rr; var p1 := c + Vector3(cos(a1), 0, sin(a1)) * rr; var up := Vector3.UP
 		b.quad(M.plaster, p1, p0, p0 + up * 0.32, p1 + up * 0.32, Rect2(0, 0, 0.6, 0.1), stone); b.quad(M.plaster, p0, p1, p1 + up * 0.32, p0 + up * 0.32, Rect2(0, 0, 0.6, 0.1), stone)
 		b.quad(M.rail, p1 + up * 0.3, p0 + up * 0.3, p0 + up * 1.28, p1 + up * 1.28, Rect2(0, 0, 1, 1))
@@ -242,15 +187,11 @@ func _esplanade() -> void:
 	b.node(self, true)
 	for i in 12:
 		var an := TAU * (i + 0.5) / 12.0
-		if absf(wrapf(an - ga, -PI, PI)) < 0.24: continue
+		if gate.call(an, 0.26): continue
 		var dir := Vector3(cos(an), 0, sin(an)); var p := c + dir * (ER + 0.7)
 		city.hill_lamps.append(Transform3D(Basis(Vector3.UP, atan2(-dir.x, -dir.z)), p))
 		city.hill_pools.append(Transform3D(Basis(Vector3.UP, atan2(-dir.x, -dir.z)), p + Vector3.UP * 0.04))
 		if i % 2 == 0: city.palms.append(c + Vector3(cos(an + 0.26), 0, sin(an + 0.26)) * (ER - 1.5))
-	for i in 6:
-		var an := PI + (i - 2.5) * 0.19; var dir := Vector3(cos(an), 0, sin(an))
-		city._park(c + dir * 34.5, atan2(dir.x, dir.z) + (0.0 if i % 2 == 0 else PI))
-	city.places.append({name = "مقام الشهيد", pos = c + Vector3(15, 0, 26)})
 
 func _villa(g: Geo, c: Vector3, yaw: float, w: float, d: float, tint: Color) -> void:
 	var bs := Basis(Vector3.UP, yaw); var h := 6.8; var up := Vector3.UP
@@ -291,7 +232,7 @@ func _wear() -> void:
 		while x < s1:      # vegetation spontanee
 			var A := at(x); var i: int = A[3]; var w := width(i); var r: Vector3 = A[1]; var f: Vector3 = A[2]
 			for sd in [-1.0, 1.0]:
-				var o := off(i, sd); if o < 0.25 or Vector2(A[0].x, A[0].z).distance_to(EC) < ER + 6.0: continue
+				var o := off(i, sd); if o < 0.25 : continue
 				if q.randf() < 0.62:
 					var b: Vector3 = A[0] + r * sd * (w + SWK - 0.06) + up * City.CURB; var sz := q.randf_range(0.16, 0.42); var u0 := 0.0 if q.randf() < 0.55 else 0.5; var tn := Color(1, 1, 1) * q.randf_range(0.75, 1.05)
 					for a in [q.randf_range(-0.3, 0.3), q.randf_range(1.1, 1.7)]:
@@ -317,7 +258,7 @@ func _decor() -> void:
 	var n := pts.size(); var vg := Geo.new(); var last_villa := 60.0
 	for i in range(0, n - 1):
 		var p := pts[i]; var r3 := Vector3(right(i).x, 0, right(i).y); var w := width(i)
-		if p.x > -288.0 or Vector2(p.x, p.z).distance_to(EC) < ER + 16.0: continue
+		if arc[i] < 44.0 or arc[i] > total - 48.0: continue
 		for sd in [-1.0, 1.0]:
 			var o := off(i, sd); var top := maxf(o, City.CURB)
 			if i % 3 == 0 and rng.randf() < 0.6 and arc[i] < total * 0.78:      # le haut reste degage pour la vue
@@ -335,8 +276,7 @@ func _decor() -> void:
 			city.hill_lamps.append(Transform3D(Basis(Vector3.UP, atan2(dir.x, dir.z)), base))
 			city.hill_pools.append(Transform3D(Basis(nrm.cross(dir).normalized(), nrm, dir), p + r3 * sd * (w + 0.75) + nrm * 0.05))
 	if not vg.s.is_empty(): vg.node(self, true)
-	# une adresse de livraison a mi-pente
-	var k := 0
+	var k := 0      # une adresse de livraison a mi-pente
 	while arc[k] < total * 0.5: k += 1
-	var sdv := 1.0 if off(k, 1.0) > off(k, -1.0) else -1.0
-	city.places.append({name = "فيلا الصنوبر", pos = pts[k] + Vector3(right(k).x, 0, right(k).y) * sdv * (HW - 1.3)})
+	var sdv := 1.0 if off(k, 1.0) > off(k, -1.0) else -1.0; var vp := pts[k] + Vector3(right(k).x, 0, right(k).y) * sdv * (HW - 1.3)
+	city.places.append({name = "فيلا الصنوبر", pos = vp, main = false, quarter = "حديقة التجارب", fr = "", c = Vector2(vp.x, vp.z)})

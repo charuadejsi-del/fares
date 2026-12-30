@@ -2,6 +2,12 @@ DZAIR MOTO - CREDITS / المصادر
 
 Moteur : Godot Engine 4.7 (licence MIT, godotengine.org/license)
 
+CARTE
+- Reconstruction d'Alger "Alger Libre" (plan, relief, Grande Poste, Djamaa El Djazair) fournie par l'auteur du jeu.
+- Donnees de la carte : (c) les contributeurs d'OpenStreetMap, licence ODbL 1.0 (openstreetmap.org/copyright)
+- Relief : repris du fichier Alger Libre, source d'origine a confirmer avant publication
+- Agrandissement des textures de facades : Real-ESRGAN, Copyright (c) 2021 Xintao Wang, licence BSD 3-Clause
+
 MODELES 3D (Sketchfab, modifies : alleges, decoupes, logos et plaques remplaces)
 - Scooter "BMW C 600 Sport" : AXL Visual & Design (Thomas Axel Leclair), CC BY 4.0
 - "Volkswagen Golf IV" : Fratzica, CC BY 4.0

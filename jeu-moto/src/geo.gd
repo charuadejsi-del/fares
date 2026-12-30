@@ -121,3 +121,17 @@ func node(parent: Node, shadow := true, far := 0.0) -> MeshInstance3D:
 	if far > 0.0: mi.visibility_range_end = far
 	parent.add_child(mi)
 	return mi
+
+## version allegee d'un maillage : garde environ `ratio` des triangles de chaque surface
+static func simplify(src: ArrayMesh, ratio: float) -> ArrayMesh:
+	var o := ArrayMesh.new(); o.blend_shape_mode = src.blend_shape_mode
+	for i in src.get_surface_count():
+		var a := src.surface_get_arrays(i); var im := ImporterMesh.new(); im.add_surface(Mesh.PRIMITIVE_TRIANGLES, a); im.generate_lods(60.0, 25.0, [])
+		var idx = a[Mesh.ARRAY_INDEX]; var n: int = idx.size() if idx != null else 0; var best := 1e9
+		for l in im.get_surface_lod_count(0):
+			var q := im.get_surface_lod_indices(0, l); var e := absf(log(maxf(q.size(), 3.0) / maxf(n * ratio, 3.0))); if e < best and q.size() >= 3: best = e; a[Mesh.ARRAY_INDEX] = q
+		o.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, src.surface_get_format(i) & ~((1 << Mesh.ARRAY_FORMAT_CUSTOM_BASE) - 1)); o.surface_set_material(i, src.surface_get_material(i))
+	return o
+static func tris(m: Mesh) -> int:
+	var n := 0; for i in m.get_surface_count(): n += (m as ArrayMesh).surface_get_array_index_len(i) / 3
+	return n

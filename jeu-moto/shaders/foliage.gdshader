@@ -9,8 +9,10 @@ uniform float vary = 1.0;
 uniform float sway = 0.0;
 uniform float sat = 0.80;
 uniform float gain = 0.82;
+uniform float hide = 0.0;       // carte lointaine : effacee en dessous de cette distance
 varying vec3 tint;
 void vertex() {
+	if (hide > 0.0 && distance(MODEL_MATRIX[3].xz, CAMERA_POSITION_WORLD.xz) < hide) VERTEX = vec3(0.0, -400.0, 0.0);
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; vec2 o = MODEL_MATRIX[3].xz;
 	float f = UV2.y > 0.5 ? 1.0 - UV.y : (UV2.y < -0.5 ? UV.y : 1.0);
 	float s = sin(TIME * 1.15 + w.x * 0.21 + w.z * 0.17) * 0.6 + sin(TIME * 2.3 + w.x * 0.5) * 0.25 + sin(TIME * 5.1 + dot(w, vec3(2.1, 1.7, 2.6))) * 0.16;

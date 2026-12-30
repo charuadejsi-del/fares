@@ -1,0 +1,127 @@
+class_name Carte
+extends RefCounted
+## Plan d'Alger : relief, rues, lieux et itineraires. Donnees preparees par tools/carte (reseau.bin).
+const X0 := -4480.0
+const Z0 := -3200.0
+const X1 := 5280.0
+const Z1 := 3200.0
+const T := 160.0
+const G := 8.0
+const NX := 1221
+const NZ := 801
+const TX := 61
+const TZ := 40
+var J: Dictionary
+var nodes: PackedVector2Array            # carrefours
+var en: PackedInt32Array                 # rue -> 2 carrefours
+var ea: PackedFloat32Array               # rue -> largeur entre facades, demi-chaussee, trottoir, type
+var eo: PackedInt32Array                 # rue -> premier point
+var pts: PackedVector2Array
+var elen := PackedFloat32Array()
+var adj: Array = []                      # carrefour -> rues
+var hill: PackedFloat32Array             # montee du Maqam : x, z, y, talus g, talus d, abscisse
+var axe: PackedFloat32Array              # rocade : x, z, dx, dz tous les 16 m
+var hp: PackedFloat32Array               # relief (conduite)
+var hv: PackedFloat32Array               # relief (image) : abaisse sous les dalles et la montee
+var grid := {}
+var by_pair := {}
+var nav := AStar2D.new()
+var feux := {}
+
+static func unpack(path: String) -> PackedByteArray:
+	var f := FileAccess.open(path, FileAccess.READ); f.get_32(); var n := f.get_32(); return f.get_buffer(f.get_length() - 8).decompress(n, FileAccess.COMPRESSION_ZSTD)
+
+func _init() -> void:
+	var b := unpack("res://carte/reseau.bin"); var nj := b.decode_u32(0); J = JSON.parse_string(b.slice(4, 4 + nj).get_string_from_utf8()); var o := 4 + nj; var P: Array = []
+	for n in J.parts: P.append(b.slice(o, o + int(n))); o += int(n)
+	nodes = P[0].to_vector2_array(); en = P[1].to_int32_array(); ea = P[2].to_float32_array(); eo = P[3].to_int32_array(); pts = P[4].to_vector2_array(); hill = P[5].to_float32_array(); axe = P[6].to_float32_array(); hp = P[7].to_float32_array(); hv = P[8].to_float32_array()
+	adj.resize(nodes.size()); for i in nodes.size(): adj[i] = PackedInt32Array()
+	nav.reserve_space(nodes.size())
+	for i in nodes.size(): nav.add_point(i, nodes[i], 1.35)
+	for e in en.size() / 2:
+		var a := en[e * 2]; var c := en[e * 2 + 1]; adj[a].append(e); adj[c].append(e); var L := 0.0
+		for i in range(eo[e], eo[e + 1] - 1):
+			var p := pts[i]; var q := pts[i + 1]; L += p.distance_to(q)
+			for x in range(floori(minf(p.x, q.x) / 64.0), floori(maxf(p.x, q.x) / 64.0) + 1):
+				for z in range(floori(minf(p.y, q.y) / 64.0), floori(maxf(p.y, q.y) / 64.0) + 1):
+					var k := x * 100000 + z; if not grid.has(k): grid[k] = PackedInt32Array()
+					if grid[k].is_empty() or grid[k][grid[k].size() - 1] != e: grid[k].append(e)
+		elen.append(L); if a != c: nav.connect_points(a, c)
+		var pk := mini(a, c) * 100000 + maxi(a, c); if not by_pair.has(pk) or elen[by_pair[pk]] > L: by_pair[pk] = e
+		if ea[e * 4 + 3] in [1.0, 2.0, 6.0]: nav.set_point_weight_scale(a, 1.0); nav.set_point_weight_scale(c, 1.0)
+	for n in J.feux: feux[int(n)] = true
+
+func etype(e: int) -> int: return int(ea[e * 4 + 3])
+func half(e: int) -> float: return ea[e * 4 + 1]
+
+func height(x: float, z: float, g: PackedFloat32Array = hp) -> float:
+	if x > 2950.0 and x < 3180.0 and z > 2030.0 and z < 2660.0: for p in J.ponts: if x > p[0] - 6.0 and x < p[2] + 6.0 and z < p[1] and z > p[5]: return 0.03
+	var a := clampf((x - X0) / G, 0.0, NX - 1.001); var b := clampf((z - Z0) / G, 0.0, NZ - 1.001); var i := int(a); var j := int(b); var u := a - i; var v := b - j; var k := j * NX + i
+	var h0 := g[k]; var h2 := g[k + NX + 1]
+	if u >= v: var h1 := g[k + 1]; return h0 + (h1 - h0) * u + (h2 - h1) * v
+	var h3 := g[k + NX]; return h0 + (h2 - h3) * u + (h3 - h0) * v
+
+## rue la plus proche : [rue, segment, t, point, distance, cote (+ a droite), direction]
+func nearest(p: Vector2, types := []) -> Array:
+	var best := []; var bd := 1e18; var cx := floori(p.x / 64.0); var cz := floori(p.y / 64.0); var seen := {}
+	for r in 9:
+		for x in range(cx - r, cx + r + 1):
+			for z in range(cz - r, cz + r + 1):
+				if maxi(absi(x - cx), absi(z - cz)) != r: continue
+				for e in grid.get(x * 100000 + z, PackedInt32Array()):
+					if seen.has(e): continue
+					seen[e] = true
+					if not types.is_empty() and not etype(e) in types: continue
+					for i in range(eo[e], eo[e + 1] - 1):
+						var a := pts[i]; var d := pts[i + 1] - a; var t := clampf((p - a).dot(d) / maxf(d.length_squared(), 0.0001), 0.0, 1.0); var q := a + d * t; var m := p.distance_squared_to(q)
+						if m < bd: bd = m; best = [e, i - eo[e], t, q, 0.0, 0.0, d]
+		if not best.is_empty() and sqrt(bd) < r * 64.0: break
+	if best.is_empty(): return best
+	best[4] = sqrt(bd); var f: Vector2 = best[6].normalized(); best[6] = f; best[5] = (p - best[3]).dot(Vector2(-f.y, f.x)); return best
+
+func edge_pts(e: int, rev := false) -> PackedVector2Array:
+	var o := pts.slice(eo[e], eo[e + 1]); if rev: o.reverse()
+	return o
+
+## la rocade a deux chaussees : le trajet suit celle de droite
+func shifted(o: PackedVector2Array, off: float) -> PackedVector2Array:
+	var r := PackedVector2Array(); var n := o.size()
+	for i in n: var d := (o[mini(i + 1, n - 1)] - o[maxi(i - 1, 0)]).normalized(); r.append(o[i] + Vector2(-d.y, d.x) * off)
+	return r
+
+func route(from: Vector2, to: Vector2, fwd := Vector2.ZERO) -> PackedVector2Array:
+	var A := nearest(from); var B := nearest(to); if A.is_empty() or B.is_empty(): return PackedVector2Array([from, to])
+	var ea_: int = A[0]; var eb: int = B[0]; var pa := edge_pts(ea_); var pb := edge_pts(eb); var out := PackedVector2Array()
+	if ea_ == eb and not (etype(ea_) == 1):
+		out.append(A[3]); var i0: int = A[1]; var i1: int = B[1]
+		if i0 < i1: for i in range(i0 + 1, i1 + 1): out.append(pa[i])
+		elif i0 > i1: for i in range(i0, i1, -1): out.append(pa[i])
+		out.append(B[3]); return out
+	var sa := 0.0; for i in A[1]: sa += pa[i].distance_to(pa[i + 1])
+	sa += pa[A[1]].distance_to(A[3]); var sb := 0.0; for i in B[1]: sb += pb[i].distance_to(pb[i + 1])
+	sb += pb[B[1]].distance_to(B[3]); var best := 1e18; var bi := PackedInt64Array(); var ends := []
+	for u in 2:
+		var na := en[ea_ * 2 + u]; var ca := sa if u == 0 else elen[ea_] - sa; var dir: Vector2 = (-A[6] if u == 0 else A[6])
+		if fwd != Vector2.ZERO and dir.dot(fwd) < -0.3: ca += 40.0 if etype(ea_) != 1 else 900.0
+		for v in 2:
+			var nb := en[eb * 2 + v]; var cb := sb if v == 0 else elen[eb] - sb; if etype(eb) == 1 and v == (0 if B[5] > 0.0 else 1) and false: cb += 500.0
+			var ids := nav.get_id_path(na, nb); if ids.is_empty(): continue
+			var L := ca + cb; for i in ids.size() - 1: L += elen[by_pair[mini(ids[i], ids[i + 1]) * 100000 + maxi(ids[i], ids[i + 1])]]
+			if L < best: best = L; bi = ids; ends = [u, v]
+	if ends.is_empty(): return PackedVector2Array([from, to])
+	var add := func(o: PackedVector2Array, ty: int): out.append_array(shifted(o, 7.75) if ty == 1 else o)
+	var h := PackedVector2Array([A[3]])
+	if ends[0] == 0: for i in range(A[1], -1, -1): h.append(pa[i])
+	else: for i in range(A[1] + 1, pa.size()): h.append(pa[i])
+	add.call(h, etype(ea_))
+	for i in bi.size() - 1:
+		var e: int = by_pair[mini(bi[i], bi[i + 1]) * 100000 + maxi(bi[i], bi[i + 1])]; add.call(edge_pts(e, en[e * 2] != bi[i]), etype(e))
+	h = PackedVector2Array()
+	if ends[1] == 0: for i in B[1] + 1: h.append(pb[i])
+	else: for i in range(pb.size() - 1, B[1], -1): h.append(pb[i])
+	h.append(B[3]); add.call(h, etype(eb)); return out
+
+## point de la rocade a l'abscisse s, decale de v (+ vers la ville) : [position, direction]
+func rocade(s: float, v: float) -> Array:
+	var f := clampf((s + 64.0) / 16.0, 0.0, axe.size() / 4 - 1.001); var i := int(f); var t := f - i; var k := i * 4
+	var p := Vector2(axe[k], axe[k + 1]).lerp(Vector2(axe[k + 4], axe[k + 5]), t); var d := Vector2(axe[k + 2], axe[k + 3]).lerp(Vector2(axe[k + 6], axe[k + 7]), t).normalized(); return [p + Vector2(-d.y, d.x) * v, d]

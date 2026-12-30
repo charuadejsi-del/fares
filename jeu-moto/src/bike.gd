@@ -122,7 +122,7 @@ func build() -> void:
 	g.node(chassis)
 	glow_mat = StandardMaterial3D.new(); glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; glow_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; glow_mat.albedo_texture = City.tx("glow"); glow_mat.albedo_color = Color(1, 0.08, 0.04, 0.03)
 	var gg := Geo.new(); gg.quad(glow_mat, Vector3(-0.30, 0.66, TAILZ + 0.03), Vector3(0.30, 0.66, TAILZ + 0.03), Vector3(0.30, 1.10, TAILZ + 0.03), Vector3(-0.30, 1.10, TAILZ + 0.03)); gg.node(chassis, false)
-	head_light = SpotLight3D.new(); head_light.position = Vector3(0, 0.80, -1.05); head_light.rotation.x = -0.13; head_light.spot_range = 45.0; head_light.spot_angle = 34.0; head_light.light_energy = 0.0; head_light.light_color = Color(1, 0.95, 0.86); head_light.shadow_enabled = Gfx.PC; chassis.add_child(head_light)
+	head_light = SpotLight3D.new(); head_light.position = Vector3(0, 0.80, -1.05); head_light.rotation.x = -0.13; head_light.spot_range = 60.0; head_light.spot_angle = 34.0; head_light.light_energy = 0.0; head_light.light_color = Color(1, 0.95, 0.86); head_light.shadow_enabled = Gfx.PC; chassis.add_child(head_light)
 	# --- fourche, disque, roues ---
 	fork = Node3D.new(); root.add_child(fork); _scan(fork, "scootf")
 	var fg := Geo.new(); var fx := Vector3(0, FR, FZ)
@@ -188,10 +188,11 @@ func pose_rider(_dt: float) -> void:
 	(rider as Rider).pose(hip, tilt, -lean * 0.35, hands, ft, look)
 
 func reset_to(p: Vector3, y: float) -> void:
-	position = p; yaw = y; v = 0.0; shown = 0.0; slip = 0.0; lean = 0.0; wheelie = 0.0; pitch = 0.0; slope = 0.0; fall = 0.0; bump = 0.0; bump_v = 0.0; gy = city.ground_y(p); position.y = gy; rotation = Vector3(0, yaw, 0)
+	position = p; yaw = y; v = 0.0; shown = 0.0; slip = 0.0; lean = 0.0; wheelie = 0.0; pitch = 0.0; slope = 0.0; fall = 0.0; bump = 0.0; bump_v = 0.0; gy = city.ground_y(p); curb = gy - city.base_y(p); position.y = gy; rotation = Vector3(0, yaw, 0)
 	root.transform = Transform3D.IDENTITY; chassis.transform = Transform3D.IDENTITY; if rider.get_parent() != chassis: rider.reparent(chassis, false)
 	rider.transform = Transform3D.IDENTITY; pose_rider(0.0)
 
+var curb := 0.0; var edge := 0.0
 func fwd() -> Vector3: return Vector3(-sin(yaw), 0, -cos(yaw))
 func vel_dir() -> Vector3: return Vector3(-sin(yaw + slip), 0, -cos(yaw + slip))
 
@@ -211,7 +212,7 @@ func _tick(dt: float) -> void:
 		if v > 0.2: a -= 11.5 * grip * in_brake
 		else: a -= 2.2 if v > -2.6 else 0.0
 	a -= 0.35 * signf(v) + v * 0.03 if absf(v) > 0.05 else 0.0
-	if gy > 0.05 and v > 9.0 and position.x > Hill.X0: a -= 3.0
+	if curb > 0.05 and v > 9.0: a -= 3.0
 	a -= 9.0 * slope
 	var pv := v; v += a * dt
 	if in_brake > 0.0 and pv > 0.0 and v < 0.0: v = 0.0
@@ -234,13 +235,10 @@ func _tick(dt: float) -> void:
 	# --- deplacement et collisions ---
 	position += vel_dir() * v * dt
 	_collide()
-	var ng := city.ground_y(position)
-	if position.x < Hill.X0:      # colline : la route est lisse, on suit la pente
-		gy = ng; var f := fwd(); slope = lerpf(slope, (city.ground_y(position + f) - city.ground_y(position - f)) * 0.5, 1.0 - exp(-dt * 10.0))
-	else:
-		slope = lerpf(slope, 0.0, 1.0 - exp(-dt * 10.0))
-		if absf(ng - gy) > 0.01: bump_v += (ng - gy) * 9.0 * clampf(sp / 6.0, 0.3, 1.6)
-		gy = lerpf(gy, ng, 1.0 - exp(-dt * 26.0))
+	var ng := city.base_y(position); var nc := city.ground_y(position) - ng; var f := fwd()      # le relief porte la moto, les bordures la secouent
+	slope = lerpf(slope, clampf((city.base_y(position + f) - city.base_y(position - f)) * 0.5, -0.4, 0.4), 1.0 - exp(-dt * 10.0))
+	if absf(nc - curb) > 0.01: bump_v += (nc - curb) * 9.0 * clampf(sp / 6.0, 0.3, 1.6)
+	curb = lerpf(curb, nc, 1.0 - exp(-dt * 26.0)); gy = ng + curb
 	position.y = gy
 	if sp > 4.0 and randf() < dt * 7.0: bump_v += randf_range(-0.12, 0.12) * minf(1.0, sp / 15.0)
 	bump_v += (-bump * 260.0 - bump_v * 15.0) * dt; bump = clampf(bump + bump_v * dt, -0.05, 0.07)
@@ -270,25 +268,23 @@ func _push(n: Vector2, pen: float, soft := false) -> void:
 
 func _collide() -> void:
 	var p := Vector2(position.x, position.z); var R := 0.55
-	for r in city.near(p, 0):
-		if not r.grow(R).has_point(p): continue
-		var q := Vector2(clampf(p.x, r.position.x, r.end.x), clampf(p.y, r.position.y, r.end.y)); var d := p - q; var L := d.length()
-		if L > 0.0001:
-			if L < R: _push(d / L, R - L)
-		else:
-			var ds := [p.x - r.position.x, r.end.x - p.x, p.y - r.position.y, r.end.y - p.y]; var k := ds.find(ds.min()); _push([Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1)][k], ds[k] + R)
+	var C := city.cell(p)
+	for w in C[0]:
+		var A: Vector2 = w[0]; var B: Vector2 = w[1]; var q := Geometry2D.get_closest_point_to_segment(p, A, B); var d := p - q; var L := d.length()
+		var R2: float = R + (w[2] if w[3] == 5 else 0.0); if L > R2: continue
+		if L < 0.0001: var t := (B - A).normalized(); d = Vector2(-t.y, t.x); L = 1.0; q = p; _push(d, R2)
+		else: _push(d / L, R2 - L, w[3] == 3 and absf(v) < 14.0)
 		if fall > 0.0: return
 		p = Vector2(position.x, position.z)
-	for c in city.near(p, 1):
-		var d := p - Vector2(c.x, c.y)
-		if absf(d.x) > c.z + 5.0 or absf(d.y) > c.z + 5.0: continue
-		var L := d.length(); var rr: float = c.z + 0.4
+	for c in C[1]:
+		var d := p - Vector2(c.x, c.y); var L := d.length(); var rr: float = c.z + 0.4
 		if L < rr and L > 0.001: _push(d / L, rr - L); if fall > 0.0: return
-	if position.x < Hill.X0:
-		var hp := city.hillroad.push(p)
-		if not hp.is_empty():
-			_push(hp[0], hp[1])
-			if fall > 0.0: return
+	var hp := city.hillroad.push(p)
+	if not hp.is_empty():
+		_push(hp[0], hp[1])
+		if fall > 0.0: return
+	var lim := Rect2(Carte.X0 + 14.0, Carte.Z0 + 60.0, Carte.X1 - Carte.X0 - 64.0, Carte.Z1 - Carte.Z0 - 150.0)      # bord de la carte
+	if not lim.has_point(p): var q := p.clamp(lim.position, lim.end); position.x = q.x; position.z = q.y; v *= 0.9; edge = 1.0
 	for c in life.cars:
 		var d: Vector3 = position - c.pos
 		if absf(d.x) > c.hl + 2.0 or absf(d.z) > c.hl + 2.0: continue
@@ -310,22 +306,19 @@ func _tick_fall(dt: float) -> void:
 	# pilote : vol plane puis glissade, il se releve ensuite avec la moto
 	fly.y -= 9.8 * dt; var g := rider.global_position + fly * dt; var floor_y := gy + 0.22
 	var pos2 := Vector2(g.x, g.z)
-	for r in city.near(pos2, 0): if r.grow(0.3).has_point(pos2): g.x = rider.global_position.x; g.z = rider.global_position.z; fly.x *= -0.2; fly.z *= -0.2; break
+	if city.blocked(Vector2(rider.global_position.x, rider.global_position.z), pos2): g.x = rider.global_position.x; g.z = rider.global_position.z; fly.x *= -0.2; fly.z *= -0.2
 	var lying := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, -1.45)
 	if g.y < floor_y - 0.2: g.y = floor_y - 0.2; fly.y = absf(fly.y) * 0.18; fly.x *= exp(-dt * 5.0); fly.z *= exp(-dt * 5.0)
 	rider.global_transform = Transform3D(rider.global_transform.basis.orthonormalized().slerp(lying, 1.0 - exp(-dt * 5.0)), g)
 
 func _wall_only() -> void:
-	var p := Vector2(position.x, position.z)
-	if position.x < Hill.X0:
-		var hp := city.hillroad.push(p)
-		if not hp.is_empty(): position.x += hp[0].x * hp[1]; position.z += hp[0].y * hp[1]
-	for r in city.near(p, 0):
-		if r.grow(0.5).has_point(p):
-			var q := Vector2(clampf(p.x, r.position.x, r.end.x), clampf(p.y, r.position.y, r.end.y)); var d := p - q; var L := d.length()
-			if L > 0.001 and L < 0.5: position.x += d.x / L * (0.5 - L); position.z += d.y / L * (0.5 - L)
+	var p := Vector2(position.x, position.z); var hp := city.hillroad.push(p)
+	if not hp.is_empty(): position.x += hp[0].x * hp[1]; position.z += hp[0].y * hp[1]
+	for w in city.cell(p)[0]:
+		var q := Geometry2D.get_closest_point_to_segment(p, w[0], w[1]); var d := p - q; var L := d.length()
+		if L > 0.001 and L < 0.5: position.x += d.x / L * (0.5 - L); position.z += d.y / L * (0.5 - L)
 
 func set_light(n: float) -> void:
-	head_light.light_energy = 11.0 * n; head_light.visible = n > 0.05; head_mat.set_shader_parameter("glow_e", 0.4 + 3.0 * n)
+	head_light.light_energy = 20.0 * n; head_light.visible = n > 0.05; head_mat.set_shader_parameter("glow_e", 0.4 + 3.0 * n)
 func update_tail(night: float) -> void:
 	var b := in_brake > 0.0; tail_mat.set_shader_parameter("glow_e", 5.0 if b else 0.7 + night); glow_mat.albedo_color.a = (0.30 if b else 0.02) + 0.10 * night

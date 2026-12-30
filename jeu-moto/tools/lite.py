@@ -5,7 +5,7 @@ import os, shutil, sys, fnmatch
 from PIL import Image
 SRC = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); DST = sys.argv[1]
 DROP = ['.godot', 'build', 'test', 'tools', '*.md', 'models/*_0.glb*', 'models/trees/*_0.res',  'assets/fac_*_h.png*', 'models/*.json'] + ['models/peds/%s*' % k for k in ('m02', 'm20', 'm13', 'b07', 'm10', 'f14', 'bf1')]
-LIMIT = [('models/station/*', 384), ('models/peds/*_color.png', 1024), ('models/peds/*_normal.png', 512), ('models/rider/*body*', 1024), ('models/rider/*head*', 256), ('models/tex/*', 512), ('models/trees/*', 512)]
+LIMIT = [('carte/imm.png', 3072), ('carte/imm_n.png', 3072), ('carte/imm_h.png', 1536), ('carte/sol.png', 2440), ('carte/plan.png', 2440), ('carte/enseignes.png', 1024), ('models/station/*', 384), ('models/peds/*_color.png', 1024), ('models/peds/*_normal.png', 512), ('models/rider/*body*', 1024), ('models/rider/*head*', 256), ('models/tex/*', 512), ('models/trees/*', 512)]
 KEEP = {'logan_t0.png': 1024, 'golf4_t4.png': 1024, 'scoot_t0_s.png': 2048, 'plate.png': 512}
 shutil.rmtree(DST, ignore_errors=True); n = 0
 for d, ds, fs in os.walk(SRC):
@@ -22,4 +22,6 @@ for d, ds, fs in os.walk(SRC):
                     m = KEEP.get(f, m); im = Image.open(o)
                     if max(im.size) > m: s = m / max(im.size); im.resize((max(4, round(im.width * s / 4) * 4), max(4, round(im.height * s / 4) * 4)), Image.LANCZOS).save(o); n += 1
                     break
+for f in ('imm.png', 'imm_n.png', 'plan.png', 'sol.png'):      # compression standard : comprise par tous les navigateurs et telephones
+    o = os.path.join(DST, 'carte', f + '.import'); t = open(o).read().replace('compress/high_quality=true', 'compress/high_quality=false'); open(o, 'w').write(t.replace('compress/mode=2', 'compress/mode=0') if f == 'sol.png' else t)
 print('copie allegee :', DST, n, 'textures reduites')

@@ -1,8 +1,9 @@
 # Dzair Moto
 
-Jeu de livraison à scooter dans un quartier inspiré d'Alger (Godot 4.7 ; Windows haute qualité, navigateur, Android).
+Jeu de livraison à scooter dans Alger, de la Grande Poste à Djamaâ El Djazaïr (Godot 4.7 ; Windows haute qualité, navigateur, Android).
 
 - `src/` : code du jeu (ville, circulation, moto, interface).
+- `carte/` : la ville entière (31 lieux, 8 052 carrefours, 12 688 rues, 4 800 îlots). `ville.bin` contient 1 267 tuiles de 160 m chargées autour du joueur, `reseau.bin` le relief, les rues et les adresses, `loin.bin` la ville vue de loin. Le tout est fabriqué par `tools/carte/` (voir son README).
 - `shaders/` : façades, route mouillée, mer, pluie, passants.
 - `models/` : modèles réels préparés (véhicules, scooter, personnages, arbres, station, Maqam), voir `CREDITS.txt`.
 - `assets/`, `sounds/` : fichiers générés par les scripts de `tools/`.
@@ -12,7 +13,7 @@ Régénérer les fichiers : `python3 tools/meshes.py && python3 tools/textures.p
 
 Modèles réels : scripts Blender/Python dans `tools/pc/` (`dump.py` extrait, `veh.py` retire l'invisible et redresse les roues, `lod.py` fabrique 3 niveaux de détail, `vtex.py` textures et plaques, `scoot.py` scooter scanné, `peds.py` passants animés, `trees.py` arbres).
 
-Deux rendus : `Gfx.PC` (Forward+ sous Windows : éclairage global, reflets, occlusion, relief des façades, lampadaires réels) et rendu compatible (site, téléphone). `python3 tools/lite.py <dossier>` crée la copie allégée utilisée pour le site et l'APK.
+Deux rendus : `Gfx.PC` (Forward+ sous Windows : lumière indirecte, reflets, occlusion, relief des façades, lampadaires réels) et rendu compatible (site, téléphone). `python3 tools/lite.py <dossier>` crée la copie allégée utilisée pour le site et l'APK.
 
 Tests : `DZ_SMOKE=1 godot --headless --path .` (le pilote automatique fait des livraisons et doit afficher `SMOKE all ok`).
 

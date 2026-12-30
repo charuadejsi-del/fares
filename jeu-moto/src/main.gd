@@ -9,16 +9,18 @@ var stage := 0; var target = null; var from_i := -1; var time_left := 0.0; var t
 var route := PackedVector3Array(); var route_t := 0.0; var route_node: MeshInstance3D; var route_mat: StandardMaterial3D; var beacon: Node3D
 var cam_mode := 0; var cam_yaw := 0.0; var cam_pos := Vector3.ZERO; var shake := 0.0
 var snd := {}
-var coins_node: Node3D; var coins: MultiMesh; var coin_pos: Array = []; var coin_on: Array = []
+var K: Carte; var coins_node: Node3D; var coins: MultiMesh; var coin_pos: Array = []; var coin_id := PackedInt64Array(); var coin_off := {}; var coin_at := Vector3.INF
+var gps = null; var zone = null; var zone_t := 0.0; var dep := Vector3.ZERO; var dep_yaw := 0.0
 var auto := false; var stuck := 0.0; var headless := DisplayServer.get_name() == "headless"
 const SAVE := "user://dzair.cfg"
 
 func _ready() -> void:
 	randomize()
-	city = City.new(); add_child(city); city.build()
+	city = City.new(); add_child(city); city.build(); K = city.K
 	life = Life.new(); add_child(life); life.setup(city)
+	var a0 := K.rocade(-46.0, 1.2); dep = Vector3(a0[0].x, K.height(a0[0].x, a0[0].y), a0[0].y); dep_yaw = atan2(-a0[1].x, -a0[1].y)      # depart : rocade, devant la Grande Poste
 	bike = Bike.new(); bike.city = city; bike.life = life; add_child(bike); bike.build(); bike.crashed.connect(_on_crash)
-	cam = Camera3D.new(); cam.near = 0.12; cam.far = 7000.0 if Gfx.PC else 1700.0; cam.fov = 62.0; add_child(cam); cam.current = true
+	cam = Camera3D.new(); cam.near = 0.12; cam.far = 9000.0 if Gfx.PC else 3600.0; cam.fov = 62.0; add_child(cam); cam.current = true
 	env = Environment.new(); var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	env.background_mode = Environment.BG_SKY; env.sky = Sky.new(); env.sky.sky_material = PanoramaSkyMaterial.new(); env.sky.radiance_size = Sky.RADIANCE_SIZE_256
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY; env.tonemap_mode = Environment.TONE_MAPPER_ACES; env.tonemap_white = 6.0; env.tonemap_exposure = 1.0
@@ -28,43 +30,43 @@ func _ready() -> void:
 	_rain(); _coins(); _markers(); _sounds()
 	var cl := CanvasLayer.new(); add_child(cl); hud = Hud.new(); hud.game = self; cl.add_child(hud); hud.pressed.connect(_on_button)
 	var cf := ConfigFile.new(); if cf.load(SAVE) == OK: best = cf.get_value("s", "best", 0)
-	bike.reset_to(Vector3(2.7, 0, 150), 0.0); cam_yaw = bike.yaw; apply_time()
-	quality = clampi(int(cf.get_value("s", "quality", 2)), 0, 3); show_fps = cf.get_value("s", "fps", OS.has_feature("web")); apply_quality(true)
+	city.index_extra(); quality = clampi(int(cf.get_value("s", "quality", 2)), 0, 3); show_fps = cf.get_value("s", "fps", OS.has_feature("web")); apply_quality(true); place_bike(dep, dep_yaw); apply_time()
 	print("Dzair Moto pret en ", Time.get_ticks_msec(), " ms")
 	if OS.get_environment("DZ_AUDIT") != "":
 		var acc := {}; _audit(self, acc); var ks := acc.keys(); ks.sort_custom(func(a, b): return acc[a].x > acc[b].x)
-		for k in ks.slice(0, 22): print("AUDIT ", acc[k], " ", k)
+		for k in ks.slice(0, 45): print("AUDIT ", acc[k], " ", k)
 		get_tree().quit(); return
 	if OS.has_feature("web"): web_q = str(JavaScriptBridge.eval("location.search"))
 	if OS.get_environment("DZ_SMOKE") != "": _smoke()
 	elif OS.get_environment("DZ_SHOT") != "": quality = int(OS.get_environment("DZ_Q")) if OS.get_environment("DZ_Q") != "" else 2; apply_quality(true); _shots()
 
 var web_q := ""
+## pose la moto quelque part et charge tout de suite la ville autour
+func place_bike(p: Vector3, yaw: float) -> void:
+	city.stream(p, true); p.y = city.base_y(p); bike.reset_to(p, yaw); cam_yaw = yaw; cam_pos = Vector3.ZERO; city.tick_trees(p, true); life.view = Vector3.ZERO; life.populate(p); coin_at = Vector3.INF; route = PackedVector3Array(); zone = null
+	if target or gps: _reroute()
 ## place la moto dans le virage de reference (route de la colline, descente vers la ville)
 func to_bend() -> void:
-	var A := city.hillroad.at(106.0); var f: Vector3 = -A[2]; bike.reset_to(A[0] + f.cross(Vector3.UP) * 1.6, atan2(-f.x, -f.z)); cam_yaw = bike.yaw; cam_pos = Vector3.ZERO
-	if target: _reroute()
+	var A := city.hillroad.at(106.0); var f: Vector3 = -A[2]; place_bike(A[0] + f.cross(Vector3.UP) * 1.6, atan2(-f.x, -f.z))
 
-## rendu PC : eclairage global, reflets, occlusion, lumiere volumetrique
+## rendu PC : reflets, occlusion, lumiere indirecte a l'ecran, lumiere volumetrique
 func _env_pc() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.ssao_enabled = true; env.ssao_radius = 1.4; env.ssao_intensity = 2.0; env.ssao_power = 1.4; env.ssao_detail = 0.6; env.ssao_light_affect = 0.12
 	env.ssil_radius = 5.0; env.ssil_intensity = 0.9
 	env.ssr_max_steps = 72; env.ssr_fade_in = 0.12; env.ssr_fade_out = 2.0; env.ssr_depth_tolerance = 0.35
-	env.sdfgi_cascades = 5; env.sdfgi_min_cell_size = 0.25; env.sdfgi_use_occlusion = true; env.sdfgi_bounce_feedback = 0.45; env.sdfgi_y_scale = Environment.SDFGI_Y_SCALE_75_PERCENT; env.sdfgi_read_sky_light = true; env.sdfgi_energy = 1.0; env.sdfgi_normal_bias = 1.3; env.sdfgi_probe_bias = 1.2
-	env.volumetric_fog_density = 0.0016; env.volumetric_fog_anisotropy = 0.62; env.volumetric_fog_length = 130.0; env.volumetric_fog_detail_spread = 2.0; env.volumetric_fog_ambient_inject = 0.05; env.volumetric_fog_sky_affect = 0.15; env.volumetric_fog_gi_inject = 0.1
+	env.volumetric_fog_density = 0.0016; env.volumetric_fog_anisotropy = 0.62; env.volumetric_fog_length = 130.0; env.volumetric_fog_detail_spread = 2.0; env.volumetric_fog_ambient_inject = 0.05; env.volumetric_fog_sky_affect = 0.15; env.volumetric_fog_gi_inject = 0.0
 	env.glow_enabled = true; env.glow_intensity = 0.55; env.glow_strength = 0.95; env.glow_bloom = 0.02; env.glow_hdr_threshold = 1.15; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	env.adjustment_enabled = true; env.adjustment_contrast = 1.10; env.adjustment_saturation = 1.12
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS; sun.directional_shadow_split_1 = 0.055; sun.directional_shadow_split_2 = 0.16; sun.directional_shadow_split_3 = 0.42; sun.directional_shadow_blend_splits = true; sun.shadow_bias = 0.05; sun.shadow_normal_bias = 1.4; sun.light_volumetric_fog_energy = 1.4
-	cam.far = 2600.0
 
 func time_name() -> String: return ["نهار", "غروب", "ليل"][time_i]
 
 func apply_time() -> void:
 	var T = [
-		{sky = "sky_day", d = Vector3(-0.72, -0.62, 0), c = Color(1.0, 0.92, 0.78), e = 1.6, a = 0.98, fog = Color(0.74, 0.80, 0.86), fd = 0.0005, n = 0.0},
+		{sky = "sky_day", d = Vector3(-0.72, -0.62, 0), c = Color(1.0, 0.92, 0.78), e = 1.6, a = 1.18, fog = Color(0.74, 0.80, 0.86), fd = 0.0005, n = 0.0},
 		{sky = "sky_sunset", d = Vector3(-0.44, -0.42, 0), c = Color(1.0, 0.85, 0.68), e = 1.65, a = 1.0, fog = Color(0.86, 0.74, 0.70), fd = 0.0006, n = 0.0},
-		{sky = "sky_night", d = Vector3(-0.8, -0.6, 0), c = Color(0.55, 0.66, 1.0), e = 0.3, a = 0.62, fog = Color(0.07, 0.09, 0.15), fd = 0.0022, n = 1.0}][time_i]
+		{sky = "sky_night", d = Vector3(-0.8, -0.6, 0), c = Color(0.55, 0.66, 1.0), e = 0.36, a = 1.1, fog = Color(0.07, 0.09, 0.15), fd = 0.0022, n = 1.0}][time_i]
 	night = T.n; var sky: String = T.sky; var e: float = T.e; var fog: Color = T.fog; var fd: float = T.fd; var am: float = T.a
 	if rain and time_i < 2: sky = "sky_rain"; e *= 0.22; fog = Color(0.60, 0.63, 0.66) if time_i == 0 else Color(0.52, 0.47, 0.47); fd = 0.0042; am = 0.8 if time_i == 0 else 0.6; night = maxf(night, 0.3)
 	elif rain: fd = 0.0045
@@ -80,13 +82,13 @@ func apply_time() -> void:
 
 func _time_pc() -> void:
 	var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/sky_pc.gdshader"); sm.set_shader_parameter("pano", (env.sky.sky_material as PanoramaSkyMaterial).panorama)
-	sm.set_shader_parameter("amb_sat", [0.32, 0.45, 0.55][time_i]); sm.set_shader_parameter("amb_gain", [1.25, 1.2, 0.42][time_i]); sm.set_shader_parameter("amb_tint", [Color(1.0, 0.985, 0.96), Color(1.0, 0.97, 0.95), Color(1, 1, 1)][time_i]); sm.set_shader_parameter("disc", 0.0 if rain or time_i == 2 else 1.0)
+	sm.set_shader_parameter("amb_sat", [0.32, 0.45, 0.55][time_i]); sm.set_shader_parameter("amb_gain", [1.25, 1.2, 1.15][time_i]); sm.set_shader_parameter("amb_tint", [Color(1.0, 0.985, 0.96), Color(1.0, 0.97, 0.95), Color(1, 1, 1)][time_i]); sm.set_shader_parameter("disc", 0.0 if rain or time_i == 2 else 1.0)
 	var sk := Sky.new(); sk.sky_material = sm; sk.process_mode = Sky.PROCESS_MODE_QUALITY; env.sky = sk
 	env.sky.radiance_size = Sky.RADIANCE_SIZE_256; env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_sky_contribution = 1.0
-	env.ambient_light_energy = [1.0, 1.0, 1.0][time_i]; sun.light_energy = ([2.5, 2.7, 0.10][time_i]) * (0.16 if rain and time_i < 2 else 1.0)
-	sun.light_color = [Color(1.0, 0.945, 0.86), Color(1.0, 0.80, 0.58), Color(0.55, 0.66, 1.0)][time_i]; env.tonemap_exposure = [1.22, 1.28, 1.5][time_i]; env.sdfgi_energy = [1.35, 1.35, 1.0][time_i]
+	env.ambient_light_energy = [1.0, 1.0, 1.0][time_i]; sun.light_energy = ([2.5, 2.7, 0.30][time_i]) * (0.16 if rain and time_i < 2 else 1.0)
+	sun.light_color = [Color(1.0, 0.945, 0.86), Color(1.0, 0.80, 0.58), Color(0.55, 0.66, 1.0)][time_i]; env.tonemap_exposure = [1.22, 1.28, 1.5][time_i]; 
 	env.background_energy_multiplier = [1.15, 1.15, 0.8][time_i]; env.volumetric_fog_albedo = [Color(0.86, 0.90, 0.95), Color(0.98, 0.86, 0.74), Color(0.6, 0.7, 0.9)][time_i]; env.volumetric_fog_density = 0.0035 if rain else [0.00025, 0.0010, 0.0016][time_i]
-	sun.shadow_enabled = time_i != 2; env.fog_density *= 0.55; sun.light_angular_distance = 0.5 if quality >= 3 else 0.0
+	sun.shadow_enabled = time_i != 2; env.fog_density = 0.0024 if rain else [0.00014, 0.00022, 0.0009][time_i]; env.fog_aerial_perspective = 0.45; sun.light_angular_distance = 0.5 if quality >= 3 else 0.0
 
 func _rain() -> void:
 	rain_mesh = MeshInstance3D.new(); var c := CylinderMesh.new(); c.top_radius = 4.5; c.bottom_radius = 4.5; c.height = 11.0; c.cap_top = false; c.cap_bottom = false; rain_mesh.mesh = c
@@ -96,14 +98,22 @@ func _rain() -> void:
 func _coins() -> void:
 	var g := Geo.new(); var m := StandardMaterial3D.new(); m.albedo_color = Color(1.0, 0.72, 0.2); m.metallic = 0.7; m.roughness = 0.25; m.emission_enabled = true; m.emission = Color(1, 0.6, 0.1); m.emission_energy_multiplier = 0.35
 	g.tube(m, Vector3(0, 0, -0.03), Vector3(0, 0, 0.03), 0.3, 0.3, 20); g.tube(m, Vector3(0, 0, 0.03), Vector3(0, 0, -0.03), 0.3, 0.3, 20)
-	for ix in City.XS.size():
-		for iz in City.ZS.size() - 1:
-			if (ix * 3 + iz) % 2 == 0: for k in 5: coin_pos.append(Vector3(City.XS[ix] + (2.4 if iz % 2 else -2.4), 0.8, City.ZS[iz] + 30 + k * 6))
-	for iz in City.ZS.size():
-		for ix in City.XS.size() - 1:
-			if (ix + iz) % 3 == 0: for k in 4: coin_pos.append(Vector3(City.XS[ix + 1] + 30 + k * 6, 0.8, City.ZS[iz] + 2.2))
-	coins = MultiMesh.new(); coins.transform_format = MultiMesh.TRANSFORM_3D; coins.mesh = g.mesh(); coins.instance_count = coin_pos.size(); coin_on.resize(coin_pos.size()); coin_on.fill(0.0)
-	var mi := MultiMeshInstance3D.new(); coins_node = mi; mi.multimesh = coins; mi.custom_aabb = AABB(Vector3(-400, -5, -400), Vector3(800, 20, 800)); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)
+	coins = MultiMesh.new(); coins.transform_format = MultiMesh.TRANSFORM_3D; coins.mesh = g.mesh(); coins.instance_count = 160; coins.visible_instance_count = 0
+	var mi := MultiMeshInstance3D.new(); coins_node = mi; mi.multimesh = coins; mi.custom_aabb = AABB(Vector3(-6000, -20, -4000), Vector3(12500, 260, 8000)); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)
+## pieces : rangees de cinq dans certaines rues, recalculees autour du joueur
+func _coin_fill(p: Vector3) -> void:
+	coin_at = p; coin_pos.clear(); coin_id.clear(); var seen := {}; var cx := floori(p.x / 64.0); var cz := floori(p.z / 64.0)
+	for x in range(cx - 2, cx + 3):
+		for z in range(cz - 2, cz + 3):
+			for e in K.grid.get(x * 100000 + z, PackedInt32Array()):
+				if seen.has(e): continue
+				seen[e] = 1; var ty := K.etype(e); if not ty in [0, 2] or K.elen[e] < 60.0 or (e * 7919) % 11 > 2: continue
+				var q := K.edge_pts(e); var o := minf(K.half(e) * 0.5, 2.0) * (1.0 if e % 2 else -1.0); var s := K.elen[e] * 0.5 - 14.0; var L := 0.0; var k := 0
+				for i in q.size() - 1:
+					var ln := q[i].distance_to(q[i + 1]); var d := (q[i + 1] - q[i]) / maxf(ln, 0.001)
+					while k < 5 and s + k * 6.0 < L + ln: var w := q[i] + d * (s + k * 6.0 - L) + Vector2(-d.y, d.x) * o; coin_pos.append(Vector3(w.x, K.height(w.x, w.y) + 0.8, w.y)); coin_id.append(e * 8 + k); k += 1
+					L += ln
+				if coin_pos.size() > 150: return
 
 func _markers() -> void:
 	route_mat = StandardMaterial3D.new(); route_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; route_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; route_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -134,17 +144,26 @@ func _on_button(id: String) -> void:
 		"resume": hud.mode = "play"
 		"qual": quality = (quality + 1) % QUAL.size(); soft = 0; apply_quality(true); _save()
 		"fps": show_fps = not show_fps; _save()
-		"menu": _save(); hud.mode = "menu"; warm = 0; target = null; beacon.visible = false; route = PackedVector3Array(); route_node.mesh = null; bike.reset_to(Vector3(2.7, 0, 150), 0.0)
+		"menu": _save(); hud.mode = "menu"; warm = 0; target = null; gps = null; beacon.visible = false; route = PackedVector3Array(); route_node.mesh = null; place_bike(dep, dep_yaw)
+		"map": hud.mode = "map" if hud.mode == "play" else "play"
 		"cam": cam_mode = (cam_mode + 1) % 3
 		"horn": snd.horn.play()
 		"cred": hud.cred = not hud.cred
 
 func start_game() -> void:
-	money = 0; done = 0; from_i = -1; coin_on.fill(0.0); hud.mode = "play"; bike.reset_to(Vector3(2.7, 0, 150), 0.0); cam_yaw = bike.yaw; cam_pos = Vector3.ZERO; new_pickup(true)
+	money = 0; done = 0; from_i = -1; gps = null; target = null; coin_off.clear(); hud.mode = "play"; place_bike(dep, dep_yaw); new_pickup(true)
+
+## prochaine adresse : le plus souvent dans le quartier, parfois a l'autre bout de la ville
+func _pick(p: Vector3, a: float, b: float) -> int:
+	var L := []; var best := -1; var bd := 1e9
+	for i in city.places.size():
+		if i == from_i: continue
+		var d: float = city.places[i].pos.distance_to(p); if d >= a and d <= b: L.append(i)
+		if d > 90.0 and absf(d - b) < bd: bd = absf(d - b); best = i
+	return L[randi() % L.size()] if not L.is_empty() else best
 
 func new_pickup(first := false) -> void:
-	stage = 0; bike.box_case.visible = false; var i := 0 if first else from_i
-	while i == from_i: i = randi() % city.places.size()
+	stage = 0; bike.box_case.visible = false; var i := _pick(bike.position + (bike.fwd() * 260.0 if first else Vector3.ZERO), 0.0 if first else 120.0, 230.0 if first else 650.0)      # la premiere adresse est devant
 	from_i = i; set_target(i); hud.say("اتبع الخط الأصفر لأخذ الطلبية" if first else "طلبية جديدة", Color.WHITE, 4.0)
 
 func set_target(i: int) -> void:
@@ -152,22 +171,16 @@ func set_target(i: int) -> void:
 
 func _reach() -> void:
 	if stage == 0:
-		snd.pick.play(); stage = 1; bike.box_case.visible = true; var i := from_i; var d := 0.0
-		for k in 30:
-			i = randi() % city.places.size(); d = city.places[i].pos.distance_to(target.pos)
-			if i != from_i and d > 120.0: break
-		from_i = i; set_target(i); time_tot = maxf(26.0, (path_len() - hill_len) / maxf(8.5, 7.4 + done * 0.35) + hill_len / 6.2 + 10.0); time_left = time_tot; hud.say("انطلق! الزبون ينتظر", Hud.GOLD)
+		snd.pick.play(); stage = 1; bike.box_case.visible = true; var far := done > 0 and randf() < 0.3; var i := _pick(target.pos, 1300.0 if far else 300.0, 3600.0 if far else 1300.0)
+		from_i = i; set_target(i); time_tot = maxf(30.0, path_len() / minf(9.0 + done * 0.35, 13.0) + 16.0); time_left = time_tot; hud.say("انطلق! الزبون ينتظر", Hud.GOLD)
 	else:
-		snd.win.play(); done += 1; var tip := int(time_left * 6.0); var pay := 250 + int(path_len_from * 0.5) + tip; money += pay; hud.say("تم التوصيل  +%d دج" % pay, Hud.GOLD, 3.5); _save(); new_pickup()
+		snd.win.play(); done += 1; var tip := int(time_left * 4.0); var pay := 200 + int(path_len_from * 0.4) + tip; money += pay; hud.say("تم التوصيل  +%d دج" % pay, Hud.GOLD, 3.5); _save(); new_pickup()
 var path_len_from := 0.0
 
 func path_len() -> float:
-	var L := 0.0; hill_len = 0.0
-	for i in route.size() - 1:
-		var d := route[i].distance_to(route[i + 1]); L += d
-		if route[i].x < Hill.X0: hill_len += d
+	var L := 0.0
+	for i in route.size() - 1: L += route[i].distance_to(route[i + 1])
 	path_len_from = L; return L
-var hill_len := 0.0
 
 func _save() -> void:
 	best = maxi(best, money); var cf := ConfigFile.new(); cf.set_value("s", "best", best); cf.set_value("s", "quality", quality); cf.set_value("s", "fps", show_fps); cf.save(SAVE)
@@ -175,89 +188,53 @@ func _save() -> void:
 func _on_crash() -> void:
 	snd.crash.play(); shake = 1.0; hud.say("آي! انتبه للطريق", Color(1, 0.5, 0.4), 2.2); if stage == 1: time_left -= 3.0
 
-## --- itineraire (Dijkstra sur la grille) ---
-func _near_edges(p: Vector3) -> Array:
-	# renvoie les noeuds accessibles depuis p et la projection sur la rue
-	var bx := 0; var bz := 0
-	for i in City.XS.size(): if absf(City.XS[i] - p.x) < absf(City.XS[bx] - p.x): bx = i
-	for i in City.ZS.size(): if absf(City.ZS[i] - p.z) < absf(City.ZS[bz] - p.z): bz = i
-	if absf(City.XS[bx] - p.x) <= absf(City.ZS[bz] - p.z):
-		var pr := Vector3(City.XS[bx], 0, clampf(p.z, City.ZS[0], City.ZS[-1])); var o := 0
-		while o < City.ZS.size() - 2 and City.ZS[o + 1] < pr.z: o += 1
-		return [pr, Vector2i(bx, o), Vector2i(bx, o + 1)]
-	var pr2 := Vector3(clampf(p.x, City.XS[-1], 0), 0, City.ZS[bz]); var k := 0
-	while k < City.XS.size() - 2 and City.XS[k + 1] > pr2.x: k += 1
-	return [pr2, Vector2i(k, bz), Vector2i(k + 1, bz)]
-
-func _grid_route(from: Vector3, to: Vector3, heading: bool) -> PackedVector3Array:
-	var A := _near_edges(from); var B := _near_edges(to); var pts := PackedVector3Array()
-	if A[1] == B[1] and A[2] == B[2]: return PackedVector3Array([A[0], B[0]])
-	var dist := {}; var prev := {}; var open := []
-	for n in [A[1], A[2]]: dist[n] = life.npos(n).distance_to(A[0]) + (6.0 if heading and (life.npos(n) - A[0]).dot(bike.fwd()) < -2.0 else 0.0); open.append(n)
-	while open.size() > 0:
-		var bi := 0
-		for i in open.size(): if dist[open[i]] < dist[open[bi]]: bi = i
-		var n: Vector2i = open.pop_at(bi)
-		for q in life.neigh(n):
-			var d: float = dist[n] + life.npos(n).distance_to(life.npos(q))
-			if not dist.has(q) or d < dist[q] - 0.01: dist[q] = d; prev[q] = n; if not open.has(q): open.append(q)
-	var e: Vector2i = B[1] if dist[B[1]] + life.npos(B[1]).distance_to(B[0]) < dist[B[2]] + life.npos(B[2]).distance_to(B[0]) else B[2]
-	var rev := [e]; while prev.has(rev[-1]): rev.append(prev[rev[-1]])
-	rev.reverse(); pts.append(A[0]); for n in rev: pts.append(life.npos(n))
-	pts.append(B[0]); return pts
-
-func _hill_span(ia: int, ta: float, ib: int, tb: float) -> PackedVector3Array:
-	# points de l'axe de la route de la colline entre deux projections
-	var h = city.hillroad; var o := PackedVector3Array(); o.append(h.pts[ia].lerp(h.pts[ia + 1], ta))
-	if ia < ib: for i in range(ia + 1, ib + 1): o.append(h.pts[i])
-	elif ia > ib: for i in range(ia, ib, -1): o.append(h.pts[i])
-	o.append(h.pts[ib].lerp(h.pts[ib + 1], tb)); return o
-
+## --- itineraire : calcule sur le vrai plan des rues, refait seulement si le joueur s'en ecarte ---
+func dest() -> Vector3: return gps.pos if gps != null else target.pos
 func _reroute() -> void:
-	if target == null: return
-	var h = city.hillroad; var from := bike.position; var to: Vector3 = target.pos; var raw := PackedVector3Array()
-	var fh := from.x < Hill.X0; var th := to.x < Hill.X0; var node := Vector3(City.XS[3], 0, 42.0)
-	var ec := Vector2(Hill.EC.x, Hill.EC.y); var top: Vector3 = h.pts[h.pts.size() - 1]
-	var fe := fh and Vector2(from.x, from.z).distance_to(ec) < Hill.ER + 5.0; var te := th and Vector2(to.x, to.z).distance_to(ec) < Hill.ER + 5.0
-	var qa = h.proj(Vector2(from.x, from.z), false) if fh else [0, 0.0]; var qb = h.proj(Vector2(to.x, to.z), false) if th else [0, 0.0]
-	if fe: raw.append(from); qa = [h.exit_i, 0.0]
-	if te: qb = [h.exit_i, 0.0]
-	if fe and te: pass
-	elif not fh and not th: raw = _grid_route(from, to, true)
-	elif not fh:
-		raw = _grid_route(from, node, true); raw.append_array(_hill_span(0, 0.0, qb[0], qb[1]))
-	elif not th:
-		raw.append_array(_hill_span(qa[0], qa[1], 0, 0.0)); raw.append_array(_grid_route(node, to, false))
-	else: raw.append_array(_hill_span(qa[0], qa[1], qb[0], qb[1]))
-	raw.append(to)
-	var pts := PackedVector3Array()
-	for p in raw: if pts.is_empty() or pts[-1].distance_to(p) > 0.05: pts.append(p)
-	route = pts
-	var im := ImmediateMesh.new(); im.surface_begin(Mesh.PRIMITIVE_TRIANGLES, route_mat); var L := 0.0
-	for i in pts.size() - 1:
-		var a := pts[i]; var d := pts[i + 1] - a; var ln := d.length(); if ln < 0.1: continue
-		d /= ln; var r := Vector3(d.x, 0, d.z).normalized().cross(Vector3.UP); var s := fposmod(-L, 4.0)
-		while s < ln - (1.4 if ln > 6.0 else 0.0) and L + s < 170.0:
-			var p := a + d * s + Vector3.UP * 0.06
-			for q in [[p - r * 0.55, p + d * 0.7, p + d * 1.35], [p - r * 0.55, p + d * 1.35, p - r * 0.55 + d * 0.65], [p + r * 0.55, p + d * 1.35, p + d * 0.7], [p + r * 0.55, p + r * 0.55 + d * 0.65, p + d * 1.35]]:
-				for v in q: im.surface_add_vertex(v)
+	if target == null and gps == null: return
+	var f := bike.fwd(); var to := dest(); var r := K.route(Vector2(bike.position.x, bike.position.z), Vector2(to.x, to.z), Vector2(f.x, f.z)); var o := PackedVector3Array()
+	r.append(Vector2(to.x, to.z))
+	for p in r: if o.is_empty() or Vector2(o[-1].x, o[-1].z).distance_to(p) > 0.4: o.append(Vector3(p.x, K.height(p.x, p.y), p.y))
+	route = o; r_i = 0; route_off = 0; _draw_route()
+var r_i := 0; var route_off := 0; var route_left := 0.0
+func _follow() -> void:
+	if route.size() < 2: _reroute(); return
+	var p := Vector2(bike.position.x, bike.position.z); var bd := 1e9; var bi := r_i; var L := 0.0
+	for i in range(maxi(0, r_i - 1), route.size() - 1):
+		var a := Vector2(route[i].x, route[i].z); var b := Vector2(route[i + 1].x, route[i + 1].z); var d := p.distance_to(Geometry2D.get_closest_point_to_segment(p, a, b)); if d < bd: bd = d; bi = i
+		L += a.distance_to(b); if L > 260.0: break
+	r_i = bi; route_off = route_off + 1 if bd > 17.0 else 0
+	if route_off >= 3: _reroute()
+	else: _draw_route()
+	route_left = Vector2(route[r_i + 1].x, route[r_i + 1].z).distance_to(p) if r_i + 1 < route.size() else 0.0; for i in range(r_i + 1, route.size() - 1): route_left += route[i].distance_to(route[i + 1])
+func _draw_route() -> void:
+	if headless: return
+	var V := PackedVector3Array(); var L := 0.0; var p0 := Vector2(bike.position.x, bike.position.z)
+	for i in range(r_i, route.size() - 1):
+		var a := Vector2(route[i].x, route[i].z); var b := Vector2(route[i + 1].x, route[i + 1].z); if i == r_i: a = Geometry2D.get_closest_point_to_segment(p0, a, b)
+		var ln := a.distance_to(b); if ln < 0.1: continue
+		var d := (b - a) / ln; var s := fposmod(-L, 4.0)
+		while s < ln and L + s < 150.0:
+			var q := a + d * s; var c := Vector3(q.x, 0, q.y); var y0 := city.base_y(c); var e := q + d * 1.4; var y1 := city.base_y(Vector3(e.x, 0, e.y)); c.y = y0 + 0.07; var D := Vector3(d.x * 1.35, (y1 - y0) * 0.96, d.y * 1.35); var r := Vector3(-d.y, 0, d.x) * 0.55
+			for v in [-r, D * 0.52, D, -r, D, -r + D * 0.48, r, D, D * 0.52, r, r + D * 0.48, D]: V.append(c + v)
 			s += 4.0
-		L += ln
-	im.surface_add_vertex(Vector3.ZERO); im.surface_add_vertex(Vector3.ZERO); im.surface_add_vertex(Vector3.ZERO); im.surface_end(); route_node.mesh = im
+		L += ln; if L > 150.0: break
+	if V.is_empty(): route_node.mesh = null; return
+	var A := []; A.resize(Mesh.ARRAY_MAX); A[Mesh.ARRAY_VERTEX] = V; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, A); m.surface_set_material(0, route_mat); route_node.mesh = m
 
 ## --- qualite graphique ---
 ## Regle de surete : jamais de MSAA en meme temps qu'un tampon 3D intermediaire (resolution reduite, halo, reglages d'image).
 ## Sur Android, Godot perd alors de la memoire graphique a chaque image (godotengine/godot, tickets 124258 et 126228).
 const QUAL := [
-	{name = "منخفضة", scale = 0.60, msaa = 0, sh = 26.0, split = false, atlas = 1024, lod = 4.0, far = 0.60},
-	{name = "متوسطة", scale = 0.78, msaa = 0, sh = 42.0, split = false, atlas = 2048, lod = 2.0, far = 0.80},
-	{name = "عالية", scale = 1.0, msaa = 1, sh = 70.0, split = true, atlas = 2048, lod = 1.0, far = 1.0},
-	{name = "قصوى", scale = 1.0, msaa = 1, sh = 110.0, split = true, atlas = 4096, lod = 0.7, far = 1.45}]
+	{name = "منخفضة", scale = 0.60, msaa = 0, sh = 26.0, split = false, atlas = 1024, lod = 4.0, far = 0.60, vue = 230.0, pres = 150.0},
+	{name = "متوسطة", scale = 0.78, msaa = 0, sh = 42.0, split = false, atlas = 2048, lod = 2.0, far = 0.80, vue = 300.0, pres = 170.0},
+	{name = "عالية", scale = 1.0, msaa = 1, sh = 70.0, split = true, atlas = 2048, lod = 1.0, far = 1.0, vue = 380.0, pres = 190.0},
+	{name = "قصوى", scale = 1.0, msaa = 1, sh = 110.0, split = true, atlas = 4096, lod = 0.7, far = 1.45, vue = 520.0, pres = 230.0}]
 const QUAL_PC := [
-	{name = "منخفضة", scale = 0.85, msaa = 1, sh = 90.0, atlas = 2048, lod = 2.0, far = 1.0, gi = false, ssr = false, vol = false, ssil = false, soft = 1},
-	{name = "متوسطة", scale = 1.0, msaa = 1, sh = 140.0, atlas = 4096, lod = 1.0, far = 1.3, gi = false, ssr = true, vol = true, ssil = false, soft = 2},
-	{name = "عالية", scale = 1.0, msaa = 2, sh = 160.0, atlas = 4096, lod = 1.0, far = 1.7, gi = true, ssr = true, vol = true, ssil = false, soft = 3},
-	{name = "قصوى", scale = 1.0, msaa = 2, sh = 230.0, atlas = 8192, lod = 0.5, far = 2.4, gi = true, ssr = true, vol = true, ssil = true, soft = 4}]
+	{name = "منخفضة", scale = 0.85, msaa = 1, sh = 90.0, atlas = 2048, lod = 2.0, far = 0.8, ssr = false, vol = false, ssil = false, soft = 1, vue = 560.0, pres = 210.0},
+	{name = "متوسطة", scale = 1.0, msaa = 1, sh = 140.0, atlas = 4096, lod = 1.0, far = 1.0, ssr = true, vol = true, ssil = false, soft = 2, vue = 760.0, pres = 240.0},
+	{name = "عالية", scale = 1.0, msaa = 2, sh = 160.0, atlas = 4096, lod = 1.0, far = 1.2, ssr = true, vol = true, ssil = true, soft = 3, vue = 960.0, pres = 260.0},
+	{name = "قصوى", scale = 1.0, msaa = 2, sh = 230.0, atlas = 8192, lod = 0.5, far = 1.7, ssr = true, vol = true, ssil = true, soft = 4, vue = 1300.0, pres = 300.0}]
 var quality := 2; var soft := 0; var show_fps := false; var base_scale := 1.0
 var q_t := 0.0; var q_n := 0; var fps_now := 0.0; var fps_low := 0.0; var worst := 0.0
 func quality_name() -> String: return QUAL[quality].name
@@ -265,15 +242,14 @@ func _quality_pc(buffers: bool) -> void:
 	var Q: Dictionary = QUAL_PC[quality]; var S: Dictionary = QUAL_PC[maxi(0, quality - soft)]; var vp := get_viewport()
 	if buffers: vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][Q.msaa]; vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA; RenderingServer.directional_shadow_atlas_set_size(Q.atlas, false)
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if S.scale < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR; vp.scaling_3d_scale = S.scale; vp.use_debanding = true
-	env.sdfgi_enabled = S.gi; env.ssr_enabled = S.ssr; env.volumetric_fog_enabled = S.vol; env.ssil_enabled = S.ssil; env.ssao_enabled = true
+	env.ssr_enabled = S.ssr; env.volumetric_fog_enabled = S.vol; env.ssil_enabled = S.ssil; env.ssao_enabled = true
 	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][S.soft])
-	sun.directional_shadow_max_distance = S.sh; sun.light_angular_distance = 0.5 if S.soft >= 4 else 0.0; vp.mesh_lod_threshold = S.lod; _ranges(S.far)
-func _ranges(far: float) -> void:
+	sun.directional_shadow_max_distance = S.sh; sun.light_angular_distance = 0.5 if S.soft >= 4 else 0.0; vp.mesh_lod_threshold = S.lod; _ranges(S)
+func _ranges(S: Dictionary) -> void:
+	city.far_k = S.far; city.r_far = S.vue; city.r_near = S.pres; city._cx = 1e9
 	for n in city.find_children("*", "GeometryInstance3D", true, false):      # distances d'affichage
-		if not n.has_meta("r0"):
-			if n.visibility_range_end <= 0.0: continue
-			n.set_meta("r0", Vector2(n.visibility_range_begin, n.visibility_range_end))
-		var r0: Vector2 = n.get_meta("r0"); n.visibility_range_begin = r0.x * far; n.visibility_range_end = r0.y * far
+		if n.has_meta("r0"): n.visibility_range_end = float(n.get_meta("r0")) * city.far_k
+
 func apply_quality(buffers: bool) -> void:
 	if Gfx.PC: _quality_pc(buffers); return
 	var Q: Dictionary = QUAL[quality]; var S: Dictionary = QUAL[maxi(0, quality - soft)]; var vp := get_viewport()
@@ -283,12 +259,7 @@ func apply_quality(buffers: bool) -> void:
 		vp.scaling_3d_scale = base_scale; vp.msaa_3d = Viewport.MSAA_2X if Q.msaa > 0 and base_scale == 1.0 else Viewport.MSAA_DISABLED
 		RenderingServer.directional_shadow_atlas_set_size(Q.atlas, true)
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if S.split else DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = S.sh; vp.mesh_lod_threshold = S.lod
-	for n in city.find_children("*", "GeometryInstance3D", true, false):      # distances d'affichage
-		if not n.has_meta("r0"):
-			if n.visibility_range_end <= 0.0: continue
-			n.set_meta("r0", Vector2(n.visibility_range_begin, n.visibility_range_end))
-		var r0: Vector2 = n.get_meta("r0"); n.visibility_range_begin = r0.x * S.far; n.visibility_range_end = r0.y * S.far
+	sun.directional_shadow_max_distance = S.sh; vp.mesh_lod_threshold = S.lod; _ranges(S)
 func _quality(dt: float) -> void:
 	q_t += dt; q_n += 1; worst = maxf(worst, dt)
 	if q_t < 1.0: return
@@ -309,8 +280,8 @@ func _process(dt: float) -> void:
 	if hud.mode == "menu":      # le menu couvre tout l'ecran : la ville est calculee une fois (chargement des shaders) puis masquee
 		warm += 1; if warm == 24: _show_world(false)
 	elif not city.visible: _show_world(true)
-	if hud.mode == "pause": return
-	t += dt; city.update_signals(t)
+	if hud.mode == "pause" or hud.mode == "map": return
+	t += dt; city.update_signals(t); city.stream(bike.position); city.tick_trees(cam.position)
 	if hud.mode == "play": _controls()
 	else: bike.in_gas = 0.0; bike.in_brake = 0.0; bike.in_steer = 0.0
 	if auto: _autopilot(dt)
@@ -321,18 +292,26 @@ func _process(dt: float) -> void:
 	if Gfx.PC and night > 0.05 and Engine.get_process_frames() % 8 == 0: city.tick_lamps(cam.position, -cam.global_transform.basis.z, night)
 	if bike.fall > 2.6: _respawn()
 	life.view = -cam.global_transform.basis.z if cam.is_inside_tree() else Vector3.ZERO; life.tick(dt, t, bike.position, absf(bike.v))
-	if hud.mode == "play": _mission(dt); _coin(dt); _bonus(dt)
+	if hud.mode == "play": _mission(dt); _coin(dt); _bonus(dt); _zone(dt)
 	_camera(dt)
 	if not headless: _audio(dt)      # sans sortie son, les reglages de volume s'accumulent et bloquent le test
 
 func _respawn() -> void:
-	if bike.position.x < Hill.X0:
-		var h = city.hillroad; var q = h.proj(Vector2(bike.position.x, bike.position.z), false); var i: int = q[0]; var t3: Vector3 = h.tan[i]
-		var dn := t3 if t3.dot(bike.fwd()) >= 0.0 else -t3; var c: Vector3 = h.pts[i].lerp(h.pts[i + 1], q[1])
-		bike.reset_to(c + dn.cross(Vector3.UP) * 1.4, atan2(-dn.x, -dn.z)); cam_pos = Vector3.ZERO; cam_yaw = bike.yaw; return
-	var A := _near_edges(bike.position); var p: Vector3 = A[0]; var f := bike.fwd(); var along_x: bool = absf(life.npos(A[1]).x - life.npos(A[2]).x) > 1.0
-	var d := Vector3(signf(f.x) if absf(f.x) > 0.01 else 1.0, 0, 0) if along_x else Vector3(0, 0, signf(f.z) if absf(f.z) > 0.01 else 1.0)
-	var r := d.cross(Vector3.UP); bike.reset_to(p + r * 1.4, atan2(-d.x, -d.z)); cam_pos = Vector3.ZERO; cam_yaw = bike.yaw
+	var p := Vector2(bike.position.x, bike.position.z); var A := K.nearest(p, [0, 1, 2, 3, 4, 6, 7, 8]); var d: Vector2 = A[6]; var f := bike.fwd(); var ty := K.etype(A[0]); if d.dot(Vector2(f.x, f.z)) < 0.0: d = -d
+	var off := 7.75 if ty == 1 else minf(1.5, K.half(A[0]) * 0.4); if ty == 1 and Vector2(-A[6].y, A[6].x).dot(p - A[3]) * A[6].dot(d) < 0.0: d = -d      # reste sur la meme chaussee
+	var q: Vector2 = A[3] + Vector2(-d.y, d.x) * off; bike.reset_to(Vector3(q.x, 0, q.y), atan2(-d.x, -d.y)); cam_pos = Vector3.ZERO; cam_yaw = bike.yaw; route_off = 9
+
+## nom du quartier a l'entree
+func _zone(dt: float) -> void:
+	zone_t += dt; if zone_t < 1.0: return
+	zone_t = 0.0; var b = null; var bd := 1e9
+	for q in city.places:
+		if q.main: var d: float = Vector2(bike.position.x - q.c.x, bike.position.z - q.c.y).length(); if d < bd: bd = d; b = q
+	if b != null and (zone == null or b.name != zone.name) and bd < 330.0: zone = b; hud.enter(b)
+	var L := K.axe.size() / 4; var m := 1e9; var i := 0
+	while i < L: m = minf(m, absf(K.axe[i * 4] - bike.position.x) + absf(K.axe[i * 4 + 1] - bike.position.z)); i += 4
+	sea_d = m
+var sea_d := 200.0
 
 ## clavier : raccourcis hors conduite
 func _unhandled_key_input(e: InputEvent) -> void:
@@ -340,9 +319,10 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	match (e as InputEventKey).physical_keycode:
 		KEY_ESCAPE, KEY_P:
 			if hud.mode == "play": hud.mode = "pause"
-			elif hud.mode == "pause": hud.mode = "play"
+			elif hud.mode == "pause" or hud.mode == "map": hud.mode = "play"
 		KEY_C: if hud.mode == "play": _on_button("cam")
 		KEY_H: if hud.mode == "play": _on_button("horn")
+		KEY_M, KEY_TAB: if hud.mode in ["play", "map"]: _on_button("map")
 		KEY_F: _on_button("fps")
 		KEY_ENTER, KEY_KP_ENTER:
 			if hud.mode == "menu": _on_button("start")
@@ -365,10 +345,12 @@ func _controls() -> void:
 func _mission(dt: float) -> void:
 	if target == null: return
 	beacon.rotation.y += dt; route_t += dt
-	if route_t > 0.4: route_t = 0.0; _reroute()
+	if route_t > 0.3: route_t = 0.0; _follow()
+	if gps != null:
+		if Vector2(bike.position.x - gps.pos.x, bike.position.z - gps.pos.z).length() < 30.0: hud.say("وصلت: " + gps.name, Hud.GOLD); gps = null; _reroute()
 	var d := Vector2(bike.position.x - target.pos.x, bike.position.z - target.pos.z).length()
-	if d < 4.2 and bike.fall <= 0.0:
-		if absf(bike.v) < 5.0: _reach()
+	if d < 5.0 and bike.fall <= 0.0:
+		if absf(bike.v) < 5.0: gps = null; _reach()
 		elif hud.msg_t <= 0.0: hud.say("توقف هنا", Color.WHITE, 0.6)
 	if stage == 1:
 		time_left -= dt
@@ -392,14 +374,14 @@ func _bonus(dt: float) -> void:
 		if sp > 11.0 and absf(d.cross(f).y) < 2.5 and c.side > 0.0 and along <= 0.0 and c.nm <= 0.0 and bike.hit_force <= 0.0: c.nm = 4.0; money += 20; hud.pop("مرور قريب  +20"); snd.coin.play()
 		c.side = 1.0 if along > 0.0 else -1.0
 
-func _coin(dt: float) -> void:
-	var by := Basis(Vector3.UP, t * 2.6)
+func _coin(_dt: float) -> void:
+	if absf(bike.position.x - coin_at.x) + absf(bike.position.z - coin_at.z) > 30.0 or coin_at == Vector3.INF: _coin_fill(bike.position)
+	var by := Basis(Vector3.UP, t * 2.6); var n := 0
 	for i in coin_pos.size():
-		if coin_on[i] > 0.0: coin_on[i] -= dt
-		var p: Vector3 = coin_pos[i]; var on: bool = coin_on[i] <= 0.0
-		if on and absf(p.x - bike.position.x) < 1.1 and absf(p.z - bike.position.z) < 1.3 and bike.fall <= 0.0: coin_on[i] = 60.0; on = false; money += 10; snd.coin.play()
-		if on and absf(p.x - bike.position.x) + absf(p.z - bike.position.z) > 130.0 and t > 1.0: continue
-		coins.set_instance_transform(i, Transform3D(by if on else Basis.IDENTITY.scaled(Vector3.ZERO), p))
+		var p: Vector3 = coin_pos[i]; if coin_off.get(coin_id[i], 0.0) > t: continue
+		if absf(p.x - bike.position.x) < 1.1 and absf(p.z - bike.position.z) < 1.3 and bike.fall <= 0.0: coin_off[coin_id[i]] = t + 90.0; money += 10; snd.coin.play(); continue
+		if n < 160: coins.set_instance_transform(n, Transform3D(by, p)); n += 1
+	coins.visible_instance_count = n
 
 func _camera(dt: float) -> void:
 	rain_mesh.position = cam.position
@@ -416,9 +398,9 @@ func _camera(dt: float) -> void:
 		var k := 1.0
 		for i in 7:      # evite de traverser les murs
 			var q := foc.lerp(want, 0.3 + 0.7 * i / 6.0); var hit := false
-			for r in city.near(Vector2(q.x, q.z), 0): if r.size.y > 6.0 and r.size.x > 6.0 and r.grow(0.25).has_point(Vector2(q.x, q.z)): hit = true; break
+			hit = city.blocked(Vector2(foc.x, foc.z), Vector2(q.x, q.z))
 			if hit: k = maxf(0.25, 0.3 + 0.7 * (i - 1) / 6.0); break
-		var p := foc.lerp(want, k); p.y = foc.y + hh
+		var p := foc.lerp(want, k); p.y = maxf(foc.y + hh, city.base_y(p) + 0.7)
 		cam_pos = p if cam_pos == Vector3.ZERO else Vector3(p.x, lerpf(cam_pos.y, p.y, 1.0 - exp(-dt * 8.0)), p.z); cam.position = cam_pos
 		cam.look_at(foc + B * Vector3(0, 1.12, -1.6)); cam.rotate_object_local(Vector3.BACK, -bike.lean * 0.16); cam.fov = lerpf(58, 76, sp)
 	if shake > 0.0: cam.h_offset = randf_range(-0.05, 0.05) * shake; cam.v_offset = randf_range(-0.05, 0.05) * shake
@@ -431,7 +413,7 @@ func _audio(dt: float) -> void:
 	var gear := fmod(sp, 9.5) / 9.5 if sp < 28.5 else 0.7 + (sp - 28.5) * 0.05
 	var rpm := 0.62 + clampf(sp / 9.0, 0, 1) * 0.42 + gear * 0.5 + bike.in_gas * 0.18
 	snd.engine.pitch_scale = lerpf(snd.engine.pitch_scale, rpm, 1.0 - exp(-dt * 7.0)); _vol("engine", (0.26 + 0.24 * bike.in_gas) if play and bike.fall <= 0.0 else 0.0, dt)
-	_vol("wind", pow(clampf(sp / 34.0, 0, 1), 2.0) * 0.4, dt); _vol("sea", 0.22 * clampf(1.0 + bike.position.x / 90.0, 0.03, 1.0), dt); _vol("city", 0.14, dt); _vol("rain", 0.3 if rain else 0.0, dt)
+	_vol("wind", pow(clampf(sp / 34.0, 0, 1), 2.0) * 0.4, dt); _vol("sea", 0.22 * clampf(1.15 - sea_d / 260.0, 0.0, 1.0), dt); _vol("city", 0.14, dt); _vol("rain", 0.3 if rain else 0.0, dt)
 	_vol("skid", 0.26 if play and bike.fall <= 0.0 and (absf(bike.slip) > 0.16 or (bike.in_brake > 0.0 and bike.v > 13.0)) else 0.0, dt)
 
 func _notification(w: int) -> void:
@@ -445,29 +427,30 @@ func _notification(w: int) -> void:
 func _autopilot(dt: float) -> void:
 	if target == null or route.size() < 2 or bike.fall > 0.0: return
 	var pos := bike.position; var look := 7.0 + absf(bike.v) * 0.55; var acc := 0.0; var aim := target.pos as Vector3; var turn := 99.0
-	for i in route.size() - 1:
-		var a := route[i]; var b := route[i + 1]; var ln := a.distance_to(b); if ln < 0.1: continue
+	for i in range(r_i, route.size() - 1):
+		var a := route[i]; var b := route[i + 1]; if i == r_i: a = Geometry3D.get_closest_point_to_segment(pos, a, b)
+		var ln := a.distance_to(b); if ln < 0.1: continue
 		var d := (b - a) / ln
 		if acc + ln > look:
 			aim = a + d * (look - acc) + d.cross(Vector3.UP) * (1.3 if i < route.size() - 2 else 0.0); break
 		acc += ln
 	acc = 0.0
-	for i in route.size() - 2:
-		acc += route[i].distance_to(route[i + 1]); var d0 := (route[i + 1] - route[i]).normalized(); var d1 := (route[i + 2] - route[i + 1]).normalized()
+	for i in range(r_i, route.size() - 2):
+		acc += route[i].distance_to(route[i + 1]) if i > r_i else pos.distance_to(route[i + 1]); var d0 := (route[i + 1] - route[i]).normalized(); var d1 := (route[i + 2] - route[i + 1]).normalized()
 		if d0.dot(d1) < 0.7 and route[i].distance_to(route[i + 1]) > 0.5: turn = acc; break
 	var to := aim - pos; var ang := wrapf(atan2(-to.x, -to.z) - bike.yaw, -PI, PI); bike.in_steer = clampf(-ang * 2.6, -1, 1)
 	var dt_t := Vector2(target.pos.x - pos.x, target.pos.z - pos.z).length(); var tv := minf(14.0, 5.5 + maxf(0.0, turn - 9.0) * 0.4); tv = minf(tv, 2.5 + dt_t * 0.35); if absf(ang) > 0.8: tv = minf(tv, 4.0)
-	if pos.x < Hill.X0: tv = minf(tv, 9.5)
+	if city.hillroad.owns(Vector2(pos.x, pos.z)): tv = minf(tv, 9.5)
 	for c in life.cars:
-		var d: Vector3 = c.pos - pos; var f := d.dot(bike.fwd()); if f > 0 and f < 14 and absf(d.cross(bike.fwd()).y) < 1.7: tv = minf(tv, maxf(0.0, (f - 5.0) * 0.8))
+		var d: Vector3 = c.pos - pos; var f := d.dot(bike.fwd()); if f > 0 and f < 34 and absf(d.cross(bike.fwd()).y) < 1.8: tv = minf(tv, maxf(0.0, (f - c.hl - 3.0) * 0.45))
 	stuck = stuck + dt if absf(bike.v) < 0.4 else 0.0
 	if stuck > 5.0: tv = 5.0; if stuck > 9.0: _respawn(); stuck = 0.0
 	bike.in_gas = 1.0 if bike.v < tv - 0.3 else 0.0; bike.in_brake = 1.0 if bike.v > tv + 1.2 else 0.0
 
 func _smoke() -> void:
 	await get_tree().process_frame
-	var h = city.hillroad
-	print("SMOKE scene ok, magasins=", city.shop_spots.size(), " murs=", city.rects.size(), " voitures=", life.cars.size(), " garees=", city.parked.size(), " lieux=", city.places.size(), " route colline=", int(h.total), "m pente=", snappedf(Hill.EH / (h.total - 76.0) * 100.0, 0.1), "%")
+	var h := city.hillroad
+	print("SMOKE scene ok, tuiles=", city.tiles.size(), " voitures=", life.cars.size(), " lieux=", city.places.size(), " rues=", K.elen.size(), " feux=", K.feux.size(), " montee=", int(h.total), "m")
 	# l'ecran doit suivre le jeu : un appui sur « انطلق » lance la partie et l'affichage se redessine
 	for i in 3: await get_tree().process_frame
 	var dr0: int = hud.draws; var tp: Vector2 = hud.btn.start[0]
@@ -478,31 +461,34 @@ func _smoke() -> void:
 	print("SMOKE ecran=", ecran, " mode=", hud.mode, " dessins=", hud.draws - dr0)
 	if not ecran: print("SMOKE ECHEC : ecran fige ou bouton sans effet"); get_tree().quit(1); return
 	seed(7); start_game(); auto = true
-	var steps := 0; var picks := 0; var ls := 0; var cr := [0]; bike.crashed.connect(func(): cr[0] += 1; print("SMOKE   chute a ", bike.position.snapped(Vector3.ONE), " vitesse=", snappedf(bike.v, 0.1)))
+	var steps := 0; var picks := 0; var ls := 0; var cr := [0]; bike.crashed.connect(func(): cr[0] += 1; print("SMOKE   chute a ", bike.position.snapped(Vector3.ONE), _touched()))
 	var moved := 0.0; var lp := bike.position; var dt := 1.0 / 30.0
 	set_process(false)
-	while steps < 30 * 900 and done < 3:
+	while steps < 30 * 1500 and done < 3:
 		_process(dt); steps += 1; moved += bike.position.distance_to(lp); lp = bike.position
 		if stage == 1 and ls == 0: picks += 1
 		ls = stage
-		if is_nan(bike.position.x) or bike.position.x > 17.5 or absf(bike.position.z) > 312.0: print("SMOKE hors carte ", bike.position); get_tree().quit(1); return
+		if is_nan(bike.position.x) or bike.position.y < -2.0 or absf(bike.position.x) > 5300.0: print("SMOKE hors carte ", bike.position); get_tree().quit(1); return
 	print("SMOKE livraisons=", done, " ramassages=", picks, " temps=", steps / 30, "s distance=", int(moved), "m chutes=", cr[0], " argent=", money)
 	# montee au Maqam Echahid puis retour en ville
 	var res := []
-	bike.reset_to(Vector3(-86.2, 0, 60), 0.0); from_i = -1      # depart en ville : la montee est toujours faite en entier
-	for nm in ["مقام الشهيد", "مقهى الميناء"]:
+	target = null; var hb := h.pts[0]; place_bike(Vector3(hb.x, 0, hb.z), atan2(-h.tan[0].x, -h.tan[0].z)); from_i = -1
+	for nm in ["مقام الشهيد", "حديقة التجارب"]:
 		var k := 0
 		for i in city.places.size(): if city.places[i].name == nm: k = i
 		stage = 1; from_i = k; set_target(k); time_left = 9999.0; var d0 := done; steps = 0; var top := 0.0; var c0: int = cr[0]
-		while steps < 30 * 420 and done == d0:
+		while steps < 30 * 520 and done == d0:
 			_process(dt); steps += 1; top = maxf(top, bike.position.y); time_left = 9999.0
 			if is_nan(bike.position.x) or bike.position.y < -1.0: print("SMOKE hors route ", bike.position); get_tree().quit(1); return
 		res.append(done > d0); print("SMOKE ", "montee" if res.size() == 1 else "retour", "=", done > d0, " temps=", steps / 30, "s altitude max=", snappedf(top, 0.1), " chutes=", cr[0] - c0)
 	# chute volontaire contre un mur
 	# le compteur doit suivre le deplacement reel, meme quand la moto est bloquee contre un mur
 	auto = false; var bad := 0.0; var wall_v := 0.0
+	var fw: Array = _wall_spot(); target = null
 	for tst in 2:
-		bike.reset_to(Vector3(2.7, 0, 100) if tst == 0 else Vector3(-26.0, 0, 34.0), 0.0); var acc := 0.0; var real := 0.0; var p2 := bike.position
+		if tst == 0: place_bike(dep, dep_yaw)
+		else: place_bike(fw[0], fw[1])
+		var acc := 0.0; var real := 0.0; var p2 := bike.position
 		for k in 240:
 			bike.in_gas = 1.0; bike.in_brake = 0.0; bike.in_steer = 0.0; bike.in_wheelie = false; bike.tick(dt * 0.5)
 			if k >= 120: real += bike.position.distance_to(p2); acc += bike.shown * dt * 0.5
@@ -510,107 +496,106 @@ func _smoke() -> void:
 		bad = maxf(bad, absf(acc - real)); if tst == 1: wall_v = bike.shown
 	print("SMOKE compteur=", bad < 2.0, " ecart=", snappedf(bad, 0.01), "m sur 2 essais, contre un mur=", snappedf(wall_v * 3.6, 0.1), "km/h")
 	if bad >= 2.0: print("SMOKE ECHEC : compteur faux"); get_tree().quit(1); return
-	auto = false; bike.reset_to(Vector3(-40, 0, 42), 0.0); bike.v = 25.0; var c1: int = cr[0]
+	auto = false; place_bike(fw[0], fw[1]); bike.v = 25.0; var c1: int = cr[0]
 	for i in 200: bike.tick(1.0 / 60.0)
 	print("SMOKE chute=", cr[0] > c1)
 	for m in 3: time_i = m; rain = m == 1; apply_time(); await get_tree().process_frame
 	var ok: bool = done >= 3 and picks >= 3 and cr[0] > c1 and res[0] and res[1]
 	print("SMOKE all ok" if ok else "SMOKE ECHEC"); get_tree().quit(0 if ok else 1)
 
+## ce que la moto touche (journal des tests)
+func _touched() -> String:
+	var p := Vector2(bike.position.x, bike.position.z); var o := ""
+	for w in city.cell(p)[0]: if Geometry2D.get_closest_point_to_segment(p, w[0], w[1]).distance_to(p) < 1.6: o += " mur" + str(w[3])
+	for c in city.cell(p)[1]: if Vector2(c.x, c.y).distance_to(p) < c.z + 1.0: o += " rond"
+	for c in life.cars: if c.pos.distance_to(bike.position) < c.hl + 1.6: o += " " + c.kind + " v=%.0f" % c.v
+	return o
+## un mur d'immeuble proche du depart, et la position face a lui (tests)
+func _wall_spot() -> Array:
+	var p := Vector2(places_at("ساحة أودان").x, places_at("ساحة أودان").z); city.stream(Vector3(p.x, 0, p.y), true)
+	for r in 12:
+		for a in 16:
+			var q := p + Vector2.from_angle(a * TAU / 16.0) * r * 9.0
+			for w in city.cell(q)[0]:
+				if w[3] != 0 or w[0].distance_to(w[1]) < 14.0: continue
+				var m: Vector2 = (w[0] + w[1]) * 0.5; var d: Vector2 = (w[1] - w[0]).normalized(); var n := Vector2(d.y, -d.x); var e := m + n * 7.0
+				if city.blocked(m + n * 0.4, e) or K.nearest(e)[4] > 6.0: n = -n; e = m + n * 7.0
+				if city.blocked(m + n * 0.4, e) or K.nearest(e)[4] > 6.0: continue
+				return [Vector3(e.x, 0, e.y), atan2(n.x, n.y)]
+	return [dep, dep_yaw + PI / 2]
+func places_at(nm: String) -> Vector3:
+	for q in city.places: if q.name == nm: return q.pos
+	return dep
+
 func _shots() -> void:
-	show_fps = false; RenderingServer.environment_set_sdfgi_frames_to_converge(RenderingServer.ENV_SDFGI_CONVERGE_IN_5_FRAMES)
+	show_fps = false
 	var dir := OS.get_environment("DZ_SHOT"); var only := OS.get_environment("DZ_ONLY"); set_process(false)
-	var want := func(k: String) -> bool: return only == "" or only.contains(k)
+	var want := func(k: String) -> bool: return only == "" or k in only.split(",")
 	var shot := func(n: String):
-		_coin(0.0); hud._process(0.0); life._place_parks(cam.position)
+		_coin(0.0); hud._process(0.0); city.stream(cam.position, true); city.tick_trees(cam.position, true); life._place_parks(cam.position)
 		if Gfx.PC: city.tick_lamps(cam.position, -cam.global_transform.basis.z, night)
 		for i in (13 if Gfx.PC else 4): await get_tree().process_frame
 		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_jpg(dir + "/" + n + ".jpg", 0.9)
-		print("SHOT ", n, " appels=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " tris=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), " vram=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576, " textures=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576, " Mo ombres=", get_viewport().get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME), "/", get_viewport().get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME), " vues=", get_viewport().get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME), "/", get_viewport().get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME))
-	var run := func(n: int): for i in n: _process(1.0 / 60.0)
+		get_viewport().get_texture().get_image().save_jpg(dir + "/" + n + ".jpg", 0.9); var vp := get_viewport()
+		print("SHOT ", n, " appels=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " tris=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), " vram=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576, " textures=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576, " Mo ombres=", vp.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME), "/", vp.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME), " vues=", vp.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME), "/", vp.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME))
+	# roule un peu a partir d'un point, puis photographie
 	var ride := func(p: Vector3, yaw: float, sp: float):
-		bike.reset_to(p, yaw); cam_yaw = yaw; cam_pos = Vector3.ZERO; bike.v = sp
+		target = null; place_bike(p, yaw); bike.v = sp
 		for i in 30: bike.in_gas = 1.0; bike.in_steer = 0.0; bike.tick(0.016); bike.update_tail(night); _camera(0.016)
-		life.tick(0.0, t, cam.position, 0.0)
-	var on_hill := func(fr: float, sp: float):
-		var h = city.hillroad; var k := 0
-		while h.arc[k] < h.total * fr: k += 1
-		var t3: Vector3 = h.tan[k]; ride.call(h.pts[k] + t3.cross(Vector3.UP) * 1.6, atan2(-t3.x, -t3.z), sp)
-	start_game(); auto = true; var t0 := Time.get_ticks_usec(); for i in 600: _process(1.0 / 60.0)
-	print("SHOT logique par image = %.2f ms" % ((Time.get_ticks_usec() - t0) / 600000.0)); _on_button("menu"); auto = false
-	run.call(2); if want.call("menu"): await shot.call("01_menu")
-	start_game(); auto = true; time_i = 0; apply_time(); run.call(230); if want.call("day"): await shot.call("02_jour")
-	run.call(500); if want.call("day"): await shot.call("03_ville")
-	auto = false
-	if want.call("cars"):
-		ride.call(Vector3(-82.0, 0, 30), 0.0, 6.0); cam.position = bike.position + Vector3(-1.2, 1.25, 4.6); cam.look_at(bike.position + Vector3(2.5, 0.7, -9)); cam.fov = 55; await shot.call("04_voitures")
-		var c0 = life.cars[0]; cam.position = Vector3(c0.pos) + Vector3(c0.dir).rotated(Vector3.UP, 0.55) * 6.5 + Vector3.UP * 1.5; cam.look_at(Vector3(c0.pos) + Vector3.UP * 0.7); cam.fov = 42; life._place_all(cam.position); await shot.call("04b_voiture")
-	if want.call("sun"): time_i = 1; apply_time(); ride.call(Vector3(3, 0, -60), 0.0, 22.0); await shot.call("05_coucher")
-	if want.call("night"): time_i = 2; apply_time(); ride.call(Vector3(-86.2, 0, -30), PI, 15.0); await shot.call("06_nuit")
-	if want.call("rain"): time_i = 0; rain = true; apply_time(); ride.call(Vector3(-126, 0, -40), PI / 2, 15.0); await shot.call("07_pluie")
-	rain = false; time_i = 0; apply_time()
-	if want.call("hill"):
-		ride.call(Vector3(-200, 0, 44), PI / 2, 14.0); await shot.call("08_vers_la_colline")
-		on_hill.call(0.2, 12.0); await shot.call("09_montee")
-		on_hill.call(0.33, 9.0); await shot.call("10_lacet")
-		on_hill.call(0.62, 12.0); await shot.call("11_corniche")
-		on_hill.call(0.9, 12.0); await shot.call("12_arrivee")
-	if want.call("virage"):
-		# le virage de la video du 29/12 : descente vers la ville, mur a gauche, moto penchee a droite
-		var tms: Array = [1] if OS.get_environment("DZ_ALLT") == "" else [1, 0, 2]
-		for tm in tms:
-			time_i = tm; apply_time(); var h2 = city.hillroad; var k2 := 0
-			while h2.arc[k2] < 78.0: k2 += 1
-			var t4: Vector3 = -h2.tan[k2]; var r4 := t4.cross(Vector3.UP); hud.visible = true; stage = 0; money = 1257; bike.box_case.visible = false; hud.msg_t = 0.0
-			ride.call(h2.pts[k2] - r4 * (h2.width(k2) - 1.55), atan2(-t4.x, -t4.z) - 0.10, 13.4)
-			for i in 26: bike.in_gas = 1.0; bike.in_steer = 0.55; bike.tick(0.016); bike.update_tail(night); _camera(0.016)
-			life.tick(0.0, t, cam.position, 0.0); print("SHOT virage pos=", bike.position.snapped(Vector3.ONE * 0.1), " fov=", cam.fov); await shot.call("30_virage_%d" % tm)
-	if want.call("moto"):
-		time_i = 1; apply_time(); hud.visible = false; stage = 0; ride.call(Vector3(-86.2, 0, 60), 0.0, 12.0); if bike.box_case: bike.box_case.visible = false
-		var bp := bike.position; var bi := 0
-		for v3 in [Vector3(0.5, 1.15, 2.7), Vector3(-2.3, 0.95, 1.5), Vector3(2.4, 1.0, -0.2), Vector3(-1.7, 1.1, -2.1)]:
-			cam.position = bp + v3; cam.look_at(bp + Vector3(0, 0.82, 0)); cam.fov = 46; await shot.call("40_moto_%d" % bi); bi += 1
-	if want.call("ciel"):
-		time_i = 1; apply_time(); hud.visible = false; ride.call(Vector3(2.7, 0, 150), 0.0, 8.0); var kk := 0
-		for yv in [0.0, PI / 2, PI, -PI / 2]: cam.position = Vector3(2.7, 2.0, 150); cam.rotation = Vector3(0.18, yv, 0); cam.fov = 75; await shot.call("50_ciel_%d" % kk); kk += 1
+		life.view = -cam.global_transform.basis.z; life.tick(0.0, t, cam.position, 0.0); life.tick(0.0, t, cam.position, 0.0)
+	var street := func(nm: String, sp: float, types := [0, 2], back := false):      # dans la rue la plus proche d'un lieu
+		var q := places_at(nm); var A := K.nearest(Vector2(q.x, q.z), types); var d: Vector2 = -A[6] if back else A[6]; var p: Vector2 = A[3] + Vector2(-d.y, d.x) * minf(1.6, K.half(A[0]) * 0.4); ride.call(Vector3(p.x, 0, p.y), atan2(-d.x, -d.y), sp)
+	var roc := func(s: float, v: float, sp: float, back := false):
+		var A := K.rocade(s, v); var d: Vector2 = -A[1] if back else A[1]; ride.call(Vector3(A[0].x, 0, A[0].y), atan2(-d.x, -d.y), sp)
+	var on_hill := func(fr: float, sp: float, dn := false):
+		var h = city.hillroad; var A: Array = h.at(h.total * fr); var f: Vector3 = -A[2] if dn else A[2]; ride.call(A[0] + f.cross(Vector3.UP).normalized() * 1.6, atan2(-f.x, -f.z), sp)
+	var free := func(p: Vector3, q: Vector3, fv: float):
+		hud.visible = false; cam.position = p; cam.look_at(q); cam.fov = fv; life.view = Vector3.ZERO; city.stream(p, true); life.populate(p)
+	var run := func(n: int): for i in n: _process(1.0 / 60.0)
+	if want.call("log"):
+		start_game(); auto = true; var t0 := Time.get_ticks_usec(); var mx := 0
+		for i in 900: var t1 := Time.get_ticks_usec(); _process(1.0 / 60.0); mx = maxi(mx, Time.get_ticks_usec() - t1)
+		print("SHOT logique par image = %.2f ms, max %.1f ms" % [(Time.get_ticks_usec() - t0) / 900000.0, mx / 1000.0]); auto = false; _on_button("menu")
+	time_i = 1
+	if want.call("menu"): run.call(3); await shot.call("01_menu")
+	start_game(); hud.msg_t = 0.0; time_i = 0; apply_time()
+	if want.call("dep"): auto = true; run.call(40); auto = false; await shot.call("02_depart")
+	if want.call("poste"): var a := K.rocade(-34.0, 10.0); var b := K.rocade(30.0, 52.0); free.call(Vector3(a[0].x, 2.6, a[0].y), Vector3(b[0].x, 13, b[0].y), 62.0); await shot.call("03_poste"); hud.visible = true
+	if want.call("ville"): street.call("ديدوش مراد", 9.0); await shot.call("04_didouche"); street.call("ساحة أودان", 8.0, [0, 2], true); await shot.call("05_audin")
+	if want.call("ville2"): street.call("بلوزداد", 9.0); await shot.call("06_belouizdad"); street.call("الحراش", 9.0); await shot.call("07_harrach")
+	if want.call("rocade"): roc.call(1500.0, 4.0, 24.0); await shot.call("08_rocade"); roc.call(5600.0, -14.0, 24.0, true); await shot.call("09_sablettes")
+	if want.call("port"): roc.call(620.0, 4.0, 20.0, true); await shot.call("10_port")
+	if want.call("sun"): time_i = 1; apply_time(); roc.call(2300.0, 4.0, 20.0, true); await shot.call("11_coucher")
+	if want.call("night"): time_i = 2; apply_time(); street.call("ساحة أودان", 8.0); await shot.call("12_nuit"); var a := K.rocade(-34.0, 12.0); var b := K.rocade(30.0, 52.0); free.call(Vector3(a[0].x, 2.6, a[0].y), Vector3(b[0].x, 13, b[0].y), 62.0); await shot.call("13_poste_nuit"); hud.visible = true
+	if want.call("rain"): time_i = 0; rain = true; apply_time(); street.call("ساحة أول ماي", 9.0); await shot.call("14_pluie"); rain = false
+	time_i = 0; apply_time()
+	if want.call("hill"): on_hill.call(0.12, 9.0); await shot.call("15_montee"); on_hill.call(0.55, 10.0); await shot.call("16_lacet"); on_hill.call(0.8, 10.0, true); await shot.call("17_descente")
 	if want.call("maqam"):
-		var c := Vector3(Hill.EC.x, Hill.EH, Hill.EC.y)
-		ride.call(c + Vector3(34, 0, 6), PI / 2, 4.0); cam.position = c + Vector3(39, 2.2, 9); cam.look_at(c + Vector3(0, 30, 0)); cam.fov = 78; await shot.call("13_maqam")
-		ride.call(c + Vector3(37, 0, -8), -PI / 2, 0.0); hud.visible = false; cam.position = c + Vector3(33, 2.4, -14); cam.look_at(Vector3(-120, 0, 20)); cam.fov = 66; await shot.call("14_vue_baie")
-		time_i = 1; apply_time(); cam.position = c + Vector3(55, 30, 70); cam.look_at(c + Vector3(0, 28, 0)); cam.fov = 60; await shot.call("15_maqam_coucher")
-		time_i = 2; apply_time(); ride.call(c + Vector3(34, 0, 6), PI / 2, 4.0); hud.visible = true; await shot.call("16_maqam_nuit")
-	if want.call("aer"):
-		time_i = 0; apply_time(); hud.visible = false; cam.position = Vector3(60, 60, 260); cam.look_at(Vector3(-300, 20, 60)); cam.fov = 60; await shot.call("17_vue")
-		cam.position = Vector3(-330, 130, 330); cam.look_at(Vector3(-440, 30, 80)); await shot.call("18_lacets_haut")
-	if want.call("station"):
-		time_i = 0; apply_time(); hud.visible = false; ride.call(Vector3(-169.6, 0, 100), 0.0, 8.0); cam.position = Vector3(-163, 2.6, 70); cam.look_at(Vector3(-196, 2.6, 88)); cam.fov = 66; life.view = Vector3.ZERO; life.tick(0.0, t, cam.position, 0.0); life._place_parks(cam.position); await shot.call("22_station")
-		time_i = 2; apply_time(); await shot.call("23_station_nuit")
-	if want.call("shop"):
-		time_i = 0; apply_time(); hud.visible = false
-		for k in [3, 40]:
-			var sp: Array = city.shop_spots[k]; var c: Vector3 = sp[0]; var n: Vector3 = sp[1]; var r := Vector3(n.z, 0, -n.x)
-			cam.position = c + n * 7.5 + r * 4.0 + Vector3.UP * 1.7; cam.look_at(c + Vector3.UP * 2.3 - r * 1.0); cam.fov = 62; life.tick(0.0, t, cam.position, 0.0); await shot.call("20_magasins_%d" % k)
-		time_i = 2; apply_time(); await shot.call("21_magasins_nuit")
-	if want.call("ped"):
-		time_i = 0; apply_time(); hud.visible = false
-		var b0 := Vector3(-9.6, City.CURB, 60.0); var nk := {}; var kk := 0      # un groupe de passants de types differents, devant les magasins
-		for p in life.peds:
-			if nk.has(p.k) or kk >= 9: continue
-			nk[p.k] = 1; var tp: Vector3 = b0 + Vector3([0.3, -0.9, 0.7, -1.5, 0.0, -0.8, 0.6, -1.4, 0.2][kk], 0, -kk * 1.5); p.b = -9; p.pos = tp; p.yaw = 0.15 * sin(kk * 2.0) + (PI if kk % 3 != 2 else 0.0); p.idle = kk % 4 == 3; kk += 1
-		life._pn.clear(); life.view = Vector3.ZERO
-		for p in life.peds: if p.b == -9: life._put_ped(p, 0.0, 5.0, b0)
-		for k in life.mm_ped: life.mm_ped[k].visible_instance_count = life._pn.get(k, 0)
-		cam.position = b0 + Vector3(0.6, 1.5, 4.2); cam.look_at(b0 + Vector3(-0.5, 1.05, -4.0)); cam.fov = 50; await shot.call("19_passants")
+		var c := Vector3(Hill.EC.x, Hill.EH, Hill.EC.y); ride.call(c + Vector3(34, 0, 6), PI / 2, 3.0); await shot.call("18_maqam"); free.call(c + Vector3(-10, 14, 60), c + Vector3(500, -60, -1200), 66.0); await shot.call("19_vue_baie"); hud.visible = true
+	if want.call("mosque"): roc.call(8900.0, 4.0, 22.0, true); await shot.call("20_mosquee"); var o := Vector3(K.J.mosq[0], 0, K.J.mosq[1]); free.call(o + Vector3(60, 14, -190), o + Vector3(30, 60, 0), 70.0); await shot.call("21_mosquee_vue"); hud.visible = true
+	if want.call("aer"): free.call(Vector3(-2500, 130, -2500), Vector3(-2950, 10, -1500), 62.0); await shot.call("22_vue_ville"); free.call(Vector3(-1500, 220, -300), Vector3(-2100, 60, 1000), 62.0); await shot.call("23_vue_hamma"); free.call(Vector3(-2560, 34, -520), Vector3(-1900, 0, -760), 62.0); await shot.call("26_port_vue"); hud.visible = true
+	if want.call("map"): start_game(); hud.mode = "map"; hud._process(0.0); await shot.call("24_carte"); hud.mode = "play"
+	if want.call("cars"): street.call("ساحة أول ماي", 6.0, [2]); cam.position = bike.position + Vector3(-1.2, 1.25, 4.6).rotated(Vector3.UP, bike.yaw); cam.look_at(bike.position + Vector3(2.5, 0.7, -9).rotated(Vector3.UP, bike.yaw)); cam.fov = 55; await shot.call("25_voitures")
+	if want.call("virage"): time_i = 1; apply_time(); hud.visible = true; to_bend(); bike.v = 12.0; for i in 40: bike.in_gas = 1.0; bike.in_steer = 0.4; bike.tick(0.016); bike.update_tail(night); _camera(0.016)
+	if want.call("virage"): life.tick(0.0, t, cam.position, 0.0); await shot.call("30_virage")
+	if want.call("cam"):      # vues libres : DZ_CAM = "s,v,y,s,v,y,champ;..." dans le repere de la rocade, ou "x,z,y,x,z,y,champ,1"
+		var kk := 0
+		for q in OS.get_environment("DZ_CAM").split(";"):
+			var a := q.split_floats(","); var P: Vector2 = Vector2(a[0], a[1]) if a.size() > 7 else K.rocade(a[0], a[1])[0]; var Q: Vector2 = Vector2(a[3], a[4]) if a.size() > 7 else K.rocade(a[3], a[4])[0]
+			free.call(Vector3(P.x, K.height(P.x, P.y) + a[2], P.y), Vector3(Q.x, K.height(Q.x, Q.y) + a[5], Q.y), a[6]); await shot.call("60_cam_%d" % kk); kk += 1
+	if want.call("moto"):
+		time_i = 1; apply_time(); hud.visible = false; street.call("ديدوش مراد", 9.0); if bike.box_case: bike.box_case.visible = false
+		var bp := bike.position; var bi := 0
+		for v3 in [Vector3(0.5, 1.15, 2.7), Vector3(2.4, 1.0, -0.2)]: cam.position = bp + v3.rotated(Vector3.UP, bike.yaw); cam.look_at(bp + Vector3(0, 0.82, 0)); cam.fov = 46; await shot.call("40_moto_%d" % bi); bi += 1
 	get_tree().quit()
 
 func _audit(n: Node, acc: Dictionary, path := "") -> void:
 	var cnt := 0; var inst := 1; var m: Mesh = null
-	if n is MultiMeshInstance3D: m = n.multimesh.mesh; inst = n.multimesh.instance_count
+	if n is MultiMeshInstance3D: m = n.multimesh.mesh; inst = n.multimesh.visible_instance_count if n.multimesh.visible_instance_count >= 0 else n.multimesh.instance_count
 	elif n is MeshInstance3D: m = n.mesh
 	if m:
 		for i in m.get_surface_count():
 			var a := m.surface_get_arrays(i); cnt += (a[Mesh.ARRAY_INDEX].size() if a[Mesh.ARRAY_INDEX] != null and a[Mesh.ARRAY_INDEX].size() > 0 else a[Mesh.ARRAY_VERTEX].size()) / 3
-		var k := "%s|%s|far=%d" % [path.get_slice("/", 1) + "/" + path.get_slice("/", 2), str(m.get_surface_count()), int(n.visibility_range_end)]
+		var k := "%s|%d tri|ombre %d|far=%d" % [path.get_slice("/", 1), cnt, n.cast_shadow, int(n.visibility_range_end)]
 		acc[k] = acc.get(k, Vector3i.ZERO) + Vector3i(cnt * inst, 1, inst)
 	for c in n.get_children(): _audit(c, acc, path + "/" + c.name)

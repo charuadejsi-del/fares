@@ -6,9 +6,11 @@ DZAIR MOTO - version PC de test
 3. Le premier lancement est plus long : la carte graphique prepare les effets.
 
 COMMANDES
-Fleches ou WASD : conduire     Espace : roue arriere     C : camera     H : klaxon
+Fleches ou WASD : conduire     Espace : roue arriere     C : camera     M : carte     H : klaxon
 Echap : pause     F11 : plein ecran     F : images par seconde     Entree : demarrer
 Manette : gachettes pour gaz et frein, stick gauche pour tourner, A pour la roue arriere.
+
+CARTE (touche M) : cliquer sur un quartier pour y aller, la ligne jaune montre le chemin.
 
 QUALITE (menu ou pause) : 4 niveaux. Si le jeu n'est pas fluide, choisir un niveau plus bas.
 Carte graphique conseillee : compatible Vulkan, 4 Go de memoire ou plus.
