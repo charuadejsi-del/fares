@@ -39,7 +39,7 @@ func setup(c: City) -> void:
 		if i > 0: s += flat[i].distance_to(flat[i - 1])
 		arc.append(s)
 	total = s
-	var raw := PackedFloat32Array(); var s0 := 44.0; var s1 := total - 32.0
+	var raw := PackedFloat32Array(); var s0 := 44.0; var s1 := total - 54.0
 	for i in flat.size(): raw.append(EH * clampf((arc[i] - s0) / (s1 - s0), 0.0, 1.0))
 	for i in flat.size():
 		var acc := 0.0
@@ -118,6 +118,7 @@ func flat(x: float, z: float) -> Vector2:
 	if bb.grow(SH + 30.0).has_point(p):
 		var q := proj(p, false); var i: int = q[0]; var sd := signf(q[2])
 		w = 1.0 - smoothstep(SH - 0.5, SH + 26.0, q[4]); h = q[3] + lerpf(off(i, sd), off(i + 1, sd), q[1]) - 0.25
+		if q[4] < 13.5 and Vector2(pts[i].x, pts[i].z).distance_to(EC) < ER + 24.0: h = minf(h, q[3] - 0.35)      # jamais au-dessus de la chaussee pres de la place
 	var we := 1.0 - smoothstep(ER + 8.0, ER + 26.0, p.distance_to(EC))
 	if we > w: w = we; h = EH - 0.3
 	return Vector2(w, h)
@@ -127,7 +128,9 @@ func inner(x: float, z: float, margin := 0.0) -> bool:
 	var p := Vector2(x, z)
 	if p.distance_to(EC) < ER + 5.5 + margin: return true
 	if not bb.grow(SH + 2.0 + margin).has_point(p): return false
-	return proj(p, false)[4] < SH - 0.6 + margin
+	var q := proj(p, false); var i: int = q[0]
+	if margin == 0.0 and minf(Vector2(pts[i].x, pts[i].z).distance_to(EC), Vector2(pts[i + 1].x, pts[i + 1].z).distance_to(EC)) < ER + 15.5: return false
+	return q[4] < SH - 0.6 + margin
 
 # ---------------------------------------------------------------- construction
 func _strip(g: Geo, mat, ai: Vector3, bi: Vector3, aj: Vector3, bj: Vector3, sd: float, uv: Rect2, col := Color.WHITE) -> void:
@@ -207,8 +210,9 @@ func _ring_pts(c: Vector3, r: float, n: int) -> PackedVector3Array:
 
 func _esplanade() -> void:
 	var M := city.M; var c := Vector3(EC.x, EH, EC.y); var g := Geo.new(); var stone := Color(0.72, 0.69, 0.63)
-	g.grid(M.walk, [_ring_pts(c, 0.05, 48), _ring_pts(c, 18.0, 48), _ring_pts(c, ER + 6.0, 48)], Color(1.05, 1.03, 0.98), Vector2.ONE, true, 0.3)
-	g.grid(M.ground, [_ring_pts(c, ER + 6.0, 48), _ring_pts(c + Vector3.DOWN * 0.8, ER + 13.0, 48)], Color(0.86, 0.9, 0.78), Vector2.ONE, true, 0.12)
+	var c1 := c + Vector3.UP * 0.015
+	g.grid(M.walk, [_ring_pts(c1, 0.05, 48), _ring_pts(c1, 18.0, 48), _ring_pts(c1, ER + 6.0, 48)], Color(1.05, 1.03, 0.98), Vector2.ONE, true, 0.3)
+	g.grid(M.ground, [_ring_pts(c + Vector3.DOWN * 0.07, ER + 5.9, 48), _ring_pts(c + Vector3.DOWN * 0.8, ER + 13.0, 48)], Color(0.86, 0.9, 0.78), Vector2.ONE, true, 0.12)
 	g.node(self, false)
 	# monument : socle, trois palmes de beton, tourelle
 	var m := Geo.new(); var conc := Color(0.57, 0.54, 0.48)
@@ -218,21 +222,27 @@ func _esplanade() -> void:
 	for q in [sc] + sc.find_children("*", "MeshInstance3D", true, false): if q is MeshInstance3D: mq.mesh = q.mesh
 	sc.free(); var cm := StandardMaterial3D.new(); cm.albedo_texture = City.tx("plaster"); cm.normal_enabled = true; cm.normal_texture = City.tx("plaster_n"); cm.normal_scale = 0.8; cm.uv1_triplanar = true; cm.uv1_world_triplanar = true; cm.uv1_scale = Vector3.ONE * 0.12; cm.albedo_color = Color(0.86, 0.83, 0.77); cm.roughness = 0.88
 	mq.material_override = cm; mq.position = c + Vector3.UP * 1.3; mq.scale = Vector3(1.0, 1.12, 1.0); mq.rotation.y = 0.3; add_child(mq)
+	if Gfx.PC:      # projecteurs au pied des palmes, la nuit
+		for k in 3:
+			var an := TAU * k / 3.0 + 0.9; var l := SpotLight3D.new(); l.position = c + Vector3(cos(an) * 24.0, 1.0, sin(an) * 24.0); l.spot_range = 95.0; l.spot_angle = 34.0; l.spot_attenuation = 0.55; l.light_color = Color(1.0, 0.86, 0.66); l.light_energy = 0.0; l.visible = false; l.set_meta("e", 26.0); add_child(l)
+			l.transform = l.transform.looking_at(c + Vector3(0, 38, 0), Vector3.UP); city.st_lights.append(l)
 	m.node(self, true)
 	city.circles.append(Vector3(EC.x, EC.y, MR))
 	# balustrade, lampadaires, palmiers, voitures garees
-	var b := Geo.new(); var nseg := 60; var rr := ER + 1.6
+	var b := Geo.new(); var nseg := 120; var rr := ER + 1.6; var ie := pts.size() - 2
+	while ie > 0 and Vector2(pts[ie].x, pts[ie].z).distance_to(EC) < rr: ie -= 1
+	var ga := atan2(pts[ie].z - EC.y, pts[ie].x - EC.x)      # direction par laquelle la route arrive
 	for i in nseg:
 		var a0 := TAU * i / nseg; var a1 := TAU * (i + 1) / nseg
-		if absf(wrapf((a0 + a1) * 0.5, -PI, PI)) < 0.36: continue      # entree de la route, a l'est
+		if absf(wrapf((a0 + a1) * 0.5 - ga, -PI, PI)) < 0.185: continue      # entree de la route
 		var p0 := c + Vector3(cos(a0), 0, sin(a0)) * rr; var p1 := c + Vector3(cos(a1), 0, sin(a1)) * rr; var up := Vector3.UP
-		b.quad(M.plaster, p1, p0, p0 + up * 0.32, p1 + up * 0.32, Rect2(0, 0, 1.2, 0.1), stone); b.quad(M.plaster, p0, p1, p1 + up * 0.32, p0 + up * 0.32, Rect2(0, 0, 1.2, 0.1), stone)
-		b.quad(M.rail, p1 + up * 0.3, p0 + up * 0.3, p0 + up * 1.28, p1 + up * 1.28, Rect2(0, 0, 2, 1))
-		if i % 3 == 0: b.box(M.plaster, p0 + up * 0.75, Vector3(0.5, 1.5, 0.5), stone, 0.4, -a0)
+		b.quad(M.plaster, p1, p0, p0 + up * 0.32, p1 + up * 0.32, Rect2(0, 0, 0.6, 0.1), stone); b.quad(M.plaster, p0, p1, p1 + up * 0.32, p0 + up * 0.32, Rect2(0, 0, 0.6, 0.1), stone)
+		b.quad(M.rail, p1 + up * 0.3, p0 + up * 0.3, p0 + up * 1.28, p1 + up * 1.28, Rect2(0, 0, 1, 1))
+		if i % 6 == 0: b.box(M.plaster, p0 + up * 0.75, Vector3(0.5, 1.5, 0.5), stone, 0.4, -a0)
 	b.node(self, true)
 	for i in 12:
 		var an := TAU * (i + 0.5) / 12.0
-		if absf(wrapf(an, -PI, PI)) < 0.4: continue
+		if absf(wrapf(an - ga, -PI, PI)) < 0.24: continue
 		var dir := Vector3(cos(an), 0, sin(an)); var p := c + dir * (ER + 0.7)
 		city.hill_lamps.append(Transform3D(Basis(Vector3.UP, atan2(-dir.x, -dir.z)), p))
 		city.hill_pools.append(Transform3D(Basis(Vector3.UP, atan2(-dir.x, -dir.z)), p + Vector3.UP * 0.04))

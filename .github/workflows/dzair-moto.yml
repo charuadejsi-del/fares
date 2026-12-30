@@ -145,6 +145,7 @@ jobs:
           $p = Start-Process jeu\DzairMoto.exe -ArgumentList "--headless","--log-file","$PWD\smoke.log" -PassThru
           if (-not $p.WaitForExit(900000)) { $p.Kill(); Write-Host "Delai depasse" }
           Get-Content smoke.log | Select-String "SMOKE|SCRIPT ERROR"
+          Get-Content smoke.log | Select-String "SMOKE" | Select-Object -Last 9 | ForEach-Object { Write-Host "::notice title=Jeu::$($_.Line)" }
           if (-not (Select-String -Path smoke.log -Pattern "SMOKE all ok" -Quiet)) { exit 1 }
       - name: Rendu haute qualité (carte graphique simulée)
         continue-on-error: true
@@ -156,6 +157,14 @@ jobs:
           if (-not $p.WaitForExit(1200000)) { $p.Kill(); Write-Host "Delai depasse" }
           Get-Content rendu.log | Select-Object -First 40
           Get-ChildItem captures
+          Get-Content rendu.log | Select-String "D3D12|Vulkan|OpenGL|ERROR|SHOT" | Select-Object -First 6 | ForEach-Object { Write-Host "::notice title=Rendu::$($_.Line)" }
+          Add-Type -AssemblyName System.Drawing
+          Get-ChildItem captures -File | ForEach-Object {
+            $im = [System.Drawing.Bitmap]::new($_.FullName); $t = 0; $n = 0
+            for ($x = 20; $x -lt $im.Width; $x += 40) { for ($y = 20; $y -lt $im.Height; $y += 40) { $t += $im.GetPixel($x, $y).GetBrightness(); $n++ } }
+            Write-Host "::notice title=Image::$($_.Name) $($im.Width)x$($im.Height) $([int]($_.Length/1024)) Ko luminosite $([math]::Round($t/$n, 2))"; $im.Dispose()
+          }
+          Write-Host "::notice title=Image::$((Get-ChildItem captures -File).Count) image(s) produite(s)"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

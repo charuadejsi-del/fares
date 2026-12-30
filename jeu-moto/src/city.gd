@@ -484,7 +484,7 @@ func _coast() -> void:
 			z += 0.4
 		var bn := bal.node(self, true, 120.0); 
 	rects.append(Rect2(x1 - 0.5, -400, 30, 800))
-	var sea := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(3000, 5000); sea.mesh = pm; sea.position = Vector3(1500, -6.0, 0)
+	var sea := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(9000, 16000) if Gfx.PC else Vector2(3000, 5000); sea.mesh = pm; sea.position = Vector3(pm.size.x * 0.5, -6.0, 0)
 	sea.material_override = shm("sea", {nrm = tx("water_n")}); sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(sea); M.sea = sea.material_override
 	# jetee, phare, bateaux, bacs
 	g = Geo.new()
@@ -862,9 +862,9 @@ func set_time(night: float, wet: float) -> void:
 	M.lamp.emission_energy_multiplier = night * 3.0
 	M.pool.albedo_color = Color(2.1, 1.25, 0.5, 0.8 * night)
 	for n in night_nodes: n.visible = night > 0.05
-	for l in st_lights: l.visible = night > 0.05; l.light_energy = 2.6 * night
+	for l in st_lights: l.visible = night > 0.05; l.light_energy = float(l.get_meta("e", 2.6)) * night
 	for k in ["plaster", "paint", "mark", "poste", "tour", "ground"]: M[k].roughness = lerpf(0.88, 0.45, wet)
-	M.sea.set_shader_parameter("deep", Color(0.02, 0.13, 0.2).lerp(Color(0.004, 0.012, 0.03), night).lerp(Color(0.07, 0.11, 0.13), wet * (1.0 - night)))
+	M.sea.set_shader_parameter("deep", (Color(0.018, 0.17, 0.30) if Gfx.PC else Color(0.02, 0.13, 0.2)).lerp(Color(0.004, 0.012, 0.03), night).lerp(Color(0.07, 0.11, 0.13), wet * (1.0 - night)))
 
 ## nuit, version PC : de vraies lampes suivent les lampadaires les plus proches
 var lamp_pts: Array = []

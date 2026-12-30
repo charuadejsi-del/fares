@@ -328,4 +328,4 @@ func _wall_only() -> void:
 func set_light(n: float) -> void:
 	head_light.light_energy = 11.0 * n; head_light.visible = n > 0.05; head_mat.set_shader_parameter("glow_e", 0.4 + 3.0 * n)
 func update_tail(night: float) -> void:
-	var b := in_brake > 0.0; tail_mat.set_shader_parameter("glow_e", 5.0 if b else 0.7 + night); glow_mat.albedo_color.a = (0.35 if b else 0.02) + 0.22 * night
+	var b := in_brake > 0.0; tail_mat.set_shader_parameter("glow_e", 5.0 if b else 0.7 + night); glow_mat.albedo_color.a = (0.30 if b else 0.02) + 0.10 * night

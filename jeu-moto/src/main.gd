@@ -18,7 +18,7 @@ func _ready() -> void:
 	city = City.new(); add_child(city); city.build()
 	life = Life.new(); add_child(life); life.setup(city)
 	bike = Bike.new(); bike.city = city; bike.life = life; add_child(bike); bike.build(); bike.crashed.connect(_on_crash)
-	cam = Camera3D.new(); cam.near = 0.12; cam.far = 1700.0; cam.fov = 62.0; add_child(cam); cam.current = true
+	cam = Camera3D.new(); cam.near = 0.12; cam.far = 7000.0 if Gfx.PC else 1700.0; cam.fov = 62.0; add_child(cam); cam.current = true
 	env = Environment.new(); var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	env.background_mode = Environment.BG_SKY; env.sky = Sky.new(); env.sky.sky_material = PanoramaSkyMaterial.new(); env.sky.radiance_size = Sky.RADIANCE_SIZE_256
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY; env.tonemap_mode = Environment.TONE_MAPPER_ACES; env.tonemap_white = 6.0; env.tonemap_exposure = 1.0
