@@ -109,6 +109,7 @@ func _materials2() -> void:
 	var sd: StandardMaterial3D = std("ground", "ground_n", 0.3, 0.95); sd.uv1_triplanar = true; sd.uv1_world_triplanar = true; sd.albedo_color = Color(1.0, 0.86, 0.62); M.sable = sd
 	M.pelouse = shm("sol", {usure = tx("decals"), carte = _flat_tex(Color(1, 1, 0)), tex = tx("asphalt"), nrm = tx("asphalt_n"), dal = tx("sidewalk"), dal_n = tx("sidewalk_n"), her = tx("ground"), her_n = tx("ground_n"), noise = tx("noise")})
 	M.pave = M.pelouse.duplicate(); M.pave.set_shader_parameter("carte", _flat_tex(Color(1, 0, 1)))
+	if not Gfx.PC: M.pelouse.set_shader_parameter("clair", 1.28); M.sol.set_shader_parameter("clair", 1.28)
 	M.asph = M.pelouse.duplicate(); M.asph.set_shader_parameter("carte", _flat_tex(Color(1, 0, 0)))
 func _flat_tex(c: Color) -> ImageTexture: var i := Image.create(4, 4, false, Image.FORMAT_RGB8); i.fill(c); return ImageTexture.create_from_image(i)
 

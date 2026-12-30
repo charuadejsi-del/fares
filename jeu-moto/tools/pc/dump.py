@@ -2,7 +2,7 @@
 import bpy,sys,os,json
 import numpy as np
 sys.argv=[a for a in sys.argv]; k=sys.argv[1]
-src=open('/home/claude/work/sheet.py').read().split("k=sys.argv[1]")[0]; exec(src)
+src=open('/home/claude/work/veh_sheet.py').read().split("k=sys.argv[1]")[0]; exec(src)
 load(P[k]); S=bpy.context.scene; dg=bpy.context.evaluated_depsgraph_get()
 V=[];N=[];U=[];M=[];O=[]; mats=[]; objs=[]
 def mid(m):

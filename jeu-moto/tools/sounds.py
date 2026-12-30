@@ -27,3 +27,20 @@ def seq(ns,d=.13):
         t=np.arange(int(.5*R))/R; a=int(i*d*R); o[a:a+len(t)]+=np.exp(-t*6)*(np.sin(2*np.pi*f*t)+.3*np.sin(4*np.pi*f*t))
     return o
 sv('win',seq([523,659,784,1047])); sv('fail',seq([392,330,262],.2)); sv('pick',seq([659,880]))
+# --- sirenes (boucles) et sifflet ---
+def tone(fr,h=(1,.0,.35,.0,.18)):
+    ph=2*np.pi*np.cumsum(fr)/R; ph*=np.round(ph[-1]/(2*np.pi))*2*np.pi/ph[-1]; return sum(a*np.sin((i+1)*ph) for i,a in enumerate(h))
+def echo(x): return x+.35*np.roll(x,int(.085*R))+.2*np.roll(x,int(.19*R))
+n=int(R*4.0); t=np.arange(n)/n; k=np.where(t<.45,t/.45,1-(t-.45)/.55); sv('sirene_police',echo(tone(620+900*k**.8)))      # montee et descente
+n=int(R*1.2); t=np.arange(n)/n; f=np.where(t<.5,435.,580.); f=np.convolve(np.r_[f[-400:],f,f[:400]],np.ones(301)/301,'same')[400:-400]; sv('sirene_ambulance',echo(tone(f,(1,.45,.3,.2,.1))))      # deux tons
+n=int(R*.9); t=np.arange(n)/n; sv('sirene_bri',echo(tone(700+800*(1-t)**1.4)))      # rapide
+t=np.arange(int(.7*R))/R; sv('sifflet',(np.sin(2*np.pi*(2350+60*np.sin(2*np.pi*38*t))*t)+.3*rng.standard_normal(len(t)))*np.minimum(1,np.minimum(t*40,(t[-1]-t)*20)))
+# pneu qui perd l'adherence, choc leger contre une carrosserie, klaxon de voiture
+t=np.arange(int(.35*R))/R; sv('choc',rng.standard_normal(len(t))*np.exp(-t*30)*.6+np.sin(2*np.pi*150*t)*np.exp(-t*18)+.4*np.sin(2*np.pi*420*t)*np.exp(-t*25))
+t=np.arange(int(.5*R))/R; sv('klaxon2',(np.sign(np.sin(2*np.pi*350*t))*.35+np.sin(2*np.pi*440*t)*.6)*np.minimum(1,np.minimum(t*80,(t[-1]-t)*25)))
+# moteur : pleine charge (plus grave et rauque), lu en fondu avec le regime
+n=R*2; x=np.zeros(n); f0=50; per=R/f0
+for i in range(int(n/per)):
+    p=int(i*per+(per*.18 if i%2 else 0)); L=int(.03*R); tt=np.arange(L)/R; am=(1 if i%2 else .7)*(1+.09*rng.standard_normal())
+    e=np.exp(-tt*120)*(np.sin(2*np.pi*92*tt)+.7*np.sin(2*np.pi*205*tt)+.45*np.sin(2*np.pi*480*tt)+.25*np.sin(2*np.pi*1150*tt)); x[(p+np.arange(L))%n]+=e*am
+nz=loopnoise(n,500,5200); nz/=np.abs(nz).max(); env=np.abs(x)/np.abs(x).max(); sv('moteur_charge',np.tanh(2.6*x/np.abs(x).max())+.35*nz*env+.07*nz)

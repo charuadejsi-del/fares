@@ -15,7 +15,8 @@ C={
  'vanhool':dict(front='-X',L=11.9,tex={'Material.011':0,'Material.069':0,'Material.070':1,'Material.074':2},wo='^Object_49',bud=(42000,11000,2600)),
  'ambu':dict(front='-Y',L=5.95,tex={'55':0,'Material.047':0,'Material.050':1},wo='^mesh1(0|7|6.*)$',bud=(50000,11000,2400)),
  'police':dict(front='-Y',L=4.76,tex={'Material.007':3,'bodyParts':0,'v_interior':4,'tirel':9,'paint.002':8,'Material.005':7,'Untitled66_20261024131542':11},wo=r'^w[fr][lr]_',bud=(50000,11000,2400)),
- 'patrol':dict(front='-Y',L=5.05,tex={'carpaint':0},drop=['material_0'],wo='@tire',level=1,bud=(48000,11000,2400)),
+ 'patrol':dict(front='-Y',L=5.05,tex={'carpaint':0},drop=['material_0'],wo=r'^Object_(37\.001|6\.002|68|69|72|73|65|67|33|36|6|48)$',level=1,bud=(48000,11000,2400)),
+ 'bri':dict(front='-Y',L=4.87,tex={'Material.051':0,'Material.014':0},wo=r'^Wheel_dirt(\.00[234])?$',dropo=r'^(Wheel_dirt\.001|Object_682\.004|Object_700|Object_706|Object_704x)$',bud=(60000,18000,5000)),
  'symbol':dict(front='-Y',L=4.35,paint=['Material.001'],wo=r'\.03[2456]$',tex={'Material.030':0},bud=(46000,10000,2200)),
  'toyota':dict(front='-Y',L=7.0,tex={'Material.019':0},bud=(48000,11000,2400)),
 }
@@ -64,6 +65,8 @@ def run(k):
         nonlocal V,N,U,M,O,T
         s3=np.repeat(s,3); V=V[s3];N=N[s3];U=U[s3];M=M[s];O=O[s];T=V.reshape(-1,3,3)
     if cf.get('drop'): sub(~np.isin(M,[mats.index(n) for n in cf['drop']]))
+    if cf.get('dropo'):
+        import re as _re; sub(~np.isin(O,[i for i,n in enumerate(inf['objs']) if _re.search(cf['dropo'],n)]))
     z0=z['V'].reshape(-1,3,3)      # cube par defaut de Blender oublie dans la scene
     for o in range(len(inf['objs'])):
         q=z0[z['O']==o].reshape(-1,3)
@@ -86,11 +89,15 @@ def run(k):
         if cf.get('level'):
             g=[T[ws[q==c]].reshape(-1,3) for c in range(4)]; P=np.array([a[a[:,1].argmin()] for a in g]); A=np.c_[P[:,0],P[:,2],np.ones(4)]; a,b,c0=np.linalg.lstsq(A,P[:,1],rcond=None)[0]; n=np.array([-a,1,-b]); n/=np.linalg.norm(n)
             v=np.cross(n,[0,1,0]); c1=n[1]; K=np.array([[0,-v[2],v[1]],[v[2],0,-v[0]],[-v[1],v[0],0]]); Q=np.eye(3)+K+K@K/(1+c1); V=V@Q.T; N=N@Q.T; V[:,1]-=min(x@Q.T[:,1] for x in P); T=V.reshape(-1,3,3); print('   mis a plat',np.round([a,b],3))
+        grp_=[]
         for c in range(4):
             w=ws[q==c]
             if len(w)==0: continue
             a=T[w].reshape(-1,3); m=(a.min(0)+a.max(0))/2; d=a-m; r=np.linalg.norm(d,axis=1); d2=d[r>np.quantile(r,.6)]; ew,ev=np.linalg.eigh(np.cov(d2.T)); ax=ev[:,0]*np.sign(ev[0,0] or 1); an=math.atan2(ax[2],ax[0]); Q=np.array([[math.cos(an),0,math.sin(an)],[0,1,0],[-math.sin(an),0,math.cos(an)]])
-            w3=(w[:,None]*3+np.arange(3)).reshape(-1); V[w3]=(V[w3]-m)@Q.T+m; N[w3]=N[w3]@Q.T; a=V[w3]; m=(a.min(0)+a.max(0))/2; R=(a[:,1].max()-a[:,1].min())/2; wh[w]=1; axles.append((R,m[2],m[0],np.degrees(an)))
+            w3=(w[:,None]*3+np.arange(3)).reshape(-1); V[w3]=(V[w3]-m)@Q.T+m; N[w3]=N[w3]@Q.T; a=V[w3]; m=(a.min(0)+a.max(0))/2; R=(a[:,1].max()-a[:,1].min())/2; wh[w]=1; axles.append((R,m[2],m[0],np.degrees(an))); grp_.append(w3)
+        for a,b in ((0,1),(2,3)) if len(axles)==4 else ():      # roues d'un meme essieu alignees
+            z_=(axles[a][1]+axles[b][1])/2; x_=(abs(axles[a][2])+abs(axles[b][2]))/2
+            for j in (a,b): V[grp_[j],2]+=z_-axles[j][1]; V[grp_[j],0]+=math.copysign(x_,axles[j][2])-axles[j][2]; axles[j]=(axles[j][0],z_,math.copysign(x_,axles[j][2]),axles[j][3])
         T=V.reshape(-1,3,3)
     else:
         from scipy.sparse import coo_matrix

@@ -11,6 +11,7 @@ uniform sampler2D her_n : hint_normal, repeat_enable, filter_linear_mipmap_aniso
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 uniform vec4 zone = vec4(-4480.0, -3200.0, 9760.0, 6400.0);
 uniform sampler2D usure : source_color, repeat_disable, filter_linear_mipmap_anisotropic;      // fissures, reprises, plaques (assets/decals.png)
+uniform float clair = 0.98;      // clarte de l'enrobe
 varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 vec4 h4(vec2 p) { vec4 q = fract(vec4(p.xyxy) * vec4(0.1031, 0.1030, 0.0973, 0.1099)); q += dot(q, q.wzxy + 33.33); return fract((q.xxyz + q.yzzw) * q.zywx); }
@@ -29,7 +30,7 @@ void fragment() {
 	vec3 k = texture(carte, (wp.xz - zone.xy) / zone.zw).rgb; float d = k.r * 12.75;
 	float n = texture(noise, wp.xz * 0.021).r, n2 = texture(noise, wp.zx * 0.11 + 0.3).r, n3 = texture(noise, wp.xz * 0.47).r;
 	float g = smoothstep(0.35, 0.65, k.g + (n2 - 0.5) * 0.35), p = smoothstep(0.45, 0.55, k.b);
-	vec3 c = mix(texture(tex, wp.xz * 0.34).rgb, vec3(0.133, 0.133, 0.136), 0.45) * mix(0.70, 1.12, n) * mix(0.9, 1.08, n2) * 0.92;
+	vec3 c = mix(texture(tex, wp.xz * 0.34).rgb, vec3(0.133, 0.133, 0.136), 0.45) * mix(0.70, 1.12, n) * mix(0.9, 1.08, n2) * clair;
 	float tr = exp(-pow((d - 1.05) / 0.26, 2.0)) + exp(-pow((d - 2.45) / 0.26, 2.0)), oil = exp(-pow((d - 1.75) / 0.32, 2.0));      // passages de roues paralleles aux trottoirs
 	c *= 1.0 + (0.07 * tr - 0.15 * oil * mix(0.4, 1.4, n2));
 	float patch_ = smoothstep(0.60, 0.62, texture(noise, floor(wp.xz / vec2(3.1, 4.7)) * 0.173).r) * step(0.5, n); c *= 1.0 - 0.16 * patch_;          // reprises d'enrobe

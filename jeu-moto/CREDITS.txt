@@ -15,6 +15,8 @@ MODELES 3D (Sketchfab, modifies : alleges, decoupes, logos et plaques remplaces)
 - "van hool a500 algerian bus", "ALGERIAN AMBULANCE", "skoda rapid spaceback algeria",
   "police algerian 2", "renault symbol", "Vintage Gas Station algerian",
   "station naftal algerian", "Maqam Echahid" : auteurs a confirmer avant publication
+- Vehicule BRI (tout-terrain noir) et Nissan Patrol (livrees police et gendarmerie) : fichiers fournis
+  par l'auteur du jeu, auteurs d'origine et licences a confirmer avant publication
 - "Dacia Logan low poly", "2025 Volkswagen Saveiro Robust", "2025 Volkswagen Golf R Variant",
   "Standing, looking at phone (HSR0015)", "Construction worker in high visibility",
   "Waving flag Algeria" : auteurs a confirmer avant publication

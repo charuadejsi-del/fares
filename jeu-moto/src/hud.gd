@@ -16,8 +16,9 @@ var btn := {}
 ## ordinateur (programme Windows ou navigateur de bureau) : pas de boutons tactiles a l'ecran
 var desk: bool = Gfx.PC or OS.has_feature("windows") or (OS.has_feature("web") and str(JavaScriptBridge.eval("matchMedia('(pointer: coarse)').matches ? 'doigt' : 'souris'")) != "doigt")
 var hint := 14.0
-const KEYS := "الأسهم: القيادة    مسافة: ويلي    C: الكاميرا    M: الخريطة    H: المنبه    Esc: استراحة    F11: ملء الشاشة"
-const CREDITS := ["المصادر", "سكوتر BMW C 600: AXL Visual & Design (CC BY 4.0)", "Golf IV: Fratzica (CC BY 4.0)   —   حافلة تويوتا: Belmihoub (Sketchfab)", "الشخصيات: Microsoft Rocketbox (MIT)   —   الأشجار: ez-tree, Daniel Greenheck (MIT)", "الخريطة: © المساهمون في OpenStreetMap (ODbL)   —   خريطة Alger Libre   —   Real-ESRGAN", "المحرك: Godot Engine (MIT)   —   القائمة الكاملة في ملف CREDITS.txt"]
+const KEYS := "الأسهم: القيادة    الفأرة: الكاميرا    العجلة: تقريب    V: عرض الدراجة    R: إعادة للطريق    C: زاوية    مسافة: ويلي    M: الخريطة    H: المنبه    Esc: استراحة"
+var fond: Texture2D = null      # image figee derriere la pause
+const CREDITS := ["المصادر", "سكوتر BMW C 600: AXL Visual & Design (CC BY 4.0)", "Golf IV: Fratzica (CC BY 4.0)   —   حافلة تويوتا: Belmihoub (Sketchfab)", "BRI وسيارات الشرطة والدرك: ملفات قدمها صاحب اللعبة، المؤلف للتأكيد", "الشخصيات: Microsoft Rocketbox (MIT)   —   الأشجار: ez-tree, Daniel Greenheck (MIT)", "الخريطة: © المساهمون في OpenStreetMap (ODbL)   —   خريطة Alger Libre   —   Real-ESRGAN", "المحرك: Godot Engine (MIT)   —   القائمة الكاملة في ملف CREDITS.txt"]
 var cred := false
 const GOLD := Color(1.0, 0.74, 0.26)
 const INK := Color(0.035, 0.045, 0.07)
@@ -31,9 +32,9 @@ func layout() -> void:
 		btn.start = [Vector2(s.x - 250, s.y * 0.56), Vector2(360, 86)]
 		btn.time = [Vector2(s.x - 345, s.y * 0.56 + 104), Vector2(170, 64)]
 		btn.rain = [Vector2(s.x - 155, s.y * 0.56 + 104), Vector2(170, 64)]
-		btn.qual = [Vector2(s.x - 303, s.y * 0.56 + 182), Vector2(254, 64)]; btn.fps = [Vector2(s.x - 113, s.y * 0.56 + 182), Vector2(86, 64)]; btn.cred = [Vector2(92, s.y - 44), Vector2(132, 48)]
+		btn.qual = [Vector2(s.x - 345, s.y * 0.56 + 182), Vector2(170, 64)]; btn.cap = [Vector2(s.x - 190, s.y * 0.56 + 182), Vector2(124, 64)]; btn.fps = [Vector2(s.x - 97, s.y * 0.56 + 182), Vector2(50, 64)]; btn.cred = [Vector2(92, s.y - 44), Vector2(132, 48)]
 	elif mode == "pause":
-		btn.resume = [s / 2 + Vector2(0, -70), Vector2(340, 78)]; btn.time = [s / 2 + Vector2(-88, 22), Vector2(164, 66)]; btn.rain = [s / 2 + Vector2(88, 22), Vector2(164, 66)]; btn.qual = [s / 2 + Vector2(-46, 98), Vector2(248, 66)]; btn.fps = [s / 2 + Vector2(128, 98), Vector2(84, 66)]; btn.menu = [s / 2 + Vector2(0, 174), Vector2(340, 66)]
+		btn.resume = [s / 2 + Vector2(0, -70), Vector2(340, 78)]; btn.time = [s / 2 + Vector2(-88, 22), Vector2(164, 66)]; btn.rain = [s / 2 + Vector2(88, 22), Vector2(164, 66)]; btn.qual = [s / 2 + Vector2(-88, 98), Vector2(164, 66)]; btn.cap = [s / 2 + Vector2(62, 98), Vector2(124, 66)]; btn.fps = [s / 2 + Vector2(150, 98), Vector2(44, 66)]; btn.menu = [s / 2 + Vector2(0, 174), Vector2(340, 66)]
 	else:
 		if mode == "map": btn.map = [Vector2(s.x - 54, 54), 32.0]; return
 		btn.map = [Vector2(112, 112), 88.0]
@@ -51,17 +52,19 @@ func _hit(p: Vector2) -> String:
 	return ""
 
 func _input(e: InputEvent) -> void:
+	if (e is InputEventScreenTouch or e is InputEventScreenDrag) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: return
 	if e is InputEventScreenTouch:
 		if desk and e.device != InputEvent.DEVICE_ID_EMULATION and not Gfx.PC: desk = false      # vrai doigt sur l'ecran
 		var p: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * e.position
 		if e.pressed:
 			var id := _hit(p); touches[e.index] = id
-			if mode == "map" and id == "": _tap_map(p)
-			if id != "" and not (id in ["left", "right", "gas", "brake", "wheelie"]): pressed.emit(id)
+			if mode == "map" and id == "": _tap_map(p); game.take_mouse()
+			if id != "" and not (id in ["left", "right", "gas", "brake", "wheelie"]): pressed.emit(id); if desk: game.take_mouse()
 		else: touches.erase(e.index)
 	elif e is InputEventScreenDrag:
 		var id := _hit(e.position)
 		if touches.get(e.index, "") in ["left", "right", ""] and id in ["left", "right"]: touches[e.index] = id
+		elif not desk and mode == "play" and touches.get(e.index, "-") == "": game.orbit(e.relative, 1.5)
 
 func held(id: String) -> bool:
 	return touches.values().has(id)
@@ -97,14 +100,15 @@ func _draw() -> void:
 	match mode:
 		"menu": _menu()
 		"pause":
+			if fond != null: draw_texture_rect(fond, Rect2(Vector2.ZERO, size), false)
 			draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.03, 0.05, 0.66)); text(Vector2(size.x / 2, size.y / 2 - 180), "استراحة", 60, Color.WHITE)
 			_button("resume", "تابع", true); _button("time", game.time_name()); _button("rain", "مطر: " + ("نعم" if game.rain else "لا")); _qual(); _button("menu", "القائمة الرئيسية")
 		"map": _map()
 		_: _play()
 
 func _qual() -> void:
-	_button("qual", "الجودة: " + game.quality_name()); _button("fps", "FPS")
-	if game.show_fps: var b = btn.fps; draw_arc(b[0] + Vector2(b[1].x / 2 - 12, -b[1].y / 2 + 12), 5, 0, TAU, 14, GOLD, 5, true)
+	_button("qual", "جودة: " + game.quality_name()); _button("cap", game.cap_name()); _button("fps", ""); var b = btn.fps
+	for i in 3: draw_rect(Rect2(b[0] + Vector2(-13 + i * 10, 11 - i * 8), Vector2(7, 6 + i * 8)), GOLD if game.show_fps else Color(1, 1, 1, 0.55))      # affichage du compteur
 
 func _menu() -> void:
 	var k := maxf(size.x / 1280.0, size.y / 853.0); var d := Vector2(1280, 853) * k
@@ -116,7 +120,7 @@ func _menu() -> void:
 	_button("start", "انطلق", true); _button("time", game.time_name()); _button("rain", "مطر: " + ("نعم" if game.rain else "لا"))
 	_qual(); _button("cred", "المصادر")
 	if cred:
-		var r := Rect2(24, size.y - 330, 820, 246); panel(r, Color(INK, 0.92))
+		var r := Rect2(24, size.y - 374, 820, 316); panel(r, Color(INK, 0.92))
 		for i in CREDITS.size(): text(Vector2(r.end.x - 26, r.position.y + 40 + i * 44), CREDITS[i], 30 if i == 0 else 21, GOLD if i == 0 else Color.WHITE, 2, false)
 	if desk: text(Vector2(x, size.y - 34), KEYS, 18, Color(1, 1, 1, 0.75), 2)
 	if game.best > 0: text(Vector2(x, size.y * 0.56 + 238), "أفضل رصيد: %d دج" % game.best, 24, GOLD, 2)
@@ -140,8 +144,11 @@ func _play() -> void:
 	for i in range(game.r_i, mini(rt.size() - 1, game.r_i + 90)): seg.call(Vector2(rt[i].x, rt[i].z), Vector2(rt[i + 1].x, rt[i + 1].z), 5.0, GOLD)
 	if game.target:
 		var g: Vector3 = game.dest(); var t: Vector2 = R * ((Vector2(g.x, g.z) - o) * sc); t = t.limit_length(mr - 8); draw_circle(mc + t, 8, INK); draw_circle(mc + t, 6, GOLD)
+	for c in game.life.cars:
+		if not (c.sir or c.fix) or (c.pos - b.position).length() > 330.0: continue
+		var q: Vector2 = R * ((Vector2(c.pos.x, c.pos.z) - o) * sc); if q.length() < mr - 6: draw_circle(mc + q, 5.0, INK); draw_circle(mc + q, 3.8, Color(0.25, 0.5, 1.0) if fposmod(Time.get_ticks_msec() * 0.004, 1.0) < 0.5 or c.fix else Color(1.0, 0.25, 0.2))
 	draw_arc(mc, mr + 2, 0, TAU, 60, Color(INK, 0.9), 5.0, true); draw_colored_polygon(PackedVector2Array([mc + Vector2(0, -11), mc + Vector2(8, 9), mc + Vector2(0, 4), mc + Vector2(-8, 9)]), INK); draw_colored_polygon(PackedVector2Array([mc + Vector2(0, -8), mc + Vector2(5.5, 6.5), mc + Vector2(0, 3), mc + Vector2(-5.5, 6.5)]), Color.WHITE)
-	if game.zone != null: text(Vector2(112, 222), game.zone.name, 21, Color.WHITE)
+	if game.zone != null: var zw := font.get_string_size(game.zone.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 28.0; panel(Rect2(112 - zw / 2, 210, zw, 30), Color(INK, 0.72), 15); text(Vector2(112, 225), game.zone.name, 20, Color.WHITE, 1, false)
 	# mission
 	if game.target:
 		var w := 470.0; var r := Rect2(size.x / 2 - w / 2, 18, w, 74); panel(r, Color(INK, 0.72))
@@ -155,13 +162,13 @@ func _play() -> void:
 		var q = pops[i]; text(Vector2(size.x / 2, size.y - 190 - i * 36 - q[1] * 22.0), q[0], 30, Color(GOLD, clampf(1.7 - q[1], 0.0, 1.0)))
 	# compteur
 	var sp := b.shown * 3.6; var c := Vector2(size.x - 128.0, size.y - 104.0) if desk else Vector2(size.x * 0.5 - 168.0, size.y - 64); text(c + Vector2(0, -18), str(int(sp)), 66, Color.WHITE); text(c + Vector2(0, 28), "كم/س", 20, Color(1, 1, 1, 0.75))
-	draw_arc(c + Vector2(0, -8), 74, PI * 0.8, PI * 2.2, 40, Color(INK, 0.55), 9, true); draw_arc(c + Vector2(0, -8), 74, PI * 0.8, PI * 0.8 + PI * 1.4 * clampf(sp / 125.0, 0, 1), 40, GOLD if sp < 100 else Color(1, 0.35, 0.2), 9, true)
+	draw_arc(c + Vector2(0, -8), 74, PI * 0.8, PI * 2.2, 40, Color(INK, 0.55), 9, true); draw_arc(c + Vector2(0, -8), 74, PI * 0.8, PI * 0.8 + PI * 1.4 * clampf(sp / 140.0, 0, 1), 40, GOLD if sp < 100 else Color(1, 0.35, 0.2), 9, true)
 	# commandes
 	for id in ([] if desk else ["left", "right"]):
 		var q = btn[id]; _ring(q[0], q[1], held(id)); var s := -1.0 if id == "left" else 1.0
 		draw_polyline(PackedVector2Array([q[0] + Vector2(-12 * s, -28), q[0] + Vector2(16 * s, 0), q[0] + Vector2(-12 * s, 28)]), Color.WHITE, 9, true)
 	if not desk: _touch_buttons()
-	elif hint > 0.0: var ha := clampf(hint, 0.0, 1.0); panel(Rect2(size.x / 2 - 430, size.y - 64, 860, 42), Color(INK, 0.62 * ha)); text(Vector2(size.x / 2, size.y - 43), KEYS, 20, Color(1, 1, 1, 0.92 * ha), 1, false)
+	elif hint > 0.0: var ha := clampf(hint, 0.0, 1.0); var kw := font.get_string_size(KEYS, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 44.0; panel(Rect2(size.x / 2 - kw / 2, size.y - 50, kw, 34), Color(INK, 0.62 * ha)); text(Vector2(size.x / 2, size.y - 33), KEYS, 16, Color(1, 1, 1, 0.92 * ha), 1, false)
 	var cm = btn.cam; _ring(cm[0], cm[1], held("cam")); draw_rect(Rect2(cm[0] - Vector2(14, 9), Vector2(28, 19)), Color.WHITE, false, 3); draw_circle(cm[0], 5, Color.WHITE)
 	var ps = btn.pause; _ring(ps[0], ps[1], held("pause")); draw_rect(Rect2(ps[0] + Vector2(-10, -11), Vector2(6, 22)), Color.WHITE); draw_rect(Rect2(ps[0] + Vector2(4, -11), Vector2(6, 22)), Color.WHITE)
 	if msg_t > 0.0:
@@ -179,7 +186,7 @@ func _tap_map(p: Vector2) -> void:
 		if q.main: var d := _on_map(q.pos).distance_to(p); if d < bd: bd = d; b = q
 	if b != null: game.gps = b; game._reroute(); mode = "play"; say("الطريق إلى: " + b.name, GOLD)
 func _map() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.05, 0.08, 0.96)); var r := _map_rect(); draw_texture_rect(plan, r, false); var rt: PackedVector3Array = game.route; var L := PackedVector2Array()
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.05, 0.08, 1.0)); var r := _map_rect(); draw_texture_rect(plan, r, false); var rt: PackedVector3Array = game.route; var L := PackedVector2Array()
 	for i in range(game.r_i, rt.size()): L.append(_on_map(rt[i]))
 	if L.size() > 1: draw_polyline(L, INK, 7, true); draw_polyline(L, GOLD, 4, true)
 	var used: Array = []; var M := []

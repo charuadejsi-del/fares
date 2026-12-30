@@ -6,8 +6,8 @@ from meshoptimizer import simplifier as _sm
 _f=_sm.lib.meshopt_simplifyWithAttributes; _u=ct.c_void_p; _z=ct.c_size_t
 _f.argtypes=[_u,_u,_z,_u,_z,_z,_u,_z,_u,_z,_u,_z,ct.c_float,ct.c_uint,_u]; _f.restype=_z
 RUB=(.022,.022,.023)
-BODY={'logan':[0],'golf4':[4],'skoda':[5,6,10],'vanhool':[0,1,2],'ambu':[0],'police':[3,7,8,11],'symbol':[0],'toyota':[0]}
-FIX={ # corrections de matiere : couleur lineaire, rugosite, metal
+BODY={'bri':[0],'patrol':[0],'logan':[0],'golf4':[4],'skoda':[5,6,10],'vanhool':[0,1,2],'ambu':[0],'police':[3,7,8,11],'symbol':[0],'toyota':[0]}
+FIX={'bri':{'Wheel':((.014,)*3,.85,0),'M_Rim':((.018,)*3,.35,.5),'Material.052':((.012,)*3,.16,0),'Material.008':((.012,)*3,.7,0)}, # corrections de matiere : couleur lineaire, rugosite, metal
  'skoda':{'tyre':(RUB,.88,0),'plastic':((.012,.012,.013),.5,0),'chair_inner_map':((.03,)*3,.8,0),'inner__map':((.035,)*3,.75,0),'door_inner_map':((.03,)*3,.7,0),'Material.014 doo':((.75,.75,.75),.25,0),'black_rim':((.02,)*3,.35,.3),'BAD_L':((.5,.5,.52),.15,.8),'breaks':((.35,.02,.02),.25,0),'Material.014':((.55,.56,.58),.28,.9)},
  'symbol':{'Material.001':((.8,)*3,.25,0)},
  'toyota':{'black_134':((.02,)*3,.6,0),'mattemetal_079':((.4,)*3,.5,.6),'chrome_134':((.6,)*3,.2,1)},

@@ -52,10 +52,14 @@ else {
   const V = '$GODOT_PROJECT_NAME' && (window.DZ_VERSION || '1');
   let got = 0, tot = window.DZ_SIZE ? window.DZ_SIZE[pack] : 0;
   const show = () => { const r = tot ? Math.min(1, got / tot) : 0; bar.style.width = r * 100 + '%'; $('info').textContent = 'جاري التحميل… ' + Math.round(got / 1048576) + (tot ? ' / ' + Math.round(tot / 1048576) : '') + ' MB'; };
-  const load = async (u) => {
+  const part = async (u) => {
     const r = await fetch(u + '?v=' + V); if (!r.ok) throw new Error(u + ' ' + r.status);
     const rd = r.body.getReader(); const parts = []; for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; show(); }
-    let b = new Blob(parts); const h = new Uint8Array(await b.slice(0, 2).arrayBuffer());
+    return new Blob(parts);
+  };
+  const load = async (u) => {      // paquet coupe en morceaux de 45 Mo : telecharges ensemble puis recolles
+    const n = (window.DZ_PARTS && window.DZ_PARTS[u]) || 0; const l = await Promise.all(n ? Array.from({ length: n }, (_, i) => part(u + '.' + i)) : [part(u)]);
+    let b = new Blob(l); const h = new Uint8Array(await b.slice(0, 2).arrayBuffer());
     if (h[0] === 0x1f && h[1] === 0x8b) b = await new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).blob();   // certains hebergeurs decompressent deja
     return b.arrayBuffer();
   };

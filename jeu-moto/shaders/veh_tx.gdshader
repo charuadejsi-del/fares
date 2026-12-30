@@ -7,10 +7,13 @@ uniform float rough = 0.3;
 uniform float gloss = 1.0;      // vernis de carrosserie
 uniform float use_m = 0.0;
 uniform float use_n = 0.0;
+uniform vec4 cadre = vec4(0.0);      // partie utile d'une texture recadree (le reste prend la couleur du bord)
 uniform float glow = 0.0;       // afficheur lumineux
 void vertex() { ly = VERTEX.y; paint = INSTANCE_CUSTOM.yzw; wheel(VERTEX, NORMAL, UV2, INSTANCE_CUSTOM.x); }
 void fragment() {
-	vec4 t = texture(tex, UV); float d = dirt(NORMAL);
+	vec4 t;
+	if (cadre.z > 0.0) { vec2 k = cadre.zw - cadre.xy; t = textureGrad(tex, clamp((fract(UV) - cadre.xy) / k, 0.01, 0.99), dFdx(UV) / k, dFdy(UV) / k); } else t = texture(tex, UV);
+	float d = dirt(NORMAL);
 	vec3 c = mix(t.rgb, paint * t.r / 0.604, t.a);
 	vec3 m = texture(rmt, UV).rgb;
 	float body = max(t.a, gloss);

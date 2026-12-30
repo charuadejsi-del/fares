@@ -6,9 +6,15 @@ DZAIR MOTO - version PC de test
 3. Le premier lancement est plus long : la carte graphique prepare les effets.
 
 COMMANDES
-Fleches ou WASD : conduire     Espace : roue arriere     C : camera     M : carte     H : klaxon
-Echap : pause     F11 : plein ecran     F : images par seconde     Entree : demarrer
-Manette : gachettes pour gaz et frein, stick gauche pour tourner, A pour la roue arriere.
+Fleches ou WASD : conduire     Espace : roue arriere     H : klaxon     M : carte     Echap : pause
+Souris : tourner la camera autour de la moto     Molette : rapprocher ou eloigner     Clic molette : recentrer
+V : presentation de la moto sous tous les angles     C : camera proche, eloignee ou casque
+R : remettre la moto sur la route si elle est coincee
+L : limite d'images par seconde (60, 90, 120, sans limite)     F : compteur d'images     F11 : plein ecran
+Manette : gachettes pour gaz et frein, stick gauche pour tourner, stick droit pour la camera, A pour la roue arriere.
+
+CARTE GRAPHIQUE : le jeu est limite a 60 images par seconde au depart. En pause, dans le menu et sur la carte,
+la ville n'est plus dessinee. Sans limite, la carte graphique travaille a 100 % : c'est normal, mais inutile.
 
 CARTE (touche M) : cliquer sur un quartier pour y aller, la ligne jaune montre le chemin.
 

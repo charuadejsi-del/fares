@@ -90,7 +90,8 @@ func shifted(o: PackedVector2Array, off: float) -> PackedVector2Array:
 	return r
 
 func route(from: Vector2, to: Vector2, fwd := Vector2.ZERO) -> PackedVector2Array:
-	var A := nearest(from); var B := nearest(to); if A.is_empty() or B.is_empty(): return PackedVector2Array([from, to])
+	var A := nearest(from, [1, 2]); if A.is_empty() or A[4] > half(A[0]) + 1.5: A = nearest(from)      # depart sur la grande voie ou l'on roule, pas sur la bretelle voisine
+	var B := nearest(to); if A.is_empty() or B.is_empty(): return PackedVector2Array([from, to])
 	var ea_: int = A[0]; var eb: int = B[0]; var pa := edge_pts(ea_); var pb := edge_pts(eb); var out := PackedVector2Array()
 	if ea_ == eb and not (etype(ea_) == 1):
 		out.append(A[3]); var i0: int = A[1]; var i1: int = B[1]
@@ -109,6 +110,9 @@ func route(from: Vector2, to: Vector2, fwd := Vector2.ZERO) -> PackedVector2Arra
 			var L := ca + cb; for i in ids.size() - 1: L += elen[by_pair[mini(ids[i], ids[i + 1]) * 100000 + maxi(ids[i], ids[i + 1])]]
 			if L < best: best = L; bi = ids; ends = [u, v]
 	if ends.is_empty(): return PackedVector2Array([from, to])
+	# pas d'aller-retour sur la meme rue : on part directement du bon cote, et on arrive sans depasser
+	if bi.size() > 1 and etype(ea_) != 1 and by_pair[mini(bi[0], bi[1]) * 100000 + maxi(bi[0], bi[1])] == ea_: bi.remove_at(0); ends[0] = 1 - ends[0]
+	if bi.size() > 1 and etype(eb) != 1 and by_pair[mini(bi[-1], bi[-2]) * 100000 + maxi(bi[-1], bi[-2])] == eb: bi.remove_at(bi.size() - 1); ends[1] = 1 - ends[1]
 	var add := func(o: PackedVector2Array, ty: int): out.append_array(shifted(o, 7.75) if ty == 1 else o)
 	var h := PackedVector2Array([A[3]])
 	if ends[0] == 0: for i in range(A[1], -1, -1): h.append(pa[i])
@@ -119,7 +123,13 @@ func route(from: Vector2, to: Vector2, fwd := Vector2.ZERO) -> PackedVector2Arra
 	h = PackedVector2Array()
 	if ends[1] == 0: for i in B[1] + 1: h.append(pb[i])
 	else: for i in range(pb.size() - 1, B[1], -1): h.append(pb[i])
-	h.append(B[3]); add.call(h, etype(eb)); return out
+	h.append(B[3]); add.call(h, etype(eb))
+	var k := 1
+	while k < out.size() - 1:      # efface les pointes : un point ou la ligne revient exactement sur ses pas
+		var u := out[k] - out[k - 1]; var w := out[k + 1] - out[k]
+		if u.length() < 0.05 or (w.length() > 0.05 and u.normalized().dot(w.normalized()) < -0.94): out.remove_at(k); k = maxi(1, k - 1)
+		else: k += 1
+	return out
 
 ## point de la rocade a l'abscisse s, decale de v (+ vers la ville) : [position, direction]
 func rocade(s: float, v: float) -> Array:
