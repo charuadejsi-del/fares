@@ -185,8 +185,8 @@ func _tick(dt: float) -> void:
 	var tr := clampf(-acc / G * H / EMP, -0.42, 0.42); nf = lerpf(nf, 0.49 + tr, 1.0 - exp(-dt * 12.0)); nr = 1.0 - nf
 	var mu := lerpf(1.30, 0.90, wet) * (0.86 if curb > 0.05 else 1.0); var W := M * G * cos(atan(slope))
 	# --- effort lateral demande par l'inclinaison ---
-	var low := steer * 1.15 * v / 1.55 * lerpf(0.95, 0.2, smoothstep(1.0, 12.0, sp))
-	var high := G * tan(lean) / maxf(sp, 5.0) * lerpf(1.45, 1.12, smoothstep(8.0, 22.0, sp)) * signf(v)      # plus vive en ville, inchangee sur la rocade
+	var low := steer * 1.15 * v / 1.55 * lerpf(0.85, 0.2, smoothstep(1.0, 12.0, sp))
+	var high := G * tan(lean) / maxf(sp, 5.0) * lerpf(1.25, 1.12, smoothstep(6.0, 13.0, sp)) * signf(v)      # plus vive en ville, inchangee sur la rocade
 	var rate := lerpf(low, high, smoothstep(3.0, 8.0, sp)) * (1.0 - minf(wheelie * 1.2, 0.85))
 	var fy := absf(rate) * sp * M; var cap_f := mu * nf * W; var cap_r := mu * nr * W
 	# --- efforts en long : chaque pneu partage son adherence entre virage et freinage ---
@@ -208,7 +208,7 @@ func _tick(dt: float) -> void:
 	acc = lerpf(acc, (v - pv) / maxf(dt, 0.0001) + G * slope, 1.0 - exp(-dt * 16.0))
 	# --- inclinaison : le scooter a une inertie, il bascule d'autant moins vite qu'il roule vite ---
 	steer = move_toward(steer, in_steer, dt * lerpf(1.6, 1.0, smoothstep(10.0, 24.0, sp)) * (4.6 if signf(in_steer) == signf(steer) or in_steer == 0.0 else 7.0))
-	var maxl := deg_to_rad(lerpf(15.0, D.inc, smoothstep(1.5, 9.5, sp))) * lerpf(1.0, 0.80, wet) * lerpf(1.0, 0.86, brk)
+	var maxl := deg_to_rad(lerpf(15.0, D.inc, smoothstep(1.5, 11.0, sp))) * lerpf(1.0, 0.80, wet) * lerpf(1.0, 0.86, brk)
 	var kl := lerpf(150.0, 58.0, smoothstep(6.0, 30.0, sp)); lean_v += ((steer * maxl - lean) * kl - lean_v * 2.0 * sqrt(kl) * 0.86) * dt; lean = clampf(lean + lean_v * dt, -0.95, 0.95)
 	# --- glisse : la trajectoire suit le cap tant que les pneus fournissent l'effort lateral ---
 	yaw -= rate * dt

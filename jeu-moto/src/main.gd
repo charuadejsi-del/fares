@@ -628,12 +628,15 @@ func _smoke() -> void:
 		bad = maxf(bad, absf(acc - real)); if tst == 1: wall_v = bike.shown
 	print("SMOKE compteur=", bad < 2.0, " ecart=", snappedf(bad, 0.01), "m sur 2 essais, contre un mur=", snappedf(wall_v * 3.6, 0.1), "km/h")
 	if bad >= 2.0: print("SMOKE ECHEC : compteur faux"); get_tree().quit(1); return
-	auto = false; place_bike(fw[0], fw[1]); bike.v = 25.0; var c1: int = cr[0]
+	auto = false; place_bike(fw[0], fw[1]); bike.v = 20.0; var c1: int = cr[0]      # 72 km/h contre un mur : la moto rebondit sans tomber
 	for i in 200: bike.tick(1.0 / 60.0)
-	print("SMOKE chute=", cr[0] > c1)
+	var doux: bool = cr[0] == c1
+	place_bike(fw[0], fw[1]); bike.v = 30.0      # 108 km/h : chute
+	for i in 200: bike.tick(1.0 / 60.0)
+	print("SMOKE chute=", cr[0] > c1, " sans chute sous 100 km/h=", doux)
 	for m in 3: time_i = m; rain = m == 1; apply_time(); await get_tree().process_frame
 	hud.mode = "play"; var gok := _garde_ok()
-	var ok: bool = gok and done >= 3 and picks >= 3 and cr[0] > c1 and res[0] and res[1]
+	var ok: bool = gok and done >= 3 and picks >= 3 and cr[0] > c1 and doux and res[0] and res[1]
 	print("SMOKE all ok" if ok else "SMOKE ECHEC"); get_tree().quit(0 if ok else 1)
 
 ## radars, amendes, barrages et poursuites : chaque regle est jouee pour de vrai
