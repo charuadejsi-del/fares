@@ -59,13 +59,21 @@ func to_bend() -> void:
 ## rendu PC : reflets, occlusion, lumiere indirecte a l'ecran, lumiere volumetrique
 func _env_pc() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.ssao_enabled = true; env.ssao_radius = 1.4; env.ssao_intensity = 2.0; env.ssao_power = 1.4; env.ssao_detail = 0.6; env.ssao_light_affect = 0.12
+	env.ssao_enabled = true; env.ssao_radius = 1.5; env.ssao_intensity = 2.7; env.ssao_power = 1.5; env.ssao_detail = 0.6; env.ssao_light_affect = 0.12
 	env.ssil_radius = 5.0; env.ssil_intensity = 0.9
-	env.ssr_max_steps = 72; env.ssr_fade_in = 0.12; env.ssr_fade_out = 2.0; env.ssr_depth_tolerance = 0.35
+	env.ssr_max_steps = 44; env.ssr_fade_in = 0.12; env.ssr_fade_out = 2.0; env.ssr_depth_tolerance = 0.35
 	env.volumetric_fog_density = 0.0016; env.volumetric_fog_anisotropy = 0.62; env.volumetric_fog_length = 130.0; env.volumetric_fog_detail_spread = 2.0; env.volumetric_fog_ambient_inject = 0.05; env.volumetric_fog_sky_affect = 0.15; env.volumetric_fog_gi_inject = 0.0
-	env.glow_enabled = true; env.glow_intensity = 0.55; env.glow_strength = 0.95; env.glow_bloom = 0.02; env.glow_hdr_threshold = 1.15; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
-	env.adjustment_enabled = true; env.adjustment_contrast = 1.10; env.adjustment_saturation = 1.12
+	env.glow_enabled = true; env.glow_intensity = 0.65; env.glow_strength = 0.95; env.glow_bloom = 0.02; env.glow_hdr_threshold = 1.15; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	env.adjustment_enabled = true; env.adjustment_contrast = 1.15; env.adjustment_saturation = 1.20
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS; sun.directional_shadow_split_1 = 0.055; sun.directional_shadow_split_2 = 0.16; sun.directional_shadow_split_3 = 0.42; sun.directional_shadow_blend_splits = true; sun.shadow_bias = 0.05; sun.shadow_normal_bias = 1.4; sun.light_volumetric_fog_energy = 1.4
+
+## la camera ne doit pas entrer dans un vehicule
+func _in_car(q: Vector3) -> bool:
+	for c in life.cars:
+		var d: Vector3 = q - c.pos
+		if absf(d.x) > 8.0 or absf(d.z) > 8.0 or d.y > (3.6 if c.big else 1.9) or d.y < -1.0: continue
+		if absf(d.dot(c.dir)) < c.hl + 0.45 and absf(d.dot(c.dir.cross(Vector3.UP))) < c.hw + 0.45: return true
+	return false
 
 func time_name() -> String: return ["نهار", "غروب", "ليل"][time_i]
 
@@ -277,7 +285,7 @@ const QUAL := [
 const QUAL_PC := [
 	{name = "منخفضة", scale = 0.85, msaa = 1, sh = 90.0, atlas = 2048, lod = 2.0, far = 0.8, ssr = false, vol = false, ssil = false, soft = 1, vue = 560.0, pres = 210.0},
 	{name = "متوسطة", scale = 1.0, msaa = 1, sh = 140.0, atlas = 4096, lod = 1.0, far = 1.0, ssr = true, vol = true, ssil = false, soft = 2, vue = 760.0, pres = 240.0},
-	{name = "عالية", scale = 1.0, msaa = 1, sh = 160.0, atlas = 4096, lod = 1.0, far = 1.2, ssr = true, vol = true, ssil = true, soft = 3, vue = 960.0, pres = 260.0},
+	{name = "عالية", scale = 1.0, msaa = 1, sh = 150.0, atlas = 4096, lod = 1.0, far = 1.2, ssr = true, vol = true, ssil = false, soft = 3, vue = 960.0, pres = 260.0},
 	{name = "قصوى", scale = 1.0, msaa = 2, sh = 230.0, atlas = 8192, lod = 0.5, far = 1.7, ssr = true, vol = true, ssil = true, soft = 4, vue = 1300.0, pres = 300.0}]
 var quality := 2; var soft := 0; var show_fps := false; var base_scale := 1.0
 var q_t := 0.0; var q_n := 0; var fps_now := 0.0; var fps_low := 0.0; var worst := 0.0
@@ -285,7 +293,7 @@ func quality_name() -> String: return QUAL[quality].name
 func _quality_pc(buffers: bool) -> void:
 	var Q: Dictionary = QUAL_PC[quality]; var S: Dictionary = QUAL_PC[maxi(0, quality - soft)]; var vp := get_viewport()
 	if buffers: vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][Q.msaa]; vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA; RenderingServer.directional_shadow_atlas_set_size(Q.atlas, false)
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if S.scale < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR; vp.scaling_3d_scale = S.scale; vp.use_debanding = true
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if S.scale < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR; vp.scaling_3d_scale = S.scale; vp.use_debanding = true; vp.texture_mipmap_bias = -0.45 if S.scale >= 1.0 else -0.8; vp.fsr_sharpness = 0.35
 	env.ssr_enabled = S.ssr; env.volumetric_fog_enabled = S.vol; env.ssil_enabled = S.ssil; env.ssao_enabled = true
 	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][S.soft])
 	sun.directional_shadow_max_distance = S.sh; sun.light_angular_distance = 0.5 if S.soft >= 4 else 0.0; vp.mesh_lod_threshold = S.lod; _ranges(S)
@@ -498,7 +506,7 @@ func _camera(dt: float) -> void:
 		var want := foc + B * Vector3(0, hh, dist)
 		var k := 1.0
 		for i in 7:      # evite de traverser les murs
-			var q := foc.lerp(want, 0.3 + 0.7 * i / 6.0); if city.blocked(Vector2(foc.x, foc.z), Vector2(q.x, q.z)): k = maxf(0.25, 0.3 + 0.7 * (i - 1) / 6.0); break
+			var q := foc.lerp(want, 0.3 + 0.7 * i / 6.0); if city.blocked(Vector2(foc.x, foc.z), Vector2(q.x, q.z)) or _in_car(q): k = maxf(0.25, 0.3 + 0.7 * (i - 1) / 6.0); break
 		var p := foc.lerp(want, k); p.y = maxf(foc.y + hh, city.base_y(p) + 0.32)
 		cam_pos = p if cam_pos == Vector3.ZERO else Vector3(p.x, lerpf(cam_pos.y, p.y, 1.0 - exp(-dt * (8.0 if orb_t > 0.4 else 22.0))), p.z); cam.position = cam_pos - Vector3(0, road, 0)
 		cam.look_at(foc + B * Vector3(0, look, -ah)); cam.rotate_object_local(Vector3.BACK, -bike.lean * 0.16 * (1.0 - away)); cam.fov = lerpf(cam.fov, fov, 1.0 - exp(-dt * 6.0)) if cam.fov > 10.0 else fov

@@ -30,13 +30,13 @@ C.update({
  'pic':dict(front='-X',L=3.67,pal=1,paint=['Base_carbody_white','CarPaint_AO2','CaarP_3'],glass=['Light_glass','window','back_redlamp'],tex={'A_F_Light':43,'B-FUNCTIONAL_PROJECTION':43,'RearBumperFogLampL':32,'backlight':32,'Lamp_Alpha':32,'GT_grill_tex':30},drop=['logo'],bud=B3,mat={'carblack':NO,'carblack_2':NO,'black_p':NO,'GT_hand_crom':CH,'tire_side5':RUB_,'tire_tile5':RUB_,'rubber':NO,'badak':NO,'under_Mapping':NO,'Under_Black':NO,'window_black_film':PN,'brakedisk':AL,'brake_metal':AL}),
  'sport':dict(front='+Y',L=4.66,pal=1,paint=['CarPaint'],glass=['glass_Clear','window','light','red_glass','glass_tinted','red_light'],bud=B3,mat={'tire':RUB_,'Black_Paint':PN,'breaks':AL,'plate':((.8,)*3,.4,0),'csrpet':NO,'st_white':((.5,)*3,.6,0),'wheel_lgo':NO}),
  'rs5':dict(front='-Y',L=4.78,pal=1,paint=['rs5:Car_paint3'],glass=['rs5:Tail_cover4','rs5:Windshiled2','rs5:Roof_black2','rs5:HL_Cover2'],tex={'rs5:HL_texture1':3,'rs5:Tail4':11},bud=B3,mat={'rs5:Pianoblack2':PN,'rs5:Alloy2':((.30,.30,.31),.3,.75),'rs5:Chrome3':((.05,.05,.052),.2,.6),'rs5:Black_palastic4':NO,'rs5:RS5_Texture2':((.03,)*3,.8,0),'rs5:Front_Caliper1':BRK,'rs5:Silver2':AL,'rs5:Break_Rear2':AL,'rs5:Exhaust2':PN,'rs5:Matte_Black2':NO,'rs5:Exhaust_Chrome1':CH,'rs5:LED4':((.7,)*3,.3,0),'rs5:Int1':((.02,)*3,.75,0),'carbon':NO,'rs5:til':RUB_,'rs5:Matal_Black2':NO}),
- 'golf2':dict(front='-Y',L=3.985,pal=1,paint=['carpaint'],glass=['glass','orange_glass','red_glass'],palm=['internal','light_R','disk'],drop=['badges'],bud=(33000,14000,4500),mat={'rim':((.5,.5,.51),.3,.7),'tire':RUB_,'plasti':((.03,)*3,.6,0)}),
+ 'golf2':dict(front='-Y',L=3.985,pal=1,paint=['carpaint'],glass=['glass','orange_glass','red_glass'],palm=['internal','light_R','disk'],bud=(33000,14000,4500),mat={'rim':((.5,.5,.51),.3,.7),'tire':RUB_,'plasti':((.03,)*3,.6,0)}),
  'golfr':dict(front='+Y',L=4.29,pal=1,paint=['CarPaint'],glass=['windows','glass_light','red_glass','D_glass'],palm=['atlas'],bud=B3,mat={'tire':RUB_,'blue':((.03,.08,.35),.35,0)}),
  'jet84':dict(front='-Y',L=4.385,tex={'vehicle_vw_jetta_INST':0,'vehicle_Wheels_VW_Jetta_INST':4},glass=['Mtavari_Glass_INST'],drop=['-'],bud=(7000,6000,3500)),
  'jetgli':dict(front='+Y',L=4.74,pal=1,paint=['CarPaint'],glass=['Windwos','Glas_Clear','Red_glass','D_glass'],palm=['Atlas','Atlas_Lights'],bud=B3,mat={'tire':RUB_,'Caliper_color':BRK,'disk':AL,'rooof':PN}),
  'passat':dict(front='-Y',L=4.99,pal=1,paint=['CarPaint_AO'],glass=['glass_light','glass','dark_glass'],tex={'tire_Map':6,'ext_texture_Map':8},drop=['map_C_transp'],bud=B3,mat={'white':((.6,)*3,.4,0),'line':((.6,)*3,.4,0),'breaks_map':AL,'metal':AL}),
  'tig':dict(front='-Y',L=4.54,pal=1,paint=['Car_Paint'],glass=['Glass_Light','Windows','D_Glass'],palm=['Map_Atlas','Atlas_Light'],bud=B3,mat={'tyre':RUB_,'CarPaint_2':PN,'roof':PN,'Breaks':AL}),
- 'may':dict(front='-Y',L=5.47,glass=['Mphong13SG1','Mphong3SG1','Material.043','Mphong2SG1'],tex={'Mphong11SG1':13},dropo=r'^Plane|Badge|HQinterior',bud=B3),
+ 'may':dict(front='-Y',L=5.47,glass=['Mphong13SG1','Mphong3SG1','Material.043','Mphong2SG1'],tex={'Mphong11SG1':13},dropo=r'^Plane|HQinterior',bud=B3),
  'expert':dict(front='+Y',L=4.96,paint=['carpaint'],glass=['glass'],bud=B3,mat={'Tire_01_DM':RUB_,'Brakes_01_BM':AL,'black.001':NO,'black.003':NO,'black.002':NO,'dinghyblack':NO,'black':CH}),
  'j5':dict(front='-Y',L=4.76,paint=['Caros'],bud=B3,mat={'Noir':((.016,)*3,.65,0),'Material.011':NO}),
  'dyna':dict(front='-Y',L=6.0,bud=B3,mat={'tire':RUB_,'black':((.014,)*3,.6,0),'Material.003':((.012,)*3,.4,0)}),
@@ -45,7 +45,7 @@ C.update({
  'pcv5':dict(front='-Y',L=4.87,tex={'Material.056':29,'Material.058':34},bud=(75000,22000,7000),mat={'Wheel.001':((.014,)*3,.85,0),'M_Rim.001':((.018,)*3,.35,.5),'Material.035':((.02,)*3,.5,0),'MMercedesAMG_G63SUVRewardRecycled_2018Paint_Material.001':((.55,.012,.008),.3,0)}),
  'tipo':dict(front='+Y',L=4.53,flip=1,pal=1,paint=['body'],glass=['r_glass','glass','d_glass','milk_glass'],bud=B3,mat={'tire_mat1':RUB_,'brakes1':AL,'black_matt':NO,'black_shiny':PN,'silver':AL,'silver_d':((.25,)*3,.35,.7),'plate':((.8,)*3,.4,0)}),
  'p3008':dict(front='-Y',L=4.45,paint=['CarPaint_Flip1'],opq=1,glass=['Material.014'],palm=['Material.011'],bud=B3,mat={'Material.phare.001':((.30,.31,.33),.12,.5),'Material.008':RUB_,'wheel.001':RUB_,'rims_black.001':((.30,.30,.31),.3,.7),'Metal_Bling chrome':CH,'Chrome.001':CH,'Material.020':PN,'Material.012':((.75,)*3,.3,0),'Material.007':PN,'Material.021':((.55,.01,.01),.2,0),'Material.lar':((.45,.01,.01),.2,0),'Material.016':((.35,.01,.01),.2,0)}),
- 'p106':dict(front='-Y',L=3.68,paint=['carclr'],glass=['glass','flights'],dropo=r'^(Peugeot_106_Underbody|106_|battery|Kit_Rallye|kit_106|F_Emblem|F_Windsh|R_Windsh|Peugeot_106_Mirror_P)',bud=(40000,14000,4500),mat={'chrome':((.5,)*3,.3,.8),'plastics':NO,'black':NO,'-':RUB_,'Material #130':((.6,.6,.6),.15,.4),'Material #131':((.3,.01,.01),.2,0)}),
+ 'p106':dict(front='-Y',L=3.68,trim='^F_Emblem$',paint=['carclr'],glass=['glass','flights'],dropo=r'^(Peugeot_106_Underbody|106_|battery|Kit_Rallye|kit_106|F_Windsh|R_Windsh|Peugeot_106_Mirror)',bud=(40000,14000,4500),mat={'chrome':((.5,)*3,.3,.8),'plastics':NO,'black':NO,'-':RUB_,'Material #130':((.6,.6,.6),.15,.4),'Material #131':((.3,.01,.01),.2,0)}),
 })
 def srgb(c): c=np.clip(np.asarray(c,float),0,1); return np.where(c<=.0031308,c*12.92,1.055*c**(1/2.4)-.055)
 def lin(c): c=np.asarray(c,float); return np.where(c<=.04045,c/12.92,((c+.055)/1.055)**2.4)
@@ -111,6 +111,8 @@ def run(k):
     if cf.get('drop'): sub(~np.isin(M,[mats.index(n) for n in cf['drop']]))
     if cf.get('dropo'):
         import re as _re; sub(~np.isin(O,[i for i,n in enumerate(inf['objs']) if _re.search(cf['dropo'],n)]))
+    if cf.get('trim'):      # sigles : on ne garde que ce qui est pose sur la carrosserie (copies flottantes retirees)
+        import re as _re; e=np.isin(O,[i for i,n in enumerate(inf['objs']) if _re.search(cf['trim'],n)]); c=T.mean(1); lo=c[~e].min(0)-.02; hi=c[~e].max(0)+.02; sub(~e|((c>lo)&(c<hi)).all(1))
     z0=z['V'].reshape(-1,3,3)      # cube par defaut de Blender oublie dans la scene
     for o in range(len(inf['objs'])):
         q=z0[z['O']==o].reshape(-1,3)

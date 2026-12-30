@@ -13,7 +13,7 @@ Régénérer les fichiers : `python3 tools/meshes.py && python3 tools/textures.p
 
 Modèles réels : scripts Blender/Python dans `tools/pc/` (`dump.py` extrait, `veh.py` retire l'invisible et redresse les roues, `lod.py` fabrique 3 niveaux de détail, `vtex.py` textures et plaques, `moto0.py`/`moto.py` motos, `shoe.py` chaussures, `kyo.py` téléphone, `arme.py` armes des agents, `peds2.py` + `mkpeds.gd` passants et agents animés, `seats.py` + `mkdrv.gd` conducteurs, `trees.py` arbres). `tools/carte/voirie.py` calcule voies, feux, radars, barrages et places de stationnement.
 
-Version 0.8-test : essais automatiques `DZ_SMOKE=1` (partie complète), `DZ_STAT=3` (circulation), `DZ_STAT=4` (radars, barrages, poursuites).
+Version 0.9-test : essais automatiques `DZ_SMOKE=1` (partie complète), `DZ_STAT=3` (circulation), `DZ_STAT=4` (radars, barrages, poursuites).
 
 Deux rendus : `Gfx.PC` (Forward+ sous Windows : lumière indirecte, reflets, occlusion, relief des façades, lampadaires réels) et rendu compatible (site, téléphone). `python3 tools/lite.py <dossier>` crée la copie allégée utilisée pour le site et l'APK.
 

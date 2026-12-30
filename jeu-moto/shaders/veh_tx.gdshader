@@ -14,7 +14,8 @@ void fragment() {
 	vec4 t;
 	if (cadre.z > 0.0) { vec2 k = cadre.zw - cadre.xy; t = textureGrad(tex, clamp((fract(UV) - cadre.xy) / k, 0.01, 0.99), dFdx(UV) / k, dFdy(UV) / k); } else t = texture(tex, UV);
 	float d = dirt(NORMAL);
-	vec3 c = mix(t.rgb, paint * t.r / 0.604, t.a);
+	float pv = min(t.r / 0.604, 1.0); pv = mix(pv, 1.0, 0.6 * smoothstep(0.5, 1.0, pv));      // les reflets peints dans la texture ne font plus de taches claires sur les portes
+	vec3 c = mix(t.rgb, paint * pv, t.a);
 	vec3 m = texture(rmt, UV).rgb;
 	float body = max(t.a, gloss);
 	ALBEDO = mix(c, vec3(0.085, 0.075, 0.062), d * 0.75);

@@ -76,7 +76,7 @@ var bars: Node3D
 ## motos au choix : geometrie relevee sur les modeles (tools/pc/moto.py), reperes du pilote et caracteristiques
 const MOTOS := {
 	tmax = {nom = "TMAX 560", vmax = 45.0, m = 300.0, h = 0.60, emp = 1.576, f = 2450.0, p = 43000.0, inc = 43.0, fz = -0.788, rz = 0.788, fr = 0.275, rr = 0.286, rake = Vector3(0, 0.8988, 0.4384), ra = Vector3(0, 0.0, -0.886),
-		grip = Vector3(0.322, 1.030, -0.325), gax = Vector3(0.119, 0.0, 0.012), hip = Vector3(0, 0.880, 0.31), tilt = 0.10, tiltv = 0.20, foot = Vector3(0.215, 0.470, -0.26), fa = 0.10, sol = Vector3(-0.36, 0.11, 0.02), pole = Vector3(0.42, 0.75, 0.55), light = Vector3(0, 0.82, -1.00), tail = Vector3(0, 0.86, 1.10), box = Vector3(0, 1.165, 0.76), plate = null,
+		grip = Vector3(0.322, 1.030, -0.325), gax = Vector3(0.119, 0.0, 0.012), hip = Vector3(0, 0.880, 0.31), tilt = 0.10, tiltv = 0.20, foot = Vector3(0.235, 0.492, -0.085), fa = 0.10, sol = Vector3(-0.36, 0.11, 0.02), pole = Vector3(0.42, 0.75, 0.55), light = Vector3(0, 0.82, -1.00), tail = Vector3(0, 0.86, 1.10), box = Vector3(0, 1.165, 0.76), plate = null,
 		paints = [Color(0.055, 0.072, 0.10), Color(0.42, 0.012, 0.016), Color(0.62, 0.63, 0.64), Color(0.012, 0.012, 0.014)]},
 	s1000 = {nom = "BMW S1000RR", vmax = 64.0, m = 285.0, h = 0.60, emp = 1.434, f = 3150.0, p = 104000.0, inc = 51.0, fz = -0.734, rz = 0.700, fr = 0.296, rr = 0.317, rake = Vector3(0, 0.9135, 0.4067), ra = Vector3(0, 0.0, -0.880),
 		grip = Vector3(0.262, 0.872, -0.398), gax = Vector3(0.095, -0.050, 0.055), hip = Vector3(0, 0.955, 0.31), tilt = 0.56, tiltv = 0.18, foot = Vector3(0.272, 0.482, 0.345), fa = 0.42, sol = Vector3(-0.33, 0.11, 0.12), pole = Vector3(0.62, 0.55, -0.75), light = Vector3(0, 0.82, -0.90), tail = Vector3(0, 0.90, 0.93), box = Vector3(0, 1.235, 0.74), plate = null,
@@ -293,14 +293,18 @@ func _collide() -> void:
 		if fall > 0.0: return
 	var lim := Rect2(Carte.X0 + 14.0, Carte.Z0 + 60.0, Carte.X1 - Carte.X0 - 64.0, Carte.Z1 - Carte.Z0 - 150.0)      # bord de la carte
 	if not lim.has_point(p): var q := p.clamp(lim.position, lim.end); position.x = q.x; position.z = q.y; v *= 0.9; edge = 1.0
+	var bf := fwd()
 	for c in life.cars:
-		var d: Vector3 = position - c.pos
-		if absf(d.x) > c.hl + 2.0 or absf(d.z) > c.hl + 2.0 or c.gho > 0.0: continue
-		var f: float = d.dot(c.dir); var rt: Vector3 = c.dir.cross(Vector3.UP); var s := d.dot(rt); var hx: float = c.hw + 0.42; var hz: float = c.hl + 0.5
-		if absf(f) < hz and absf(s) < hx:
-			var n: Vector3 = rt * signf(s) if hx - absf(s) < hz - absf(f) else c.dir * signf(f); var pen := minf(hx - absf(s), hz - absf(f)); var cd: Vector3 = c.dir * c.v; var vn := _push(Vector2(n.x, n.z), pen, false, Vector2(cd.x, cd.z), 0.80 if not c.big else 0.95); if vn > 0.0: life.bump(c, n, vn)
-			if f > 0.0 and not c.fix: c.v = minf(c.v, 0.2); c.stun = maxf(c.stun, 0.4)      # au contact, la voiture s'arrete au lieu de pousser
-			if fall > 0.0: return
+		var d0: Vector3 = position - c.pos
+		if absf(d0.x) > c.hl + 3.2 or absf(d0.z) > c.hl + 3.2 or absf(d0.y) > 4.0: continue
+		var rt: Vector3 = c.dir.cross(Vector3.UP); var hx: float = c.hw + 0.40; var hz: float = c.hl + 0.34
+		for o: float in [0.82, -0.82, 0.0]:      # roue avant, roue arriere, milieu : la moto a sa vraie longueur
+			var d: Vector3 = position + bf * o - c.pos; var f: float = d.dot(c.dir); var s := d.dot(rt)
+			if absf(f) < hz and absf(s) < hx:
+				var n: Vector3 = rt * signf(s) if hx - absf(s) < hz - absf(f) else c.dir * signf(f); var pen := minf(hx - absf(s), hz - absf(f)); var cd: Vector3 = c.dir * c.v; var vn := _push(Vector2(n.x, n.z), pen, false, Vector2(cd.x, cd.z), 0.80 if not c.big else 0.95); if vn > 0.0: life.bump(c, n, vn)
+				if f > 0.0 and not c.fix: c.v = minf(c.v, 0.2); c.stun = maxf(c.stun, 0.4)      # au contact, la voiture s'arrete au lieu de pousser
+				break
+		if fall > 0.0: return
 
 func crash(n: Vector2) -> void:
 	dbg = " v=%.1f slip=%.2f lean=%.2f steer=%.1f brk=%.1f choc=%.1f gliss=%s" % [v, slip, lean, in_steer, brk, hit_force, hit_force == 6.0]

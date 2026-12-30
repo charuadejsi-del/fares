@@ -52,7 +52,7 @@ var taxi_mat: StandardMaterial3D
 ## halos des phares, eclairage de la chaussee, ombre de contact
 func glow_mesh(kind: String, lit := true) -> ArrayMesh:
 	var d: Dictionary = Veh.INFO[_base(kind)]; var L: float = d.L; var wh: float = d.hw; var g := Geo.new()
-	g.quad(blob(), Vector3(-wh - 0.3, 0.03, L / 2 + 0.3), Vector3(wh + 0.3, 0.03, L / 2 + 0.3), Vector3(wh + 0.3, 0.03, -L / 2 - 0.3), Vector3(-wh - 0.3, 0.03, -L / 2 - 0.3))
+	g.quad(blob(), Vector3(-wh - 0.16, 0.03, L / 2 + 0.16), Vector3(wh + 0.16, 0.03, L / 2 + 0.16), Vector3(wh + 0.16, 0.03, -L / 2 - 0.16), Vector3(-wh - 0.16, 0.03, -L / 2 - 0.16))
 	if lit:
 		for x in [-wh + 0.22, wh - 0.22]:
 			var q := 0.38; var zf := -L / 2 - 0.04; var zr := L / 2 + 0.04; var yh := 0.68 if L < 6.5 else 0.75; var yt := 0.85 if L < 6.5 else 0.95
@@ -69,7 +69,7 @@ func paint(kind: String) -> Color:
 static var _blob: StandardMaterial3D
 static func blob() -> StandardMaterial3D:
 	if _blob == null:
-		_blob = StandardMaterial3D.new(); _blob.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; _blob.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; _blob.albedo_texture = City.tx("blob"); _blob.albedo_color = Color(1, 1, 1, 0.55 if Gfx.PC else 0.8)
+		_blob = StandardMaterial3D.new(); _blob.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; _blob.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; _blob.albedo_texture = City.tx("blob"); _blob.albedo_color = Color(1, 1, 1, 0.92)
 	return _blob
 
 func set_night(n: float) -> void:
@@ -543,7 +543,7 @@ func tick(dt: float, time: float, pp: Vector3, pv: float) -> void:
 			if f > -1.0 and f < 40.0 and c.bq != b.id and c.ln == b.ln:
 				tv = minf(tv, sqrt(maxf(0.0, f - 0.8) * 5.0)); if f < 1.8 and c.v < 0.5: c.bw += dt; b.tient = true
 				if c.bw > 0.5 + 0.9 * c.fr and not b.ordre: c.bq = b.id; c.bw = 0.0; b.tient = false
-		if c.gho > 0.0: c.gho -= dt; tv = minf(tv, 4.0); c.yl = 1.7 if c.yl >= 0.0 else -1.7      # apres une longue attente, passe a cote sans heurter
+		if c.gho > 0.0: c.gho -= dt; tv = minf(tv, 2.5); c.yl = 1.7 if c.yl >= 0.0 else -1.7      # apres une longue attente, passe a cote sans heurter
 		if c.stun > 0.0: c.stun -= dt; tv = 0.0
 		var v0: float = c.v; c.v = move_toward(c.v, tv, (8.0 if tv < c.v else 4.4 if c.sir else 2.9) * dt); c.dive = lerpf(c.dive, clampf((c.v - v0) / maxf(dt, 0.004) * 0.0042, -0.034, 0.016), minf(1.0, dt * 6.0))
 		if c.v < 0.3 and c.gap < 2.0:
