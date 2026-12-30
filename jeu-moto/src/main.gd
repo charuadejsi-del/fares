@@ -32,7 +32,7 @@ func _ready() -> void:
 	garde = Garde.new(); add_child(garde); garde.setup(self)
 	var cf := ConfigFile.new(); if cf.load(SAVE) == OK: best = cf.get_value("s", "best", 0)
 	var mo := str(cf.get_value("s", "moto", "tmax")); bike.chaussure = str(cf.get_value("s", "shoe", "tn")); if Bike.dispo(mo) and Rider.SHOES.has(bike.chaussure) and (mo != "tmax" or bike.chaussure != "tn"): bike.build(mo)
-	city.index_extra(); quality = clampi(int(cf.get_value("s", "quality", 2)), 0, 3); show_fps = cf.get_value("s", "fps", OS.has_feature("web")); cap_i = clampi(int(cf.get_value("s", "cap", 0)), 0, CAPS.size() - 1); apply_quality(true); place_bike(dep, dep_yaw); apply_time()
+	city.index_extra(); quality = clampi(int(cf.get_value("s", "quality", 2)), 0, 3); show_fps = cf.get_value("s", "fps", OS.has_feature("web")); cap_i = clampi(int(cf.get_value("s", "cap2", 1 if Gfx.PC else 0)), 0, CAPS.size() - 1); apply_quality(true); place_bike(dep, dep_yaw); apply_time()
 	print("Dzair Moto pret en ", Time.get_ticks_msec(), " ms")
 	if OS.get_environment("DZ_AUDIT") != "":
 		var acc := {}; _audit(self, acc); var ks := acc.keys(); ks.sort_custom(func(a, b): return acc[a].x > acc[b].x)
@@ -228,7 +228,7 @@ func path_len() -> float:
 	path_len_from = L; return L
 
 func _save() -> void:
-	best = maxi(best, money); var cf := ConfigFile.new(); cf.set_value("s", "best", best); cf.set_value("s", "quality", quality); cf.set_value("s", "fps", show_fps); cf.set_value("s", "cap", cap_i); cf.set_value("s", "moto", bike.modele); cf.set_value("s", "shoe", bike.chaussure); cf.save(SAVE)
+	best = maxi(best, money); var cf := ConfigFile.new(); cf.set_value("s", "best", best); cf.set_value("s", "quality", quality); cf.set_value("s", "fps", show_fps); cf.set_value("s", "cap2", cap_i); cf.set_value("s", "moto", bike.modele); cf.set_value("s", "shoe", bike.chaussure); cf.save(SAVE)
 
 func _on_crash() -> void:
 	snd.crash.play(); shake = 1.0; hud.say("آي! انتبه للطريق", Color(1, 0.5, 0.4), 2.2); if stage == 1: time_left -= 3.0
@@ -283,9 +283,9 @@ const QUAL := [
 	{name = "عالية", scale = 1.0, msaa = 1, sh = 70.0, split = true, atlas = 2048, lod = 1.0, far = 1.0, vue = 380.0, pres = 190.0},
 	{name = "قصوى", scale = 1.0, msaa = 1, sh = 110.0, split = true, atlas = 4096, lod = 0.7, far = 1.45, vue = 520.0, pres = 230.0}]
 const QUAL_PC := [
-	{name = "منخفضة", scale = 0.85, msaa = 1, sh = 90.0, atlas = 2048, lod = 2.0, far = 0.8, ssr = false, vol = false, ssil = false, soft = 1, vue = 560.0, pres = 210.0},
-	{name = "متوسطة", scale = 1.0, msaa = 1, sh = 140.0, atlas = 4096, lod = 1.0, far = 1.0, ssr = true, vol = true, ssil = false, soft = 2, vue = 760.0, pres = 240.0},
-	{name = "عالية", scale = 1.0, msaa = 1, sh = 150.0, atlas = 4096, lod = 1.0, far = 1.2, ssr = true, vol = true, ssil = false, soft = 3, vue = 960.0, pres = 260.0},
+	{name = "منخفضة", scale = 0.66, msaa = 0, sh = 90.0, atlas = 2048, lod = 2.0, far = 0.8, ssr = false, vol = false, ssil = false, soft = 1, vue = 560.0, pres = 210.0},
+	{name = "متوسطة", scale = 0.74, msaa = 0, sh = 100.0, atlas = 2048, lod = 1.0, far = 1.0, ssr = false, vol = false, ssil = false, soft = 2, vue = 760.0, pres = 240.0},
+	{name = "عالية", scale = 0.82, msaa = 0, sh = 120.0, atlas = 4096, lod = 1.0, far = 1.1, ssr = true, vol = false, ssil = false, soft = 2, vue = 860.0, pres = 250.0},
 	{name = "قصوى", scale = 1.0, msaa = 2, sh = 230.0, atlas = 8192, lod = 0.5, far = 1.7, ssr = true, vol = true, ssil = true, soft = 4, vue = 1300.0, pres = 300.0}]
 var quality := 2; var soft := 0; var show_fps := false; var base_scale := 1.0
 var q_t := 0.0; var q_n := 0; var fps_now := 0.0; var fps_low := 0.0; var worst := 0.0
@@ -317,7 +317,7 @@ func _quality(dt: float) -> void:
 	if q_t < 1.0: return
 	fps_now = q_n / q_t; fps_low = 1.0 / maxf(worst, 0.001); q_t = 0.0; q_n = 0; worst = 0.0
 	if hud.mode != "play" or t < 8.0 or auto: slow = 0; return
-	slow = slow + 1 if fps_now < (44.0 if Gfx.PC else 32.0) else maxi(0, slow - 1)
+	slow = slow + 1 if fps_now < ((90.0 if CAPS[cap_i] == 0 else minf(CAPS[cap_i], 90.0)) * 0.82 if Gfx.PC else 32.0) else maxi(0, slow - 1)      # sous la cible d'images par seconde, la qualite s'allege d'elle-meme
 	if slow >= 5 and soft < quality: slow = 0; soft += 1; apply_quality(false)      # allege sans toucher aux tampons
 var slow := 0
 

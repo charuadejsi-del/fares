@@ -185,8 +185,8 @@ func _tick(dt: float) -> void:
 	var tr := clampf(-acc / G * H / EMP, -0.42, 0.42); nf = lerpf(nf, 0.49 + tr, 1.0 - exp(-dt * 12.0)); nr = 1.0 - nf
 	var mu := lerpf(1.30, 0.90, wet) * (0.86 if curb > 0.05 else 1.0); var W := M * G * cos(atan(slope))
 	# --- effort lateral demande par l'inclinaison ---
-	var low := steer * 1.15 * v / 1.55 * lerpf(0.62, 0.1, smoothstep(1.0, 12.0, sp))
-	var high := G * tan(lean) / maxf(sp, 5.0) * 1.12 * signf(v)
+	var low := steer * 1.15 * v / 1.55 * lerpf(0.95, 0.2, smoothstep(1.0, 12.0, sp))
+	var high := G * tan(lean) / maxf(sp, 5.0) * lerpf(1.45, 1.12, smoothstep(8.0, 22.0, sp)) * signf(v)      # plus vive en ville, inchangee sur la rocade
 	var rate := lerpf(low, high, smoothstep(3.0, 8.0, sp)) * (1.0 - minf(wheelie * 1.2, 0.85))
 	var fy := absf(rate) * sp * M; var cap_f := mu * nf * W; var cap_r := mu * nr * W
 	# --- efforts en long : chaque pneu partage son adherence entre virage et freinage ---
@@ -194,7 +194,7 @@ func _tick(dt: float) -> void:
 	var drive := 0.0; var fb := 0.0; var rb := 0.0
 	if thr > 0.0 and brk < 0.5: drive = minf(FMAX, PMAX / maxf(sp, 3.0)) * thr
 	if v > 0.15:
-		fb = brk * 0.86 * M * G * 0.72; rb = brk * 0.86 * M * G * 0.40      # freins couples : 72 % / 40 % du poids a fond, l'arriere peut se bloquer
+		fb = brk * 0.96 * M * G * 0.72; rb = brk * 0.96 * M * G * 0.40      # freins couples : 72 % / 40 % du poids a fond, l'arriere peut se bloquer
 	elif in_brake > 0.0: drive = -520.0 * in_brake if v > -2.4 else 0.0      # marche arriere, au pas
 	var lk_f := clampf((fb - rest_f) / maxf(rest_f, 60.0), 0.0, 1.0); var lk_r := clampf(rb / maxf(rest_r, 60.0) - 1.0, 0.0, 1.0) + clampf(absf(drive) / maxf(rest_r, 60.0) - 1.0, 0.0, 1.0) * lerpf(0.04, 0.30, wet)      # antipatinage : la roue ne patine un peu que sous la pluie
 	skid_f = lerpf(skid_f, lk_f, 1.0 - exp(-dt * 14.0)); skid_r = lerpf(skid_r, lk_r, 1.0 - exp(-dt * 10.0))
@@ -207,9 +207,9 @@ func _tick(dt: float) -> void:
 	if in_gas <= 0.0 and in_brake <= 0.0 and absf(v) < 0.3 and absf(slope) < 0.25: v = 0.0
 	acc = lerpf(acc, (v - pv) / maxf(dt, 0.0001) + G * slope, 1.0 - exp(-dt * 16.0))
 	# --- inclinaison : le scooter a une inertie, il bascule d'autant moins vite qu'il roule vite ---
-	steer = move_toward(steer, in_steer, dt * (4.6 if signf(in_steer) == signf(steer) or in_steer == 0.0 else 7.0))
-	var maxl := deg_to_rad(lerpf(13.0, D.inc, smoothstep(2.0, 14.0, sp))) * lerpf(1.0, 0.80, wet) * lerpf(1.0, 0.86, brk)
-	var kl := lerpf(105.0, 58.0, smoothstep(6.0, 34.0, sp)); lean_v += ((steer * maxl - lean) * kl - lean_v * 2.0 * sqrt(kl) * 0.86) * dt; lean = clampf(lean + lean_v * dt, -0.95, 0.95)
+	steer = move_toward(steer, in_steer, dt * lerpf(1.6, 1.0, smoothstep(10.0, 24.0, sp)) * (4.6 if signf(in_steer) == signf(steer) or in_steer == 0.0 else 7.0))
+	var maxl := deg_to_rad(lerpf(15.0, D.inc, smoothstep(1.5, 9.5, sp))) * lerpf(1.0, 0.80, wet) * lerpf(1.0, 0.86, brk)
+	var kl := lerpf(150.0, 58.0, smoothstep(6.0, 30.0, sp)); lean_v += ((steer * maxl - lean) * kl - lean_v * 2.0 * sqrt(kl) * 0.86) * dt; lean = clampf(lean + lean_v * dt, -0.95, 0.95)
 	# --- glisse : la trajectoire suit le cap tant que les pneus fournissent l'effort lateral ---
 	yaw -= rate * dt
 	if sp > 2.5 and v > 0.0:
@@ -218,7 +218,7 @@ func _tick(dt: float) -> void:
 		over = maxf(0.0, over + ((absf(slip) - 0.42) * 3.0 if absf(slip) > 0.42 else -2.0) * dt)
 		if absf(slip) > 0.12: v -= amax * absf(sin(slip)) * 0.8 * dt
 		slip = clampf(slip, -0.75, 0.75)
-		if over > 0.55 and sp > 9.0: over = 0.0; fall_dir = 1.0 if lean >= 0.0 else -1.0; hit_force = 6.0; crash(Vector2(vel_dir().x, vel_dir().z) * 0.4); return      # perte d'adherence prolongee : chute par glissade
+		if over > 0.55 and sp > 27.8: over = 0.0; fall_dir = 1.0 if lean >= 0.0 else -1.0; hit_force = 6.0; crash(Vector2(vel_dir().x, vel_dir().z) * 0.4); return      # perte d'adherence prolongee : chute par glissade
 	else: slip = lerpf(slip, 0.0, 1.0 - exp(-dt * 9.0)); lat = rate * sp; over = 0.0
 	# --- roue arriere : un vrai balancier, il faut garder du gaz ---
 	var tw := in_wheelie and v > 3.5 and in_gas > 0.0 and in_brake <= 0.0; var up := (0.62 + 0.05 * sin(Time.get_ticks_msec() * 0.006)) if tw else 0.0
@@ -263,9 +263,9 @@ func _push(n: Vector2, pen: float, soft := false, cv := Vector2.ZERO, mr := 1.0)
 	if vn <= 0.0: return 0.0
 	hit_force = maxf(hit_force, vn)
 	var f3 := fwd(); var f2 := Vector2(f3.x, f3.z); var side := n.dot(Vector2(-f2.y, f2.x))
-	if vn > 9.5 and not soft: crash(n); return vn
+	if vn > 9.5 and not soft and absf(v) > 27.8: crash(n); return vn      # chute seulement au-dessus de 100 km/h
 	V += n * vn * 1.12 * mr      # la vitesse normale est rendue a l'obstacle, le reste glisse le long
-	V *= 0.985 if vn < 3.0 else 0.94
+	V *= 0.985 if vn < 3.0 else 0.94 if vn < 7.0 else 0.72      # gros choc sans chute : la moto perd beaucoup de vitesse
 	lean_v += clampf(side * vn * 0.55, -3.0, 3.0); zfv += minf(vn * 0.06, 0.5) * absf(n.dot(f2))
 	var sg := signf(v) if absf(v) > 0.1 else 1.0; var nv := V.length()
 	if V.dot(f2) * sg < -0.2: v = V.dot(f2); slip = 0.0; return vn      # rebond en arriere
