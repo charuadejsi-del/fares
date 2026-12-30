@@ -9,8 +9,9 @@ var gp: Array[Transform3D] = []      # pose globale en cours
 var par: PackedInt32Array
 var helmet: Node3D
 var kids := {}
+var pole := Vector3(0.42, 0.75, 0.55)      # direction des genoux
 
-func build(mat_helm: Material, mat_visor: Material, mat_glove: Material) -> void:
+func build(mat_helm: Material, mat_visor: Material, mat_glove: Material, shoe := "") -> void:
 	var s: Node3D = (load("res://models/rider/rider.fbx") as PackedScene).instantiate(); add_child(s); s.rotation.y = PI
 	sk = s.find_children("*", "Skeleton3D", true, false)[0]
 	for a in s.find_children("*", "AnimationPlayer", true, false): a.queue_free()
@@ -26,7 +27,20 @@ func build(mat_helm: Material, mat_visor: Material, mat_glove: Material) -> void
 	gp.resize(rest.size()); helmet = Node3D.new(); s.add_child(helmet)
 	for q in [["pi_helmet", mat_helm], ["pi_visor", mat_visor]]:
 		var mi := MeshInstance3D.new(); mi.mesh = load("res://assets/" + q[0] + ".obj"); mi.material_override = q[1]; helmet.add_child(mi)
+	_shoes(s, shoe)
 
+## chaussures en 3D posees sur les chevilles ; le pied d'origine est reduit et reste cache dedans
+const SHOES := {tn = "Nike TN", nike = "Nike Blazer"}
+var shoes: Array = []
+func _shoes(s: Node3D, k: String) -> void:
+	if k == "": return
+	var f := "res://models/ch_%s_0.glb" % k; if not Gfx.PC or not ResourceLoader.exists(f): f = "res://models/ch_%s_1.glb" % k
+	if not ResourceLoader.exists(f): return
+	var sc: Node = (load(f) as PackedScene).instantiate(); var me: Mesh; for n in sc.find_children("*", "MeshInstance3D", true, false): me = n.mesh
+	sc.free(); var m := StandardMaterial3D.new(); m.albedo_texture = load("res://models/tex/ch_%s.png" % k); m.roughness = 0.62; m.metallic_specular = 0.35; m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for q in 2:
+		var mi := MeshInstance3D.new(); mi.mesh = me; mi.material_override = m; s.add_child(mi); var F := _rest_global(bi(["L ", "R "][q] + "Foot")); var sg := 1.0 if q == 0 else -1.0
+		shoes.append([mi, F.affine_inverse() * Transform3D(Basis(Vector3.UP, 0.12 * sg) * Basis.from_scale(Vector3(sg, 1.0, 1.0)), Vector3(F.origin.x, 0.0, F.origin.z))])
 func bi(n: String) -> int: return sk.find_bone(B + n)
 func _loc(i: int) -> Transform3D: return sk.get_bone_pose(i)
 ## recalcule la pose globale a partir de i (les os sont ranges parent avant enfant)
@@ -75,9 +89,10 @@ func pose(hip: Vector3, tilt: float, roll: float, hands: Array, ft: Array, look:
 			for j in 3: var b := bi(S + "Finger%d%s" % [f, ["", "1", "2"][j]]); sk.set_bone_pose_rotation(b, sk.get_bone_pose_rotation(b) * Quaternion(Vector3.BACK, [0.78, 1.15, 0.80][j]))
 		for j in 3: var b := bi(S + "Finger0" + ["", "1", "2"][j]); sk.set_bone_pose_rotation(b, sk.get_bone_pose_rotation(b) * Quaternion(Vector3.BACK, [0.25, 0.35, 0.45][j]))
 		# jambes
-		_limb(bi(S + "Thigh"), bi(S + "Calf"), bi(S + "Foot"), _s(ft[k][0]), Vector3(0.42 * sg, 0.75, 0.55))
+		_limb(bi(S + "Thigh"), bi(S + "Calf"), bi(S + "Foot"), _s(ft[k][0]), Vector3(pole.x * sg, pole.y, pole.z))
 		var fr := _rest_global(bi(S + "Foot")).basis; _set_global_basis(bi(S + "Foot"), Basis(Vector3.UP, 0.12 * sg) * Basis(X, ft[k][1]) * fr); _fk(bi(S + "Foot"))
 	sk.set_bone_pose_scale(hd, Vector3.ONE * 0.86)
+	for k in shoes.size(): var i := bi(["L ", "R "][k] + "Foot"); shoes[k][0].transform = Transform3D(gp[i].basis.orthonormalized(), gp[i].origin) * shoes[k][1]; sk.set_bone_pose_scale(i, Vector3.ONE * 0.62)
 	var hb := gp[hd]; helmet.transform = Transform3D(lb * Basis(Vector3.UP, PI), hb.origin + lb * HELM)
 const HELM := Vector3(0, 0.088, 0.024)
 

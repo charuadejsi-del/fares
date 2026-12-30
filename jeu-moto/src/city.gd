@@ -614,6 +614,8 @@ static func phase(n: int, g: int, t: float) -> int:
 	return 0 if c < 7.0 else (1 if c < 8.4 else 2)
 func _signals() -> void:
 	var g := Geo.new(); var dk := Color(0.07, 0.07, 0.07); var lamps := []; g.tube(M.paint, Vector3.ZERO, Vector3.UP * 3.0, 0.06, 0.06, 6, dk); g.box(M.paint, Vector3.UP * 3.35, Vector3(0.34, 0.95, 0.26), dk, 1.0, 0.0, true); var pole := g.mesh(); var zones := {}
+	var fx := FileAccess.get_file_as_bytes("res://carte/feux.bin").to_float32_array(); var pos_feux := {}      # emplacements sur le trottoir (outil voirie.py)
+	for i in fx.size() / 5: pos_feux[int(fx[i * 5])] = fx.slice(i * 5 + 1, i * 5 + 5)
 	for n in K.feux:
 		var arms: Array = []; var ref := Vector2.ZERO
 		for e in K.adj[n]:
@@ -621,9 +623,8 @@ func _signals() -> void:
 			arms.append([e, 1 if rev else 0, d, p])
 		for a in arms:
 			var gr := 0 if absf(a[2].dot(ref)) > 0.72 else 1; sig_arm[a[0] * 2 + a[1]] = gr; var ty := K.etype(a[0]); if ty == 6 or ty == 5: continue
-			var L := K.elen[a[0]]; if L < 26.0: continue
-			var back := 13.0 if ty == 1 else minf(L * 0.4, 9.0); var h := K.half(a[0]); var d: Vector2 = a[2]; var r := Vector2(d.y, -d.x)      # vu par celui qui arrive : a sa droite
-			var q: Vector2 = a[3][0] + d * back + r * ((h + 0.7) if ty != 1 else 14.6); var pos := Vector3(q.x, K.height(q.x, q.y) + CURB, q.y); var yaw := atan2(d.x, d.y); circles.append(Vector3(q.x, q.y, 0.2))
+			var w: PackedFloat32Array = pos_feux.get(a[0] * 2 + a[1], PackedFloat32Array()); if w.is_empty(): continue      # pas de place sur le trottoir : pas de poteau
+			var q := Vector2(w[0], w[1]); var d := Vector2(w[2], w[3]); var pos := Vector3(q.x, K.height(q.x, q.y) + CURB, q.y); var yaw := atan2(d.x, d.y); circles.append(Vector3(q.x, q.y, 0.2))
 			var zk := Vector2i(floori(q.x / 320.0), floori(q.y / 320.0)); if not zones.has(zk): zones[zk] = []
 			zones[zk].append(Transform3D(Basis(Vector3.UP, yaw), pos))
 			for k in 3: sig.append([n, gr, k, pos]); lamps.append(Transform3D(Basis(Vector3.UP, yaw), pos + Vector3.UP * (3.05 + 0.3 * k) + Vector3(d.x, 0, d.y) * 0.135))

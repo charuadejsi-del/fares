@@ -17,7 +17,7 @@ func _ready() -> void:
 	for v in nm:
 		var L: float = Veh.INFO[v].L; var k := 0
 		for a in [0.55, PI - 0.6]:
-			var p := Vector3(i * 40.0, L * 0.13, 0); cam.position = p + Vector3(sin(a), 0.22, -cos(a)) * L * 1.75; cam.look_at(p)
+			var p := Vector3(i * 40.0, L * 0.13, 0); cam.position = p + Vector3(sin(a), 0.22, -cos(a)) * L * 1.12; cam.look_at(p); g.position = Vector3(p.x, 0, 0)
 			for f in 5: await get_tree().process_frame
 			await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_jpg(out + "/%s_%d_%d.jpg" % [v, lod, k], 0.92); k += 1
 		i += 1

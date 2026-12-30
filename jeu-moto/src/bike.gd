@@ -3,15 +3,17 @@ extends Node3D
 ## Scooter : modele a deux roues (masse, moteur et variateur, transfert de charge, adherence par roue, suspensions, inclinaison) et pilote en cinematique inverse.
 ## Le joueur donne une intention (gaz, frein, inclinaison) ; les pneus decident de ce qui passe vraiment au sol.
 signal crashed
-const VMAX := 38.0            # vitesse de pointe atteinte sur le plat (m/s)
-const M := 330.0             # scooter + pilote (kg)
+var VMAX := 38.0            # vitesse de pointe atteinte sur le plat (m/s)
+var M := 330.0             # scooter + pilote (kg)
 const G := 9.81
-const H := 0.60              # hauteur du centre de gravite
-const EMP := 1.596           # empattement
-const FMAX := 2350.0         # poussee maximale au demarrage (N)
-const PMAX := 43000.0        # puissance a la roue (W)
+var H := 0.60              # hauteur du centre de gravite
+var EMP := 1.596           # empattement
+var FMAX := 2350.0         # poussee maximale au demarrage (N)
+var PMAX := 43000.0        # puissance a la roue (W)
 const ROLL := 62.0           # resistance au roulement (N)
 var drag: float = (PMAX / VMAX - ROLL) / (VMAX * VMAX)      # trainee : la vitesse de pointe est l'equilibre des forces
+var FZ := -0.788; var RZ := 0.788; var FR := 0.275; var RR := 0.286      # essieux et rayons
+var RAKE := Vector3.UP; var RA := Vector3.ZERO      # axe de direction
 var city: City
 var life: Life
 var v := 0.0
@@ -50,8 +52,6 @@ var nf := 0.5; var nr := 0.5         # part du poids sur chaque roue
 var skid_f := 0.0; var skid_r := 0.0  # 0 : la roue accroche, 1 : elle glisse
 var rpm := 0.0; var load_e := 0.0; var over := 0.0; var way := 0.0; var dbg := ""; var libre := false      # libre : sans obstacles (mesures)
 var head_light: SpotLight3D
-var tail_mat: ShaderMaterial
-var head_mat: ShaderMaterial
 var glow_mat: StandardMaterial3D
 var box_case: Node3D
 var spin := 0.0
@@ -72,200 +72,94 @@ func _obj(parent: Node3D, n: String, m: Material, shadow := true) -> MeshInstanc
 	if not shadow: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
 
-const FZ := -0.811            # essieu avant ; l'arriere est a RZ
-const RZ := 0.785
-const FR := 0.272
-const RR := 0.279
-const TAILZ := 1.0
-const HEADZ := -0.79
-const RAKE := Vector3(0, 0.90334, 0.42894)      # axe de direction
-const RA := Vector3(0, 0.268, -0.766)           # point de cet axe
-const PAINTS := [Color(0.035, 0.13, 0.40), Color(0.45, 0.02, 0.025), Color(0.02, 0.021, 0.024), Color(0.72, 0.72, 0.70)]
 var bars: Node3D
-var scan_mat: ShaderMaterial
-var hand_r := Vector3(0.335, 1.075, -0.185)      # milieu de la poignee droite, guidon droit
+## motos au choix : geometrie relevee sur les modeles (tools/pc/moto.py), reperes du pilote et caracteristiques
+const MOTOS := {
+	tmax = {nom = "TMAX 560", vmax = 45.0, m = 300.0, h = 0.60, emp = 1.576, f = 2450.0, p = 43000.0, inc = 43.0, fz = -0.788, rz = 0.788, fr = 0.275, rr = 0.286, rake = Vector3(0, 0.8988, 0.4384), ra = Vector3(0, 0.0, -0.886),
+		grip = Vector3(0.322, 1.030, -0.325), gax = Vector3(0.119, 0.0, 0.012), hip = Vector3(0, 0.880, 0.31), tilt = 0.10, tiltv = 0.20, foot = Vector3(0.215, 0.470, -0.26), fa = 0.10, sol = Vector3(-0.36, 0.11, 0.02), pole = Vector3(0.42, 0.75, 0.55), light = Vector3(0, 0.82, -1.00), tail = Vector3(0, 0.86, 1.10), box = Vector3(0, 1.165, 0.76), plate = null,
+		paints = [Color(0.055, 0.072, 0.10), Color(0.42, 0.012, 0.016), Color(0.62, 0.63, 0.64), Color(0.012, 0.012, 0.014)]},
+	s1000 = {nom = "BMW S1000RR", vmax = 64.0, m = 285.0, h = 0.60, emp = 1.434, f = 3150.0, p = 104000.0, inc = 51.0, fz = -0.734, rz = 0.700, fr = 0.296, rr = 0.317, rake = Vector3(0, 0.9135, 0.4067), ra = Vector3(0, 0.0, -0.880),
+		grip = Vector3(0.262, 0.872, -0.398), gax = Vector3(0.095, -0.050, 0.055), hip = Vector3(0, 0.955, 0.31), tilt = 0.56, tiltv = 0.18, foot = Vector3(0.272, 0.482, 0.345), fa = 0.42, sol = Vector3(-0.33, 0.11, 0.12), pole = Vector3(0.62, 0.55, -0.75), light = Vector3(0, 0.82, -0.90), tail = Vector3(0, 0.90, 0.93), box = Vector3(0, 1.235, 0.74), plate = null,
+		paints = [Color(1, 1, 1)]}}
+static func dispo(k: String) -> bool: return MOTOS.has(k) and (ResourceLoader.exists("res://models/m_%s_1.glb" % k) or ResourceLoader.exists("res://models/m_%s_0.glb" % k))
+var modele := "tmax"; var D: Dictionary = MOTOS.tmax
+## livree : rugosite, metal, vernis, options (n : relief, f : feux, c : percee)
+const TEXS := {livree = [0.30, 0.0, 1.0, ""], mech = [0.42, 0.75, 0.0, "n"], mech2 = [0.35, 0.8, 0.0, ""], feux = [0.10, 0.2, 0.6, "f"], chaine = [0.40, 0.8, 0.0, ""], cadran = [0.25, 0.0, 0.5, ""], poste = [0.52, 0.25, 0.0, ""], jante = [0.34, 0.5, 0.3, ""], pot = [0.26, 0.9, 0.0, ""], miroir = [0.02, 1.0, 0.0, ""], collect = [0.28, 0.85, 0.0, ""], disque = [0.30, 0.9, 0.0, "c"], pneu = [0.86, 0.0, 0.0, "n"], pneu2 = [0.86, 0.0, 0.0, "n"]}
+var feux: Array = []      # matieres des feux
+func _mat(n: String) -> Material:
+	if n == "gl":
+		var g := StandardMaterial3D.new(); g.albedo_color = Color(0.05, 0.058, 0.07, 0.50 if modele == "tmax" else 0.30); g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; g.roughness = 0.04; g.metallic_specular = 0.9; g.cull_mode = BaseMaterial3D.CULL_DISABLED; return g
+	var m := ShaderMaterial.new(); m.shader = load("res://shaders/moto.gdshader")
+	if n.begins_with("t_"):
+		var k := n.substr(2); var q: Array = TEXS[k]; var p := "res://models/tex/%s_%s" % [modele, k]; m.set_shader_parameter("tex", load(p + ".png")); m.set_shader_parameter("use_tex", 1.0); m.set_shader_parameter("rough", q[0]); m.set_shader_parameter("metal", q[1]); m.set_shader_parameter("coat", q[2])
+		if "n" in q[3]: m.set_shader_parameter("nrm", load(p + "_n.png")); m.set_shader_parameter("use_n", 1.0)
+		if "c" in q[3]: m.set_shader_parameter("cut", 1.0)
+		if "f" in q[3]: m.set_shader_parameter("lamp", 1.0); feux.append(m)
+		return m
+	match n:
+		"pt": m.set_shader_parameter("use_paint", 1.0); m.set_shader_parameter("paint", D.paints[teinte % D.paints.size()]); m.set_shader_parameter("coat", 1.0)
+		"led", "rub": m.set_shader_parameter("lamp", 1.0); feux.append(m)
+		"ecran": m.set_shader_parameter("coat", 1.0)
+	return m
+var teinte := 0
+func _piece(sc: Node, n: String, parent: Node3D, mats: Dictionary) -> void:
+	for c in sc.find_children("*", "MeshInstance3D", true, false):
+		if c.name != n: continue
+		var mi := MeshInstance3D.new(); mi.mesh = c.mesh; parent.add_child(mi)
+		for i in c.mesh.get_surface_count(): var k: String = c.mesh.surface_get_material(i).resource_name; _pose_mat(mi, i, k, n, mats)
+func _pose_mat(mi: MeshInstance3D, i: int, k: String, n: String, mats: Dictionary) -> void:
+	var q := k + ("/" + n if n.begins_with("roue") else "")
+	if not mats.has(q):
+		mats[q] = _mat(k); if n.begins_with("roue") and mats[q] is ShaderMaterial: mats[q].set_shader_parameter("y0", FR if n == "roue_av" else RR)
+	mi.set_surface_override_material(i, mats[q])
 
-func _scan(parent: Node3D, n: String) -> MeshInstance3D:
-	var sc: Node = (load("res://models/%s.glb" % n) as PackedScene).instantiate(); var mi := MeshInstance3D.new()
-	for c in sc.find_children("*", "MeshInstance3D", true, false): mi.mesh = c.mesh
-	if sc is MeshInstance3D: mi.mesh = sc.mesh
-	sc.free(); mi.material_override = scan_mat; parent.add_child(mi); return mi
-
-func build() -> void:
-	root = Node3D.new(); add_child(root); chassis = Node3D.new(); root.add_child(chassis)
-	scan_mat = ShaderMaterial.new(); scan_mat.shader = load("res://shaders/scoot.gdshader"); scan_mat.set_shader_parameter("tex", load("res://models/tex/scoot_t0.png")); scan_mat.set_shader_parameter("rmt", load("res://models/tex/scoot_t0_m.png")); scan_mat.set_shader_parameter("paint", PAINTS[0])
-	_scan(chassis, "scoot")
-	var blk := mat(Color(0.018, 0.018, 0.02), 0.5); var steel := mat(Color(0.6, 0.61, 0.63), 0.25, 0.9); var rub := mat(Color(0.012, 0.012, 0.012), 0.85); var mir := mat(Color(0.8, 0.84, 0.88), 0.02, 1.0); var alu := mat(Color(0.32, 0.33, 0.34), 0.35, 0.8)
-	# --- guidon (tourne avec la roue avant) ---
-	bars = Node3D.new(); chassis.add_child(bars); var g := Geo.new()
-	for s in [-1.0, 1.0]:
-		var r := func(x: float, y: float, z: float) -> Vector3: return Vector3(x * s, y, z)
-		g.tube(blk, r.call(0.05, 1.035, -0.285), r.call(0.20, 1.066, -0.225), 0.022, 0.017, 12); g.tube(blk, r.call(0.19, 1.065, -0.228), r.call(0.27, 1.075, -0.203), 0.016, 0.016, 12)
-		g.tube(blk, r.call(0.235, 1.071, -0.213), r.call(0.283, 1.076, -0.200), 0.029, 0.027, 16)      # commodo
-		g.tube(rub, r.call(0.283, 1.076, -0.200), r.call(0.402, 1.076, -0.166), 0.0165, 0.0165, 14); g.tube(rub, r.call(0.402, 1.076, -0.166), r.call(0.406, 1.076, -0.165), 0.021, 0.021, 14); g.tube(steel, r.call(0.406, 1.076, -0.165), r.call(0.428, 1.076, -0.158), 0.014, 0.012, 12)
-		g.tube(blk, r.call(0.225, 1.078, -0.262), r.call(0.262, 1.078, -0.250), 0.024, 0.021, 14)                          # maitre-cylindre
-		g.tube(steel, r.call(0.262, 1.076, -0.254), r.call(0.33, 1.070, -0.246), 0.0062, 0.0062, 8); g.tube(steel, r.call(0.33, 1.070, -0.246), r.call(0.415, 1.064, -0.222), 0.0062, 0.0075, 8)      # levier
-	var P := []      # capot du guidon
-	for j in 9:
-		var t := j / 8.0; var row := PackedVector3Array()
-		for i in 17:
-			var a := lerpf(-1.0, 1.0, i / 16.0); var w := lerpf(0.055, 0.15, smoothstep(0.0, 0.45, t)) * lerpf(1.0, 0.72, smoothstep(0.7, 1.0, t))
-			row.append(Vector3(a * w, lerpf(1.035, 1.098, sin(t * PI * 0.62)) - a * a * 0.045, lerpf(-0.155, -0.355, t) + a * a * -0.03))
-		P.append(row)
-	g.grid(blk, P); g.node(bars)
-	# --- colonne et cache sous le guidon ---
-	g = Geo.new(); g.tube(blk, Vector3(0, 0.90, -0.43), Vector3(0, 1.05, -0.29), 0.075, 0.055, 18)
-	for s in [-1.0, 1.0]:      # miroirs
-		var m := Vector3(0.352 * s, 1.267, -0.497); var row := PackedVector3Array(); var bx := Vector3(0.96, 0.22 * s, 0.17 * s).normalized(); var by := Vector3(0, 1, 0.12).normalized()
-		for k in 24: var a := TAU * k / 24.0; row.append(m + bx * cos(a) * 0.066 + by * sin(a) * 0.029 * (1.0 + 0.25 * cos(a) * s))
-		for k in 22: g.tri(mir, row[0], row[k + 1], row[k + 2])
-		var back := PackedVector3Array(); for q in row: back.append(m + (q - m) * 1.12 + Vector3(0, 0, -0.012))
-		for k in 24: g.quad(blk, back[(k + 1) % 24], back[k], row[k], row[(k + 1) % 24]); g.tri(blk, m + Vector3(0, 0, -0.03), back[(k + 1) % 24], back[k])
-	# plaque algerienne
-	var pt := Transform3D(Basis(Vector3.RIGHT, -0.28), Vector3(0, 0.632, 1.078)); var ph := Node3D.new(); ph.transform = pt; chassis.add_child(ph)
-	var pg := Geo.new(); pg.box(blk, Vector3(0, 0, -0.004), Vector3(0.196, 0.146, 0.008)); pg.box(mat(Color(1, 1, 1), 0.45), Vector3(0, 0, 0.003), Vector3(0.186, 0.136, 0.006), Color(0.72, 0.44, 0.015)); pg.box(blk, Vector3(0, 0.075, -0.045), Vector3(0.06, 0.05, 0.10)); pg.node(ph, false)
-	for k in 2:
-		var pl := Label3D.new(); pl.text = ["02947", "126 06"][k]; pl.font = load("res://assets/Tajawal-Bold.ttf"); pl.font_size = 96; pl.pixel_size = 0.00056; pl.modulate = Color(0.03, 0.03, 0.03); pl.outline_size = 0; pl.position = Vector3(0, 0.029 - k * 0.058, 0.0068); pl.shaded = true; pl.double_sided = false; ph.add_child(pl)
-	# feux
-	tail_mat = pbr(Color(0.55, 0.02, 0.02), 0.12); tail_mat.set_shader_parameter("glow", Color(1.0, 0.06, 0.04)); tail_mat.set_shader_parameter("glow_e", 1.0)
-	head_mat = pbr(Color(0.8, 0.82, 0.85), 0.08, 0.2, 0.8); head_mat.set_shader_parameter("glow", Color(1.0, 0.96, 0.88)); head_mat.set_shader_parameter("glow_e", 0.5)
-	# feu arriere : bandeau noir brillant, lignes de diodes en V, clignotants
-	var tail := func(x: float, y: float, off := 0.0) -> Vector3: return Vector3(x, y, 0.992 - 2.4 * x * x - (y - 0.86) * 0.18 + off)
-	var band := func(m, x0: float, x1: float, y0: float, y1: float, rise: float, off: float, n := 18):
-		var Q := []
-		for j in 4:
-			var row := PackedVector3Array(); for i in n + 1: var x := lerpf(x0, x1, i / float(n)); row.append(tail.call(x, lerpf(y0, y1, j / 3.0) + rise * absf(x), off))
-			Q.append(row)
-		g.grid(m, Q)
-	var pan := mat(Color(0.010, 0.010, 0.012), 0.12); pan.cull_mode = BaseMaterial3D.CULL_DISABLED; tail_mat.set_shader_parameter("rough", 0.10); band.call(pan, -0.136, 0.136, 0.838, 0.902, 0.16, 0.0)
-	band.call(tail_mat, -0.128, 0.128, 0.884, 0.894, 0.16, 0.004); band.call(tail_mat, -0.112, -0.030, 0.848, 0.862, 0.20, 0.004, 8); band.call(tail_mat, 0.030, 0.112, 0.848, 0.862, 0.20, 0.004, 8); band.call(tail_mat, -0.022, 0.022, 0.848, 0.870, 0.0, 0.004, 4)
-	g.node(chassis); _front()
+func build(k := "tmax") -> void:
+	var box_on: bool = box_case != null and box_case.visible
+	for c in get_children(): remove_child(c); c.queue_free()
+	modele = k; D = MOTOS[k]; VMAX = D.vmax; M = D.m; H = D.h; EMP = D.emp; FMAX = D.f; PMAX = D.p; FZ = D.fz; RZ = D.rz; FR = D.fr; RR = D.rr; RAKE = D.rake; RA = D.ra; drag = (PMAX / VMAX - ROLL) / (VMAX * VMAX); feux.clear(); steer_x = Transform3D.IDENTITY
+	root = Node3D.new(); add_child(root); chassis = Node3D.new(); root.add_child(chassis); bars = Node3D.new(); chassis.add_child(bars); fork = Node3D.new(); root.add_child(fork)
+	fwheel = Node3D.new(); fwheel.position = Vector3(0, FR, FZ); fork.add_child(fwheel); rwheel = Node3D.new(); rwheel.position = Vector3(0, RR, RZ); root.add_child(rwheel)
+	var f := "res://models/m_%s_0.glb" % k; if not Gfx.PC or not ResourceLoader.exists(f): f = "res://models/m_%s_1.glb" % k
+	var sc: Node = (load(f) as PackedScene).instantiate(); var mats := {}
+	for q in [["corps", chassis], ["fourche", fork], ["guidon", bars], ["roue_av", fwheel], ["roue_ar", rwheel]]: _piece(sc, q[0], q[1], mats)
+	sc.free(); var blk := mat(Color(0.018, 0.018, 0.02), 0.5)
+	# plaque algerienne, sur le support d'origine
+	if k == "s1000": _plaque(Vector3(0, 0.727, 0.993), -0.49, blk)
+	else: _plaque(Vector3(0, 0.632, 1.108), -0.10, blk)
 	glow_mat = StandardMaterial3D.new(); glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; glow_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; glow_mat.albedo_texture = City.tx("glow"); glow_mat.albedo_color = Color(1, 0.08, 0.04, 0.03)
-	var gg := Geo.new(); gg.quad(glow_mat, Vector3(-0.30, 0.66, TAILZ + 0.03), Vector3(0.30, 0.66, TAILZ + 0.03), Vector3(0.30, 1.10, TAILZ + 0.03), Vector3(-0.30, 1.10, TAILZ + 0.03)); gg.node(chassis, false)
-	head_light = SpotLight3D.new(); head_light.position = Vector3(0, 0.80, -1.05); head_light.rotation.x = -0.13; head_light.spot_range = 60.0; head_light.spot_angle = 34.0; head_light.light_energy = 0.0; head_light.light_color = Color(1, 0.95, 0.86); head_light.shadow_enabled = Gfx.PC; chassis.add_child(head_light)
-	# --- fourche, disque, roues ---
-	fork = Node3D.new(); root.add_child(fork)
-	var fg := Geo.new(); _fender(fg); var fx := Vector3(0, FR, FZ)
-	for s in [-1.0, 1.0]:
-		var p0 := fx + Vector3(0.088 * s, -0.015, -0.012); var up := RAKE
-		fg.tube(blk, p0, p0 + up * 0.24, 0.030, 0.027, 14); fg.tube(steel, p0 + up * 0.24, p0 + up * 0.50, 0.0195, 0.0195, 12); fg.tube(alu, p0 - up * 0.02, p0 + up * 0.04, 0.034, 0.034, 14)
-	fg.box(alu, fx + Vector3(-0.084, 0.075, 0.105), Vector3(0.05, 0.11, 0.055)); fg.tube(steel, fx + Vector3(-0.105, 0, 0), fx + Vector3(0.105, 0, 0), 0.013, 0.013, 10); fg.node(fork)
-	fwheel = Node3D.new(); fwheel.position = fx; fork.add_child(fwheel); rwheel = Node3D.new(); rwheel.position = Vector3(0, RR, RZ); root.add_child(rwheel)
-	_wheel(fwheel, FR, 0.060, steel); _wheel(rwheel, RR, 0.079, steel)
-	if not Gfx.PC:
-		var sh := Geo.new(); sh.quad(Life.blob(), Vector3(-0.55, 0.025, 1.25), Vector3(0.55, 0.025, 1.25), Vector3(0.55, 0.025, -1.25), Vector3(-0.55, 0.025, -1.25)); sh.node(self, false)
+	var t: Vector3 = D.tail; var gg := Geo.new(); gg.quad(glow_mat, t + Vector3(-0.30, -0.22, 0.05), t + Vector3(0.30, -0.22, 0.05), t + Vector3(0.30, 0.22, 0.05), t + Vector3(-0.30, 0.22, 0.05)); gg.node(chassis, false)
+	head_light = SpotLight3D.new(); head_light.position = D.light + Vector3(0, 0, -0.10); head_light.rotation.x = -0.13; head_light.spot_range = 60.0; head_light.spot_angle = 34.0; head_light.light_energy = 0.0; head_light.light_color = Color(1, 0.95, 0.86); head_light.shadow_enabled = Gfx.PC; chassis.add_child(head_light)
+	if not Gfx.PC: var sh := Geo.new(); sh.quad(Life.blob(), Vector3(-0.55, 0.025, 1.25), Vector3(0.55, 0.025, 1.25), Vector3(0.55, 0.025, -1.25), Vector3(-0.55, 0.025, -1.25)); sh.node(self, false)
 	# --- caisse de livraison ---
-	box_case = Node3D.new(); chassis.add_child(box_case); var cg := Geo.new(); var red := mat(Color(0.42, 0.025, 0.02), 0.42); var refl := mat(Color(0.85, 0.85, 0.82), 0.3)
-	cg.box(red, Vector3(0, 1.17, 0.74), Vector3(0.42, 0.33, 0.40), Color.WHITE, 1.0, 0.0, true); cg.box(blk, Vector3(0, 1.345, 0.74), Vector3(0.44, 0.03, 0.42)); cg.box(refl, Vector3(0, 1.05, 0.74), Vector3(0.425, 0.025, 0.405)); cg.box(blk, Vector3(0, 0.985, 0.74), Vector3(0.34, 0.05, 0.34), Color.WHITE, 1.0, 0.0, true); cg.node(box_case)
-	var l := Label3D.new(); l.text = "DZAIR"; l.font = load("res://assets/Tajawal-Bold.ttf"); l.font_size = 60; l.pixel_size = 0.0014; l.outline_size = 0; l.position = Vector3(0, 1.20, 0.944); l.shaded = true; box_case.add_child(l); box_case.visible = false
-	_rider()
-
-## face avant : masque, double optique, bulle fumee, tableau de bord
-func _nose(x: float, y: float, off := 0.0) -> Vector3:
-	var k := clampf((y - 0.66) / 0.36, 0.0, 1.0); var z := -0.862 - 0.052 * sin(k * PI * 0.62) + 0.200 * pow(k, 2.0); var u := absf(x) / 0.19
-	return Vector3(x, y - off * 0.35, z + 0.082 * pow(u, 2.3) - off)
-func _front() -> void:
-	paint_mat = StandardMaterial3D.new(); paint_mat.albedo_color = PAINTS[0]; paint_mat.metallic = 0.3; paint_mat.roughness = 0.3; paint_mat.clearcoat_enabled = true; paint_mat.clearcoat = 1.0; paint_mat.clearcoat_roughness = 0.05; paint_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var gloss := mat(Color(0.010, 0.010, 0.012), 0.10); gloss.cull_mode = BaseMaterial3D.CULL_DISABLED; var plas := mat(Color(0.022, 0.022, 0.024), 0.55); plas.cull_mode = BaseMaterial3D.CULL_DISABLED; var chrome := mat(Color(0.55, 0.57, 0.60), 0.12, 0.95); chrome.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var g := Geo.new()
-	var sheet := func(m: Material, a: Vector2, b: Vector2, wa: float, wb: float, off: float, nx := 20, ny := 12):      # bande du masque entre deux hauteurs, largeur variable
-		var P := []
-		for j in ny + 1:
-			var t := j / float(ny); var row := PackedVector3Array(); var w := lerpf(wa, wb, t)
-			for i in nx + 1: var u := lerpf(-1.0, 1.0, i / float(nx)); row.append(_nose(u * w, lerpf(a.x, a.y, t) + (b.x if t < 0.5 else b.y) * u * u * absf(t - 0.5) * 2.0, off))
-			P.append(row)
-		g.grid(m, P)
-	sheet.call(gloss, Vector2(0.655, 1.02), Vector2(0.03, 0.0), 0.170, 0.216, 0.0, 28, 18)
-	sheet.call(paint_mat, Vector2(0.888, 1.015), Vector2(0.045, 0.0), 0.150, 0.214, 0.006)      # bec peint
-	for s in [-1.0, 1.0]:      # optiques inclinees
-		var pt := func(a: float, b: float, off: float) -> Vector3: var x := lerpf(0.030, 0.168, a); return _nose(x * s, lerpf(0.752, 0.842, pow(a, 1.25)) + (b - 0.5) * lerpf(0.050, 0.060, sin(a * PI)) * (1.0 - 0.75 * pow(absf(a * 2.0 - 1.0), 5.0)), off)
-		var lay := func(m: Material, a0: float, a1: float, b0: float, b1: float, off: float):
-			var P := []
-			for j in 4:
-				var row := PackedVector3Array(); for i in 17: row.append(pt.call(lerpf(a0, a1, i / 16.0), lerpf(b0, b1, j / 3.0), off))
-				P.append(row)
-			g.grid(m, P)
-		lay.call(chrome, 0.02, 0.98, 0.0, 1.0, 0.004); lay.call(head_mat, 0.0, 1.0, -0.16, 0.05, 0.0075)      # reflecteur, liseré de jour
-		for q in [0.34, 0.66]:
-			var c: Vector3 = pt.call(q, 0.56, 0.006); var nz := Vector3(0.30 * s, 0.12, -1.0).normalized(); g.tube(gloss, c + nz * -0.012, c + nz * 0.006, 0.0255, 0.0235, 20, Color.WHITE, Vector2.ONE, false); g.tube(head_mat, c + nz * 0.0, c + nz * 0.0045, 0.0195, 0.0165, 20)
-	for y in [0.685, 0.705, 0.725]:      # prise d'air
-		g.box(plas, _nose(0.0, y, 0.004), Vector3(0.15 - (0.725 - y) * 0.8, 0.006, 0.012))
-	# habillage interieur et tableau de bord
-	var P2 := []
-	for j in 9:
-		var t := j / 8.0; var row := PackedVector3Array(); var c := Vector3(0, lerpf(1.018, 0.985, t) + sin(t * PI) * 0.035, lerpf(-0.722, -0.405, t)); var w := lerpf(0.216, 0.250, smoothstep(0.0, 0.5, t))
-		for i in 17: var u := lerpf(-1.0, 1.0, i / 16.0); row.append(c + Vector3(u * w, -u * u * lerpf(0.030, 0.060, t), (1.0 - t) * 0.082 * pow(absf(u), 2.3)))
-		P2.append(row)
-	g.grid(plas, P2)
-	g.box(gloss, Vector3(0, 1.078, -0.505), Vector3(0.20, 0.012, 0.085)); g.box(plas, Vector3(0, 1.055, -0.515), Vector3(0.22, 0.045, 0.10), Color.WHITE, 1.0, 0.0, true)
-	g.node(chassis)
-	var bub := StandardMaterial3D.new(); bub.albedo_color = Color(0.03, 0.035, 0.04, 0.42); bub.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; bub.roughness = 0.04; bub.metallic_specular = 0.9; bub.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var bg := Geo.new(); P2 = []
-	for j in 13:
-		var t := j / 12.0; var row := PackedVector3Array(); var w := lerpf(0.186, 0.150, t) * (1.0 - 0.22 * pow(t, 6.0))
-		for i in 21: var u := lerpf(-1.0, 1.0, i / 20.0); row.append(Vector3(u * w, lerpf(1.012, 1.330, t) - u * u * 0.035 * t, lerpf(-0.742, -0.545, pow(t, 0.92)) + 0.100 * u * u))
-		P2.append(row)
-	bg.grid(bub, P2); bg.node(chassis, false)
-var paint_mat: StandardMaterial3D
-## garde-boue avant : arc autour de la roue, releve en pointe
-func _fender(g: Geo) -> void:
-	for lay in [[0.0, 1.0], [0.006, 0.93]]:
-		var P := []
-		for j in 25:
-			var t := j / 24.0; var a := deg_to_rad(lerpf(42.0, 168.0, t)); var w: float = 0.088 * lerpf(0.42, 1.0, smoothstep(0.0, 0.28, t)) * lerpf(1.0, 0.72, smoothstep(0.75, 1.0, t)) * lay[1]; var R: float = 0.352 + 0.018 * pow(1.0 - t, 2.0) - lay[0]; var row := PackedVector3Array()
-			for i in 13:
-				var u := lerpf(-1.0, 1.0, i / 12.0); var r := R - 0.055 * pow(absf(u), 2.6) - (0.012 * absf(u)); row.append(Vector3(u * w, FR + sin(a) * r, FZ - cos(a) * r))
-			P.append(row)
-		g.grid(paint_mat if lay[0] == 0.0 else rub_mat(), P)
-	for s in [-1.0, 1.0]: g.box(rub_mat(), Vector3(0.080 * s, FR + 0.235, FZ + 0.085), Vector3(0.018, 0.13, 0.05))
-func rub_mat() -> StandardMaterial3D: var m := mat(Color(0.014, 0.014, 0.015), 0.7); m.cull_mode = BaseMaterial3D.CULL_DISABLED; return m
-
-## roue : pneu tourne (profil de section), jante a cinq branches doubles, disque
-func _wheel(n: Node3D, r: float, w: float, steel) -> void:
-	var g := Geo.new(); var N := 36
-	var lathe := func(m, prof: Array, uv: Vector2):
-		var P := []
-		for i in N + 1:
-			var a := TAU * i / N; var row := PackedVector3Array()
-			for q in prof: row.append(Vector3(q[0], cos(a) * q[1], sin(a) * q[1]))
-			P.append(row)
-		g.grid(m, P, Color.WHITE, uv, false, 0.0, null, null, true)
-	var tyre := pbr(Color(0.075, 0.074, 0.073), 0.88, 0.0, 0.3, 1.0, Vector2.ONE, "tyre_n"); var rim := pbr(Color(0.11, 0.11, 0.115), 0.32, 0.6)
-	var ri := r - 0.098; var pr := []
-	for k in 15:
-		var a := lerpf(-1.0, 1.0, k / 14.0); var aa := absf(a)
-		pr.append([a * w if aa < 0.72 else signf(a) * w * lerpf(0.72, 0.80, 1.0) * lerpf(1.0, 0.84, smoothstep(0.86, 1.0, aa)) / 0.80 * (0.94 if aa < 0.8 else 1.0), r - 0.030 * pow(minf(aa / 0.72, 1.0), 2.2) if aa <= 0.72 else lerpf(r - 0.030, ri, (aa - 0.72) / 0.28)])
-	lathe.call(tyre, pr, Vector2(1, 9))
-	lathe.call(rim, [[-w * 0.80, ri + 0.004], [-w * 0.74, ri - 0.012], [-w * 0.45, ri - 0.020], [w * 0.45, ri - 0.020], [w * 0.74, ri - 0.012], [w * 0.80, ri + 0.004]], Vector2(1, 1))
-	lathe.call(rim, [[w * 0.80, ri + 0.004], [w * 0.70, ri - 0.030], [-w * 0.70, ri - 0.030], [-w * 0.80, ri + 0.004]], Vector2(1, 1))
-	g.tube(rim, Vector3(-0.055, 0, 0), Vector3(0.055, 0, 0), 0.036, 0.036, 14); g.tube(rim, Vector3(0.055, 0, 0), Vector3(-0.055, 0, 0), 0.036, 0.036, 14)
-	for k in 10:
-		var a := TAU * (floorf(k / 2.0) / 5.0) + (0.16 if k % 2 else -0.16); var d := Vector3(0, cos(a), sin(a)); g.tube(rim, d * 0.03, d.rotated(Vector3.RIGHT, 0.10 if k % 2 else -0.10) * (ri - 0.022), 0.0135, 0.0105, 6, Color.WHITE, Vector2.ONE, false)
-	var disc := func(x: float, s: float):      # disque perce
-		for k in 24:
-			var a0 := TAU * k / 24.0; var a1 := TAU * (k + 1) / 24.0; var o := Vector3(x, 0, 0); var c0 := Vector3(0, cos(a0), sin(a0)); var c1 := Vector3(0, cos(a1), sin(a1))
-			if s > 0.0: g.quad(steel, o + c0 * 0.075, o + c1 * 0.075, o + c1 * 0.122, o + c0 * 0.122, Rect2(0, 0, 1, 1), Color.WHITE)
-			else: g.quad(steel, o + c1 * 0.075, o + c0 * 0.075, o + c0 * 0.122, o + c1 * 0.122, Rect2(0, 0, 1, 1), Color.WHITE)
-	disc.call(-0.062, 1.0); disc.call(-0.060, -1.0)
-	g.node(n)
+	box_case = Node3D.new(); box_case.position = D.box; chassis.add_child(box_case); var cg := Geo.new(); var red := mat(Color(0.42, 0.025, 0.02), 0.42); var refl := mat(Color(0.85, 0.85, 0.82), 0.3)
+	cg.box(red, Vector3.ZERO, Vector3(0.42, 0.33, 0.40), Color.WHITE, 1.0, 0.0, true); cg.box(blk, Vector3(0, 0.175, 0), Vector3(0.44, 0.03, 0.42)); cg.box(refl, Vector3(0, -0.12, 0), Vector3(0.425, 0.025, 0.405)); cg.box(blk, Vector3(0, -0.185, 0), Vector3(0.34, 0.05, 0.34), Color.WHITE, 1.0, 0.0, true); cg.node(box_case)
+	var l := Label3D.new(); l.text = "DZAIR"; l.font = load("res://assets/Tajawal-Bold.ttf"); l.font_size = 60; l.pixel_size = 0.0014; l.outline_size = 0; l.position = Vector3(0, 0.03, 0.204); l.shaded = true; box_case.add_child(l); box_case.visible = box_on
+	_rider(); set_light(nuit)
+var nuit := 0.0
+func _plaque(at: Vector3, tilt: float, blk: Material) -> void:
+	var ph := Node3D.new(); ph.transform = Transform3D(Basis(Vector3.RIGHT, tilt), at); chassis.add_child(ph)
+	var pg := Geo.new(); pg.box(blk, Vector3(0, 0, -0.004), Vector3(0.196, 0.146, 0.008)); pg.box(mat(Color(1, 1, 1), 0.45), Vector3(0, 0, 0.003), Vector3(0.186, 0.136, 0.006), Color(0.72, 0.44, 0.015))
+	pg.node(ph, false)
+	for k in 2: var pl := Label3D.new(); pl.text = ["02947", "126 06"][k]; pl.font = load("res://assets/Tajawal-Bold.ttf"); pl.font_size = 96; pl.pixel_size = 0.00056; pl.modulate = Color(0.03, 0.03, 0.03); pl.outline_size = 0; pl.position = Vector3(0, 0.029 - k * 0.058, 0.0068); pl.shaded = true; pl.double_sided = false; ph.add_child(pl)
 
 func _rider() -> void:
 	rider = Rider.new(); chassis.add_child(rider)
 	var helm := pbr(Color(0.020, 0.021, 0.024), 0.16, 0.0, 0.5); var visor := pbr(Color(0.02, 0.022, 0.026), 0.04, 0.3, 0.9)
-	rider.build(helm, visor, null); pose_rider(0.0)
+	rider.build(helm, visor, null, chaussure); pose_rider(0.0)
+var chaussure := "tn"
 
 func pose_rider(_dt: float) -> void:
-	var f := clampf(absf(v) / 25.0, 0.0, 1.0); var hip := Vector3(lean * 0.07, 0.925 - clampf(bump, -0.03, 0.03) * 0.5, 0.27 + clampf(acc, -9.0, 6.0) * 0.004)
-	var tilt := 0.10 + 0.20 * f - wheelie * 0.25 - pitch * 0.5 - clampf(acc, -9.0, 6.0) * 0.012 + 0.010 * sin(Time.get_ticks_msec() * 0.0021)
+	var f := clampf(absf(v) / 25.0, 0.0, 1.0); var hip: Vector3 = D.hip + Vector3(lean * 0.07, -clampf(bump, -0.03, 0.03) * 0.5, clampf(acc, -9.0, 6.0) * 0.004)
+	var tilt: float = D.tilt + D.tiltv * f - wheelie * 0.25 - pitch * 0.5 - clampf(acc, -9.0, 6.0) * 0.012 + 0.010 * sin(Time.get_ticks_msec() * 0.0021)
 	var hands := []; var ft := []; var down := 1.0 - smoothstep(0.4, 2.0, absf(v))
 	for sg in [-1.0, 1.0]:      # gauche puis droite
-		var c := Vector3(0.340 * sg, 1.076, -0.184); var ax := Vector3(0.119, 0.0, 0.034 * sg) if sg > 0.0 else Vector3(0.119, 0.0, -0.034)
+		var c := Vector3(D.grip.x * sg, D.grip.y, D.grip.z); var ax := Vector3(D.gax.x, D.gax.y * sg, D.gax.z * sg)
 		hands.append([steer_x * c, steer_x.basis * ax])
-		var an := Vector3(0.215 * sg, 0.475, -0.30); var fa := 0.10
-		if sg < 0.0: an = an.lerp(Vector3(-0.36, 0.11, 0.02), down); fa = lerpf(fa, 0.0, down)
+		var an := Vector3(D.foot.x * sg, D.foot.y, D.foot.z); var fa: float = D.fa
+		if sg < 0.0: an = an.lerp(D.sol, down); fa = lerpf(fa, 0.0, down)
 		ft.append([an, fa])
 	var look := Basis(Vector3.UP, clampf(-steer * 0.45, -0.5, 0.5)) * Basis(Vector3.BACK, lean * 0.55) * Basis(Vector3.RIGHT, -0.05)
-	(rider as Rider).pose(hip, tilt, -lean * 0.35, hands, ft, look)
+	(rider as Rider).pole = D.pole; (rider as Rider).pose(hip, tilt, -lean * 0.35, hands, ft, look)
 
 func reset_to(p: Vector3, y: float) -> void:
 	position = p; yaw = y; v = 0.0; shown = 0.0; slip = 0.0; lean = 0.0; wheelie = 0.0; pitch = 0.0; slope = 0.0; fall = 0.0; bump = 0.0; bump_v = 0.0; thr = 0.0; brk = 0.0; lean_v = 0.0; wheel_v = 0.0; acc = 0.0; lat = 0.0; zf = 0.0; zfv = 0.0; zr = 0.0; zrv = 0.0; skid_f = 0.0; skid_r = 0.0; over = 0.0; gy = city.ground_y(p); curb = gy - city.base_y(p); position.y = gy; rotation = Vector3(0, yaw, 0)
@@ -314,7 +208,7 @@ func _tick(dt: float) -> void:
 	acc = lerpf(acc, (v - pv) / maxf(dt, 0.0001) + G * slope, 1.0 - exp(-dt * 16.0))
 	# --- inclinaison : le scooter a une inertie, il bascule d'autant moins vite qu'il roule vite ---
 	steer = move_toward(steer, in_steer, dt * (4.6 if signf(in_steer) == signf(steer) or in_steer == 0.0 else 7.0))
-	var maxl := deg_to_rad(lerpf(13.0, 43.0, smoothstep(2.0, 14.0, sp))) * lerpf(1.0, 0.80, wet) * lerpf(1.0, 0.86, brk)
+	var maxl := deg_to_rad(lerpf(13.0, D.inc, smoothstep(2.0, 14.0, sp))) * lerpf(1.0, 0.80, wet) * lerpf(1.0, 0.86, brk)
 	var kl := lerpf(105.0, 58.0, smoothstep(6.0, 34.0, sp)); lean_v += ((steer * maxl - lean) * kl - lean_v * 2.0 * sqrt(kl) * 0.86) * dt; lean = clampf(lean + lean_v * dt, -0.95, 0.95)
 	# --- glisse : la trajectoire suit le cap tant que les pneus fournissent l'effort lateral ---
 	yaw -= rate * dt
@@ -358,7 +252,8 @@ func _visual(dt: float) -> void:
 	root.transform = root.transform * Transform3D(B, piv - B * piv)
 	chassis.transform = Transform3D(Basis(Vector3.RIGHT, -pitch), Vector3(0, -zr - RZ * pitch, 0))      # la caisse repose sur ses deux suspensions
 	spin_f = fposmod(spin_f - v * dt / FR * (1.0 - skid_f), TAU); spin = fposmod(spin - v * dt / RR * (1.0 - skid_r * 0.95 * signf(brk)) - (skid_r * thr * 22.0 * dt), TAU); fwheel.rotation.x = spin_f; rwheel.rotation.x = spin
-	sa_v = lerpf(sa_v, -steer * lerpf(0.42, 0.035, smoothstep(1.0, 11.0, absf(v))) + clampf(lean_v * 0.035, -0.09, 0.09) * smoothstep(5.0, 12.0, absf(v)) + slip * 0.8 * smoothstep(0.08, 0.3, absf(slip)), 1.0 - exp(-dt * 14.0)); var sa := sa_v      # contre-braquage var SB := Basis(RAKE, sa); steer_x = Transform3D(SB, RA - SB * RA); fork.transform = steer_x; bars.transform = steer_x
+	sa_v = lerpf(sa_v, -steer * lerpf(0.42, 0.035, smoothstep(1.0, 11.0, absf(v))) + clampf(lean_v * 0.035, -0.09, 0.09) * smoothstep(5.0, 12.0, absf(v)) + slip * 0.8 * smoothstep(0.08, 0.3, absf(slip)), 1.0 - exp(-dt * 14.0)); var sa := sa_v      # contre-braquage
+	var SB := Basis(RAKE, sa); steer_x = Transform3D(SB, RA - SB * RA); fork.transform = steer_x; bars.transform = steer_x
 	pose_rider(dt)
 
 ## contact : cv = vitesse de l'obstacle, mr = part de l'echange de quantite de mouvement (1 : obstacle fixe)
@@ -433,6 +328,8 @@ func _wall_only() -> void:
 		if L > 0.001 and L < 0.5: position.x += d.x / L * (0.5 - L); position.z += d.y / L * (0.5 - L)
 
 func set_light(n: float) -> void:
-	head_light.light_energy = 20.0 * n; head_light.visible = n > 0.05; head_mat.set_shader_parameter("glow_e", 0.4 + 3.0 * n)
+	nuit = n; head_light.light_energy = 20.0 * n; head_light.visible = n > 0.05
+	for m in feux: m.set_shader_parameter("head_e", 1.6 + 4.0 * n)
 func update_tail(night: float) -> void:
-	var b := in_brake > 0.0; tail_mat.set_shader_parameter("glow_e", 5.0 if b else 0.7 + night); glow_mat.albedo_color.a = (0.30 if b else 0.02) + 0.10 * night
+	var b := in_brake > 0.0; glow_mat.albedo_color.a = (0.30 if b else 0.02) + 0.10 * night
+	for m in feux: m.set_shader_parameter("tail_e", 4.5 if b else 0.35 + night)

@@ -2,7 +2,7 @@ extends SceneTree
 # transforme les donnees brutes des passants en ressources Godot compressees
 func _init() -> void:
 	for f in DirAccess.get_files_at("/home/claude/work/pedraw"):
-		if not f.ends_with(".bin"): continue
+		if not f.ends_with(".bin") or not f.get_basename() in OS.get_environment("DZ_K").split(" "): continue
 		var fa := FileAccess.open("/home/claude/work/pedraw/" + f, FileAccess.READ); var h := fa.get_buffer(24).to_int32_array(); var nv := h[0]
 		var v := fa.get_buffer(nv * 12).to_vector3_array(); var n := fa.get_buffer(nv * 12).to_vector3_array(); var u := fa.get_buffer(nv * 8).to_vector2_array(); var i0 := fa.get_buffer(h[1] * 12).to_int32_array(); var i1 := fa.get_buffer(h[2] * 12).to_int32_array()
 		var nf := h[4] + h[5]; var ip := Image.create_from_data(1024, h[3] * nf, false, Image.FORMAT_RGBAH, fa.get_buffer(1024 * h[3] * nf * 8)); var im := Image.create_from_data(1024, h[3] * nf, false, Image.FORMAT_RGB8, fa.get_buffer(1024 * h[3] * nf * 3))

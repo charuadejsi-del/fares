@@ -5,9 +5,9 @@ Les modeles complets (*_0.glb) restent dans la copie : les exports « Web » et 
 import os, shutil, sys, fnmatch
 from PIL import Image
 SRC = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); DST = sys.argv[1]
-DROP = ['.godot', 'build', 'test', 'tools', '*.md', 'models/trees/*_0.res',  'assets/fac_*_h.png*', 'models/*.json'] + ['models/peds/%s*' % k for k in ('m02', 'm20', 'm13', 'b07', 'm10', 'f14', 'bf1')]
+DROP = ['.godot', 'build', 'test', 'tools', '*.md', 'models/trees/*_0.res',  'assets/fac_*_h.png*', 'models/*.json'] + ['models/peds/d_%s_*' % k for k in ('m02', 'm20', 'm13', 'b07', 'm10', 'f14', 'bf1')] + ['models/peds/%s*' % k for k in ('m02', 'm20', 'm13', 'b07', 'm10', 'f14', 'bf1')]
 LIMIT = [('carte/imm.png', 3072), ('carte/imm_n.png', 3072), ('carte/imm_h.png', 1536), ('carte/sol.png', 2440), ('carte/plan.png', 2440), ('carte/enseignes.png', 1024), ('models/station/*', 384), ('models/peds/*_color.png', 1024), ('models/peds/*_normal.png', 512), ('models/rider/*body*', 1024), ('models/rider/*head*', 256), ('models/tex/*', 512), ('models/trees/*', 512)]
-KEEP = {'logan_t0.png': 1024, 'golf4_t4.png': 1024, 'scoot_t0.png': 2048, 'scoot_t0_m.png': 1024, 'plate.png': 512, 'bri_t0.png': 1024, 'patrol_t0.png': 1024, 'gend_t0.png': 1024, 'ambu_t0.png': 1024, 'police_t0.png': 1024}
+KEEP = {'logan_t0.png': 1024, 'golf4_t4.png': 1024, 'jet84_t0.png': 1024, 'pcv5_t29.png': 1024, 's1000_livree.png': 1024, 'ch_tn.png': 1024, 'pic_t43.png': 512, 'plate.png': 512, 'bri_t0.png': 1024, 'patrol_t0.png': 1024, 'gend_t0.png': 1024, 'ambu_t0.png': 1024, 'police_t0.png': 1024}
 shutil.rmtree(DST, ignore_errors=True); n = 0
 for d, ds, fs in os.walk(SRC):
     r = os.path.relpath(d, SRC); r = '' if r == '.' else r + '/'

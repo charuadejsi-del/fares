@@ -9,7 +9,6 @@ CARTE
 - Agrandissement des textures de facades : Real-ESRGAN, Copyright (c) 2021 Xintao Wang, licence BSD 3-Clause
 
 MODELES 3D (Sketchfab, modifies : alleges, decoupes, logos et plaques remplaces)
-- Scooter "BMW C 600 Sport" : AXL Visual & Design (Thomas Axel Leclair), CC BY 4.0
 - "Volkswagen Golf IV" : Fratzica, CC BY 4.0
 - "TOYOTA BUS ALGERIAN" : Belmihoub
 - "van hool a500 algerian bus", "ALGERIAN AMBULANCE", "skoda rapid spaceback algeria",
@@ -21,7 +20,14 @@ MODELES 3D (Sketchfab, modifies : alleges, decoupes, logos et plaques remplaces)
   "Standing, looking at phone (HSR0015)", "Construction worker in high visibility",
   "Waving flag Algeria" : auteurs a confirmer avant publication
 
-PERSONNAGES
+- Ajouts 0.8, fichiers fournis par l'auteur du jeu, auteurs d'origine et licences a confirmer avant publication :
+  TMAX 560, BMW S1000RR 2008, chaussures Nike TN et Nike Blazer, telephone Kyocera Digno, AK-47, Fort-230, Glock 18,
+  Kia Picanto GT 2017, Kia Sportage GT 2023, Audi RS5 2021, Volkswagen Golf GTI Mk2, Golf R 2025, Jetta 1984, Jetta GLI 2025,
+  Passat Pro, Tiguan R-Line, Mercedes-Maybach S, Peugeot Expert, J5, 106 Rallye et 3008, Toyota Dyna, depanneuse Renault,
+  Fiat Tipo, Mercedes Classe G de la Protection civile (deux versions)
+- Les marques citees appartiennent a leurs proprietaires : accord a obtenir avant toute publication commerciale
+
+PERSONNAGES (passants, conducteurs, agents, pilote)
 - Microsoft Rocketbox Avatar Library, Copyright (c) 2020 Microsoft Corporation, licence MIT
 
 ARBRES

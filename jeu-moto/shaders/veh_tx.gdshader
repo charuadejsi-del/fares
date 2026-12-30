@@ -19,7 +19,7 @@ void fragment() {
 	float body = max(t.a, gloss);
 	ALBEDO = mix(c, vec3(0.085, 0.075, 0.062), d * 0.75);
 	ROUGHNESS = mix(mix(rough, mix(m.r, 0.38, t.a), use_m), 0.85, d); METALLIC = mix(0.0, m.g * mix(1.0, 0.25, t.a), use_m) * (1.0 - d); SPECULAR = 0.5;
-	CLEARCOAT = body * (1.0 - d); CLEARCOAT_ROUGHNESS = 0.05;
+	float k = fold(NORMAL); ROUGHNESS = soft(ROUGHNESS, k); CLEARCOAT = body * (1.0 - d) * (1.0 - smoothstep(0.03, 0.40, k)); CLEARCOAT_ROUGHNESS = soft(0.05, k);
 	if (use_n > 0.5) NORMAL_MAP = texture(nrm, UV).xyz;
 	AO = mix(1.0, 0.5, smoothstep(0.55, 0.05, ly)); AO_LIGHT_AFFECT = 0.25;
 	float red = step(0.30, t.r - max(t.g, t.b) * 2.5) * step(0.4, ly);

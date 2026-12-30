@@ -1,6 +1,6 @@
 extends Node3D
 ## Dzair Moto - boucle de jeu, livraisons, camera, lumiere, sons.
-var city: City; var life: Life; var bike: Bike; var hud: Hud
+var city: City; var life: Life; var bike: Bike; var hud: Hud; var garde: Garde
 var cam: Camera3D; var sun: DirectionalLight3D; var env: Environment; var rain_mesh: MeshInstance3D
 var time_i := 1; var rain := false; var night := 0.0
 var t := 0.0
@@ -29,7 +29,9 @@ func _ready() -> void:
 	if Gfx.PC: _env_pc()
 	_rain(); _coins(); _markers(); _sounds()
 	var cl := CanvasLayer.new(); add_child(cl); hud = Hud.new(); hud.game = self; cl.add_child(hud); hud.pressed.connect(_on_button)
+	garde = Garde.new(); add_child(garde); garde.setup(self)
 	var cf := ConfigFile.new(); if cf.load(SAVE) == OK: best = cf.get_value("s", "best", 0)
+	var mo := str(cf.get_value("s", "moto", "tmax")); bike.chaussure = str(cf.get_value("s", "shoe", "tn")); if Bike.dispo(mo) and Rider.SHOES.has(bike.chaussure) and (mo != "tmax" or bike.chaussure != "tn"): bike.build(mo)
 	city.index_extra(); quality = clampi(int(cf.get_value("s", "quality", 2)), 0, 3); show_fps = cf.get_value("s", "fps", OS.has_feature("web")); cap_i = clampi(int(cf.get_value("s", "cap", 0)), 0, CAPS.size() - 1); apply_quality(true); place_bike(dep, dep_yaw); apply_time()
 	print("Dzair Moto pret en ", Time.get_ticks_msec(), " ms")
 	if OS.get_environment("DZ_AUDIT") != "":
@@ -38,6 +40,8 @@ func _ready() -> void:
 		get_tree().quit(); return
 	if OS.has_feature("web"): web_q = str(JavaScriptBridge.eval("location.search"))
 	if OS.get_environment("DZ_STAT") == "2": _tours(); return
+	if OS.get_environment("DZ_STAT") == "3": _trafic(); return
+	if OS.get_environment("DZ_STAT") == "4": set_process(false); hud.mode = "play"; _garde_ok(); get_tree().quit(); return
 	if OS.get_environment("DZ_STAT") != "": _stat(); return
 	if OS.get_environment("DZ_SMOKE") != "": _smoke()
 	elif OS.get_environment("DZ_SHOT") != "": quality = int(OS.get_environment("DZ_Q")) if OS.get_environment("DZ_Q") != "" else 2; apply_quality(true); _shots()
@@ -45,7 +49,8 @@ func _ready() -> void:
 var web_q := ""
 ## pose la moto quelque part et charge tout de suite la ville autour
 func place_bike(p: Vector3, yaw: float) -> void:
-	city.stream(p, true); p.y = city.base_y(p); bike.reset_to(p, yaw); cam_yaw = yaw; cam_pos = Vector3.ZERO; city.tick_trees(p, true); life.view = bike.fwd(); life.populate(p); coin_at = Vector3.INF; route = PackedVector3Array(); zone = null
+	city.stream(p, true); p.y = city.base_y(p); bike.reset_to(p, yaw); cam_yaw = yaw; cam_pos = Vector3.ZERO; city.tick_trees(p, true); if garde: garde.remise()
+	life.view = bike.fwd(); life.pfw = bike.fwd(); life.populate(p); coin_at = Vector3.INF; route = PackedVector3Array(); zone = null
 	if target or gps: _reroute()
 ## place la moto dans le virage de reference (route de la colline, descente vers la ville)
 func to_bend() -> void:
@@ -128,7 +133,7 @@ func _markers() -> void:
 	g.node(beacon, false); beacon.visible = false
 
 func _sounds() -> void:
-	for n in ["engine", "moteur_charge", "wind", "sea", "rain", "city", "skid", "horn", "coin", "crash", "win", "fail", "pick", "choc", "sifflet"]:
+	for n in ["engine", "moteur_charge", "wind", "sea", "rain", "city", "skid", "horn", "coin", "crash", "win", "fail", "pick", "choc", "sifflet", "flash"]:
 		var p := AudioStreamPlayer.new(); var s: AudioStreamWAV = load("res://sounds/" + n + ".wav").duplicate()
 		if n in ["engine", "moteur_charge", "wind", "sea", "rain", "city", "skid"]: s.loop_mode = AudioStreamWAV.LOOP_FORWARD; s.loop_begin = 0; s.loop_end = int(s.get_length() * s.mix_rate) - 1
 		p.stream = s; add_child(p); snd[n] = p
@@ -163,6 +168,8 @@ func _on_button(id: String) -> void:
 		"show": cam_mode = 0 if cam_mode == 3 else 3; orb = 0.0; orp = 0.0; zoom = 1.0; show_a = 0.0
 		"cap": cap_i = (cap_i + 1) % CAPS.size(); _save()
 		"horn": snd.horn.play()
+		"moto": bike.build("s1000" if bike.modele == "tmax" else "tmax"); _save()
+		"shoe": bike.chaussure = "nike" if bike.chaussure == "tn" else "tn"; bike.build(bike.modele); _save()
 		"cred": hud.cred = not hud.cred
 
 func start_game() -> void:
@@ -188,10 +195,24 @@ func set_target(i: int) -> void:
 func _reach() -> void:
 	if stage == 0:
 		snd.pick.play(); stage = 1; bike.box_case.visible = true; var far := done > 0 and randf() < 0.3; var i := _pick(target.pos, 1300.0 if far else 300.0, 3600.0 if far else 1300.0)
-		from_i = i; set_target(i); time_tot = maxf(30.0, path_len() / minf(7.4 + done * 0.30, 12.0) + 22.0); time_left = time_tot; hud.say("انطلق! الزبون ينتظر", Hud.GOLD)
+		from_i = i; set_target(i); _tel_show("طلبية\n" + target.name); time_tot = maxf(30.0, path_len() / minf(7.4 + done * 0.30, 12.0) + 22.0); time_left = time_tot; hud.say("انطلق! الزبون ينتظر", Hud.GOLD)
 	else:
 		snd.win.play(); done += 1; var tip := int(time_left * 4.0); var pay := 200 + int(path_len_from * 0.4) + tip; money += pay; hud.say("تم التوصيل  +%d دج" % pay, Hud.GOLD, 3.5); _save(); new_pickup()
 var path_len_from := 0.0
+## telephone sorti au moment de prendre la commande : l'adresse s'affiche sur l'ecran, puis il est range
+var tel: Node3D; var tel_t := 0.0; var tel_lb: Label3D
+func _tel_show(txt: String) -> void:
+	if headless: return
+	if tel == null:
+		tel = Node3D.new(); cam.add_child(tel); var sc: Node = (load("res://models/tel.glb") as PackedScene).instantiate(); var a := StandardMaterial3D.new(); a.albedo_texture = load("res://models/tex/tel.png"); a.roughness = 0.35; a.metallic = 0.2; var e := StandardMaterial3D.new(); e.albedo_color = Color(0.03, 0.07, 0.14); e.emission_enabled = true; e.emission = Color(0.05, 0.13, 0.28); e.emission_energy_multiplier = 1.0; e.roughness = 0.1
+		for c in sc.find_children("*", "MeshInstance3D", true, false): var mi := MeshInstance3D.new(); mi.mesh = c.mesh; mi.set_surface_override_material(0, a); mi.set_surface_override_material(1, e); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tel.add_child(mi)
+		sc.free(); tel_lb = Label3D.new(); tel_lb.font = load("res://assets/Tajawal-Bold.ttf"); tel_lb.font_size = 48; tel_lb.pixel_size = 0.000145; tel_lb.outline_size = 0; tel_lb.position = Vector3(0, 0, 0.0016); tel_lb.width = 270.0; tel_lb.autowrap_mode = TextServer.AUTOWRAP_WORD; tel_lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; tel.add_child(tel_lb)
+	tel_lb.text = txt; tel_t = 3.6; tel.visible = true
+func _tel(dt: float) -> void:
+	if tel == null or not tel.visible: return
+	tel_t -= dt; if tel_t <= 0.0: tel.visible = false; return
+	var a := smoothstep(0.0, 1.0, clampf(minf(3.6 - tel_t, tel_t) * 2.6, 0.0, 1.0)); var k := tan(deg_to_rad(cam.fov) * 0.5) / tan(deg_to_rad(60.0) * 0.5); var asp := get_viewport().get_visible_rect().size.aspect()
+	tel.position = Vector3(minf(0.112, 0.070 * asp) * k, lerpf(-0.34, -0.060, a) * k, -0.30); tel.rotation = Vector3(-0.10, -0.30, 0.05); tel.scale = Vector3.ONE * k
 
 func path_len() -> float:
 	var L := 0.0
@@ -199,7 +220,7 @@ func path_len() -> float:
 	path_len_from = L; return L
 
 func _save() -> void:
-	best = maxi(best, money); var cf := ConfigFile.new(); cf.set_value("s", "best", best); cf.set_value("s", "quality", quality); cf.set_value("s", "fps", show_fps); cf.set_value("s", "cap", cap_i); cf.save(SAVE)
+	best = maxi(best, money); var cf := ConfigFile.new(); cf.set_value("s", "best", best); cf.set_value("s", "quality", quality); cf.set_value("s", "fps", show_fps); cf.set_value("s", "cap", cap_i); cf.set_value("s", "moto", bike.modele); cf.set_value("s", "shoe", bike.chaussure); cf.save(SAVE)
 
 func _on_crash() -> void:
 	snd.crash.play(); shake = 1.0; hud.say("آي! انتبه للطريق", Color(1, 0.5, 0.4), 2.2); if stage == 1: time_left -= 3.0
@@ -324,7 +345,8 @@ func _process(dt: float) -> void:
 	_mouse()
 	if hud.mode == "pause" or hud.mode == "map": return
 	t += dt; city.update_signals(t); city.stream(bike.position); city.tick_trees(cam.position)
-	if hud.mode == "play": _controls()
+	if hud.mode == "play" and garde.arret <= 0.0: _controls()
+	elif garde.arret > 0.0: bike.in_gas = 0.0; bike.in_steer = 0.0; bike.in_brake = 1.0 if absf(bike.v) > 0.3 else 0.0      # controle de police : moto a l'arret
 	else: bike.in_gas = 0.0; bike.in_brake = 0.0; bike.in_steer = 0.0
 	if auto: _autopilot(dt)
 	var n := ceili(dt / 0.0167)
@@ -336,8 +358,8 @@ func _process(dt: float) -> void:
 	life.view = -cam.global_transform.basis.z if cam.is_inside_tree() else Vector3.ZERO; life.pfw = bike.fwd(); life.tick(dt, t, bike.position, absf(bike.v))
 	if life.alerte != "": if hud.mode == "play": hud.say(life.alerte, Color(0.55, 0.78, 1.0), 3.0)
 	life.alerte = ""
-	if hud.mode == "play": _mission(dt); _coin(dt); _bonus(dt); _barrage(dt); _zone(dt)
-	_camera(dt)
+	if hud.mode == "play": _mission(dt); _coin(dt); _bonus(dt); garde.tick(dt); _zone(dt)
+	_camera(dt); _tel(dt)
 	if not headless: _audio(dt)      # sans sortie son, les reglages de volume s'accumulent et bloquent le test
 
 func _respawn() -> void:
@@ -421,11 +443,6 @@ func _mission(dt: float) -> void:
 		time_left -= dt
 		if time_left <= 0.0: snd.fail.play(); hud.say("فات الوقت، ضاعت الطلبية", Color(1, 0.45, 0.35), 3.5); new_pickup()
 
-## barrage : coup de sifflet si l'on arrive trop vite
-func _barrage(dt: float) -> void:
-	for b in life.barr:
-		b.t = maxf(0.0, b.t - dt); var d: Vector3 = b.pos - bike.position; if b.t > 0.0 or d.length_squared() > 1600.0: continue
-		if d.dot(b.dir) > 0.0 and bike.fwd().dot(b.dir) > 0.6 and bike.v > 15.5: b.t = 25.0; snd.sifflet.play(); hud.say("حاجز أمني، خفف السرعة", Color(0.55, 0.78, 1.0), 3.0)
 var wheelie_m := 0.0
 func _bonus(dt: float) -> void:
 	# roue arriere tenue et depassements serres
@@ -607,8 +624,29 @@ func _smoke() -> void:
 	for i in 200: bike.tick(1.0 / 60.0)
 	print("SMOKE chute=", cr[0] > c1)
 	for m in 3: time_i = m; rain = m == 1; apply_time(); await get_tree().process_frame
-	var ok: bool = done >= 3 and picks >= 3 and cr[0] > c1 and res[0] and res[1]
+	hud.mode = "play"; var gok := _garde_ok()
+	var ok: bool = gok and done >= 3 and picks >= 3 and cr[0] > c1 and res[0] and res[1]
 	print("SMOKE all ok" if ok else "SMOKE ECHEC"); get_tree().quit(0 if ok else 1)
+
+## radars, amendes, barrages et poursuites : chaque regle est jouee pour de vrai
+func _garde_ok() -> bool:
+	var G := garde; var d := 1.0 / 30.0; var R := {}; target = null; gps = null; stage = 0; auto = false
+	var roule := func(n: int, v: float):      # avance tout droit a vitesse tenue
+		for i in n: bike.v = v; bike.lean = 0.0; bike.position += bike.fwd() * v * d; bike.position.y = city.base_y(bike.position); t += d; _pas(d)
+	var pose := func(p: Vector3, dir: Vector3): place_bike(p, atan2(-dir.x, -dir.z)); for c in life.cars: if not c.fix: life._out(c)
+	var r: Dictionary = G.radars[0]; var ax: Vector3 = r.pos - r.dir.cross(Vector3.UP) * 7.0; money = 5000; G.amendes = 0
+	pose.call(ax - r.dir * 45.0, r.dir); roule.call(75, (r.lim - 2.0) / 3.6); R["radar sous la limite"] = G.amendes == 0 and G.chase.is_empty()
+	pose.call(ax - r.dir * 45.0, r.dir); roule.call(60, (r.lim + 30.0) / 3.6); R["radar : amende 400"] = G.amendes == 1 and money == 4600; R["radar : poursuite"] = G.chase.size() == 1 and G.chase[0].c.kind in ["police", "patrol", "gend"]
+	roule.call(900, 0.0); R["pris : amende double"] = G.amendes == 2 and money == 3800 and G.chase.is_empty()
+	pose.call(ax - r.dir * 45.0, r.dir); roule.call(60, (r.lim + 50.0) / 3.6); var n := G.chase.size(); bike.position += r.dir * 420.0; roule.call(330, 1.0); R["fuite reussie"] = n == 2 and G.chase.is_empty() and money == 3000
+	var b: Dictionary = G.posts[0]; pose.call(b.pos - b.dir * 90.0, b.dir); roule.call(190, 18.0); R["barrage force : poursuite"] = G.chase.size() == 2
+	pose.call(b.pos - b.dir * 90.0, b.dir); money = 3000; roule.call(5, 8.0); b.ordre = true; roule.call(int(80.0 / 8.0 * 30.0), 8.0); var o1: bool = b.ordre; roule.call(100, 0.0); var o2: bool = b.ordre; roule.call(120, 6.0); R["barrage respecte"] = o1 and not o2 and G.chase.is_empty() and money == 3000
+	place_bike(dep, dep_yaw); var sir := 0
+	for i in 1800: t += d; _pas(d); for c in life.cars: if c.sir and c.kind in ["police", "patrol", "gend", "bri"]: sir += 1
+	R["police calme sans raison"] = sir == 0; var ok := true
+	for k in R: print("SMOKE   ", k, " = ", R[k]); ok = ok and R[k]
+	print("SMOKE garde=", ok); return ok
+func _pas(d: float) -> void: life.view = bike.fwd(); life.pfw = bike.fwd(); life.tick(d, t, bike.position, absf(bike.v)); garde.tick(d)
 
 ## ce que la moto touche (journal des tests)
 func _touched() -> String:
@@ -639,7 +677,7 @@ func places_at(nm: String) -> Vector3:
 	return dep
 
 func _shots() -> void:
-	show_fps = false
+	show_fps = false; if OS.get_environment("DZ_MOTO") != "": bike.build(OS.get_environment("DZ_MOTO"))
 	var dir := OS.get_environment("DZ_SHOT"); var only := OS.get_environment("DZ_ONLY"); set_process(false)
 	var want := func(k: String) -> bool: return only == "" or k in only.split(",")
 	var shot := func(n: String):
@@ -698,7 +736,33 @@ func _shots() -> void:
 			for c in life.cars: if c.e == -2 and c.sir: c.fix = false; c.sir = false; c.e = -1; c.pos = Vector3(0, -500, 0)
 			bike.visible = true
 		time_i = 0; apply_time(); hud.visible = true
-	if want.call("barrage"): roc.call(2030.0, 4.0, 14.0, true); await shot.call("51_barrage_police"); var bq: Dictionary = life.barr[1]; free.call(bq.pos - bq.dir * 17.0 + Vector3(0, 2.1, 0) - bq.dir.cross(Vector3.UP) * 3.0, bq.pos + bq.dir.cross(Vector3.UP) * 1.5 + Vector3(0, 1.0, 0), 58.0); await shot.call("52_barrage_gendarmerie"); hud.visible = true
+	if want.call("barrage"):      # barrages, radar, conducteurs, poursuite
+		time_i = 0; apply_time()
+		for k in [0, 2, 3]:
+			var b: Dictionary = garde.posts[k]; ride.call(b.pos - b.dir * 24.0 - b.r * (0.0 if k == 0 else 0.0), atan2(-b.dir.x, -b.dir.z), 3.0); hud.visible = false
+			for q in 900: life.view = b.dir; life.pfw = b.dir; t += 0.033; life.tick(0.033, t, bike.position + b.r * 40.0, 6.0)
+			bike.visible = false; cam.position = b.pos - b.dir * 13.0 + Vector3(0, 1.9, 0) - b.r * 1.2; cam.look_at(b.pos + b.dir * 6.0 + b.r * 1.6 + Vector3(0, 0.9, 0)); cam.fov = 62; life.view = b.dir; life._place_all(cam.position); garde._place(cam.position); await shot.call("51_barrage_%d" % k)
+			if k == 0: var a: Dictionary = b.ag[0]; cam.position = a.x.origin + b.r * -2.6 - b.dir * 3.4 + Vector3(0, 1.55, 0); cam.look_at(a.x.origin + Vector3(0, 1.05, 0) + b.dir * 3.0); cam.fov = 48; b.signe = "stop"; garde._place(cam.position); await shot.call("52_agents")
+			bike.visible = true
+		hud.visible = true
+	if want.call("radar"):
+		time_i = 0; apply_time(); var r: Dictionary = garde.radars[0]; ride.call(r.pos - r.dir * 26.0 + r.dir.cross(Vector3.UP) * -7.5, atan2(-r.dir.x, -r.dir.z), 27.0); garde.tick(0.016); await shot.call("56_radar"); hud.visible = false; bike.visible = false; cam.position = r.pos - r.dir * 5.0 + r.dir.cross(Vector3.UP) * -2.4 + Vector3(0, 1.6, 0); cam.look_at(r.pos + Vector3(0, 1.1, 0)); cam.fov = 40; await shot.call("57_radar_pres"); hud.visible = true; bike.visible = true
+	if want.call("tel"): roc.call(1500.0, 7.7, 8.0); hud.visible = true; _tel_show("طلبية\nساحة أودان"); _tel(1.6); await shot.call("61_telephone"); tel.visible = false
+	if want.call("conduct"):
+		time_i = 0; apply_time(); roc.call(1500.0, 7.7, 0.0); hud.visible = false; bike.visible = false; var f := bike.fwd(); var r := f.cross(Vector3.UP); var bp := bike.position; life.clear_near(bp, 90.0); var set1 := [["symbol", "pic", "tipo", "golf4"], ["expert", "j5", "tig", "may"], ["vanhool", "dyna", "renc", "toyota"]]
+		for k in 3:
+			var i := 0; for c in life.cars: if c.e == -3: c.e = -1; c.pos = Vector3(0, -500, 0)
+			for kd in set1[k]:
+				for c in life.cars:
+					if c.kind != kd or c.fix or c.e == -3: continue
+					var w: float = [2.6, 2.6, 3.6][k]; c.e = -3; c.pos = bp + r * ((i - 1.5) * w) + f * ([7.5, 8.0, 13.0][k]); c.pos.y = K.height(c.pos.x, c.pos.z); c.tilt = Basis.looking_at(-f.rotated(Vector3.UP, 0.30), Vector3.UP); c.dir = -c.tilt.z; c.sir = false; i += 1; break
+			cam.position = bp + Vector3(0, [1.55, 1.8, 2.2][k], 0) + r * 1.2; cam.look_at(bp + f * 9.0 + Vector3(0, [0.95, 1.1, 1.5][k], 0)); cam.fov = [62, 62, 66][k]; life.view = Vector3.ZERO; life._place_all(cam.position); await shot.call("58_conducteurs_%d" % k)
+		for c in life.cars: if c.e == -3: c.e = -1; c.pos = Vector3(0, -500, 0)
+		hud.visible = true; bike.visible = true
+	if want.call("chasse"):
+		time_i = 0; apply_time(); roc.call(1650.0, 7.7, 24.0); hud.visible = true; hud.mode = "play"; for k in 90: _process(1.0 / 60.0); bike.v = 24.0
+		garde.lim_now = 80; garde.poursuite(2, 400); for k in 420: _process(1.0 / 60.0); bike.v = 20.0
+		orb = PI * 0.86; orb_t = 0.0; cam_pos = Vector3.ZERO; _camera(0.016); orb_t = 0.0; await shot.call("59_poursuite")
 	if want.call("trafic"):
 		for tm in [0, 1]: time_i = tm; apply_time(); roc.call([1320.0, 5900.0][tm], 7.7, 20.0, tm == 1); for i in 240: life.view = -cam.global_transform.basis.z; t += 0.033; city.update_signals(t); life.tick(0.033, t, bike.position, 20.0)
 		time_i = 0; apply_time(); roc.call(1320.0, 7.7, 20.0); await shot.call("53_trafic"); roc.call(5900.0, 4.0, 20.0, true); await shot.call("54_trafic2")
@@ -735,6 +799,54 @@ func _tours() -> void:
 	print("TOURS arrives ", ok, "/", total, " cercles ", bad); get_tree().quit()
 
 func pe_txt() -> String: return "-" if life.pe.is_empty() else "%d type %d s=%d/%d inv=%s" % [life.pe[0], K.etype(life.pe[0]), life.pe[2], K.elen[life.pe[0]], life.pe[1]]
+## mesure du trafic : vehicules qui se touchent (boites orientees), voitures garees frolees, bouchons, vitesses
+func _box(p: Vector3, f: Vector3, hl: float, hw: float) -> Array: return [Vector2(p.x, p.z), Vector2(f.x, f.z).normalized(), hl, hw]
+func _hit(a: Array, b: Array) -> bool:
+	var d: Vector2 = b[0] - a[0]
+	for q in [a, b]:
+		for k in 2:
+			var ax: Vector2 = q[1] if k == 0 else Vector2(-q[1].y, q[1].x); var r := 0.0
+			for w in [a, b]: r += absf(ax.dot(w[1])) * w[2] + absf(ax.dot(Vector2(-w[1].y, w[1].x))) * w[3]
+			if absf(d.dot(ax)) > r: return false
+	return true
+func _sur(e: int, rev: bool, x: float) -> Vector3:
+	var P := K.edge_pts(e, rev); var s := 0.0
+	for i in P.size() - 1:
+		var L := P[i].distance_to(P[i + 1])
+		if s + L >= x or i == P.size() - 2:
+			var z := P[i].lerp(P[i + 1], clampf((x - s) / maxf(L, 0.01), 0.0, 1.0)); var u := (P[i + 1] - P[i]).normalized(); var ln := K.lane(e, rev, 0); life.pfw = Vector3(u.x, 0, u.y); return Vector3(z.x - u.y * ln, K.height(z.x, z.y), z.y + u.x * ln)
+		s += L
+	return Vector3.ZERO
+func _trafic() -> void:
+	set_process(false); await get_tree().process_frame; hud.mode = "play"; target = null; var d := 1.0 / 60.0; var rc := K.rocade(1500.0, 7.7); var tm := 0.0
+	for q in [["barrage", garde.posts[0].pos - garde.posts[0].dir * 60.0 + garde.posts[0].r * 12.0, 0.0, 0.0], ["barrage 3", garde.posts[2].pos - garde.posts[2].dir * 40.0 + garde.posts[2].r * 12.0, 0.0, 0.0], ["ville", dep, dep_yaw, 0.0], ["rocade", Vector3(rc[0].x, 0, rc[0].y), atan2(-rc[1].x, -rc[1].y), 0.0], ["horloge", places_at("حديقة الساعة"), 0.0, 0.0], ["avenue roulant", dep, dep_yaw, 13.0], ["rocade roulant", Vector3(rc[0].x, 0, rc[0].y), atan2(-rc[1].x, -rc[1].y), 20.0]]:
+		place_bike(q[1], q[2]); life.view = Vector3.ZERO; life.populate(bike.position); for i in life.cars.size(): life.cars[i].id = i
+		var S := {}; var hp := 0; var hg := 0; var n := 0; var vs := 0.0; var vn := 0; var stuck := {}; var worst := {}; var pos: Vector3 = bike.position; var types := {}
+		for f in int(75.0 / d):
+			tm += d
+			if q[3] > 0.0:      # suit la rue a vitesse constante
+				if life.pe.is_empty(): life._player_edge(pos)
+				var w: Array = life._along(q[3] * d); if not w.is_empty(): pos = _sur(w[0], w[1], w[2]); life.pe = [w[0], w[1], w[2]]
+			life.view = life.pfw; life.tick(d, tm, pos, q[3])
+			if f % 6 != 0: continue
+			n += 1; var B := []
+			for c in life.cars:
+				if c.e < 0: continue
+				vs += c.v; vn += 1; B.append([c, _box(c.pos, c.dir, c.hl - 0.08, c.hw - 0.05)]); stuck[c.id] = stuck.get(c.id, 0) + 1 if c.v < 0.2 else 0
+				if stuck[c.id] == 250: S[c.id] = [c.kind, K.etype(c.e), snappedf(c.s, 1), snappedf(c.stop, 1), snappedf(c.gap, 0.1), c.lit, c.hn == c.node, snappedf(c.jw, 1), snappedf(c.wait, 1), c.node, "->", c.ne, c.nl, "gene", "-" if c.why == null else str([c.why.kind, c.why.e, c.why.ln, snappedf(c.why.s, 1), snappedf(c.why.stop, 1), snappedf(c.why.v, 0.1), c.why.hn, c.why.ne, snappedf(c.why.jw, 1), snappedf(c.why.gap, 0.1)])]
+			for i in B.size():
+				for j in range(i + 1, B.size()):
+					if B[i][0].pos.distance_squared_to(B[j][0].pos) < 200.0 and _hit(B[i][1], B[j][1]):
+						hp += 1; var x = B[i][0]; var y = B[j][0]; var al: float = x.dir.dot(y.dir); var k := ("meme sens" if al > 0.8 else "face" if al < -0.8 else "croisement") + (" meme rue" if x.e == y.e else "") + (" bus" if x.big or y.big else ""); types[k] = types.get(k, 0) + 1
+						if not worst.has(k): worst[k] = [x.kind, y.kind, x.e, y.e, x.ln, y.ln, snappedf(x.s, 0.1), snappedf(y.s, 0.1), snappedf(x.stop, 0.1), snappedf(y.stop, 0.1), snappedf(x.lat + x.yo, 0.1), snappedf(y.lat + y.yo, 0.1), snappedf(x.v, 0.1), snappedf(y.v, 0.1), x.hn, y.hn, snappedf(K.wide(x.e), 0.1), "age", life._fr - x.t0, life._fr - y.t0, "chg", life._fr - x.t1, life._fr - y.t1, "entree", life._fr - x.t2, life._fr - y.t2, "gap", snappedf(x.gap, 0.1), snappedf(y.gap, 0.1), x.gho, y.gho, x.stun, y.stun]
+			for t in city.near_tiles(pos, 200.0):
+				for g in life._tile_parks(t):
+					var gb := _box(g[0].origin, -g[0].basis.z, 2.1, 0.84)
+					for b in B: if b[0].pos.distance_squared_to(g[0].origin) < 90.0 and _hit(b[1], gb): hg += 1; break
+		print("STAT ", q[0], " : ", life.cars.filter(func(c): return c.e >= 0).size(), " vehicules, vitesse moyenne ", snappedf(vs / maxf(1, vn) * 3.6, 0.1), " km/h, paires qui se touchent a un instant ", snappedf(hp / float(n), 0.01), " ", types, " voitures garees touchees ", snappedf(hg / float(n), 0.01), " bloques > 25 s : ", S.size())
+		for k in worst: print("STAT    ", k, " ", worst[k])
+		for k in S.keys().slice(0, 5): print("STAT    bloque ", S[k])
+	get_tree().quit()
 ## mesures : performances de la moto, densite du trafic, passages d'urgence
 func _stat() -> void:
 	set_process(false); await get_tree().process_frame; hud.mode = "play"; target = null; var d := 1.0 / 60.0

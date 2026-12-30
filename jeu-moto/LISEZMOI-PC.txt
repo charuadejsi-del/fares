@@ -13,6 +13,12 @@ R : remettre la moto sur la route si elle est coincee
 L : limite d'images par seconde (60, 90, 120, sans limite)     F : compteur d'images     F11 : plein ecran
 Manette : gachettes pour gaz et frein, stick gauche pour tourner, stick droit pour la camera, A pour la roue arriere.
 
+MOTO ET CHAUSSURES : au menu, choisir TMAX 560 ou BMW S1000RR, chaussures TN ou Blazer.
+
+VITESSE ET POLICE : 80 km/h sur la rocade, 60 sur les avenues, 40 dans les quartiers (panneau a cote du compteur).
+Radar : amende de 200, 400 ou 800 DA selon l'exces, et la police part a ta poursuite. Rattrape a l'arret : amende double.
+Barrage : ralentir, s'arreter si l'agent le demande, repartir quand il fait signe. Forcer le passage lance la poursuite.
+
 CARTE GRAPHIQUE : le jeu est limite a 60 images par seconde au depart. En pause, dans le menu et sur la carte,
 la ville n'est plus dessinee. Sans limite, la carte graphique travaille a 100 % : c'est normal, mais inutile.
 

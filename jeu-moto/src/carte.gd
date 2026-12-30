@@ -27,6 +27,7 @@ var grid := {}
 var by_pair := {}
 var nav := AStar2D.new()
 var feux := {}
+var voies: PackedFloat32Array            # rue -> ecarts des voies a l'axe (aller 1, 2, retour 1, 2), largeur libre, nombre de voies (carte/voies.bin)
 
 static func unpack(path: String) -> PackedByteArray:
 	var f := FileAccess.open(path, FileAccess.READ); f.get_32(); var n := f.get_32(); return f.get_buffer(f.get_length() - 8).decompress(n, FileAccess.COMPRESSION_ZSTD)
@@ -50,9 +51,18 @@ func _init() -> void:
 		var pk := mini(a, c) * 100000 + maxi(a, c); if not by_pair.has(pk) or elen[by_pair[pk]] > L: by_pair[pk] = e
 		if ea[e * 4 + 3] in [1.0, 2.0, 6.0]: nav.set_point_weight_scale(a, 1.0); nav.set_point_weight_scale(c, 1.0)
 	for n in J.feux: feux[int(n)] = true
+	voies = FileAccess.get_file_as_bytes("res://carte/voies.bin").to_float32_array()
 
 func etype(e: int) -> int: return int(ea[e * 4 + 3])
 func half(e: int) -> float: return ea[e * 4 + 1]
+## voies par sens, ecart d'une voie a l'axe (a droite du sens de marche), largeur libre entre voitures garees
+func nlanes(e: int) -> int: return 3 if etype(e) == 1 else maxi(1, int(voies[e * 8 + 5]))
+func lane(e: int, rev: bool, ln: int) -> float:
+	if etype(e) == 1: return [3.65, 7.75, 11.85][ln % 3]
+	if voies[e * 8 + 5] < 0.5: return clampf(half(e) * 0.5, 1.3, 2.2)
+	return voies[e * 8 + (2 if rev else 0) + (ln % 2 if nlanes(e) > 1 else 0)]
+func drapeau(e: int, rev: bool) -> int: return int(voies[e * 8 + (7 if rev else 6)])      # 1 : sans issue ; 2 : praticable par un bus
+func wide(e: int) -> float: return voies[e * 8 + 4]
 
 func height(x: float, z: float, g: PackedFloat32Array = hp) -> float:
 	if x > 2950.0 and x < 3180.0 and z > 2030.0 and z < 2660.0: for p in J.ponts: if x > p[0] - 6.0 and x < p[2] + 6.0 and z < p[1] and z > p[5]: return 0.03

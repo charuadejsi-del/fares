@@ -18,8 +18,9 @@ var desk: bool = Gfx.PC or OS.has_feature("windows") or (OS.has_feature("web") a
 var hint := 14.0
 const KEYS := "الأسهم: القيادة    الفأرة: الكاميرا    العجلة: تقريب    V: عرض الدراجة    R: إعادة للطريق    C: زاوية    مسافة: ويلي    M: الخريطة    H: المنبه    Esc: استراحة"
 var fond: Texture2D = null      # image figee derriere la pause
-const CREDITS := ["المصادر", "سكوتر BMW C 600: AXL Visual & Design (CC BY 4.0)", "Golf IV: Fratzica (CC BY 4.0)   —   حافلة تويوتا: Belmihoub (Sketchfab)", "BRI وسيارات الشرطة والدرك: ملفات قدمها صاحب اللعبة، المؤلف للتأكيد", "الشخصيات: Microsoft Rocketbox (MIT)   —   الأشجار: ez-tree, Daniel Greenheck (MIT)", "الخريطة: © المساهمون في OpenStreetMap (ODbL)   —   خريطة Alger Libre   —   Real-ESRGAN", "المحرك: Godot Engine (MIT)   —   القائمة الكاملة في ملف CREDITS.txt"]
+const CREDITS := ["المصادر", "TMAX وBMW والسيارات الجديدة والأحذية: ملفات قدمها صاحب اللعبة", "Golf IV: Fratzica (CC BY 4.0)   —   حافلة تويوتا: Belmihoub (Sketchfab)", "BRI وسيارات الشرطة والدرك: ملفات قدمها صاحب اللعبة، المؤلف للتأكيد", "الشخصيات: Microsoft Rocketbox (MIT)   —   الأشجار: ez-tree, Daniel Greenheck (MIT)", "الخريطة: © المساهمون في OpenStreetMap (ODbL)   —   خريطة Alger Libre   —   Real-ESRGAN", "المحرك: Godot Engine (MIT)   —   القائمة الكاملة في ملف CREDITS.txt"]
 var cred := false
+var flash := 0.0            # eclair du radar
 const GOLD := Color(1.0, 0.74, 0.26)
 const INK := Color(0.035, 0.045, 0.07)
 
@@ -29,10 +30,12 @@ func _ready() -> void:
 func layout() -> void:
 	var s := size; btn = {}
 	if mode == "menu":
-		btn.start = [Vector2(s.x - 250, s.y * 0.56), Vector2(360, 86)]
-		btn.time = [Vector2(s.x - 345, s.y * 0.56 + 104), Vector2(170, 64)]
-		btn.rain = [Vector2(s.x - 155, s.y * 0.56 + 104), Vector2(170, 64)]
-		btn.qual = [Vector2(s.x - 345, s.y * 0.56 + 182), Vector2(170, 64)]; btn.cap = [Vector2(s.x - 190, s.y * 0.56 + 182), Vector2(124, 64)]; btn.fps = [Vector2(s.x - 97, s.y * 0.56 + 182), Vector2(50, 64)]; btn.cred = [Vector2(92, s.y - 44), Vector2(132, 48)]
+		var y := s.y * 0.525
+		btn.start = [Vector2(s.x - 250, y), Vector2(360, 82)]
+		btn.moto = [Vector2(s.x - 312, y + 94), Vector2(236, 62)]; btn.shoe = [Vector2(s.x - 126, y + 94), Vector2(112, 62)]
+		btn.time = [Vector2(s.x - 345, y + 168), Vector2(170, 62)]
+		btn.rain = [Vector2(s.x - 155, y + 168), Vector2(170, 62)]
+		btn.qual = [Vector2(s.x - 345, y + 242), Vector2(170, 62)]; btn.cap = [Vector2(s.x - 190, y + 242), Vector2(124, 62)]; btn.fps = [Vector2(s.x - 97, y + 242), Vector2(50, 62)]; btn.cred = [Vector2(92, s.y - 94), Vector2(132, 48)]
 	elif mode == "pause":
 		btn.resume = [s / 2 + Vector2(0, -70), Vector2(340, 78)]; btn.time = [s / 2 + Vector2(-88, 22), Vector2(164, 66)]; btn.rain = [s / 2 + Vector2(88, 22), Vector2(164, 66)]; btn.qual = [s / 2 + Vector2(-88, 98), Vector2(164, 66)]; btn.cap = [s / 2 + Vector2(62, 98), Vector2(124, 66)]; btn.fps = [s / 2 + Vector2(150, 98), Vector2(44, 66)]; btn.menu = [s / 2 + Vector2(0, 174), Vector2(340, 66)]
 	else:
@@ -75,7 +78,7 @@ func pop(t: String) -> void:
 	if pops.size() > 3: pops.pop_front()
 
 func _process(dt: float) -> void:
-	msg_t -= dt; size = get_viewport_rect().size; layout()
+	flash = maxf(0.0, flash - dt * 2.6); msg_t -= dt; size = get_viewport_rect().size; layout()
 	if mode == "play": hint = maxf(0.0, hint - dt)
 	for q in pops: q[1] += dt
 	while not pops.is_empty() and pops[0][1] > 1.6: pops.pop_front()
@@ -117,13 +120,13 @@ func _menu() -> void:
 	var x := size.x - 70
 	text(Vector2(x, size.y * 0.17), "DZAIR", 118, Color.WHITE, 2); text(Vector2(x, size.y * 0.17 + 100), "MOTO", 118, GOLD, 2)
 	text(Vector2(x, size.y * 0.17 + 178), "وصّل الطلبيات في شوارع البهجة قبل نفاد الوقت", 25, Color(1, 1, 1, 0.92), 2)
-	_button("start", "انطلق", true); _button("time", game.time_name()); _button("rain", "مطر: " + ("نعم" if game.rain else "لا"))
+	_button("start", "انطلق", true); _button("moto", game.bike.D.nom); _button("shoe", {tn = "TN", nike = "Blazer"}[game.bike.chaussure]); _button("time", game.time_name()); _button("rain", "مطر: " + ("نعم" if game.rain else "لا"))
 	_qual(); _button("cred", "المصادر")
 	if cred:
-		var r := Rect2(24, size.y - 374, 820, 316); panel(r, Color(INK, 0.92))
+		var r := Rect2(24, size.y - 442, 820, 316); panel(r, Color(INK, 0.92))
 		for i in CREDITS.size(): text(Vector2(r.end.x - 26, r.position.y + 40 + i * 44), CREDITS[i], 30 if i == 0 else 21, GOLD if i == 0 else Color.WHITE, 2, false)
 	if desk: text(Vector2(x, size.y - 34), KEYS, 18, Color(1, 1, 1, 0.75), 2)
-	if game.best > 0: text(Vector2(x, size.y * 0.56 + 238), "أفضل رصيد: %d دج" % game.best, 24, GOLD, 2)
+	if game.best > 0: text(Vector2(x - 370, size.y * 0.525), "أفضل رصيد: %d دج" % game.best, 24, GOLD, 2)
 
 func _ring(p: Vector2, r: float, dn: bool, c := Color.WHITE) -> void:
 	draw_circle(p, r, Color(INK, 0.62 if dn else 0.36)); draw_arc(p, r, 0, TAU, 48, Color(c, 0.95 if dn else 0.55), 3.0, true)
@@ -160,9 +163,11 @@ func _play() -> void:
 	panel(Rect2(size.x - 344, 30, 166, 48), Color(INK, 0.72)); text(Vector2(size.x - 196, 54), "%d دج" % game.money, 30, GOLD, 2, false)
 	for i in pops.size():
 		var q = pops[i]; text(Vector2(size.x / 2, size.y - 190 - i * 36 - q[1] * 22.0), q[0], 30, Color(GOLD, clampf(1.7 - q[1], 0.0, 1.0)))
+	_garde(mc, mr, sc, R, o)
 	# compteur
-	var sp := b.shown * 3.6; var c := Vector2(size.x - 128.0, size.y - 104.0) if desk else Vector2(size.x * 0.5 - 168.0, size.y - 64); text(c + Vector2(0, -18), str(int(sp)), 66, Color.WHITE); text(c + Vector2(0, 28), "كم/س", 20, Color(1, 1, 1, 0.75))
-	draw_arc(c + Vector2(0, -8), 74, PI * 0.8, PI * 2.2, 40, Color(INK, 0.55), 9, true); draw_arc(c + Vector2(0, -8), 74, PI * 0.8, PI * 0.8 + PI * 1.4 * clampf(sp / 140.0, 0, 1), 40, GOLD if sp < 100 else Color(1, 0.35, 0.2), 9, true)
+	var over: bool = b.shown * 3.6 > game.garde.lim_now + 4.0; var sp := b.shown * 3.6; var c := Vector2(size.x - 128.0, size.y - 104.0) if desk else Vector2(size.x * 0.5 - 168.0, size.y - 64); text(c + Vector2(0, -18), str(int(sp)), 66, Color(1, 0.42, 0.30) if over else Color.WHITE); text(c + Vector2(0, 28), "كم/س", 20, Color(1, 1, 1, 0.75))
+	draw_arc(c + Vector2(0, -8), 74, PI * 0.8, PI * 2.2, 40, Color(INK, 0.55), 9, true); draw_arc(c + Vector2(0, -8), 74, PI * 0.8, PI * 0.8 + PI * 1.4 * clampf(sp / 140.0, 0, 1), 40, Color(1, 0.35, 0.2) if over else GOLD, 9, true)
+	var lc := c + Vector2(-104, 30); draw_circle(lc, 27, Color(0.80, 0.03, 0.03)); draw_circle(lc, 20.5, Color(0.95, 0.95, 0.93)); text(lc + Vector2(0, 1), str(game.garde.lim_now), 24, Color(0.03, 0.03, 0.03), 1, false)
 	# commandes
 	for id in ([] if desk else ["left", "right"]):
 		var q = btn[id]; _ring(q[0], q[1], held(id)); var s := -1.0 if id == "left" else 1.0
@@ -171,9 +176,19 @@ func _play() -> void:
 	elif hint > 0.0: var ha := clampf(hint, 0.0, 1.0); var kw := font.get_string_size(KEYS, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 44.0; panel(Rect2(size.x / 2 - kw / 2, size.y - 50, kw, 34), Color(INK, 0.62 * ha)); text(Vector2(size.x / 2, size.y - 33), KEYS, 16, Color(1, 1, 1, 0.92 * ha), 1, false)
 	var cm = btn.cam; _ring(cm[0], cm[1], held("cam")); draw_rect(Rect2(cm[0] - Vector2(14, 9), Vector2(28, 19)), Color.WHITE, false, 3); draw_circle(cm[0], 5, Color.WHITE)
 	var ps = btn.pause; _ring(ps[0], ps[1], held("pause")); draw_rect(Rect2(ps[0] + Vector2(-10, -11), Vector2(6, 22)), Color.WHITE); draw_rect(Rect2(ps[0] + Vector2(4, -11), Vector2(6, 22)), Color.WHITE)
+	if flash > 0.0: draw_rect(Rect2(Vector2.ZERO, size), Color(1, 1, 1, flash * flash * 0.85))
 	if msg_t > 0.0:
 		var al := clampf(msg_t * 2.0, 0, 1); text(Vector2(size.x / 2, size.y * 0.26), msg, 42, Color(msg_c, al))
 
+## radars et barrages sur la mini-carte, bandeau de poursuite
+func _garde(mc: Vector2, mr: float, sc: float, R: Transform2D, o: Vector2) -> void:
+	var G: Garde = game.garde
+	for r in G.radars:
+		var q: Vector2 = R * ((Vector2(r.pos.x, r.pos.z) - o) * sc); if q.length() < mr - 8: draw_circle(mc + q, 7.5, INK); draw_circle(mc + q, 6.0, Color(0.95, 0.95, 0.93)); draw_arc(mc + q, 5.2, 0, TAU, 18, Color(0.85, 0.05, 0.05), 2.4, true)
+	if G.chase.is_empty(): return
+	var a := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.012); var L := Color(0.10, 0.25, 1.0, 0.42 * a); var D := Color(1.0, 0.08, 0.06, 0.42 * (1.0 - a)); var z := Color(0, 0, 0, 0); var w := 110.0
+	draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(w, 0), Vector2(w, size.y), Vector2(0, size.y)]), PackedColorArray([L, z, z, L])); draw_polygon(PackedVector2Array([Vector2(size.x, 0), Vector2(size.x - w, 0), Vector2(size.x - w, size.y), size]), PackedColorArray([D, z, z, D]))
+	if G.arret <= 0.0: panel(Rect2(size.x / 2 - 190, 100, 380, 40), Color(0.10, 0.16, 0.45, 0.85) if a > 0.5 else Color(0.45, 0.06, 0.06, 0.85)); text(Vector2(size.x / 2, 120), "الشرطة تطاردك: اهرب أو توقف", 22, Color.WHITE, 1, false)
 ## ---- grande carte : le plan complet, un appui sur un quartier y conduit
 var zm := 0.4
 func _uvp(w: Vector2) -> Vector2: return Vector2((w.x - Carte.X0) / (Carte.X1 - Carte.X0), (w.y - Carte.Z0) / (Carte.Z1 - Carte.Z0))

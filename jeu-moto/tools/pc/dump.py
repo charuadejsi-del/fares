@@ -2,7 +2,7 @@
 import bpy,sys,os,json
 import numpy as np
 sys.argv=[a for a in sys.argv]; k=sys.argv[1]
-src=open('/home/claude/work/veh_sheet.py').read().split("k=sys.argv[1]")[0]; exec(src)
+src=open('/home/claude/work/veh_sheet2.py').read().split("k=sys.argv[1]")[0]; exec(src)
 load(P[k]); S=bpy.context.scene; dg=bpy.context.evaluated_depsgraph_get()
 V=[];N=[];U=[];M=[];O=[]; mats=[]; objs=[]
 def mid(m):
@@ -39,7 +39,11 @@ def save(im):
     if im.name in saved: return saved[im.name]
     f=f'{out}/t{len(saved)}.png'
     try: im.filepath_raw=im.filepath_raw; im.file_format='PNG'; c=im.copy(); c.filepath_raw=f; c.file_format='PNG'; c.save()
-    except Exception as ex: print('image',im.name,ex); f=None
+    except Exception as ex:
+        try:
+            from PIL import Image as PI
+            w,h=im.size; a=np.empty(w*h*im.channels,np.float32); im.pixels.foreach_get(a); a=a.reshape(h,w,im.channels)[::-1]; PI.fromarray((np.clip(a[...,:4] if im.channels>=3 else np.repeat(a[...,:1],3,2),0,1)*255+.5).astype('u1')).save(f)
+        except Exception as e2: print('image',im.name,ex,e2); f=None
     saved[im.name]=f; return f
 for n in mats:
     m=bpy.data.materials.get(n); d=dict(c=[.5,.5,.5,1],r=.5,m=0,a=1,t=0,e=[0,0,0,1],es=0)

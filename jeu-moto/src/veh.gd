@@ -3,15 +3,34 @@ class_name Veh
 const DIR := "res://models/"
 const FILE := {gend = "patrol"}      # meme modele, autre livree
 ## gyrophares : demi-ecart, hauteur, position z
-const BEACON := {police = Vector3(0.46, 1.92, 0.05), patrol = Vector3(0.42, 2.07, -0.02), gend = Vector3(0.42, 2.07, -0.02), ambu = Vector3(0.52, 2.70, -0.35), bri = Vector3(0.40, 2.06, -0.35)}
+const BEACON := {police = Vector3(0.46, 1.92, 0.05), patrol = Vector3(0.42, 2.07, -0.02), gend = Vector3(0.42, 2.07, -0.02), ambu = Vector3(0.52, 2.70, -0.35), bri = Vector3(0.40, 2.06, -0.35), pcv1 = Vector3(0.0, 2.62, -0.65), pcv5 = Vector3(0.50, 2.13, -0.55)}
 ## avant : z des phares ; longueur ; portee des roues
 const INFO := {
-	logan = {L = 4.35, r = 0.33, hw = 0.86}, symbol = {L = 4.35, r = 0.31, hw = 0.86}, golf4 = {L = 4.15, r = 0.30, hw = 0.84}, rv = {L = 4.64, r = 0.33, hw = 0.90},
-	sav = {L = 4.47, r = 0.30, hw = 0.86}, skoda = {L = 4.36, r = 0.32, hw = 0.90}, police = {L = 4.76, r = 0.34, hw = 0.95}, ambu = {L = 5.95, r = 0.36, hw = 1.02},
-	bri = {L = 4.87, r = 0.41, hw = 1.0}, patrol = {L = 5.05, r = 0.41, hw = 0.98}, gend = {L = 5.05, r = 0.41, hw = 0.98},
-	vanhool = {L = 11.9, r = 0.47, hw = 1.27}, toyota = {L = 7.0, r = 0.38, hw = 1.05}}
+	logan = {L = 4.35, zf = -1.37, zr = 1.30, r = 0.33, hw = 0.86, seat = Vector3(-0.36, 0.59, -0.02), sc = 0.93}, symbol = {L = 4.35, zf = -1.36, zr = 1.31, r = 0.31, hw = 0.86, seat = Vector3(-0.36, 0.64, -0.06), sc = 0.84}, golf4 = {L = 4.15, zf = -1.21, zr = 1.30, r = 0.30, hw = 0.84, seat = Vector3(-0.36, 0.47, 0.02), sc = 0.90}, rv = {L = 4.64, zf = -1.44, zr = 1.24, r = 0.33, hw = 0.90, seat = Vector3(-0.36, 0.51, 0.03), sc = 0.97},
+	sav = {L = 4.47, zf = -1.41, zr = 1.32, r = 0.30, hw = 0.86, seat = Vector3(-0.36, 0.52, 0.05), sc = 0.96}, skoda = {L = 4.36, zf = -1.29, zr = 1.35, r = 0.32, hw = 0.90, seat = Vector3(-0.36, 0.51, 0.03), sc = 0.97}, police = {L = 4.76, zf = -1.62, zr = 1.59, r = 0.34, hw = 0.95, seat = Vector3(-0.36, 0.92, -0.33), sc = 0.93}, ambu = {L = 5.95, zf = -1.93, zr = 1.74, r = 0.36, hw = 1.02, seat = Vector3(-0.45, 1.21, -0.90), sc = 1.00},
+	bri = {L = 4.87, zf = -1.52, zr = 1.39, r = 0.41, hw = 1.0}, patrol = {L = 5.05, zf = -1.58, zr = 1.37, r = 0.41, hw = 0.98, seat = Vector3(-0.36, 0.85, -0.03), sc = 1.00}, gend = {L = 5.05, zf = -1.58, zr = 1.37, r = 0.41, hw = 0.98, seat = Vector3(-0.36, 0.85, -0.03), sc = 1.00},
+	vanhool = {L = 11.9, zf = -3.14, zr = 2.34, r = 0.47, hw = 1.27, seat = Vector3(-0.62, 1.47, -4.60), sc = 1.00}, toyota = {L = 7.0, zf = -2.29, zr = 1.61, r = 0.38, hw = 1.05, seat = Vector3(-0.55, 1.15, -2.25), sc = 1.00},
+	pic = {L = 3.67, zf = -1.15, zr = 1.30, r = 0.29, hw = 0.81, seat = Vector3(-0.34, 0.57, 0.13), sc = 0.90},
+	sport = {L = 4.66, zf = -1.39, zr = 1.37, r = 0.36, hw = 0.95, seat = Vector3(-0.36, 0.67, 0.00), sc = 0.98},
+	rs5 = {L = 4.78, zf = -1.49, zr = 1.36, r = 0.34, hw = 0.94, seat = Vector3(-0.36, 0.51, -0.03), sc = 0.89},
+	golf2 = {L = 3.985, zf = -1.19, zr = 1.28, r = 0.29, hw = 0.84, seat = Vector3(-0.34, 0.52, 0.02), sc = 0.90},
+	golfr = {L = 4.29, zf = -1.26, zr = 1.37, r = 0.33, hw = 0.88, seat = Vector3(-0.36, 0.51, 0.12), sc = 0.94},
+	jet84 = {L = 4.385, zf = -1.37, zr = 1.16, r = 0.28, hw = 0.85, seat = Vector3(-0.36, 0.55, -0.07), sc = 0.84},
+	jetgli = {L = 4.74, zf = -1.45, zr = 1.22, r = 0.33, hw = 0.88, seat = Vector3(-0.36, 0.51, 0.02), sc = 0.93},
+	passat = {L = 4.99, zf = -1.54, zr = 1.33, r = 0.36, hw = 0.92, seat = Vector3(-0.36, 0.55, -0.02), sc = 0.94},
+	tig = {L = 4.54, zf = -1.35, zr = 1.36, r = 0.35, hw = 0.89, seat = Vector3(-0.36, 0.65, 0.02), sc = 0.92},
+	may = {L = 5.47, zf = -1.87, zr = 1.54, r = 0.36, hw = 0.99, seat = Vector3(-0.36, 0.67, -0.22), sc = 0.84},
+	expert = {L = 4.96, zf = -1.57, zr = 1.71, r = 0.34, hw = 0.94, seat = Vector3(-0.42, 0.82, -0.38), sc = 1.00},
+	j5 = {L = 4.76, zf = -1.57, zr = 1.28, r = 0.32, hw = 0.98, seat = Vector3(-0.45, 1.02, -0.72), sc = 1.00},
+	dyna = {L = 6.0, zf = -1.79, zr = 1.78, r = 0.37, hw = 1.03, seat = Vector3(-0.48, 1.17, -1.87), sc = 1.00},
+	renc = {L = 9.5, zf = -3.35, zr = 1.66, r = 0.45, hw = 1.25, seat = Vector3(-0.62, 1.67, -3.62), sc = 1.00},
+	pcv1 = {L = 5.97, zf = -2.08, zr = 2.00, r = 0.40, hw = 1.01, seat = Vector3(-0.36, 0.97, -0.06), sc = 1.00},
+	pcv5 = {L = 4.87, zf = -1.52, zr = 1.39, r = 0.41, hw = 1.01, seat = Vector3(-0.36, 0.97, 0.05), sc = 1.00},
+	tipo = {L = 4.53, zf = -1.38, zr = 1.25, r = 0.32, hw = 0.88, seat = Vector3(-0.36, 0.62, -0.07), sc = 0.87},
+	p3008 = {L = 4.45, zf = -1.29, zr = 1.38, r = 0.37, hw = 0.92, seat = Vector3(-0.36, 0.73, 0.08), sc = 0.89},
+	p106 = {L = 3.68, zf = -1.12, zr = 1.26, r = 0.27, hw = 0.81, seat = Vector3(-0.32, 0.49, 0.05), sc = 0.84}}
 ## rugosite des textures secondaires (sans vernis)
-const ROUGH := {logan_t4 = 0.8, golf4_t0 = 0.5, golf4_t1 = 0.35, golf4_t2 = 0.15, golf4_t3 = 0.85, golf4_t5 = 0.5, golf4_t6 = 0.4, golf4_t8 = 0.7, police_t0 = 0.6, police_t4 = 0.8, police_t9 = 0.85, vanhool_t2 = 0.3, plate = 0.4}
+const ROUGH := {jet84_t4 = 0.45, pic_t30 = 0.5, passat_t6 = 0.75, renc_t20 = 0.35, logan_t4 = 0.8, golf4_t0 = 0.5, golf4_t1 = 0.35, golf4_t2 = 0.15, golf4_t3 = 0.85, golf4_t5 = 0.5, golf4_t6 = 0.4, golf4_t8 = 0.7, police_t0 = 0.6, police_t4 = 0.8, police_t9 = 0.85, vanhool_t2 = 0.3, plate = 0.4}
 static var _m := {}
 static func mat(nm: String, veh: String) -> Material:
 	var k := nm if nm in ["op", "pt", "gl", "plate"] else veh + "_" + nm
@@ -24,7 +43,8 @@ static func mat(nm: String, veh: String) -> Material:
 		if k == "vanhool_t2": m.set_shader_parameter("glow", 1.0)
 	_m[k] = m; return m
 static func mesh(veh: String, lod: int) -> ArrayMesh:
-	var sc: Node = (load(DIR + "%s_%d.glb" % [FILE.get(veh, veh), lod]) as PackedScene).instantiate(); var src: Mesh
+	var f := DIR + "%s_%d.glb" % [FILE.get(veh, veh), lod]; if lod == 0 and not ResourceLoader.exists(f): f = DIR + "%s_1.glb" % FILE.get(veh, veh)      # site : version moyenne
+	var sc: Node = (load(f) as PackedScene).instantiate(); var src: Mesh
 	for n in [sc] + sc.find_children("*", "MeshInstance3D", true, false): if n is MeshInstance3D: src = n.mesh; break
 	var o: ArrayMesh = src.duplicate()
 	for i in o.get_surface_count(): o.surface_set_material(i, mat(src.surface_get_material(i).resource_name, veh))
