@@ -13,7 +13,7 @@ var pops: Array = []        # [texte, age]
 var draws := 0              # nombre de dessins, verifie par le test automatique
 var btn := {}
 ## ordinateur (programme Windows ou navigateur de bureau) : pas de boutons tactiles a l'ecran
-var desk: bool = Gfx.PC or OS.has_feature("windows") or (OS.has_feature("web") and str(JavaScriptBridge.eval("matchMedia('(pointer: coarse)').matches")) != "true")
+var desk: bool = Gfx.PC or OS.has_feature("windows") or (OS.has_feature("web") and str(JavaScriptBridge.eval("matchMedia('(pointer: coarse)').matches ? 'doigt' : 'souris'")) != "doigt")
 var hint := 14.0
 const KEYS := "الأسهم: القيادة    مسافة: ويلي    C: الكاميرا    H: المنبه    Esc: استراحة    F11: ملء الشاشة"
 const CREDITS := ["المصادر", "سكوتر BMW C 600: AXL Visual & Design (CC BY 4.0)", "Golf IV: Fratzica (CC BY 4.0)   —   حافلة تويوتا: Belmihoub (Sketchfab)", "الشخصيات: Microsoft Rocketbox (MIT)   —   الأشجار: ez-tree, Daniel Greenheck (MIT)", "المحرك: Godot Engine (MIT)   —   القائمة الكاملة في ملف CREDITS.txt"]
@@ -49,7 +49,7 @@ func _hit(p: Vector2) -> String:
 
 func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
-		if desk and e.device != InputEvent.DEVICE_ID_EMULATION and e.device != 0 and not Gfx.PC: desk = false
+		if desk and e.device != InputEvent.DEVICE_ID_EMULATION and not Gfx.PC: desk = false      # vrai doigt sur l'ecran
 		var p: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * e.position
 		if e.pressed:
 			var id := _hit(p); touches[e.index] = id
