@@ -630,7 +630,7 @@ func _setup_peds() -> void:
 	for i in N_PEDS: peds.append(_new_ped(i))
 func _spawn_ped(p: Dictionary, pp: Vector3, r0: float, r1: float) -> bool:
 	p.lp = []; p.b = 0; p.pos = Vector3(0, -500, 0); var h := city.hillroad
-	if h.bb.grow(60.0).has_point(Vector2(pp.x, pp.z)) and rng.randf() < 0.35 and not p.idle:
+	if not h.vide and h.bb.grow(60.0).has_point(Vector2(pp.x, pp.z)) and rng.randf() < 0.35 and not p.idle:
 		var s := rng.randf_range(32.0, h.arc[h.exit_i] - 8.0); var A := h.at(s); var d := Vector2(A[0].x - pp.x, A[0].z - pp.z).length()
 		if d > r0 and d < r1: p.b = -1; p.s = s; p.sd = 1.0 if rng.randf() < 0.5 else -1.0; p.pos = A[0]; return true
 	var T: Array = city.near_tiles(pp, r1); if T.is_empty(): return false

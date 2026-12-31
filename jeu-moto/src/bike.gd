@@ -257,6 +257,9 @@ func _visual(dt: float) -> void:
 	pose_rider(dt)
 
 ## contact : cv = vitesse de l'obstacle, mr = part de l'echange de quantite de mouvement (1 : obstacle fixe)
+## au bout d'un pont, une rue part de cote : le garde-corps s'ouvre sur sa chaussee
+func _sortie(p: Vector2) -> bool:
+	var q := city.K.nearest(p); return not q.is_empty() and q[4] < city.K.half(q[0]) + 0.6
 func _push(n: Vector2, pen: float, soft := false, cv := Vector2.ZERO, mr := 1.0) -> float:
 	position.x += n.x * pen; position.z += n.y * pen
 	var d := vel_dir(); var V := Vector2(d.x, d.z) * v; var vn := -(V - cv).dot(n)
@@ -293,7 +296,7 @@ func _collide() -> void:
 		if fall > 0.0: return
 	if not city.K.tab.is_empty():      # sur un pont : on reste entre les garde-corps
 		var td := city.K.tablier(position.x, position.y + 0.5, position.z)
-		if not td.is_empty() and absf(td[1]) > td[2] - 0.75: _push(-td[3] * signf(td[1]), absf(td[1]) - (td[2] - 0.75)); if fall > 0.0: return
+		if not td.is_empty() and absf(td[1]) > td[2] - 0.75 and (td[4] > 16.0 or not _sortie(p)): _push(-td[3] * signf(td[1]), absf(td[1]) - (td[2] - 0.75)); if fall > 0.0: return
 	var lim := Rect2(Carte.X0 + 14.0, Carte.Z0 + 60.0, Carte.X1 - Carte.X0 - 64.0, Carte.Z1 - Carte.Z0 - 150.0) if Carte.VILLE == 0 else Rect2(Carte.X0 + 50.0, Carte.Z0 + 20.0, Carte.X1 - Carte.X0 - 100.0, Carte.Z1 - Carte.Z0 - 40.0)      # bord de la carte
 	if not lim.has_point(p): var q := p.clamp(lim.position, lim.end); position.x = q.x; position.z = q.y; v *= 0.9; edge = 1.0
 	var bf := fwd()

@@ -598,7 +598,7 @@ func _smoke() -> void:
 	var ecran: bool = hud.mode == "play" and hud.draws >= dr0 + 4
 	print("SMOKE ecran=", ecran, " mode=", hud.mode, " dessins=", hud.draws - dr0)
 	if not ecran: print("SMOKE ECHEC : ecran fige ou bouton sans effet"); get_tree().quit(1); return
-	seed(7); start_game(); auto = true
+	seed(int(OS.get_environment("DZ_SEED")) if OS.get_environment("DZ_SEED") != "" else 7); start_game(); auto = true
 	var steps := 0; var picks := 0; var ls := 0; var cr := [0]; bike.crashed.connect(func(): cr[0] += 1; print("SMOKE   chute a ", bike.position.snapped(Vector3.ONE), _touched(), bike.dbg))
 	var moved := 0.0; var lp := bike.position; var dt := 1.0 / 30.0
 	set_process(false)

@@ -95,7 +95,7 @@ func tablier(x: float, y: float, z: float) -> Array:
 		for i in Q.size() - 1:
 			var a := Vector2(Q[i].x, Q[i].z); var ab := Vector2(Q[i + 1].x, Q[i + 1].z) - a; var u := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0); var c := a + ab * u; if p.distance_to(c) > t[0]: continue
 			var h := lerpf(Q[i].y, Q[i + 1].y, u); if y < h - 2.2: continue
-			if best.is_empty() or absf(y - h) < absf(y - best[0]): var n := Vector2(-ab.y, ab.x).normalized(); best = [h, (p - c).dot(n), t[0], n]
+			if best.is_empty() or absf(y - h) < absf(y - best[0]): var n := Vector2(-ab.y, ab.x).normalized(); best = [h, (p - c).dot(n), t[0], n, minf(c.distance_to(Vector2(Q[0].x, Q[0].z)), c.distance_to(Vector2(Q[Q.size() - 1].x, Q[Q.size() - 1].z)))]      # dernier : distance au bout le plus proche
 	return best
 
 ## rue la plus proche : [rue, segment, t, point, distance, cote (+ a droite), direction]
