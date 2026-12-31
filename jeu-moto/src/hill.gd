@@ -284,4 +284,4 @@ func _decor() -> void:
 	var k := 0      # une adresse de livraison a mi-pente
 	while arc[k] < total * 0.5: k += 1
 	var sdv := 1.0 if off(k, 1.0) > off(k, -1.0) else -1.0; var vp := pts[k] + Vector3(right(k).x, 0, right(k).y) * sdv * (HW - 1.3)
-	city.places.append({name = "فيلا الصنوبر", pos = vp, main = false, quarter = "حديقة التجارب", fr = "", c = Vector2(vp.x, vp.z)})
+	if not Centre.en_cours(): city.places.append({name = "فيلا الصنوبر", pos = vp, main = false, quarter = "حديقة التجارب", fr = "", c = Vector2(vp.x, vp.z)})

@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.13-test (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.12-test, commit `919b394`.
+**Version en cours :** 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -28,6 +28,47 @@
 | Rues | Balcons, ferronneries, stores, enseignes, linge, jardinières, perrons, terrasses et soubassements en relief (PC, Alger) | `src/facades.gd`, `shaders/balcon.gdshader`, `shaders/ferron.gdshader`, `shaders/store.gdshader` |
 | Installateur | `DzairMoto-Setup.exe` (Inno Setup, sans droits administrateur, non signé) | `tools/setup/dzair-moto.iss` |
 | Constantine | En pause : cachée et absente des téléchargements, sources conservées | `src/carte.gd` (`PAUSE`), `export_presets.cfg` |
+
+## Campagne « ولد الحومة » — Alger-Centre (0.14)
+
+**Secteur jouable :** `src/centre.gd`, un seul polygone (`PERIM`, x −3865 à −2690, z −2600 à −1235, environ 1,1 × 1,35 km) lu par le GPS, le trafic, les missions, les radars, les ateliers et la carte. 847 tronçons ouverts, 66 rues fermées par un chantier ou des barrières visibles, annoncées avant le dernier carrefour. Constantine et le choix de ville : désactivés, sources conservées.
+**Repères confirmés sur la carte :** Grande Poste, place Émir Abdelkader, jardin de l'Horloge, Didouche Mourad, place Audin, L'Agha, Tafourah, front de mer.
+**À vérifier :** la carte est stylisée. Les tracés de Larbi Ben M'Hidi, Khemisti, Pasteur, Ali Boumendjel, El Khettabi et Krim Belkacem suivent la forme générale ; les 40 commerces et immeubles ajoutés sont fictifs ; station, supérette et cour fermée ont été déplacées sur le quai de Tafourah.
+
+### Contenu
+
+| Bloc | Prévu | Codé | Testé (robot) | Bloqué ou manquant |
+|---|---|---|---|---|
+| Missions principales | 40 | 8 (chapitre 1) | 8, deux séries de choix | voix |
+| Missions secondaires | 60 | 0 | 0 | |
+| Missions humoristiques | 30 | 0 | 0 | |
+| Défis à médailles | 30 | 7 épreuves codées, défis à venir | slalom, freinage | |
+| Événements spontanés | 50 | 0 | 0 | |
+| Personnages récurrents | 20 | 20 (routine, avis, souvenirs) | présence et appels | voix |
+| Applications du téléphone | 17 | 17 | 17, 125 actions | |
+
+### Règles
+
+- **Sauvegarde :** `user://hawma.json`, écriture d'un bloc et copie `hawma.bak.json`. La mission est notée faite dans la même écriture que l'argent : recharger ne paie pas deux fois. L'ancienne partie est copiée dans `dzair_avant_centre.cfg` et reste celle du mode libre (motos, dégâts, teintes).
+- **Fin :** la plus haute des trois notes (quartier, entreprise, conduite). À égalité, la dernière grande décision tranche, puis quartier, entreprise, conduite.
+- **Argent :** prix de jeu. TMAX d'occasion 180 000 DZD, CUXi 28 000, litre 48 (consommation multipliée par 9). Amendes fictives, quatre barèmes dans Paramètres.
+- **Sans argent :** le voisin apporte 1,5 litre gratuitement, la dépanneuse passe toujours, les livraisons restent ouvertes.
+
+### Ressources manquantes
+
+Voix en darija (sous-titres arabes et français seulement), geste du plein d'essence, second modèle de casque, `VMS_Jeu.glb` (non fourni). Quatorze modèles d'habitants servent vingt personnages : douze ont des vêtements recolorés (`tools/pc/agents/teintes.py`).
+
+### Essais de la campagne
+
+`godot --headless --path . --script res://tools/essais/<nom>.gd`
+
+| Essai | Résultat |
+|---|---|
+| `parcours` : nouvelle partie, CUXi, deux missions et pizza sous la pluie conduites par le pilote automatique, contrôle au barrage, chute à droite, réparation d'une pièce, panne sèche, sauvegarde et reprise | 12 contrôles réussis |
+| `campagne` (`CH=p`, `OPT=0` ou `1`) : chaque mission, trajet dans le secteur, sauvegarde et reprise à chaque étape, paiement unique | 8 sur 8 |
+| `telephone` : 17 applications, chaque bouton | 0 problème |
+| `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
+| Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
 
 ## Essais
 
@@ -63,4 +104,4 @@
 
 ## Prochaine action
 
-Corrections d'après l'essai de la 0.13 par l'auteur du jeu. Prêt pour la suite : supérette ouverte 24 h sur 24 (adresse de livraison, robe en vitrine), totem Naftal, téléphone M32, pluie plus dense, chaussée plus brillante.
+Chapitres 2 à 5, puis missions secondaires, humoristiques, défis et événements. Essai de la 0.14 par l'auteur du jeu.

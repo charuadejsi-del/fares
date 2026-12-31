@@ -50,6 +50,7 @@ var thr := 0.0; var brk := 0.0      # poignee et leviers : ils ont leur propre i
 var lean_v := 0.0; var wheel_v := 0.0; var acc := 0.0; var lat := 0.0      # vitesses d'inclinaison et de cabrage, accelerations ressenties
 var mu_vu := 1.3      # adherence du moment (panneau de mise au point)
 func adherence() -> float: return mu_vu
+var sec := false; var usure := 0.0; var surcharge := 0.0      # reservoir vide, usure de la moto (0 a 1), passager ou chargement (kg)
 var zf := 0.0; var zfv := 0.0; var zr := 0.0; var zrv := 0.0      # enfoncement des suspensions avant et arriere (m)
 var nf := 0.5; var nr := 0.5         # part du poids sur chaque roue
 var skid_f := 0.0; var skid_r := 0.0  # 0 : la roue accroche, 1 : elle glisse
@@ -88,7 +89,7 @@ const MOTOS := {
 		grip = Vector3(0.295, 0.848, -0.372), gax = Vector3(0.100, -0.045, 0.062), hip = Vector3(0, 0.905, 0.30), tilt = 0.50, tiltv = 0.18, foot = Vector3(0.250, 0.430, 0.270), fa = 0.40, sol = Vector3(-0.33, 0.11, 0.12), pole = Vector3(0.221, 0.206, 0.953), light = Vector3(0, 0.76, -0.86), tail = Vector3(0, 0.90, 0.90), box = Vector3(0, 1.150, 0.70), plate = [Vector3(0, 0.632, 0.972), -0.46], son = 1.12,
 		paints = [Color(0.80, 0.10, 0.09), Color(0.02, 0.16, 0.62), Color(0.05, 0.05, 0.055), Color(0.86, 0.86, 0.85)]},
 	r3 = {nom = "YAMAHA R3", vmax = 50.0, m = 247.0, h = 0.60, emp = 1.380, f = 1900.0, p = 27000.0, inc = 50.0, fz = -0.751, rz = 0.629, fr = 0.295, rr = 0.313, rake = Vector3(0, 0.9063, 0.4226), ra = Vector3(0, 0.0, -0.888),
-		grip = Vector3(0.280, 0.940, -0.360), gax = Vector3(0.110, -0.026, 0.055), hip = Vector3(0, 0.870, 0.31), tilt = 0.40, tiltv = 0.20, foot = Vector3(0.255, 0.440, 0.230), fa = 0.36, sol = Vector3(-0.33, 0.11, 0.12), pole = Vector3(0.238, 0.336, 0.911), light = Vector3(0, 0.80, -0.92), tail = Vector3(0, 0.90, 0.96), box = Vector3(0, 1.180, 0.72), plate = [Vector3(0, 0.560, 1.000), -0.38], son = 1.04,
+		grip = Vector3(0.280, 0.940, -0.360), gax = Vector3(0.110, -0.026, 0.055), hip = Vector3(0, 0.870, 0.31), tilt = 0.40, tiltv = 0.20, foot = Vector3(0.255, 0.440, 0.230), fa = 0.36, sol = Vector3(-0.33, 0.11, 0.12), pole = Vector3(0.238, 0.336, 0.911), light = Vector3(0, 0.80, -0.92), tail = Vector3(0, 0.90, 0.96), box = Vector3(0, 1.180, 0.72), plate = [Vector3(0, 0.600, 1.028), -0.38], son = 1.04,
 		paints = [Color(0.02, 0.20, 0.78), Color(0.74, 0.05, 0.05), Color(0.05, 0.05, 0.055), Color(0.86, 0.86, 0.85)]},
 	vmax = {nom = "YAMAHA VMAX 1700", vmax = 61.0, m = 388.0, h = 0.58, emp = 1.700, f = 3700.0, p = 122000.0, inc = 40.0, fz = -0.850, rz = 0.850, fr = 0.300, rr = 0.336, rake = Vector3(0, 0.9365, 0.3508), ra = Vector3(0, 0.0, -0.962),
 		grip = Vector3(0.324, 1.010, -0.434), gax = Vector3(0.119, 0.0, 0.013), hip = Vector3(0, 0.872, 0.27), tilt = 0.26, tiltv = 0.18, foot = Vector3(0.285, 0.410, 0.215), fa = 0.16, sol = Vector3(-0.38, 0.11, 0.06), pole = Vector3(0.427, 0.345, 0.836), light = Vector3(0, 0.84, -0.76), tail = Vector3(0, 0.74, 1.08), box = Vector3(0, 1.110, 0.78), plate = [Vector3(0, 0.580, 1.140), -0.06], son = 0.72,
@@ -208,7 +209,7 @@ func tick(dt: float) -> void:
 func _tick(dt: float) -> void:
 	hit_force = 0.0
 	if fall > 0.0: _tick_fall(dt); return
-	var sp := absf(v)
+	var sp := absf(v); var M: float = self.M + surcharge      # le passager compte dans les reprises et le freinage
 	# --- commandes : la main n'est pas un interrupteur ---
 	thr = move_toward(thr, in_gas, dt * (5.0 if in_gas > thr else 9.0)); brk = move_toward(brk, in_brake, dt * (5.5 if in_brake > brk else 10.0))
 	# --- charge sur chaque roue : le freinage charge l'avant, l'acceleration charge l'arriere ---
@@ -222,7 +223,7 @@ func _tick(dt: float) -> void:
 	# --- efforts en long : chaque pneu partage son adherence entre virage et freinage ---
 	var rest_f := sqrt(maxf(0.04, 1.0 - pow(minf(fy * nf / maxf(cap_f, 1.0), 0.98), 2.0))) * cap_f; var rest_r := sqrt(maxf(0.04, 1.0 - pow(minf(fy * nr / maxf(cap_r, 1.0), 0.98), 2.0))) * cap_r
 	var drive := 0.0; var fb := 0.0; var rb := 0.0
-	if thr > 0.0 and brk < 0.5 and not deg.mort: drive = minf(FMAX, PMAX / maxf(sp, 3.0)) * thr * deg.k_moteur
+	if thr > 0.0 and brk < 0.5 and not deg.mort and not sec: drive = minf(FMAX, PMAX / maxf(sp, 3.0)) * thr * deg.k_moteur * (1.0 - 0.18 * usure)
 	if v > 0.15:
 		fb = brk * 0.96 * M * G * 0.72 * deg.k_frein; rb = brk * 0.96 * M * G * 0.40      # freins couples : 72 % / 40 % du poids a fond, l'arriere peut se bloquer
 	elif in_brake > 0.0: drive = -520.0 * in_brake if v > -2.4 else 0.0      # marche arriere, au pas

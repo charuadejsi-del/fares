@@ -31,6 +31,8 @@ CARTE (touche M) : cliquer sur un quartier pour y aller, la ligne jaune montre l
 QUALITE (menu ou pause) : 4 niveaux. Si le jeu n'est pas fluide, choisir un niveau plus bas.
 Carte graphique conseillee : compatible Vulkan, 4 Go de memoire ou plus.
 
+NOUVEAU DANS LA 0.14 : campagne « ولد الحومة » a Alger-Centre (bouton du milieu au garage). Tab : telephone et ses 17 applications,
+E : parler, faire le plein, I : demander un indice, 1 2 3 : choisir une reponse. « تجوال حر » garde le mode libre.
 NOUVEAU DANS LA 0.13 : garage, 4 motos et 12 vehicules de plus, logos sur toutes les voitures, vraie pluie avec eclaboussures et orage,
 balcons, stores, enseignes et escaliers en relief, chute et retour a la moto refaits, camera plus stable.
 Constantine est en pause : elle reviendra dans une prochaine version.

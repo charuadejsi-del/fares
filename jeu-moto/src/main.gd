@@ -13,7 +13,7 @@ var snd := {}
 var K: Carte; var coins_node: Node3D; var coins: MultiMesh; var coin_pos: Array = []; var coin_id := PackedInt64Array(); var coin_off := {}; var coin_at := Vector3.INF
 var gps = null; var zone = null; var zone_t := 0.0; var dep := Vector3.ZERO; var dep_yaw := 0.0
 var auto := false; var stuck := 0.0; var headless := DisplayServer.get_name() == "headless"
-var atelier: Atelier; var meteo: Meteo
+var atelier: Atelier; var meteo: Meteo; var hawma: Hawma = null      # campagne « ولد الحومة »
 const SAVE := "user://dzair.cfg"
 
 var boot: Node = null      # ecran de chargement : la construction lui rend la main entre les etapes
@@ -41,6 +41,8 @@ func _ready() -> void:
 	var cf := ConfigFile.new(); if cf.load(SAVE) == OK: best = cf.get_value("s", "best", 0)
 	bike.deg.unpack(cf.get_value("s", "deg", {})); meteo.visiere = clampi(int(cf.get_value("s", "vis", 0)), 0, 2); var tz = cf.get_value("s", "teinte", {}); if tz is Dictionary: bike.teintes = tz
 	bike.repeindre(int(bike.teintes.get(bike.modele, 0))); var mo := str(cf.get_value("s", "moto", "tmax")); bike.chaussure = str(cf.get_value("s", "shoe", "tn")); if Bike.dispo(mo) and Rider.SHOES.has(bike.chaussure) and (mo != "tmax" or bike.chaussure != "tn"): bike.build(mo)
+	hawma = Hawma.new(); add_child(hawma); hawma.setup(self); var anc := Partie.migre(cf)      # ancienne partie : copie gardee, moto, degats et teintes repris par le mode libre
+	if not anc.is_empty(): _save()
 	city.index_extra(); quality = clampi(int(cf.get_value("s", "quality", 2)), 0, 3); soft = clampi(int(cf.get_value("s", "soft", 0)), 0, quality) if Gfx.PC else 0; show_fps = cf.get_value("s", "fps", OS.has_feature("web")); cap_i = clampi(int(cf.get_value("s", "cap2", 1 if Gfx.PC else 0)), 0, CAPS.size() - 1); apply_quality(true); place_bike(dep, dep_yaw); apply_time()
 	print("Dzair Moto pret en ", Time.get_ticks_msec(), " ms")
 	if OS.get_environment("DZ_AUDIT") != "":
@@ -175,7 +177,7 @@ func _markers() -> void:
 	g.node(beacon, false); beacon.visible = false
 
 func _sounds() -> void:
-	for n in ["engine", "moteur_charge", "wind", "sea", "rain", "city", "skid", "horn", "coin", "crash", "win", "fail", "pick", "choc", "sifflet", "flash", "neon", "porte", "demarre", "tonnerre", "eclab", "pneu_eau"]:
+	for n in ["engine", "moteur_charge", "wind", "sea", "rain", "city", "skid", "horn", "coin", "crash", "win", "fail", "pick", "choc", "sifflet", "flash", "neon", "porte", "demarre", "tonnerre", "eclab", "pneu_eau", "tel", "tel_perdu"]:
 		var p := AudioStreamPlayer.new(); var s: AudioStreamWAV = load("res://sounds/" + n + ".wav").duplicate()
 		if n in ["engine", "moteur_charge", "wind", "sea", "rain", "city", "skid", "pneu_eau"]: s.loop_mode = AudioStreamWAV.LOOP_FORWARD; s.loop_begin = 0; s.loop_end = int(s.get_length() * s.mix_rate) - 1
 		p.stream = s; add_child(p); snd[n] = p
@@ -204,6 +206,11 @@ func _on_button(id: String) -> void:
 			if hangar != null and hangar.visible: hangar.part(); return
 			start_game()
 			if web_q.contains("virage"): to_bend()
+		"histoire", "neuve":
+			if hangar != null and hangar.visible: hawma.apercu(id == "neuve"); hangar.suite = id; hangar.part(); return
+			campagne(id == "neuve")
+		"abandon": hud.mode = "play"; hawma.abandonne()
+		"tel": if hawma.actif and hawma.tel != null: hawma.tel.bascule()
 		"time": time_i = (time_i + 1) % 3; apply_time()
 		"rain": meteo.choisit(meteo.niveau + 1, hud.mode == "menu"); if hud.mode == "menu": apply_time()
 		"vis": meteo.visiere = (meteo.visiere + 1) % 3; _save()
@@ -211,7 +218,7 @@ func _on_button(id: String) -> void:
 		"resume": hud.mode = "play"
 		"qual": quality = (quality + 1) % QUAL.size(); soft = 0; apply_quality(true); _save()
 		"fps": show_fps = not show_fps; _save()
-		"menu": _save(); hud.mode = "menu"; warm = 0 if hangar == null else 24; target = null; gps = null; beacon.visible = false; route = PackedVector3Array(); route_node.mesh = null; place_bike(dep, dep_yaw)
+		"menu": _save(); hawma.ferme(); hud.mode = "menu"; warm = 0 if hangar == null else 24; target = null; gps = null; beacon.visible = false; route = PackedVector3Array(); route_node.mesh = null; place_bike(dep, dep_yaw)
 		"map": hud.mode = "map" if hud.mode == "play" else "play"
 		"cam": cam_mode = (cam_mode + 1) % 3 if hud.desk else (cam_mode + 1) % 4; orb = 0.0; orp = 0.0; zoom = 1.0
 		"show": cam_mode = 0 if cam_mode == 3 else 3; orb = 0.0; orp = 0.0; zoom = 1.0; show_a = 0.0
@@ -232,7 +239,13 @@ func _moto(d: int, k := "") -> void:
 	var m: String = k if k != "" else L[posmod(L.find(bike.modele) + d, L.size())]; if m == bike.modele: return
 	bike.build(m); _save()
 	if hangar != null and hangar.visible: hangar.entre(false); hangar.voile = 0.35
+## campagne : nouvelle partie devant la maison des parents, ou reprise au dernier endroit sur
+func campagne(neuve: bool) -> void:
+	if hangar != null and hangar.visible: hangar.quitte()
+	if hangar != null: _show_world(true); film = false
+	cam_mode = 0; orb = 0.0; orp = 0.0; zoom = 1.0; done = 0; from_i = -1; gps = null; target = null; hud.mode = "play"; hawma.ouvre(neuve or not Partie.existe()); coins_node.visible = false
 func start_game() -> void:
+	if hawma != null and hawma.actif: hawma.ferme()
 	if hangar != null and hangar.visible: hangar.quitte()
 	if hangar != null: _show_world(true); film = false
 	cam_mode = 0; orb = 0.0; orp = 0.0; zoom = 1.0
@@ -287,7 +300,9 @@ func path_len() -> float:
 var dev: Dev = null
 func _save(ville := -1) -> void:
 	if dev != null and dev.essai: return      # scene de mise au point : la partie enregistree reste intacte
-	best = maxi(best, money); var cf := ConfigFile.new(); cf.set_value("s", "best", best); cf.set_value("s", "soft", soft); cf.set_value("s", "quality", quality); cf.set_value("s", "fps", show_fps); cf.set_value("s", "cap2", cap_i); cf.set_value("s", "ville", ville if ville >= 0 else Carte.VILLE); cf.set_value("s", "moto", bike.modele); cf.set_value("s", "shoe", bike.chaussure); cf.set_value("s", "deg", bike.deg.pack()); cf.set_value("s", "teinte", bike.teintes); cf.set_value("s", "vis", meteo.visiere); cf.save(SAVE)
+	var hw: bool = hawma != null and hawma.actif; if hw: hawma.sauve()
+	if not hw: best = maxi(best, money)
+	var cf := ConfigFile.new(); cf.set_value("s", "centre", true); cf.set_value("s", "best", best); cf.set_value("s", "soft", soft); cf.set_value("s", "quality", quality); cf.set_value("s", "fps", show_fps); cf.set_value("s", "cap2", cap_i); cf.set_value("s", "ville", ville if ville >= 0 else Carte.VILLE); cf.set_value("s", "moto", hawma.garde_libre.moto if hw else bike.modele); cf.set_value("s", "shoe", hawma.garde_libre.shoe if hw else bike.chaussure); cf.set_value("s", "deg", hawma.garde_libre.deg if hw else bike.deg.pack()); cf.set_value("s", "teinte", hawma.garde_libre.teintes if hw else bike.teintes); cf.set_value("s", "vis", meteo.visiere); cf.save(SAVE)
 
 ## moteur mort : on previent, avec la solution
 var panne_t := 0.0
@@ -418,7 +433,7 @@ func _chauffe() -> void:
 func _show_world(on: bool) -> void:
 	for n in [city, life, bike, garde, atelier]: if n.visible != on: n.visible = on
 	if not on: rain_mesh.visible = false; if meteo.pl != null: meteo.pl.arrete()
-	coins_node.visible = on
+	coins_node.visible = on and not (hawma != null and hawma.actif)
 
 func _process(dt: float) -> void:
 	_quality(dt)
@@ -432,13 +447,14 @@ func _process(dt: float) -> void:
 		if not headless: _rest(warm > 24)
 		if warm > 24: return
 	elif not city.visible: _show_world(true)
-	if not headless and hud.mode != "menu": _rest(not hud.mode in ["play", "garage"])
+	if not headless and hud.mode != "menu": _rest(not hud.mode in ["play", "garage", "tel"])
 	_mouse()
-	if hud.mode == "pause" or hud.mode == "map": return
+	if hud.mode == "pause" or hud.mode == "map" or hud.mode == "tel": return
 	if hud.mode == "garage":      # a l'atelier : tout est fige, on tourne autour de la moto
 		bike.deg.tick(dt); _camera(dt); return
 	t += dt; city.update_signals(t); city.stream(bike.position); city.tick_trees(cam.position)
-	if hud.mode == "play" and garde.arret <= 0.0 and not garde.force: _controls()
+	if hawma.actif and hawma.fige and hud.mode == "play": bike.in_gas = 0.0; bike.in_steer = 0.0; bike.in_wheelie = false; bike.in_brake = 1.0 if absf(bike.v) > 0.3 else 0.0      # dialogue face a face, plein, depart de course
+	elif hud.mode == "play" and garde.arret <= 0.0 and not garde.force: _controls()
 	elif garde.arret > 0.0 or garde.force: bike.in_gas = 0.0; bike.in_steer = 0.0; bike.in_brake = 1.0 if absf(bike.v) > 0.3 else 0.0      # controle de police : moto a l'arret
 	else: bike.in_gas = 0.0; bike.in_brake = 0.0; bike.in_steer = 0.0
 	if auto: _autopilot(dt); if bike.deg.mort: bike.deg.secours()
@@ -451,7 +467,8 @@ func _process(dt: float) -> void:
 	life.view = -cam.global_transform.basis.z if cam.is_inside_tree() else Vector3.ZERO; life.pfw = bike.fwd(); life.tick(dt, t, bike.position, absf(bike.v))
 	if life.alerte != "": if hud.mode == "play": hud.say(life.alerte, Color(0.55, 0.78, 1.0), 3.0)
 	life.alerte = ""
-	if hud.mode == "play": _mission(dt); _coin(dt); _bonus(dt); garde.tick(dt); _zone(dt); atelier.tick(); _panne(dt)
+	if hud.mode == "play" and hawma.actif: hawma.tick(dt); garde.tick(dt); _zone(dt); atelier.tick(); _panne(dt)
+	elif hud.mode == "play": _mission(dt); _coin(dt); _bonus(dt); garde.tick(dt); _zone(dt); atelier.tick(); _panne(dt)
 	_camera(dt); _tel(dt); meteo.tick(dt)
 	if reflets != null: reflets.mouille = meteo.H > 0.08; reflets.tick(bike.position, bike.vel_dir() * bike.v, dt)
 	if not headless: _audio(dt)      # sans sortie son, les reglages de volume s'accumulent et bloquent le test
@@ -480,6 +497,7 @@ var sea_d := 200.0
 func _unhandled_key_input(e: InputEvent) -> void:
 	if not e.pressed or e.echo: return
 	if dev != null and dev.touche((e as InputEventKey).physical_keycode): return
+	if hawma.actif and hawma.touche((e as InputEventKey).physical_keycode): return
 	match (e as InputEventKey).physical_keycode:
 		KEY_ESCAPE, KEY_P:
 			if hud.mode == "play": pause_game()
@@ -496,12 +514,13 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			if hud.mode == "menu" and hangar != null and hangar.visible:
 				if hangar.etat != "choix": hangar.saute()
 				elif (e as InputEventKey).physical_keycode != KEY_SPACE: _moto(1 if (e as InputEventKey).physical_keycode == KEY_RIGHT else -1)
+		KEY_TAB when hawma.actif: _on_button("tel")
 		KEY_M, KEY_TAB: if hud.mode in ["play", "map"]: _on_button("map")
 		KEY_F: _on_button("fps")
 		KEY_ENTER, KEY_KP_ENTER:
 			if hud.mode == "menu":
 				if hangar != null and hangar.visible and hangar.etat != "choix": hangar.saute()
-				else: _on_button("start")
+				else: _on_button("histoire")
 			elif hud.mode == "pause": hud.mode = "play"
 		KEY_F11: if not OS.has_feature("web"): DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode() >= DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
 ## souris prise par le jeu pendant la conduite (regard libre), rendue dans les menus
@@ -749,8 +768,10 @@ func _smoke() -> void:
 		var okc: bool = done >= 3 and picks >= 3; print("SMOKE all ok" if okc else "SMOKE ECHEC"); get_tree().quit(0 if okc else 1); return
 	# montee au Maqam Echahid puis retour en ville
 	var res := []
-	target = null; var hb := h.pts[0]; place_bike(Vector3(hb.x, 0, hb.z), atan2(-h.tan[0].x, -h.tan[0].z)); from_i = -1
-	for nm in ["مقام الشهيد", "حديقة التجارب"]:
+	target = null; var hb := h.pts[0]; from_i = -1
+	if Centre.en_cours(): place_bike(dep, dep_yaw)
+	else: place_bike(Vector3(hb.x, 0, hb.z), atan2(-h.tan[0].x, -h.tan[0].z))
+	for nm in (["شقة التيليملي", "آغا"] if Centre.en_cours() else ["مقام الشهيد", "حديقة التجارب"]):      # montee vers les hauteurs, puis descente
 		var k := 0
 		for i in city.places.size(): if city.places[i].name == nm: k = i
 		stage = 1; from_i = k; set_target(k); time_left = 9999.0; var d0 := done; steps = 0; var top := 0.0; var c0: int = cr[0]

@@ -36,8 +36,10 @@ func entre() -> void:
 func sort() -> void: game.hud.mode = "play"; game._save()
 ## paye si possible ; sinon rien ne change
 func _paye(p: int) -> bool:
-	if game.money < p: game.hud.say("رصيدك لا يكفي", Color(1, 0.5, 0.4), 1.6); return false
-	game.money -= p; return true
+	var camp: bool = game.hawma != null and game.hawma.actif
+	if camp and game.hawma.P.depense(p, "الورشة", "Atelier"): return true      # poche, puis carte bancaire
+	if not camp and game.money >= p: game.money -= p; return true
+	game.hud.say("رصيدك لا يكفي", Color(1, 0.5, 0.4), 1.6); return false
 func action(id: String) -> void:
 	var D: Degats = game.bike.deg; var L := D.liste()
 	if id.begins_with("rep_"):

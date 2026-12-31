@@ -40,6 +40,7 @@ var axe: PackedFloat32Array              # rocade : x, z, dx, dz tous les 16 m
 var hp: PackedFloat32Array               # relief (conduite)
 var hv: PackedFloat32Array               # relief (image) : abaisse sous les dalles et la montee
 var grid := {}
+var ouvertes := false                    # vrai : nearest() ne rend que les rues ouvertes du secteur
 var by_pair := {}
 var nav := AStar2D.new()
 var feux := {}
@@ -82,7 +83,7 @@ func _init() -> void:
 		var pk := mini(a, c) * 100000 + maxi(a, c); if not by_pair.has(pk) or elen[by_pair[pk]] > L: by_pair[pk] = e
 		if ea[e * 4 + 3] in [1.0, 2.0, 6.0]: nav.set_point_weight_scale(a, 1.0); nav.set_point_weight_scale(c, 1.0)
 	for n in J.feux: feux[int(n)] = true
-	voies = FileAccess.get_file_as_bytes(DIR + "voies.bin").to_float32_array()
+	voies = FileAccess.get_file_as_bytes(DIR + "voies.bin").to_float32_array(); Centre.regle(self)
 	if VILLE == 1:
 		for e in en.size() / 2:
 			if cercle.has(e) or not (drapeau(e, false) & 4 or drapeau(e, true) & 4): continue
@@ -147,7 +148,7 @@ func nearest(p: Vector2, types := [], y := INF) -> Array:
 				for e in grid.get(x * 100000 + z, PackedInt32Array()):
 					if seen.has(e): continue
 					seen[e] = true
-					if not types.is_empty() and not etype(e) in types: continue
+					if not types.is_empty() and not etype(e) in types or ouvertes and Centre.libre[e] == 0: continue
 					for i in range(eo[e], eo[e + 1] - 1):
 						var a := pts[i]; var d := pts[i + 1] - a; var t := clampf((p - a).dot(d) / maxf(d.length_squared(), 0.0001), 0.0, 1.0); var q := a + d * t; var m := p.distance_squared_to(q)
 						if m < bd and (y == INF or ys.is_empty() or absf(lerpf(ys[i], ys[i + 1], t) - y) < 3.6): bd = m; best = [e, i - eo[e], t, q, 0.0, 0.0, d]

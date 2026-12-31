@@ -22,15 +22,17 @@ static func clips() -> void:
 	var f := FileAccess.open("res://models/agents/gestes.bin", FileAccess.READ); var n := f.get_32(); CL = bytes_to_var(f.get_buffer(f.get_length() - 4).decompress(n, FileAccess.COMPRESSION_ZSTD))
 const ATLAS := {body = [0.0, 0.0, 0.5, 1.0], head = [0.5, 0.0, 0.25, 0.5], helmet = [0.75, 0.5, 0.25, 0.5], pistol = [0.5, 0.5, 0.25, 0.5], equipment = [0.75, 0.0, 0.25, 0.5], opacity = [0.75, 0.0, 0.25, 0.5]}
 static var _mats := {}
+const UNIF := ["pol", "gen", "brg"]      # en uniforme ; les autres sont des habitants
 func batir(k: String, h: float) -> void:      # k : pol, gen (gendarme) ou brg
-	clips(); genre = k; humeur = h; t = h * 17.0; ph = h; var s: Node3D = (load("res://models/agents/%s.scn" % ("brg" if k == "brg" else "pol")) as PackedScene).instantiate(); add_child(s); s.rotation.y = PI; sk = s.get_node("Os")
+	clips(); genre = k; humeur = h; t = h * 17.0; ph = h; var s: Node3D = (load("res://models/agents/%s.scn" % ({brg = "brg", pol = "pol", gen = "pol"}.get(k, k))) as PackedScene).instantiate(); add_child(s); s.rotation.y = PI; sk = s.get_node("Os")
 	var mi: MeshInstance3D = sk.get_node("Corps"); mi.extra_cull_margin = 1.2
 	for i in mi.mesh.get_surface_count():
 		var nm: String = mi.mesh.surface_get_material(i).resource_name; var z := nm.get_slice("_", 1); var q := k + z
 		if not _mats.has(q):
 			var o := StandardMaterial3D.new(); var a: Array = ATLAS.get(z, ATLAS.body); o.albedo_texture = load("res://models/peds/%s_color.png" % k); o.normal_enabled = true; o.normal_texture = load("res://models/peds/%s_normal.png" % k); o.uv1_offset = Vector3(a[0], a[1], 0); o.uv1_scale = Vector3(a[2], a[3], 1); o.roughness = 0.72; o.metallic_specular = 0.35; o.rim_enabled = true; o.rim = 0.12; o.rim_tint = 0.4
-			if z == "opacity": o.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR; o.alpha_scissor_threshold = 0.99; o.albedo_color = Color(0, 0, 0, 0)
-			if z == "body" and k != "brg": o.emission_enabled = true; o.emission_texture = load("res://models/peds/pol_refl.png"); o.emission = Color(0.92, 0.95, 1.0); o.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY; o.emission_energy_multiplier = 0.55 * NUIT
+			if z == "opacity" and not k in UNIF: o.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR; o.alpha_scissor_threshold = 0.42; o.cull_mode = BaseMaterial3D.CULL_DISABLED
+			elif z == "opacity": o.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR; o.alpha_scissor_threshold = 0.99; o.albedo_color = Color(0, 0, 0, 0)
+			if z == "body" and k in ["pol", "gen"]: o.emission_enabled = true; o.emission_texture = load("res://models/peds/pol_refl.png"); o.emission = Color(0.92, 0.95, 1.0); o.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY; o.emission_energy_multiplier = 0.55 * NUIT
 			_mats[q] = o
 		mi.set_surface_override_material(i, _mats[q])
 	for i in sk.get_bone_count():
@@ -43,7 +45,7 @@ static func nuit(n: float) -> void:
 	NUIT = n
 	for q in _mats: if _mats[q].emission_enabled: _mats[q].emission_energy_multiplier = 0.55 * n
 func _lampes() -> void:      # la torche suit le regard ; le baton prolonge la main qui fait signe
-	var on: bool = NUIT > 0.3 and u < 0.0 and genre != "brg"; torche.visible = on and arme == null and regard != Vector3.INF
+	var on: bool = NUIT > 0.3 and u < 0.0 and genre in ["pol", "gen"]; torche.visible = on and arme == null and regard != Vector3.INF
 	if torche.visible: var o := Vector3(-0.20, 1.18, -0.24); var c := to_local(regard) + Vector3(0, -0.45, 0) - o; torche.transform = Transform3D(Basis.looking_at(c.normalized(), Vector3.UP), o); torche.light_energy = 6.0 * NUIT * clampf(c.length() / 3.0, 0.35, 1.0)
 	baton.visible = on and g0 in ["stop", "va", "lent", "montre"] and gk > 0.15
 	if baton.visible: var h := gp[bi("R Hand")]; var x := _s(h.basis.x).normalized(); baton.transform = Transform3D(Basis(Quaternion(Vector3.UP, x)), _s(h.origin) + x * 0.26)
@@ -133,6 +135,13 @@ func _geste(w: float) -> void:
 		"arme":
 			var gr: Vector3 = Garde.GRIP; var d: Vector3 = Garde.CANON.normalized(); var fo := gr + d * 0.29 + Vector3(0, 0.055, 0); var br := Vector3(0, 0.006 * sin(c * 1.3), 0)
 			_bras("R ", w, gr + br + Vector3(0.075, -0.01, 0.055), Vector3(-0.75, -0.12, -0.62), Vector3(-0.45, 0.25, 0.85), 0.9, Vector3(0.8, -0.5, 0.45)); _bras("L ", w, fo + br + Vector3(-0.075, -0.055, 0.05), Vector3(0.55, 0.30, -0.75), Vector3(0.35, 0.80, 0.45), 0.85, Vector3(0.8, -0.6, 0.2))
+		"signe":      # bras leve, il appelle de loin
+			_bras("R ", w, Vector3(0.40 + 0.13 * sin(gt * 7.0), 1.86, -0.12), Vector3(0.25 * sin(gt * 7.0), 1.0, -0.05), Vector3(0, 0.05, -1), 0.04, Vector3(1.0, 0.1, 0.1))
+		"tel": _bras("R ", w, Vector3(0.115, 1.56, -0.045), Vector3(-0.15, 0.75, -0.62), Vector3(-0.95, 0.1, 0.1), 0.55, Vector3(0.9, -0.8, -0.1)); _turn(bi("Head"), Quaternion(Vector3.BACK, 0.10 * w))
+		"parle":      # il explique avec les mains
+			var a := sin(gt * 3.1) * 0.5 + 0.5; var b := sin(gt * 2.3 + 1.7) * 0.5 + 0.5; _bras("R ", w, Vector3(0.28 + 0.06 * a, 1.08 + 0.13 * a, -0.34), Vector3(-0.25, 0.35 * a, -1), Vector3(-0.5, 0.75, 0), 0.22, Vector3(0.7, -0.9, 0.0)); _bras("L ", w * 0.8, Vector3(-0.27 - 0.05 * b, 1.05 + 0.10 * b, -0.32), Vector3(0.25, 0.3 * b, -1), Vector3(0.5, 0.75, 0), 0.22, Vector3(0.7, -0.9, 0.0))
+		"merci": _bras("R ", w, Vector3(-0.045, 1.33, -0.155), Vector3(-0.95, 0.25, -0.10), Vector3(0, 0.05, 1), 0.05, Vector3(0.9, -0.7, 0.0)); _turn(bi("Spine2"), Quaternion(Vector3.RIGHT, 0.10 * w))
+		"donne": _bras("R ", w, Vector3(0.14, 1.12, -0.48), Vector3(-0.1, 0.10, -1), Vector3(-0.1, 1, 0), 0.30, Vector3(0.7, -0.9, 0.0)); _bras("L ", w, Vector3(-0.14, 1.12, -0.48), Vector3(0.1, 0.10, -1), Vector3(0.1, 1, 0), 0.30, Vector3(0.7, -0.9, 0.0))
 		"volant": pass
 
 ## --- voiture : trajet du bassin, des pieds et du buste entre le siege (u = 0) et le trottoir (u = 1), en repere de la voiture ---

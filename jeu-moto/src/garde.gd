@@ -35,9 +35,10 @@ func _stand(p: Vector3, d: Vector3) -> Node3D:      # d : sens de marche ; le pa
 	var n := Node3D.new(); n.transform = Transform3D(Basis.looking_at(d, Vector3.UP), p); add_child(n); return n
 func _pole(n: Node3D, h: float, x := 0.0) -> void: var g := Geo.new(); g.tube(city.M.metal, Vector3(x, 0, -0.03), Vector3(x, h, -0.03), 0.035, 0.035, 8, Color(0.42, 0.43, 0.44)); g.node(n, false, 200.0)
 func _radars() -> void:
-	var a := FileAccess.get_file_as_bytes(Carte.DIR + "radars.bin").to_float32_array()
+	var a := FileAccess.get_file_as_bytes(Carte.DIR + "radars.bin").to_float32_array(); a.append_array(Centre.radars(K))
 	for i in a.size() / 9:
-		var q := a.slice(i * 9, i * 9 + 9); var d := Vector3(q[7], 0, q[8]).normalized(); var lim := int(q[2]); var p := Vector3(q[3], K.height(q[3], q[4]) + City.CURB, q[4])
+		var q := a.slice(i * 9, i * 9 + 9); if not Centre.dans(Vector2(q[3], q[4])): continue
+		var d := Vector3(q[7], 0, q[8]).normalized(); var lim := int(q[2]); var p := Vector3(q[3], K.height(q[3], q[4]) + City.CURB, q[4])
 		var n := _stand(p, d); var g := Geo.new(); var gr := Color(0.40, 0.42, 0.44); var dk := Color(0.015, 0.015, 0.018)
 		g.box(city.M.paint, Vector3(0, 0.45, 0), Vector3(0.30, 0.90, 0.26), Color(0.20, 0.21, 0.22)); g.box(city.M.paint, Vector3(0, 1.32, 0), Vector3(0.58, 0.86, 0.46), gr); g.box(city.M.paint, Vector3(0, 1.79, 0), Vector3(0.64, 0.06, 0.52), Color(0.22, 0.23, 0.24))
 		g.box(city.M.paint, Vector3(0, 1.46, 0.235), Vector3(0.40, 0.24, 0.012), dk); g.box(city.M.paint, Vector3(0, 1.12, 0.235), Vector3(0.40, 0.20, 0.012), dk); g.tube(city.M.chrome if city.M.has("chrome") else city.M.metal, Vector3(-0.09, 1.46, 0.235), Vector3(-0.09, 1.46, 0.27), 0.075, 0.075, 16, Color(0.05, 0.05, 0.07))
@@ -59,7 +60,12 @@ func _photo(r: Dictionary) -> void:
 	var over: float = kmh - r.lim; var f := amende(over); flash.position = r.pos + Vector3.UP * 1.5 - r.dir * 0.6; flash_t = 0.22; game.hud.flash = 1.0; if game.snd.has("flash") and not game.headless: game.snd.flash.play()
 	payer(f); game.hud.say("رادار! %d كم/س والحد %d   غرامة %d دج" % [int(kmh), r.lim, f], Color(1.0, 0.55, 0.45), 4.0)
 	if over > 15.0: motif = "تجاوزت السرعة: %d والحد %d" % [int(kmh), r.lim]; poursuite(1 if over <= 40.0 else 2, f)      # petit depassement : l'amende suffit
-func payer(f: int) -> void: game.money = maxi(0, game.money - f); amendes += 1; total += f; game.hud.pop("-%d دج" % f)
+const BAREME := [0.0, 0.5, 1.0, 2.0]; var bareme := 2      # amendes fictives : sans, legeres, normales, severes (reglable)
+func payer(f: int) -> void:
+	f = int(f * BAREME[bareme]); amendes += 1; total += f; if f <= 0: return
+	if game.hawma != null and game.hawma.actif: game.hawma.verbalise(f, motif)      # campagne : le proces-verbal arrive dans les documents du telephone
+	else: game.money = maxi(0, game.money - f)
+	game.hud.pop("-%d دج" % f)
 
 # ---------------------------------------------------------------- agents
 func _ty(kd: String) -> String: var k: String = TYP.get(kd, "pol"); return k if mm_ag.has(k) else "pol"
@@ -99,9 +105,10 @@ func _place(pp: Vector3) -> void:
 
 # ---------------------------------------------------------------- barrages dans la rue
 func _posts() -> void:
-	var a := FileAccess.get_file_as_bytes(Carte.DIR + "barrages.bin").to_float32_array(); var per := {}; var kinds := ["gend", "gend", "patrol", "bri", "police"]
+	var a := FileAccess.get_file_as_bytes(Carte.DIR + "barrages.bin").to_float32_array(); a.append_array(Centre.postes(K)); var per := {}; var kinds := ["gend", "gend", "patrol", "bri", "police"]
 	for i in a.size() / 8:
-		var q := a.slice(i * 8, i * 8 + 8); var e := int(q[0]); var rev := q[1] > 0.5; var d := Vector3(q[5], 0, q[6]).normalized(); var r := Vector3(-d.z, 0, d.x); var roc := K.etype(e) == 1; var ln := 1 if roc else 0; var px := K.lane(e, rev, ln); var bd := q[7]; var kd: String = kinds[i % kinds.size()]
+		var q := a.slice(i * 8, i * 8 + 8); if not Centre.dans(Vector2(q[3], q[4])): continue
+		var e := int(q[0]); var rev := q[1] > 0.5; var d := Vector3(q[5], 0, q[6]).normalized(); var r := Vector3(-d.z, 0, d.x); var roc := K.etype(e) == 1; var ln := 1 if roc else 0; var px := K.lane(e, rev, ln); var bd := q[7]; var kd: String = kinds[i % kinds.size()]
 		var at := func(x: float, f: float, up := 0.0) -> Vector3: var z := Vector2(q[3], q[4]) + Vector2(r.x, r.z) * x + Vector2(d.x, d.z) * f; return Vector3(z.x, K.height(z.x, z.y) + up, z.y)
 		# vehicules en chicane, poses en travers des files fermees
 		var V := [[3.7, 5.0, 0.62], [12.0, -5.0, -0.62]] if roc else [[px + 5.0, 4.0, -0.62], [bd - 1.25, -10.0, 0.0]]
@@ -121,7 +128,7 @@ func _posts() -> void:
 		var ty := _ty(kd); var ar := "ak" if kd != "police" and kd != "bri" else "fort"; var ag := []
 		var F := [[px + 2.72, -13.0, true, "", 0.10], [px + 3.3, -5.5, false, ar, 0.35], [(px - 2.9) if roc else bd - 1.6, -2.0 if roc else -16.0, false, ar, -0.3 if roc else 0.4], [(px - 3.4) if roc else px + 3.4, 9.0, false, ar, 2.6]]
 		for w in F: var p: Vector3 = at.call(w[0], w[1]); ag.append({k = ty, g = w[2], arme = w[3], x = Transform3D(Basis.looking_at(-d, Vector3.UP) * Basis(Vector3.UP, w[4]), p), f = rng.randf(), n = null, parti = false, geste = "", vite = 0.8, x0 = p, but = p, tb = 3.0 + rng.randf() * 9.0, act = 0.0}); city.circles.append(Vector3(p.x, p.z, 0.34))
-		var b := {id = i, pos = at.call(px, -12.0), dir = d, r = r, e = e, rev = rev, ln = ln, kind = kd, ag = ag, autos = au, signe = "va", tient = false, t = 0.0, ordre = false, att = 0.0, vu = false, fait = 0.0, lib = 0.0, mg = null, ctl = {}, av = 0.0, large = K.half(e) + 3.5}
+		var b := {id = i, pos = at.call(px, -12.0), dir = d, r = r, e = e, rev = rev, ln = ln, kind = kd, ag = ag, autos = au, signe = "va", tient = false, t = 0.0, ordre = false, att = 0.0, vu = false, fait = 0.0, lib = 0.0, mg = null, ctl = {}, av = 0.0, large = K.half(e) + 3.5, oblige = false}
 		posts.append(b); life.barr.append(b)
 func _cone(g: Geo, o: Vector3) -> void:
 	var or_ := Color(0.95, 0.20, 0.02); var wh := Color(0.85, 0.85, 0.82); var m = city.M.paint
@@ -135,7 +142,7 @@ func _tick_posts(dt: float) -> void:
 		if absf(f) > 130.0 or absf(d.cross(b.dir).y) > b.large or absf(d.y) > 4.0:      # une rue voisine ou un pont ne compte pas
 			b.vu = false; b.ordre = false; b.att = 0.0; continue
 		if f > 0.0 and f < 95.0 and not b.vu and bike.fwd().dot(b.dir) > 0.5 and b.fait <= 0.0:
-			b.vu = true; b.av = 0.0; b.ordre = chase.is_empty() and rng.randf() < 0.45; b.att = 0.0; game.hud.say("حاجز أمني، خفف السرعة", Color(0.55, 0.78, 1.0), 3.0)
+			b.vu = true; b.av = 0.0; b.ordre = chase.is_empty() and (rng.randf() < 0.45 or b.oblige); b.att = 0.0; game.hud.say("حاجز أمني، خفف السرعة", Color(0.55, 0.78, 1.0), 3.0)
 		if not b.vu: continue
 		if f > 0.0 and f < 42.0 and v > 12.5 and b.t <= 0.0: b.t = 6.0; b.ordre = true; if not game.headless: game.snd.sifflet.play()
 		b.t = maxf(0.0, b.t - dt)

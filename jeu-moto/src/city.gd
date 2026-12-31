@@ -89,13 +89,14 @@ func mm_node(p: Node, mesh: Mesh, buf: PackedFloat32Array, col: bool, cust: bool
 func build(_sd := 5) -> void:
 	rng.seed = 5; K = Carte.new(); Carte_I = K
 	_materials(); _materials2(); _units()
-	for q in K.J.places: places.append({name = q.n, pos = Vector3(q.x, K.height(q.x, q.z), q.z), main = q.m > 0.5, quarter = q.get("d", q.n), fr = q.f, c = Vector2(q.get("cx", q.x), q.get("cz", q.z))})
+	for q in K.J.places: if Centre.dans(Vector2(q.x, q.z)): places.append({name = q.n, pos = Vector3(q.x, K.height(q.x, q.z), q.z), main = q.m > 0.5, quarter = q.get("d", q.n), fr = q.f, c = Vector2(q.get("cx", q.x), q.get("cz", q.z))})
 	_f = FileAccess.open(Carte.DIR + "ville.bin", FileAccess.READ); _f.seek(16); _idx = _f.get_buffer(Carte.TX * Carte.TZ * 12).to_int32_array()
 	_mask = Image.create(Carte.TX, Carte.TZ, false, Image.FORMAT_RG8); _mask.fill(Color.BLACK); _mask_t = ImageTexture.create_from_image(_mask); M.loin.set_shader_parameter("charge", _mask_t); M.terre.set_shader_parameter("charge", _mask_t)
 	for q in K.J.get("trous", []): trous[int(q[1]) * 100000 + int(q[0])] = true
 	if Gfx.PC and Carte.VILLE == 0: facades = Facades.new(); add_child(facades); facades.setup(self)
 	hillroad = Hill.new(); add_child(hillroad); hillroad.setup(self); hillroad.build()
 	if Carte.VILLE == 0: _pools(); _sea(); _far(); _monuments(); _port(); _signals(); _station(); _superette(); _people(); _extra_plants()
+	if Centre.en_cours(): Centre.adresses(self); var ce := Centre.new(); add_child(ce); ce.setup(self)
 	else: _pools(); _far(); _cirta(); _signals(); _galeries()
 static var Carte_I: Carte
 
@@ -366,7 +367,7 @@ func _stage1(t: Tuile) -> void:
 	t.sol = _terrain(t, 2 if Carte.G < 8.0 else 1); _caps(t); var b := _box(t); t.stage = 1; _mask.set_pixel(t.i, t.j, Color(0, 1, 0)); _dirty = true
 	mm_node(t.node, U.bat, t.arr(0), true, true, b, true)
 	for q in [["rue", 3, U.rue_c, 520.0], ["grand", 4, U.grand_c, 700.0], ["pin", 5, U.pin_c, 900.0], ["palm", 6, U.palm_c, 700.0]]: mm_node(t.node, q[2], t.arr(q[1]), false, false, b, false, q[3])
-	mm_node(t.node, U.cont, t.arr(16), false, true, b, true)
+	mm_node(t.node, U.cont, Centre.degage(t.arr(16), 16, 3, 11, t.o), false, true, b, true)
 	_mask.set_pixel(t.i, t.j, Color(1, 1, 0)); _dirty = true
 
 ## etape 2 : tout ce qui se voit de pres, et les obstacles
@@ -379,7 +380,7 @@ func _stage2(t: Tuile) -> void:
 	mm_node(d, U.bal, t.arr(17), false, false, b, true); mm_node(d, U.born, t.arr(18), false, false, b, false)
 	var h := mm_node(d, U.halo, t.arr(8), false, false, b, false); if h: h.visible = _night > 0.05; h.add_to_group("halo")
 	_roofs(t, d, b); t.node.add_child(d)
-	t.park = _free_parks(t.arr(9), t); t.mur = t.arr(11); t.rond = t.arr(12); var L := t.arr(8)
+	t.park = _free_parks(t.arr(9), t); t.mur = Centre.degage(t.arr(11), 6, 0, 1); t.rond = Centre.degage(t.arr(12), 3, 0, 1); var L := t.arr(8)
 	for i in L.size() / 12: var k := i * 12; t.lamps.append(Vector3(L[k + 3] + L[k + 2] * 1.44, L[k + 7] + 5.0 * L[k + 5], L[k + 11] + L[k + 10] * 1.44) + t.o)
 	for q in [["rue", 3], ["grand", 4], ["pin", 5], ["palm", 6]]: t.trees[q[0]] = t.arr(q[1])
 	var I := t.arr(14); var p := 0
@@ -635,7 +636,7 @@ func _pic(t: String, rough := 0.5) -> StandardMaterial3D:
 
 ## station-service Naftal : cote port de la rocade, avant la porte du port
 func _station() -> void:
-	var A := K.rocade(1235.0, -57.0); var bx3 := Vector3(-A[1].y, 0, A[1].x); var N := Node3D.new(); N.transform = Transform3D(Basis(bx3, Vector3.UP, bx3.cross(Vector3.UP)), Vector3(A[0].x, 0, A[0].y)); add_child(N); var T2 := N.transform
+	var A := K.rocade(1235.0, -57.0) if not Centre.en_cours() else [Vector2(-2885, -1607), Vector2(0, 1)]; var bx3 := Vector3(-A[1].y, 0, A[1].x); var N := Node3D.new(); N.transform = Transform3D(Basis(bx3, Vector3.UP, bx3.cross(Vector3.UP)), Vector3(A[0].x, 0, A[0].y)); add_child(N); var T2 := N.transform
 	var W2 := func(q: Vector2) -> Vector2: var w := T2 * Vector3(q.x, 0, q.y); return Vector2(w.x, w.z)
 	var C2 := func(x: float, z: float, rad: float): var w := T2 * Vector3(x, 0, z); circles.append(Vector3(w.x, w.z, rad))
 	var r := Rect2(-24.0, -13.5, 36.0, 27.0)
@@ -679,7 +680,7 @@ func _station() -> void:
 ## superette ouverte 24 h sur 24, 45 m apres la station : vraie boutique avec ses rayons, robe en vitrine ; adresse de livraison
 func _superette() -> void:
 	if not ResourceLoader.exists("res://models/superette.glb"): return
-	var A := K.rocade(1280.0, -57.0); var bx := Vector3(-A[1].y, 0, A[1].x); var N := Node3D.new(); N.name = "superette"; N.transform = Transform3D(Basis(bx, Vector3.UP, bx.cross(Vector3.UP)), Vector3(A[0].x, 0, A[0].y)); add_child(N); var T2 := N.transform
+	var A := K.rocade(1280.0, -57.0) if not Centre.en_cours() else [Vector2(-2838, -1616), Vector2(1, 0)]; var bx := Vector3(-A[1].y, 0, A[1].x); var N := Node3D.new(); N.name = "superette"; N.transform = Transform3D(Basis(bx, Vector3.UP, bx.cross(Vector3.UP)), Vector3(A[0].x, 0, A[0].y)); add_child(N); var T2 := N.transform
 	var g := Geo.new(); g.top(M.road, -8.0, -13.0, 28.7, 13.0, 0.042, 0.34); g.top(M.walk, 3.2, -11.6, 6.4, 11.6, 0.19, 0.3); g.box(M.beton, Vector3(4.9, 0.09, 0), Vector3(3.3, 0.18, 23.3), Color(0.62, 0.60, 0.56))
 	for k in 7: g.top(M.mark, 7.6, -9.6 + k * 2.8, 12.4, -9.48 + k * 2.8, 0.06, 0.6, Color(0.6, 0.59, 0.55))
 	var b: Node3D = (load("res://models/superette.glb") as PackedScene).instantiate(); b.position = Vector3(0, 0.16, 0); N.add_child(b)

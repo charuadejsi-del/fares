@@ -129,6 +129,7 @@ func pose(k: float) -> void: voile = 0.0; _eclaire(k); var O := _orb(); _cam(O[0
 func saute() -> void:
 	if etat == "intro" and t < ENTREE - 0.4: t = ENTREE - 0.4; jeu.snd.neon.stop()
 	elif etat == "sortie" and t > 0.3: t = DEPART
+var suite := "start"      # ce que lance la sortie du garage : balade libre, campagne reprise ou nouvelle partie
 func part() -> void:
 	if etat != "choix": return
 	etat = "sortie"; t = 0.0; moto_x = 0.0; moto_v = 0.0; jeu.snd.porte.play(); jeu.bike.rider.visible = true; jeu.bike.set_light(1.0); jeu.bike.steer = 0.0; jeu.bike.lean = 0.0; yaw_p = 0.0
@@ -161,4 +162,8 @@ func tick(dt: float) -> void:
 			jeu.bike.yaw = 0.0; jeu.bike.slope = 0.0; jeu.bike.acc = 5.0 if t > 1.15 else 0.0; jeu.bike.zr = move_toward(jeu.bike.zr, 0.03 if t > 1.15 else 0.0, dt * 0.2); jeu.bike._visual(dt); jeu.bike.position = ICI + Vector3(0, lerpf(0.112, 0.0, smoothstep(0.9, 1.7, moto_x)), -moto_x)
 			var u := smoothstep(0.0, 1.3, t); var O := _orb(); _cam((O[0] as Vector3).lerp(Vector3(0.9, 1.55, 3.7), u), (O[1] as Vector3).lerp(Vector3(0, 0.95, -moto_x - 0.6), u), lerpf(f, 58.0, u)); voile = 0.0; bip.blanc = smoothstep(2.35, DEPART, t)
 			jeu.hud.blanc = bip.blanc
-			if t >= DEPART: quitte(); jeu.start_game(); jeu.hud.blanc = 1.0
+			if t >= DEPART:
+				quitte(); jeu.hud.blanc = 1.0
+				if suite == "start": jeu.start_game()
+				else: jeu.campagne(suite == "neuve")
+				suite = "start"

@@ -217,7 +217,7 @@ func _next(c) -> void:      # rue suivante et raccord
 	var n := K.en[c.e * 2 + (0 if c.rev else 1)]; var L: PackedInt32Array = K.adj[n]; var best := -1; var bw := -1.0; var p0 := K.edge_pts(c.e, c.rev); var d0 := (p0[-1] - p0[-2]).normalized(); var r1 := false
 	for e in L:
 		if e == c.e: continue
-		var rev := K.en[e * 2] != n; if K.en[e * 2] == K.en[e * 2 + 1] or cst and not K.permis(e, rev): continue
+		var rev := K.en[e * 2] != n; if K.en[e * 2] == K.en[e * 2 + 1] or (cst or Centre.en_cours()) and not K.permis(e, rev): continue
 		var ty := K.etype(e); var q := K.edge_pts(e, rev); var d1 := (q[1] - q[0]).normalized(); var al := d0.dot(d1); if al < -0.75: continue
 		var sd := d1.dot(Vector2(-d0.y, d0.x)); var nlc := K.nlanes(c.e); var tr := 0 if ty == 1 or (al > 0.9 and K.etype(c.e) != 1) else 1 if sd > 0.0 or al > 0.9 else -1; var bad: bool = nlc > 1 and (tr == 1 and c.ln != nlc - 1 or tr == -1 and c.ln != 0)      # on tourne depuis la bonne file
 		var w: float = {0: 0.5, 1: 6.0, 2: 2.0, 3: 0.0, 4: 0.5, 5: 0.12, 6: 0.7, 7: 3.0, 8: 0.6}[ty] * (0.35 + rng.randf()) * (1.0 + maxf(0.0, al) * (2.5 if ty == K.etype(c.e) else 0.8))
@@ -230,7 +230,7 @@ func _next(c) -> void:      # rue suivante et raccord
 		if c.big and not dr & 2: w *= 0.0003
 		if w > bw: bw = w; best = e; r1 = rev; c.tr = tr
 	if best < 0:      # impasse : demi-tour
-		if cst and not K.permis(c.e, not c.rev): c.perdu = true
+		if (cst or Centre.en_cours()) and not K.permis(c.e, not c.rev): c.perdu = true
 		best = c.e; r1 = not c.rev; c.tr = 0
 	c.ne = best; c.nrev = r1
 func _plan(c, a0: float, keep := false) -> void:      # trajectoire : voie de la rue + courbe jusqu'a la suivante
