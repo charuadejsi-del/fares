@@ -30,7 +30,7 @@ void fragment() {
 	ROUGHNESS = soft(ROUGHNESS, k); CLEARCOAT = body * (1.0 - d) * (1.0 - smoothstep(0.03, 0.40, k)); CLEARCOAT_ROUGHNESS = soft(0.05, k);
 #endif
 	if (use_n > 0.5) NORMAL_MAP = texture(nrm, UV).xyz;
-	PERLES(ALBEDO, ROUGHNESS)
+	PERLES(ALBEDO, ROUGHNESS) LOIN(ROUGHNESS)
 	AO = mix(1.0, 0.5, smoothstep(0.55, 0.05, ly)); AO_LIGHT_AFFECT = 0.25;
 	float red = step(0.30, t.r - max(t.g, t.b) * 2.5) * step(0.4, ly);
 	EMISSION = t.rgb * (red * mix(0.04, 1.6, night) * (1.0 - t.a) + glow * mix(1.5, 3.0, night));

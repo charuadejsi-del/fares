@@ -13,6 +13,6 @@ void fragment() {
 	ALBEDO = mix(paint, vec3(0.085, 0.075, 0.062), d * 0.8); ROUGHNESS = mix(0.38, 0.8, d); METALLIC = 0.18 * (1.0 - d); SPECULAR = 0.5;
 	ROUGHNESS = soft(ROUGHNESS, k); CLEARCOAT = vc_ * (1.0 - d) * (1.0 - smoothstep(0.03, 0.40, k)); CLEARCOAT_ROUGHNESS = soft(0.05 + d * 0.5, k);
 #endif
-	PERLES(ALBEDO, ROUGHNESS)
+	PERLES(ALBEDO, ROUGHNESS) LOIN(ROUGHNESS)
 	AO = mix(1.0, 0.5, smoothstep(0.55, 0.05, ly)); AO_LIGHT_AFFECT = 0.25;
 }

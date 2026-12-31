@@ -95,7 +95,7 @@ func build(_sd := 5) -> void:
 	for q in K.J.get("trous", []): trous[int(q[1]) * 100000 + int(q[0])] = true
 	if Gfx.PC and Carte.VILLE == 0: facades = Facades.new(); add_child(facades); facades.setup(self)
 	hillroad = Hill.new(); add_child(hillroad); hillroad.setup(self); hillroad.build()
-	if Carte.VILLE == 0: _pools(); _sea(); _far(); _monuments(); _port(); _signals(); _station(); _people(); _extra_plants()
+	if Carte.VILLE == 0: _pools(); _sea(); _far(); _monuments(); _port(); _signals(); _station(); _superette(); _people(); _extra_plants()
 	else: _pools(); _far(); _cirta(); _signals(); _galeries()
 static var Carte_I: Carte
 
@@ -664,11 +664,37 @@ func _station() -> void:
 	# marquage, arbres et voitures de la cour
 	for k in 6: g.top(M.mark, r.position.x + 1.0, r.position.y + 3.0 + k * 2.7, r.position.x + 6.0, r.position.y + 3.1 + k * 2.7, y + 0.03, 0.6, Color(0.6, 0.59, 0.55))
 	# totem
-	var tp := Vector3(x1 + 2.2, y, r.position.y + 3.0); g.box(M.paint, tp + Vector3(0, 2.9, 0), Vector3(0.28, 5.8, 1.7), yel); g.box(M.paint, tp + Vector3(0, 0.4, 0), Vector3(0.3, 0.8, 1.72), blu); C2.call(tp.x, tp.z, 0.8)
-	for sd in [-1.0, 1.0]: var o := tp + Vector3(sd * 0.146, 4.6, 0); var rt := Vector3(0, 0, -sd); g.quad(pb, o - rt * 0.75 - Vector3(0, 0.75, 0), o + rt * 0.75 - Vector3(0, 0.75, 0), o + rt * 0.75 + Vector3(0, 0.75, 0), o - rt * 0.75 + Vector3(0, 0.75, 0))
+	var tp := Vector3(x1 + 2.2, y, r.position.y + 3.0); C2.call(tp.x, tp.z, 0.8)
+	if ResourceLoader.exists("res://models/naftal.glb"):      # vrai totem Naftal, tourne vers la rocade
+		var nf: Node3D = (load("res://models/naftal.glb") as PackedScene).instantiate(); nf.position = tp; nf.rotation.y = 0.55; N.add_child(nf); g.box(M.beton, tp + Vector3(0, 0.06, 0), Vector3(1.6, 0.24, 2.6), Color(0.6, 0.59, 0.56))
+		for m in nf.find_children("*", "MeshInstance3D", true, false): m.visibility_range_end = 420.0
+		var sp := SpotLight3D.new(); sp.position = tp + Vector3(3.2, 0.4, 2.0); N.add_child(sp); sp.look_at(T2 * (tp + Vector3(0, 4.2, 0))); sp.spot_range = 11.0; sp.spot_angle = 38.0; sp.light_energy = 0.0; sp.visible = false; sp.set_meta("e", 7.0); sp.distance_fade_enabled = true; sp.distance_fade_begin = 90.0; st_lights.append(sp)
+	else:
+		g.box(M.paint, tp + Vector3(0, 2.9, 0), Vector3(0.28, 5.8, 1.7), yel); g.box(M.paint, tp + Vector3(0, 0.4, 0), Vector3(0.3, 0.8, 1.72), blu)
+		for sd in [-1.0, 1.0]: var o := tp + Vector3(sd * 0.146, 4.6, 0); var rt := Vector3(0, 0, -sd); g.quad(pb, o - rt * 0.75 - Vector3(0, 0.75, 0), o + rt * 0.75 - Vector3(0, 0.75, 0), o + rt * 0.75 + Vector3(0, 0.75, 0), o - rt * 0.75 + Vector3(0, 0.75, 0))
 	var gm := StandardMaterial3D.new(); gm.albedo_color = Color(0, 0, 0); g.node(N)
 	for sz in [-1.0, 1.0]:
 		var l := OmniLight3D.new(); l.position = Vector3(cx, y + H - 0.6, zc + sz * 4.0); l.omni_range = 13.0; l.light_color = Color(1.0, 0.95, 0.85); l.light_energy = 0.0; l.visible = false; N.add_child(l); st_lights.append(l)
+
+## superette ouverte 24 h sur 24, 45 m apres la station : vraie boutique avec ses rayons, robe en vitrine ; adresse de livraison
+func _superette() -> void:
+	if not ResourceLoader.exists("res://models/superette.glb"): return
+	var A := K.rocade(1280.0, -57.0); var bx := Vector3(-A[1].y, 0, A[1].x); var N := Node3D.new(); N.name = "superette"; N.transform = Transform3D(Basis(bx, Vector3.UP, bx.cross(Vector3.UP)), Vector3(A[0].x, 0, A[0].y)); add_child(N); var T2 := N.transform
+	var g := Geo.new(); g.top(M.road, -8.0, -13.0, 28.7, 13.0, 0.042, 0.34); g.top(M.walk, 3.2, -11.6, 6.4, 11.6, 0.19, 0.3); g.box(M.beton, Vector3(4.9, 0.09, 0), Vector3(3.3, 0.18, 23.3), Color(0.62, 0.60, 0.56))
+	for k in 7: g.top(M.mark, 7.6, -9.6 + k * 2.8, 12.4, -9.48 + k * 2.8, 0.06, 0.6, Color(0.6, 0.59, 0.55))
+	var b: Node3D = (load("res://models/superette.glb") as PackedScene).instantiate(); b.position = Vector3(0, 0.16, 0); N.add_child(b)
+	for m in b.find_children("*", "MeshInstance3D", true, false): var ray: bool = str(m.name).begins_with("rayons"); m.visibility_range_end = 60.0 if ray else 480.0; m.gi_mode = GeometryInstance3D.GI_MODE_DISABLED; if ray: m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if ResourceLoader.exists("res://models/robe.glb"):      # robe de velours sur son pied, derriere la deuxieme vitrine
+		var rb: Node3D = (load("res://models/robe.glb") as PackedScene).instantiate(); rb.position = Vector3(2.45, 0.98, 3.15); rb.rotation.y = 0.12; N.add_child(rb); for m in rb.find_children("*", "MeshInstance3D", true, false): m.visibility_range_end = 45.0
+		g.tube(M.metal, Vector3(2.45, 0.30, 3.15), Vector3(2.45, 1.86, 3.15), 0.014, 0.014, 6, Color(0.5, 0.42, 0.25)); g.tube(M.metal, Vector3(2.45, 0.28, 3.15), Vector3(2.45, 0.31, 3.15), 0.17, 0.15, 14, Color(0.5, 0.42, 0.25)); g.box(M.paint, Vector3(2.45, 0.22, 3.15), Vector3(0.7, 0.12, 0.9), Color(0.7, 0.68, 0.64))
+	g.node(N, true, 420.0)
+	var P := [Vector2(-6.4, -10.3), Vector2(3.4, -10.3), Vector2(3.4, 10.0), Vector2(-6.4, 10.0)]
+	for k in 4: var u: Vector3 = T2 * Vector3(P[k].x, 0, P[k].y); var v: Vector3 = T2 * Vector3(P[(k + 1) % 4].x, 0, P[(k + 1) % 4].y); walls.append([Vector2(u.x, u.z), Vector2(v.x, v.z)])
+	for q in [[Vector3(5.4, 3.0, -5.0), 9.0, 2.2], [Vector3(5.4, 3.0, 5.0), 9.0, 2.2], [Vector3(-1.0, 2.6, 3.0), 9.0, 3.0], [Vector3(-1.0, 2.6, -5.0), 9.0, 3.0]]:
+		var l := OmniLight3D.new(); l.position = q[0]; l.omni_range = q[1]; l.light_color = Color(1.0, 0.95, 0.86); l.light_energy = 0.0; l.visible = false; l.set_meta("e", q[2]); l.distance_fade_enabled = true; l.distance_fade_begin = 80.0; N.add_child(l); st_lights.append(l)
+	var pp := T2 * Vector3(17.0, 0, 0); var qr := ""; var bd := 1e9
+	for z in places: if z.pos.distance_to(pp) < bd: bd = z.pos.distance_to(pp); qr = z.quarter
+	places.append({name = "سوبيرات 24/7", pos = Vector3(pp.x, K.height(pp.x, pp.z), pp.z), main = false, quarter = qr, fr = "Supérette 24/7", c = Vector2(pp.x, pp.z)})
 
 ## --- feux de circulation ---
 var sig: Array = []                 # [noeud, groupe, couleur]

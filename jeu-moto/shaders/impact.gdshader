@@ -21,8 +21,8 @@ void fragment() {
 	vec2 p = vec2((UV.x - 0.5) * 2.0, 1.0 - UV.y); float a = 0.0;
 	for (int i = 0; i < 7; i++) {      // gouttelettes : trajectoires en cloche
 		float f = float(i) / 6.0 * 2.0 - 1.0; float w = fract(sin(float(i) * 41.7 + gr * 97.0) * 437.5); float h = (0.45 + 0.55 * w) * (1.0 - abs(f) * 0.45); vec2 c = vec2(f * (0.25 + 0.75 * ph) * (0.7 + 0.3 * w), 4.0 * h * ph * (1.0 - ph * (0.95 + 0.15 * w)));
-		vec2 d = (p - c) * vec2(1.0, 0.8); a = max(a, smoothstep(0.115, 0.03, length(d)) * (1.0 - ph * 0.6));
+		vec2 d = (p - c) * vec2(1.0, 0.8); a = max(a, smoothstep(0.085, 0.015, length(d)) * (0.75 - ph * 0.6));
 	}
-	float base = smoothstep(0.16, 0.0, p.y) * smoothstep(0.3 + 0.7 * ph, 0.1 + 0.5 * ph, abs(p.x)) * (1.0 - ph) * 0.7;      // couronne au ras du sol
+	float base = smoothstep(0.16, 0.0, p.y) * smoothstep(0.3 + 0.7 * ph, 0.1 + 0.5 * ph, abs(p.x)) * (1.0 - ph) * 0.95;      // couronne au ras du sol
 	ALBEDO = co; ALPHA = clamp(max(a, base) * al * 0.62, 0.0, 1.0);
 }

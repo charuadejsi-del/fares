@@ -4,12 +4,12 @@ extends Node3D
 ## Les quantites (intensite, film d'eau, flaques, abri) viennent de Meteo.
 var game: Node; var me: Meteo; var couches: Array = []; var sol_m: ShaderMaterial; var g_sol: MultiMeshInstance3D; var plan := Vector3.ZERO; var cam0 := Vector3.INF; var vc := Vector3.ZERO; var vent := Vector3(1.1, 0, 0.6); var tv := 0.0
 var av: GPUParticles3D; var ar: GPUParticles3D; var brume: GPUParticles3D; var autos: Array = []; var eclats: Array = []; var ecl_t := 0.0; var fl0 := 0.0
-var eclair_l: DirectionalLight3D; var or_t := 18.0; var ec_t := 9.0; var ton_t := -1.0; var ton_v := 0.0
+var eclair_l: DirectionalLight3D; var or_t := 60.0; var ec_t := 9.0; var ton_t := -1.0; var ton_v := 0.0
 func setup(m: Meteo) -> void:
-	me = m; game = m.game; var n1 := 5200 if Gfx.PC else 2200; var n2 := 5200 if Gfx.PC else 1800
+	me = m; game = m.game; var n1 := 9500 if Gfx.PC else 2600; var n2 := 9000 if Gfx.PC else 2200
 	# de pres : traits fins et nets ; plus loin : traits plus longs qui donnent l'epaisseur de l'averse
-	couches = [_mm(n1, "goutte", {boite = Vector3(13, 9, 13), large = 0.0030, expo = 0.021, force = 0.52}), _mm(n2, "goutte", {boite = Vector3(44, 20, 44), large = 0.0052, expo = 0.040, force = 0.34})]
-	var s := _mm(1700 if Gfx.PC else 700, "impact", {zone = 24.0}); g_sol = s; sol_m = s.multimesh.mesh.surface_get_material(0)
+	couches = [_mm(n1, "goutte", {boite = Vector3(13, 9, 13), large = 0.0034, expo = 0.022, force = 0.60}), _mm(n2, "goutte", {boite = Vector3(44, 20, 44), large = 0.0058, expo = 0.040, force = 0.40})]
+	var s := _mm(3600 if Gfx.PC else 900, "impact", {zone = 22.0}); g_sol = s; sol_m = s.multimesh.mesh.surface_get_material(0)
 	for q in couches + [g_sol]: var t: ShaderMaterial = q.multimesh.mesh.surface_get_material(0); me.mats.append(t); t.set_shader_parameter("couv", me.couv); if me.img_c != null: t.set_shader_parameter("couvert", load(Carte.DIR + "couvert.png"))
 	ar = _jet(170, 0.050, 0.55, Vector3(0.05, 0.03, 0.08), 15.0, 0.62, true); av = _jet(90, 0.042, 0.42, Vector3(0.05, 0.02, 0.06), 26.0, 0.55, true); brume = _jet(60, 0.42, 0.95, Vector3(0.10, 0.04, 0.10), 16.0, 0.16, false)
 	for i in (6 if Gfx.PC else 3): autos.append([_jet(110, 0.075, 0.60, Vector3(0.85, 0.05, 0.12), 20.0, 0.50, true), _jet(46, 0.85, 1.15, Vector3(0.85, 0.08, 0.15), 14.0, 0.17, false)])
@@ -40,7 +40,7 @@ func tick(dt: float) -> void:
 	var cam: Camera3D = game.cam; var o := cam.global_position; if cam0 == Vector3.INF or cam0.distance_to(o) > 12.0: cam0 = o
 	if dt > 0.0: vc = vc.lerp((o - cam0) / dt, 1.0 - exp(-dt * 10.0)); cam0 = o
 	var I := me.I; var on := I > 0.01; tv += dt; vent = Vector3(1.1 + 0.9 * sin(tv * 0.23), 0, 0.6 + 0.7 * sin(tv * 0.17 + 1.3)) * lerpf(0.5, 1.5, I)
-	var nu: float = game.night; var lum := Vector3(0.62, 0.67, 0.74) * lerpf(1.0, 0.10, clampf(nu, 0.0, 1.0)) * (1.0 + 2.5 * ec_f)
+	var nu: float = game.night; var lum := Vector3(0.62, 0.67, 0.74) * lerpf(1.0, 0.10, clampf(nu, 0.0, 1.0)) * (1.0 + 0.5 * ec_f)
 	for q in couches:
 		q.visible = on; if not on: continue
 		var m: ShaderMaterial = q.multimesh.mesh.surface_get_material(0); m.set_shader_parameter("oeil", o); m.set_shader_parameter("vcam", vc.limit_length(40.0)); m.set_shader_parameter("vent", vent); m.set_shader_parameter("lum", lum)
@@ -71,8 +71,8 @@ func _roues(dt: float) -> void:
 var ec_f := 0.0
 func _orage(dt: float) -> void:
 	if me.I > 0.72: or_t -= dt
-	if or_t <= 0.0: or_t = randf_range(16.0, 42.0); ec_t = 0.0; ton_v = randf(); ton_t = lerpf(0.5, 3.4, ton_v); eclair_l.rotation = Vector3(-randf_range(0.5, 1.2), randf() * TAU, 0)
+	if or_t <= 0.0: or_t = randf_range(70.0, 160.0); ec_t = 0.0; ton_v = randf(); ton_t = lerpf(0.5, 3.4, ton_v); eclair_l.rotation = Vector3(-randf_range(0.5, 1.2), randf() * TAU, 0)
 	ec_t += dt; ec_f = 0.0
-	if ec_t < 0.7: for q in [[0.0, 0.05, 1.0], [0.09, 0.06, 0.55], [0.26, 0.16, 0.9]]: ec_f = maxf(ec_f, q[2] * clampf(1.0 - absf(ec_t - q[0] - q[1] * 0.35) / q[1], 0.0, 1.0))
-	ec_f *= lerpf(1.0, 0.45, ton_v); eclair_l.visible = ec_f > 0.01; eclair_l.light_energy = ec_f * lerpf(2.6, 1.7, game.night)
+	if ec_t < 0.7: for q in [[0.10, 0.12, 0.6], [0.34, 0.26, 1.0]]: ec_f = maxf(ec_f, q[2] * clampf(1.0 - absf(ec_t - q[0] - q[1] * 0.35) / q[1], 0.0, 1.0))
+	ec_f *= lerpf(1.0, 0.45, ton_v); eclair_l.visible = ec_f > 0.01; eclair_l.light_energy = ec_f * lerpf(0.35, 0.22, game.night)
 	if ton_t > 0.0: ton_t -= dt; if ton_t <= 0.0: var s: AudioStreamPlayer = game.snd.tonnerre; s.volume_db = lerpf(-2.0, -13.0, ton_v); s.pitch_scale = lerpf(1.05, 0.75, ton_v); s.play()

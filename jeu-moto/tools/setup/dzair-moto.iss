@@ -1,11 +1,12 @@
 ﻿; Installateur Windows de Dzair Moto (Inno Setup 6). Installe pour l'utilisateur, sans droits administrateur.
-; ISCC /DSRC=<dossier du jeu> /DVER=<version> /DOUT=<sortie> dzair-moto.iss
+; ISCC /DDZSRC=<dossier du jeu> /DDZVER=<version> /DDZOUT=<sortie> dzair-moto.iss
+; (VER est deja pris : numero de version d'Inno Setup)
 #define ARABE FileExists(CompilerPath + "Languages\Arabic.isl")
 [Setup]
 AppId={{7C1D7C0E-5B0B-4C77-9E0C-D2A1A0070013}
 AppName=Dzair Moto
-AppVersion={#VER}
-AppVerName=Dzair Moto {#VER}
+AppVersion={#DZVER}
+AppVerName=Dzair Moto {#DZVER}
 DefaultDirName={autopf}\Dzair Moto
 DefaultGroupName=Dzair Moto
 DisableProgramGroupPage=yes
@@ -19,7 +20,7 @@ ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64
 #endif
 MinVersion=10.0
-OutputDir={#OUT}
+OutputDir={#DZOUT}
 OutputBaseFilename=DzairMoto-Setup
 SetupIconFile=dzair-moto.ico
 UninstallDisplayIcon={app}\dzair-moto.ico
@@ -50,7 +51,7 @@ ar.Lisez=قراءة أزرار اللعبة
 Name: "bureau"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
-Source: "{#SRC}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#DZSRC}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "dzair-moto.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]

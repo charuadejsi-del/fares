@@ -13,7 +13,7 @@ void sky() {
 	if (AT_CUBEMAP_PASS) { float l = dot(c, vec3(0.25, 0.60, 0.15)); COLOR = mix(vec3(l), c, amb_sat) * amb_tint * amb_gain; }
 	else {
 		c *= gain;
-		if (LIGHT0_ENABLED && disc > 0.0) { float d = acos(clamp(dot(EYEDIR, LIGHT0_DIRECTION), -1.0, 1.0)); float up = smoothstep(-0.02, 0.03, EYEDIR.y); c += LIGHT0_COLOR * disc * up * (smoothstep(0.0125, 0.009, d) * 14.0 + 0.55 * exp(-d * 22.0) + 0.16 * exp(-d * 5.0)); }
+		if (LIGHT0_ENABLED && disc > 0.0) { float d = acos(clamp(dot(EYEDIR, LIGHT0_DIRECTION), -1.0, 1.0)); float up = smoothstep(-0.02, 0.03, EYEDIR.y); c += LIGHT0_COLOR * disc * up * (smoothstep(0.0125, 0.009, d) * 5.0 + 0.55 * exp(-d * 22.0) + 0.16 * exp(-d * 5.0)); }
 		COLOR = c;
 	}
 }

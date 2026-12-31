@@ -16,14 +16,18 @@ var auto := false; var stuck := 0.0; var headless := DisplayServer.get_name() ==
 var atelier: Atelier; var meteo: Meteo
 const SAVE := "user://dzair.cfg"
 
+var boot: Node = null      # ecran de chargement : la construction lui rend la main entre les etapes
+func _etape(k: float, t: String) -> void:
+	if boot == null: return
+	boot.avance(k, t); await get_tree().process_frame; await get_tree().process_frame
 func _ready() -> void:
-	randomize()
+	randomize(); if boot != null: set_process(false); set_process_input(false); set_process_unhandled_input(false)
 	var cv := ConfigFile.new(); cv.load(SAVE); var vq := OS.get_environment("DZ_VILLE"); Carte.choisir(int(vq) if vq != "" else int(cv.get_value("s", "ville", 0)))
-	city = City.new(); add_child(city); city.build(); K = city.K
-	life = Life.new(); add_child(life); life.setup(city)
+	city = City.new(); add_child(city); city.build(); K = city.K; await _etape(0.62, "حركة المرور والمارة")
+	life = Life.new(); add_child(life); life.setup(city); await _etape(0.70, "الدراجة والسائق")
 	if Carte.VILLE == 1: var dq: Array = K.J.depart; dep = Vector3(dq[0], K.height(dq[0], dq[1]), dq[1]); dep_yaw = dq[2]
 	else: var a0 := K.rocade(-46.0, 1.2); dep = Vector3(a0[0].x, K.height(a0[0].x, a0[0].y), a0[0].y); dep_yaw = atan2(-a0[1].x, -a0[1].y)      # depart : rocade, devant la Grande Poste
-	bike = Bike.new(); bike.city = city; bike.life = life; add_child(bike); bike.build(); bike.crashed.connect(_on_crash)
+	bike = Bike.new(); bike.city = city; bike.life = life; add_child(bike); bike.build(); bike.crashed.connect(_on_crash); await _etape(0.74, "الضوء والصوت")
 	cam = Camera3D.new(); cam.near = 0.12; cam.far = 9000.0 if Gfx.PC else 3600.0; cam.fov = 62.0; add_child(cam); cam.current = true
 	env = Environment.new(); var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	env.background_mode = Environment.BG_SKY; env.sky = Sky.new(); env.sky.sky_material = PanoramaSkyMaterial.new(); env.sky.radiance_size = Sky.RADIANCE_SIZE_256
@@ -37,7 +41,7 @@ func _ready() -> void:
 	var cf := ConfigFile.new(); if cf.load(SAVE) == OK: best = cf.get_value("s", "best", 0)
 	bike.deg.unpack(cf.get_value("s", "deg", {})); meteo.visiere = clampi(int(cf.get_value("s", "vis", 0)), 0, 2); var tz = cf.get_value("s", "teinte", {}); if tz is Dictionary: bike.teintes = tz
 	bike.repeindre(int(bike.teintes.get(bike.modele, 0))); var mo := str(cf.get_value("s", "moto", "tmax")); bike.chaussure = str(cf.get_value("s", "shoe", "tn")); if Bike.dispo(mo) and Rider.SHOES.has(bike.chaussure) and (mo != "tmax" or bike.chaussure != "tn"): bike.build(mo)
-	city.index_extra(); quality = clampi(int(cf.get_value("s", "quality", 2)), 0, 3); show_fps = cf.get_value("s", "fps", OS.has_feature("web")); cap_i = clampi(int(cf.get_value("s", "cap2", 1 if Gfx.PC else 0)), 0, CAPS.size() - 1); apply_quality(true); place_bike(dep, dep_yaw); apply_time()
+	city.index_extra(); quality = clampi(int(cf.get_value("s", "quality", 2)), 0, 3); soft = clampi(int(cf.get_value("s", "soft", 0)), 0, quality) if Gfx.PC else 0; show_fps = cf.get_value("s", "fps", OS.has_feature("web")); cap_i = clampi(int(cf.get_value("s", "cap2", 1 if Gfx.PC else 0)), 0, CAPS.size() - 1); apply_quality(true); place_bike(dep, dep_yaw); apply_time()
 	print("Dzair Moto pret en ", Time.get_ticks_msec(), " ms")
 	if OS.get_environment("DZ_AUDIT") != "":
 		var acc := {}; _audit(self, acc); var ks := acc.keys(); ks.sort_custom(func(a, b): return acc[a].x > acc[b].x)
@@ -46,6 +50,7 @@ func _ready() -> void:
 	var cas := false; for v in ["DZ_STAT", "DZ_SMOKE", "DZ_SHOT", "DZ_AUDIT"]: cas = cas or OS.get_environment(v) != ""
 	if Gfx.PC and not headless: reflets = Reflets.new(); add_child(reflets); reflets.regle(QUAL_PC[quality].refl)
 	if Gfx.HQ and not headless and not cas: hangar = Hangar.new(); add_child(hangar); hangar.setup(self)
+	if boot != null: await _chauffe()
 	if Dev.permis() and (not headless or OS.get_environment("DZ_STAT") == "8"): dev = Dev.new(); add_child(dev); dev.init(self)
 	if OS.get_environment("DZ_STAT") == "8": set_process(false); _dev_ok(); get_tree().quit(); return
 	if OS.has_feature("web"): web_q = str(JavaScriptBridge.eval("location.search"))
@@ -121,7 +126,8 @@ func _time_pc(neuf: bool, nu: float) -> void:
 	(env.sky.sky_material as ShaderMaterial).set_shader_parameter("nu", nu if time_i < 2 else 0.0); (env.sky.sky_material as ShaderMaterial).set_shader_parameter("disc", (1.0 - smoothstep(0.1, 0.6, nu)) if time_i < 2 else 0.0)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_sky_contribution = 1.0
 	env.ambient_light_energy = [1.0, 1.0, 1.0][time_i]; sun.light_energy = ([2.5, 2.7, 0.30][time_i]) * (lerpf(1.0, 0.16, nu) if time_i < 2 else 1.0)
-	sun.light_specular = lerpf(0.5, 0.06, nu) if time_i < 2 else 0.5; _suite_pc(nu)
+	sun.light_specular = lerpf(0.12, 0.04, nu) if time_i < 2 else 0.4; env.glow_hdr_threshold = [2.6, 2.0, 1.15][time_i]; env.glow_intensity = [0.40, 0.50, 0.65][time_i];      # de jour, pas d'eblouissement sur les vitres et les carrosseries
+	_suite_pc(nu)
 func _ciel_pc() -> void:
 	var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/sky_pc.gdshader"); sm.set_shader_parameter("pano", (env.sky.sky_material as PanoramaSkyMaterial).panorama)
 	sm.set_shader_parameter("amb_sat", [0.32, 0.45, 0.55][time_i]); sm.set_shader_parameter("amb_gain", [1.25, 1.2, 1.15][time_i]); sm.set_shader_parameter("amb_tint", [Color(1.0, 0.985, 0.96), Color(1.0, 0.97, 0.95), Color(1, 1, 1)][time_i]); sm.set_shader_parameter("pano2", City.tx("sky_rain"))
@@ -260,9 +266,12 @@ var tel: Node3D; var tel_t := 0.0; var tel_lb: Label3D
 func _tel_show(txt: String) -> void:
 	if headless: return
 	if tel == null:
-		tel = Node3D.new(); cam.add_child(tel); var sc: Node = (load("res://models/tel.glb") as PackedScene).instantiate(); var a := StandardMaterial3D.new(); a.albedo_texture = load("res://models/tex/tel.png"); a.roughness = 0.35; a.metallic = 0.2; var e := StandardMaterial3D.new(); e.albedo_color = Color(0.03, 0.07, 0.14); e.emission_enabled = true; e.emission = Color(0.05, 0.13, 0.28); e.emission_energy_multiplier = 1.0; e.roughness = 0.1
-		for c in sc.find_children("*", "MeshInstance3D", true, false): var mi := MeshInstance3D.new(); mi.mesh = c.mesh; mi.set_surface_override_material(0, a); mi.set_surface_override_material(1, e); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tel.add_child(mi)
-		sc.free(); tel_lb = Label3D.new(); tel_lb.font = load("res://assets/Tajawal-Bold.ttf"); tel_lb.font_size = 48; tel_lb.pixel_size = 0.000145; tel_lb.outline_size = 0; tel_lb.position = Vector3(0, 0, 0.0016); tel_lb.width = 270.0; tel_lb.autowrap_mode = TextServer.AUTOWRAP_WORD; tel_lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; tel.add_child(tel_lb)
+		tel = Node3D.new(); cam.add_child(tel); var m32 := ResourceLoader.exists("res://models/m32.glb"); var sc: Node = (load("res://models/m32.glb" if m32 else "res://models/tel.glb") as PackedScene).instantiate(); var a := StandardMaterial3D.new(); a.albedo_texture = load("res://models/tex/tel.png"); a.roughness = 0.35; a.metallic = 0.2; var e := StandardMaterial3D.new(); e.albedo_color = Color(0.03, 0.07, 0.14); e.emission_enabled = true; e.emission = Color(0.05, 0.13, 0.28); e.emission_energy_multiplier = 1.0; e.roughness = 0.1
+		if m32:      # Samsung M32 : modele complet, l'ecran s'allume devant la vitre
+			for c in sc.find_children("*", "MeshInstance3D", true, false): var mi := MeshInstance3D.new(); mi.mesh = c.mesh; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tel.add_child(mi)
+			var ec := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(0.0655, 0.1440); ec.mesh = qm; ec.material_override = e; ec.position = Vector3(0, -0.0015, 0.0049); ec.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tel.add_child(ec)
+		else: for c in sc.find_children("*", "MeshInstance3D", true, false): var mi := MeshInstance3D.new(); mi.mesh = c.mesh; mi.set_surface_override_material(0, a); mi.set_surface_override_material(1, e); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; tel.add_child(mi)
+		sc.free(); tel_lb = Label3D.new(); tel_lb.font = load("res://assets/Tajawal-Bold.ttf"); tel_lb.font_size = 48; tel_lb.pixel_size = 0.00021 if m32 else 0.000145; tel_lb.outline_size = 0; tel_lb.position = Vector3(0, 0, 0.0054 if m32 else 0.0016); tel_lb.width = 270.0; tel_lb.autowrap_mode = TextServer.AUTOWRAP_WORD; tel_lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; tel.add_child(tel_lb)
 	tel_lb.text = txt; tel_t = 3.6; tel.visible = true
 func _tel(dt: float) -> void:
 	if tel == null or not tel.visible: return
@@ -278,7 +287,7 @@ func path_len() -> float:
 var dev: Dev = null
 func _save(ville := -1) -> void:
 	if dev != null and dev.essai: return      # scene de mise au point : la partie enregistree reste intacte
-	best = maxi(best, money); var cf := ConfigFile.new(); cf.set_value("s", "best", best); cf.set_value("s", "quality", quality); cf.set_value("s", "fps", show_fps); cf.set_value("s", "cap2", cap_i); cf.set_value("s", "ville", ville if ville >= 0 else Carte.VILLE); cf.set_value("s", "moto", bike.modele); cf.set_value("s", "shoe", bike.chaussure); cf.set_value("s", "deg", bike.deg.pack()); cf.set_value("s", "teinte", bike.teintes); cf.set_value("s", "vis", meteo.visiere); cf.save(SAVE)
+	best = maxi(best, money); var cf := ConfigFile.new(); cf.set_value("s", "best", best); cf.set_value("s", "soft", soft); cf.set_value("s", "quality", quality); cf.set_value("s", "fps", show_fps); cf.set_value("s", "cap2", cap_i); cf.set_value("s", "ville", ville if ville >= 0 else Carte.VILLE); cf.set_value("s", "moto", bike.modele); cf.set_value("s", "shoe", bike.chaussure); cf.set_value("s", "deg", bike.deg.pack()); cf.set_value("s", "teinte", bike.teintes); cf.set_value("s", "vis", meteo.visiere); cf.save(SAVE)
 
 ## moteur mort : on previent, avec la solution
 var panne_t := 0.0
@@ -393,6 +402,19 @@ func pause_game() -> void:
 	hud.visible = true; hud.mode = "pause"
 
 var warm := 0
+## derriere l'ecran de chargement : la carte graphique prepare la ville, la pluie, la nuit puis le garage ; le film ne commence que lorsque les images s'enchainent
+func _chauffe() -> void:
+	var im := func(n: int, k: float, t: String):
+		for i in n: _camera(0.016); city.stream(bike.position); boot.avance(k, t); await get_tree().process_frame
+	hud.visible = false; Engine.max_fps = 0; bike.set_light(1.0); await im.call(10, 0.84, "شوارع العاصمة")
+	var ti := time_i; var ra := rain; time_i = 2; rain = true; meteo.niveau = 2; meteo.I = 1.0; meteo.H = 1.0; meteo.F = 0.9; meteo.C = 1.0; apply_time(); rain_mesh.visible = true; rain_mesh.position = cam.position
+	for i in 8: meteo.tick(0.02); city.tick_lamps(cam.position, -cam.global_transform.basis.z, night); await im.call(1, 0.90, "المطر والليل")
+	time_i = ti; rain = ra; meteo.choisit(0, true); apply_time(); bike.set_light(0.35); await im.call(3, 0.93, "المطر والليل"); _show_world(false); warm = 24; hangar.entre(false)
+	var bon := 0; var t0 := Time.get_ticks_msec()
+	for i in 400:
+		var a := Time.get_ticks_usec(); hangar.pose(0.35 if i % 3 == 0 else 1.0); await get_tree().process_frame; var d := (Time.get_ticks_usec() - a) / 1000.0; bon = bon + 1 if d < 55.0 else 0; boot.avance(minf(0.94 + i * 0.002, 0.99), "المرأب")
+		if i > 8 and (bon >= 6 or Time.get_ticks_msec() - t0 > 20000): break
+	hangar.entre(film); film = false; hud.visible = true; boot.termine(); boot = null; set_process(true); set_process_input(true); set_process_unhandled_input(true); print("Dzair Moto affiche en ", Time.get_ticks_msec(), " ms")
 func _show_world(on: bool) -> void:
 	for n in [city, life, bike, garde, atelier]: if n.visible != on: n.visible = on
 	if not on: rain_mesh.visible = false; if meteo.pl != null: meteo.pl.arrete()
@@ -1027,7 +1049,8 @@ func _garde_ok() -> bool:
 	var r: Dictionary = G.radars[0]; var ax: Vector3 = r.pos - r.dir.cross(Vector3.UP) * 7.0; money = 5000; G.amendes = 0
 	pose.call(ax - r.dir * 45.0, r.dir); roule.call(75, (r.lim - 2.0) / 3.6); R["radar sous la limite"] = G.amendes == 0 and G.chase.is_empty()
 	pose.call(ax - r.dir * 45.0, r.dir); roule.call(60, (r.lim + 30.0) / 3.6); R["radar : amende 400"] = G.amendes == 1 and money == 4600; R["radar : poursuite"] = G.chase.size() == 1 and G.chase[0].c.kind in ["police", "patrol", "gend"]
-	roule.call(2700, 0.0); R["pris : amende double"] = G.amendes == 2 and money == 3800 and G.chase.is_empty()
+	roule.call(2700, 0.0); if not G.chase.is_empty(): roule.call(2700, 0.0)
+	R["pris : amende double"] = G.amendes == 2 and money == 3800 and G.chase.is_empty()
 	pose.call(ax - r.dir * 45.0, r.dir); roule.call(60, (r.lim + 50.0) / 3.6); var n := G.chase.size(); bike.position += r.dir * 420.0; roule.call(330, 1.0); R["fuite reussie"] = n == 2 and G.chase.is_empty() and money == 3000
 	var b: Dictionary = G.posts[0]; pose.call(b.pos - b.dir * 90.0, b.dir); roule.call(190, 18.0); R["barrage force : poursuite"] = G.chase.size() == 2
 	pose.call(b.pos - b.dir * 90.0, b.dir); money = 3000; roule.call(5, 8.0); b.ordre = true; roule.call(int(80.0 / 8.0 * 30.0), 8.0); var o1: bool = b.ordre; roule.call(600, 0.0); var o2: bool = b.ordre; roule.call(120, 6.0); R["barrage respecte"] = o1 and not o2 and G.chase.is_empty() and money == 3000

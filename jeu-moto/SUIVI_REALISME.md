@@ -63,4 +63,4 @@
 
 ## Prochaine action
 
-Supérette avec la robe en vitrine, enseigne Naftal, téléphone Samsung M32, puis corrections d'après l'essai de la 0.13 par l'auteur du jeu.
+Corrections d'après l'essai de la 0.13 par l'auteur du jeu. Prêt pour la suite : supérette ouverte 24 h sur 24 (adresse de livraison, robe en vitrine), totem Naftal, téléphone M32, pluie plus dense, chaussée plus brillante.

@@ -1,6 +1,6 @@
 // Balcons en vrai relief : une instance = un balcon. CUSTOM.x largeur, y hauteur du garde-corps, z epaisseur de dalle, w = style + 8 * teinte ; COLOR.a = ecart au milieu de la travee.
 global uniform float wet;
-const float PROCHE = 88.0;      // au-dela : balcon peint de la facade
+const float PROCHE = 76.0;      // au-dela : balcon peint de la facade
 const float DB = 0.52;
 varying vec3 wp;
 varying flat vec4 cu;

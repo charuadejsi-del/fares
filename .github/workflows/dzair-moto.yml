@@ -81,7 +81,12 @@ jobs:
       - name: Version PC (Windows)
         run: |
           mkdir -p build/win
-          godot --headless --path . --export-release "Windows Desktop" build/win/DzairMoto.exe 2>&1 | tail -15
+          # avec un ecran virtuel et Vulkan logiciel : Godot peut alors precompiler les effets graphiques (demarrage bien plus rapide chez le joueur)
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb mesa-vulkan-drivers libxcursor1 libxinerama1 libxi6 libxrandr2 > /dev/null
+          export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)
+          timeout 1500 xvfb-run -a godot --rendering-driver vulkan --audio-driver Dummy --path . --export-release "Windows Desktop" build/win/DzairMoto.exe > /tmp/logs/export-win.log 2>&1 || true
+          grep -c "baking_shaders" /tmp/logs/export-win.log || echo "::warning::effets non precompiles"
+          if [ ! -s build/win/DzairMoto.exe ]; then tail -20 /tmp/logs/export-win.log; godot --headless --path . --export-release "Windows Desktop" build/win/DzairMoto.exe 2>&1 | tail -15; fi
           test -s build/win/DzairMoto.exe
           cp LISEZMOI-PC.txt CREDITS.txt build/win/
           (cd build/win && zip -q -r ../dzair-moto-pc.zip .)
@@ -157,7 +162,7 @@ jobs:
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
           $d = "$PWD\depot\jeu-moto\tools\setup"
-          & $iscc /Qp "/DSRC=$PWD\jeu" "/DVER=0.13.${{ github.run_number }}" "/DOUT=$PWD\sortie" "$d\dzair-moto.iss"
+          & $iscc /Qp "/DDZSRC=$PWD\jeu" "/DDZVER=0.13.${{ github.run_number }}" "/DDZOUT=$PWD\sortie" "$d\dzair-moto.iss"
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Write-Host "::notice title=Setup::$([math]::Round((Get-Item sortie\DzairMoto-Setup.exe).Length / 1MB)) Mo"
       - name: Essai de l'installateur (installation, ouverture, désinstallation)
@@ -229,20 +234,13 @@ jobs:
           pattern: '{livrables,installateur}'
 
       - name: Version de test (PC + site + APK)
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: dzair-moto-test
-          name: Dzair Moto, version de test
-          prerelease: true
-          make_latest: false
-          target_commitish: ${{ github.sha }}
-          body: "Version de test, pas encore validée. PC : DzairMoto-Setup.exe (installateur) ou dzair-moto-pc.zip (sans installation). L'APK validé reste dans dzair-moto-latest."
-          files: |
-            livrables/DzairMoto-Setup.exe
-            livrables/dzair-moto-pc.zip
-            livrables/dzair-moto-site.zip
-            livrables/dzair-moto.apk
-          fail_on_unmatched_files: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view dzair-moto-test > /dev/null 2>&1 || gh release create dzair-moto-test --prerelease --latest=false --target "$GITHUB_SHA" --title "Dzair Moto, version de test" --notes "Version de test, pas encore validée. PC : DzairMoto-Setup.exe (installateur) ou dzair-moto-pc.zip (sans installation). L'APK validé reste dans dzair-moto-latest."
+          gh release upload dzair-moto-test livrables/DzairMoto-Setup.exe livrables/dzair-moto-pc.zip livrables/dzair-moto-site.zip livrables/dzair-moto.apk --clobber
+          gh release view dzair-moto-test --json assets --jq '.assets[]|.name+" "+(.size|tostring)'
 
       - name: Version finale numérotée
         if: contains(github.event.head_commit.message, '[final]')

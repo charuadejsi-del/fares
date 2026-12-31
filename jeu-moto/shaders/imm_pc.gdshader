@@ -6,12 +6,19 @@ varying float shade;
 void fragment() {
 	float nf = cu.y, st = mod(cu.x, 8.0), gs = floor(cu.x / 8.0), sd = mod(cu.z, 1000.0), top = GR + nf * FL; float y = m.y; vec2 uv; float lay = st, cell = -1.0, mir = 1.0;
 	vec2 dmx = dFdx(m), dmy = dFdy(m); float kv = 384.0 / 2048.0 / FL;
-	if (y < GR) { lay = gs; kv = 384.0 / 2048.0 / GR; uv = vec2(m.x, (1664.0 + (1.0 - y / GR) * 384.0) / 2048.0); }
+#ifdef RELIEF
+	bool pres = cu.z < 999.5 && distance(org.xy + org.zw * (floor(m.x) + 0.5) / cu.w, oeil) < 76.0; float fx = fract(m.x);      // assez pres pour le vrai relief
+#endif
+	if (y < GR) { lay = gs; kv = 384.0 / 2048.0 / GR; float yy = y;
+#ifdef RELIEF
+		if (pres && gs > 3.5 && gs < 4.5 && y > 2.10 && y < 3.0 && ((fx > 0.018 && fx < 0.352) || (fx > 0.668 && fx < 0.99))) { yy = 4.20 - y; mir = -1.0; }      // le vrai store remplace le store peint
+		if (pres && gs < 0.5 && y > 2.73 && y < 3.93 && fx > 0.11 && fx < 0.705) { yy = 5.46 - y; mir = -1.0; }
+#endif
+		uv = vec2(m.x, (1664.0 + (1.0 - yy / GR) * 384.0) / 2048.0); }
 	else if (y < top) { float q = (y - GR) / FL, k = min(floor(q), nf - 1.0); cell = k; float src = k > nf - 1.5 ? 0.0 : 1.0 + tirage(sd, floor(m.x), k); float vv = 1.0 - (q - k);
 #ifdef RELIEF
-		vec2 mil = org.xy + org.zw * (floor(m.x) + 0.5) / cu.w;
-		if (cu.z < 999.5 && distance(mil, oeil) < 88.0) {
-			int ix = int(st + 0.5) * 4 + int(src + 0.5); vec2 r = BR[ix]; mat3 bx = BX[ix]; float fx = fract(m.x);
+		if (pres) {
+			int ix = int(st + 0.5) * 4 + int(src + 0.5); vec2 r = BR[ix]; mat3 bx = BX[ix];
 			if (vv > r.x && ((fx > bx[0].x - 0.008 && fx < bx[0].y + 0.008) || (fx > bx[1].x - 0.008 && fx < bx[1].y + 0.008) || (fx > bx[2].x - 0.008 && fx < bx[2].y + 0.008))) { vv = 2.0 * r.x - min(vv, r.y); mir = -1.0; }
 		}
 #endif

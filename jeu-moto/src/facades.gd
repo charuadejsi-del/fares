@@ -35,7 +35,8 @@ const DEV := [
 	{e = [0.27, 0.73, 3.70, 0.46], s = [], p = 0.504, t = [0.17, 0.83], pe = 0.55},
 	{e = [0.355, 0.665, 2.40, 0.46], s = [[0.025, 0.345, 3.00, 2.36, 0.95], [0.675, 0.985, 3.00, 2.36, 0.95]], p = 0.509, t = [0.20, 0.82], pe = 0.95},
 	{e = [0.28, 0.72, 3.18, 0.52], s = [], p = 0.516, t = [0.20, 0.83], pe = 0.8}]
-const OMBRE := {bal = true, cord = false, store = true, ens = true, linge = true, jard = true, croix = false, cafe = true, pot = true, caisse = true, bac = true}
+const OMBRE := {bal = true, cord = false, store = true, ens = false, linge = false, jard = false, croix = false, cafe = true, pot = false, caisse = false, bac = false}
+const FIN := ["bal", "cord"]      # decoupes en cases de 40 m ; le reste, plus rare, en cases de 80 m : moins d'appels de dessin
 var c: Node; var M: Dictionary; var K: Carte
 var U := {}
 var lots := {}          # tuile -> tache
@@ -178,12 +179,12 @@ func _pose(k: int, vite: bool) -> void:
 		else: file.append([l.node, q, l.d[q], l.y0, l.y1])
 	l.d = {}
 func _noeud(q: Array) -> void:
-	var kd: String = q[1].get_slice(":", 0); var ix := int(q[1].get_slice(":", 1)); var ch := Vector2(ix % 8, ix / 8) * CH - Vector2(40, 40)
-	var mi: MultiMeshInstance3D = c.mm_node(q[0], U[kd], q[2], true, true, AABB(Vector3(ch.x - 5.0, q[3] - 3.0, ch.y - 5.0), Vector3(CH + 10.0, q[4] - q[3] + 6.0, CH + 10.0)), OMBRE.get(kd, true))
-	if mi: mi.visibility_range_end = 122.0 if kd in ["bal", "cord", "ens"] else 100.0 if kd in ["store", "linge", "jard", "croix"] or kd.begins_with("esc") else 75.0; mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	var kd: String = q[1].get_slice(":", 0); var ix := int(q[1].get_slice(":", 1)); var gc := CH if kd in FIN else CH * 2.0; var ch := Vector2(ix % 8, ix / 8) * gc - Vector2(40, 40)
+	var mi: MultiMeshInstance3D = c.mm_node(q[0], U[kd], q[2], true, true, AABB(Vector3(ch.x - 5.0, q[3] - 3.0, ch.y - 5.0), Vector3(gc + 10.0, q[4] - q[3] + 6.0, gc + 10.0)), OMBRE.get(kd, true))
+	if mi: mi.visibility_range_end = 108.0 if kd in FIN else 145.0 if kd in ["store", "ens"] else 118.0 if kd in ["linge", "jard", "croix"] or kd.begins_with("esc") else 96.0; mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 
 func _met(l: Lot, kd: String, p: Vector3, x: Vector3, y: Vector3, z: Vector3, co: Color, cu: Vector4) -> void:
-	var ix := clampi(floori((p.x + 40.0) / CH), 0, 7) + 8 * clampi(floori((p.z + 40.0) / CH), 0, 7); var k := "%s:%d" % [kd, ix]
+	var gc := CH if kd in FIN else CH * 2.0; var ix := clampi(floori((p.x + 40.0) / gc), 0, 7) + 8 * clampi(floori((p.z + 40.0) / gc), 0, 7); var k := "%s:%d" % [kd, ix]
 	if not l.d.has(k): l.d[k] = PackedFloat32Array()
 	l.y0 = minf(l.y0, p.y); l.y1 = maxf(l.y1, p.y); l.d[k].append_array([x.x, y.x, z.x, p.x, x.y, y.y, z.y, p.y, x.z, y.z, z.z, p.z, co.r, co.g, co.b, co.a, cu.x, cu.y, cu.z, cu.w])
 func _calcule(l: Lot) -> void:
@@ -209,7 +210,7 @@ func _calcule(l: Lot) -> void:
 func _boutique(l: Lot, bo: Vector3, r: Vector3, n: Vector3, yu: Vector3, bw: float, apres: float, avant: float, gs: int, rg: RandomNumberGenerator, pl: float, _w: float) -> void:
 	var D: Dictionary = DEV[gs]; var up := Vector3.UP; var ens := -1; var sol := func(x: float, z: float) -> float: var p := l.o + bo + r * x + n * z; return K.height(p.x, p.z) + 0.16 - l.o.y
 	for s in D.s:
-		if rg.randf() < 0.9: _met(l, "store", bo + r * bw * s[0] + yu * s[2] + n * 0.02, r, yu * (s[2] - s[3]), n, Color.WHITE, Vector4((s[1] - s[0]) * bw, s[4], rg.randi() % 6, 1.0 if rg.randf() < 0.55 else 0.0))
+		_met(l, "store", bo + r * bw * s[0] + yu * s[2] + n * 0.02, r, yu * (s[2] - s[3]), n, Color.WHITE, Vector4((s[1] - s[0]) * bw, s[4], rg.randi() % 6, 1.0 if rg.randf() < 0.55 else 0.0))
 	if rg.randf() < D.pe and not D.e.is_empty():
 		ens = rg.randi() % 32; var w: float = (D.e[1] - D.e[0]) * bw; var h: float = minf(D.e[3], w / 6.2); _met(l, "ens", bo + r * bw * D.e[0] + yu * (D.e[2] + (D.e[3] - h) * 0.5) - n * 0.02, r * w, yu * h, n * 0.17, Color.WHITE, Vector4(ens, rg.randf(), 0, 0))
 		if ens == 2: _met(l, "croix", bo + r * bw * 0.97 + yu * 3.1 + n * 0.66, n, up, -r, Color.WHITE, Vector4.ZERO)

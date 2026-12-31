@@ -123,7 +123,9 @@ func _eclaire(k: float) -> void:
 		tubes[i].emission_energy_multiplier = tubes[i].get_meta("e") * a
 	var m := smoothstep(0.1, 0.95, k)
 	for s in spots + lampes: s.light_energy = s.get_meta("e") * m
-	lampes[4].light_energy = lampes[4].get_meta("e") * 1.0; env.ambient_light_energy = 0.03 + 0.30 * m; anneau.emission_energy_multiplier = 2.6 * smoothstep(0.7, 1.0, k)
+	lampes[4].light_energy = lampes[4].get_meta("e") * 1.0; env.ambient_light_energy = 0.20 + 0.30 * m; anneau.emission_energy_multiplier = 2.6 * smoothstep(0.7, 1.0, k)
+## derriere l'ecran de chargement : une image du garage, lumieres a k
+func pose(k: float) -> void: voile = 0.0; _eclaire(k); var O := _orb(); _cam(O[0], O[1], 42.0)
 func saute() -> void:
 	if etat == "intro" and t < ENTREE - 0.4: t = ENTREE - 0.4; jeu.snd.neon.stop()
 	elif etat == "sortie" and t > 0.3: t = DEPART
@@ -136,13 +138,13 @@ func recentre() -> void: yaw = 0.55; pit = 0.13; dist = 4.3; auto = true; libre 
 func _cam(p: Vector3, l: Vector3, f: float) -> void: jeu.cam.look_at_from_position(ICI + p, ICI + l, Vector3.UP); jeu.cam.fov = f; jeu.cam.h_offset = 0.0; jeu.cam.v_offset = 0.0
 func _orb() -> Array: return [Vector3(sin(yv) * cos(pv), sin(pv), -cos(yv) * cos(pv)) * dv + Vector3(0, 0.62, 0), Vector3(0, 0.62, 0)]
 func tick(dt: float) -> void:
-	t += dt; libre += dt; var f := 42.0
+	dt = minf(dt, 0.034); t += dt; libre += dt; var f := 42.0
 	if auto and libre > 2.5 and etat == "choix": yaw += dt * 0.16
 	yv = lerpf(yv, yaw, 1.0 - exp(-dt * 7.0)); pv = lerpf(pv, pit, 1.0 - exp(-dt * 7.0)); dv = lerpf(dv, dist, 1.0 - exp(-dt * 7.0))
 	match etat:
 		"intro":
-			voile = 1.0 - smoothstep(0.15, 1.0, t); _eclaire(smoothstep(2.0, 3.6, t)); var e := smoothstep(5.6, 6.2, t); jeu.bike.set_light(e)
-			for i in range(4, tubes.size()): tubes[i].emission_energy_multiplier = tubes[i].get_meta("e") * (1.0 if t > 1.5 else float(int(t * 17.0) % 3 != 0) * smoothstep(0.3, 0.9, t))
+			voile = 1.0 - smoothstep(0.0, 0.55, t); _eclaire(smoothstep(0.9, 2.6, t)); var e := smoothstep(5.6, 6.2, t); jeu.bike.set_light(e)
+			for i in range(4, tubes.size()): tubes[i].emission_energy_multiplier = tubes[i].get_meta("e") * (1.0 if t > 1.1 else float(int(t * 17.0) % 3 != 0) * smoothstep(0.1, 0.5, t))
 			if t > 5.55 and not bip.has("dem"): bip.dem = true; jeu.snd.demarre.play()
 			if t < 2.4: var u := smoothstep(0.0, 2.4, t); _cam(Vector3(lerpf(2.4, 1.2, u), lerpf(2.7, 2.4, u), lerpf(1.9, 0.9, u)), Vector3(0, lerpf(3.0, 2.8, u), Z), lerpf(44.0, 50.0, u))      # l'enseigne s'allume
 			elif t < 5.2: var u := smoothstep(2.4, 5.2, t); _cam(Vector3(lerpf(-3.6, -4.3, u), 0.75 + 0.35 * u, lerpf(5.4, -4.6, u)), Vector3(lerpf(-7.2, -0.6, u * u), 0.55, lerpf(2.6, 0.0, u)), 48.0)      # le long des motos garees

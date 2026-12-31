@@ -51,13 +51,13 @@ void fragment() {
 		if (g > 0.01) c = mix(c, c * vec3(1.12, 1.02, 0.80), 0.5 * g);      // herbe seche
 	}
 	vec3 up = normalize(wn); vec3 ea = eau(wp, n, n2, smoothstep(0.975, 0.997, up.y) * (1.0 - g), 1.0 - smoothstep(0.15, 1.0, d)); float w = ea.x; float puddle = ea.y;
-	ALBEDO = c * mix(1.0, 0.36, max(w * 0.85, puddle)); AO = 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.3, d)) * (1.0 - g); AO_LIGHT_AFFECT = 0.3;
-	float dist_ = -VERTEX.z; float nuit_ = night; float ru = mix(mix(0.90, mix(0.20, 0.36, n3), w), 0.025, puddle); vec3 nm = mix(nn, vec3(0.5, 0.5, 1.0), puddle); dep = mix(dep, 0.35, w);
+	ALBEDO = c * mix(1.0, 0.27, max(w * 0.9, puddle)); AO = 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.3, d)) * (1.0 - g); AO_LIGHT_AFFECT = 0.3;
+	float dist_ = -VERTEX.z; float nuit_ = night; float ru = mix(mix(0.90, mix(mix(0.20, 0.10, wet), mix(0.36, 0.20, wet), n3), w), 0.02, puddle); vec3 nm = mix(nn, vec3(0.5, 0.5, 1.0), puddle); dep = mix(dep, 0.22, w);
 	if (w > 0.02) {
 		vec2 ro = ronds(wp.xz, clamp(1.4 - max(fwidth(wp.x), fwidth(wp.z)) * 26.0, 0.0, 1.0) * ea.z * mix(0.25, 1.0, puddle)); nm.xy += ro * 0.16; dep = mix(dep, 1.0, step(0.001, abs(ro.x) + abs(ro.y)) * puddle);
-		float bo = 1.0 - smoothstep(0.15, 0.8, d); vec2 va = vagues(wp.xz, noise, bo, max(puddle, bo * w) * clamp(1.0 - dist_ / 55.0, 0.0, 1.0)); nm.xy += va; if (puddle > 0.3) dep = max(dep, 0.8);
-		EMISSION += vec3(0.055, 0.060, 0.066) * crepite(wp.xz, smoothstep(9.0, 20.0, dist_) * smoothstep(70.0, 34.0, dist_)) * w * ea.z * (1.0 - 0.75 * nuit_) * 2.2;
+		float bo = 1.0 - smoothstep(0.15, 0.8, d); vec2 va = vagues(wp.xz, noise, bo, max(puddle, bo * w) * clamp(1.0 - dist_ / 38.0, 0.0, 1.0)); nm.xy += va * 0.55; if (puddle > 0.3) dep = max(dep, 0.8);
+		EMISSION += vec3(0.055, 0.060, 0.066) * crepite(wp.xz, smoothstep(9.0, 20.0, dist_) * smoothstep(70.0, 34.0, dist_)) * w * ea.z * (1.0 - 0.75 * nuit_) * 1.3;
 		if (src_n > 0) { vec3 nW = normalize(up + vec3(nm.x * 2.0 - 1.0, 0.0, nm.y * 2.0 - 1.0) * dep * 0.55); vec3 vW = normalize(CAMERA_POSITION_WORLD - wp); EMISSION += reflets(wp, nW, vW, mix(ru, 0.13, puddle)) * w * (1.0 - g * 0.9); }
 	}
-	ROUGHNESS = ru; SPECULAR = mix(0.32, 0.8, w); NORMAL_MAP = nm; NORMAL_MAP_DEPTH = dep;
+	ROUGHNESS = ru; SPECULAR = mix(0.32, 0.95, w); NORMAL_MAP = nm; NORMAL_MAP_DEPTH = dep;
 }

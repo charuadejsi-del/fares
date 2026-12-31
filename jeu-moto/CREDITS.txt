@@ -35,6 +35,9 @@ MODELES 3D (Sketchfab, modifies : alleges, decoupes, logos et plaques remplaces)
   Skoda Fabia et Renault Clio RS 200 : Ddiaz Design, CC BY-NC-SA 4.0 (usage non commercial)
   Autocar Scania : geyges, licence standard Sketchfab
   Yamaha VMAX, CUXi, Renault Symbol, tracteur et remorque : fichiers fournis par l'auteur du jeu, auteurs a confirmer avant publication commerciale
+  Totem Naftal et telephone Samsung M32 : Belmihoub, CC BY 4.0
+  Robe de velours violette : SimBytes, CC BY-NC 4.0 (usage non commercial)
+  Superette « Convenience Store » : fichier fourni par l'auteur du jeu, auteur a confirmer avant publication commerciale
   Garage : d'apres la scene Garage_3D fournie par l'auteur du jeu
 
 PERSONNAGES (passants, conducteurs, agents, pilote)

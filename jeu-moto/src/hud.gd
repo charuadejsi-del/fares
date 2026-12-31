@@ -86,7 +86,7 @@ func pop(t: String) -> void:
 	if pops.size() > 3: pops.pop_front()
 
 func _process(dt: float) -> void:
-	flash = maxf(0.0, flash - dt * 2.6); if mode == "play": blanc = maxf(0.0, blanc - dt * 1.1)
+	flash = maxf(0.0, flash - dt * 4.5); if mode == "play": blanc = maxf(0.0, blanc - dt * 1.1)
 	msg_t -= dt; rep_t -= dt; size = get_viewport_rect().size; layout()
 	if mode == "play": hint = maxf(0.0, hint - dt)
 	for q in pops: q[1] += dt
@@ -260,7 +260,7 @@ func _play() -> void:
 		var rw := font.get_string_size(rep, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x + 56.0; var ra := clampf(rep_t * 3.0, 0.0, 1.0); var rr := Rect2(size.x / 2 - rw / 2, size.y * 0.76, rw, 74); panel(rr, Color(INK, 0.80 * ra)); text(Vector2(size.x / 2, rr.position.y + 18), qui, 18, Color(0.55, 0.78, 1.0, ra), 1, false); text(Vector2(size.x / 2, rr.position.y + 48), rep, 30, Color(1, 1, 1, ra), 1, false)
 	if btn.has("garage"): _button("garage", "ادخل الورشة" + ("   (G)" if desk else ""), true)
 	_etat()
-	if flash > 0.0: draw_rect(Rect2(Vector2.ZERO, size), Color(1, 1, 1, flash * flash * 0.85))
+	if flash > 0.0: draw_rect(Rect2(Vector2.ZERO, size), Color(1, 1, 1, flash * flash * 0.30))
 	if msg_t > 0.0:
 		var al := clampf(msg_t * 2.0, 0, 1); text(Vector2(size.x / 2, size.y * 0.26), msg, 42, Color(msg_c, al))
 

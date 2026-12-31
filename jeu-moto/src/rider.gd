@@ -9,7 +9,7 @@ var gp: Array[Transform3D] = []      # pose globale en cours
 var par: PackedInt32Array
 var helmet: Node3D
 var kids := {}
-var pole := Vector3(0.42, 0.75, 0.55)      # direction des genoux
+var pole := Vector3(0.42, 0.75, 0.55)      # direction des genoux, repere du squelette : x vers l'exterieur, y vers le haut, z vers l'avant
 
 func build(mat_helm: Material, mat_visor: Material, mat_glove: Material, shoe := "") -> void:
 	var s: Node3D = (load("res://models/rider/rider.fbx") as PackedScene).instantiate(); add_child(s); s.rotation.y = PI
