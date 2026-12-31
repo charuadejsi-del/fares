@@ -16,9 +16,11 @@ const SAVE := "user://dzair.cfg"
 
 func _ready() -> void:
 	randomize()
+	var cv := ConfigFile.new(); cv.load(SAVE); var vq := OS.get_environment("DZ_VILLE"); Carte.choisir(int(vq) if vq != "" else int(cv.get_value("s", "ville", 0)))
 	city = City.new(); add_child(city); city.build(); K = city.K
 	life = Life.new(); add_child(life); life.setup(city)
-	var a0 := K.rocade(-46.0, 1.2); dep = Vector3(a0[0].x, K.height(a0[0].x, a0[0].y), a0[0].y); dep_yaw = atan2(-a0[1].x, -a0[1].y)      # depart : rocade, devant la Grande Poste
+	if Carte.VILLE == 1: var dq: Array = K.J.depart; dep = Vector3(dq[0], K.height(dq[0], dq[1]), dq[1]); dep_yaw = dq[2]
+	else: var a0 := K.rocade(-46.0, 1.2); dep = Vector3(a0[0].x, K.height(a0[0].x, a0[0].y), a0[0].y); dep_yaw = atan2(-a0[1].x, -a0[1].y)      # depart : rocade, devant la Grande Poste
 	bike = Bike.new(); bike.city = city; bike.life = life; add_child(bike); bike.build(); bike.crashed.connect(_on_crash)
 	cam = Camera3D.new(); cam.near = 0.12; cam.far = 9000.0 if Gfx.PC else 3600.0; cam.fov = 62.0; add_child(cam); cam.current = true
 	env = Environment.new(); var we := WorldEnvironment.new(); we.environment = env; add_child(we)
@@ -176,6 +178,7 @@ func _on_button(id: String) -> void:
 		"show": cam_mode = 0 if cam_mode == 3 else 3; orb = 0.0; orp = 0.0; zoom = 1.0; show_a = 0.0
 		"cap": cap_i = (cap_i + 1) % CAPS.size(); _save()
 		"horn": snd.horn.play()
+		"ville": _save(1 - Carte.VILLE); get_tree().reload_current_scene()
 		"moto": bike.build("s1000" if bike.modele == "tmax" else "tmax"); _save()
 		"shoe": bike.chaussure = "nike" if bike.chaussure == "tn" else "tn"; bike.build(bike.modele); _save()
 		"cred": hud.cred = not hud.cred
@@ -227,8 +230,8 @@ func path_len() -> float:
 	for i in route.size() - 1: L += route[i].distance_to(route[i + 1])
 	path_len_from = L; return L
 
-func _save() -> void:
-	best = maxi(best, money); var cf := ConfigFile.new(); cf.set_value("s", "best", best); cf.set_value("s", "quality", quality); cf.set_value("s", "fps", show_fps); cf.set_value("s", "cap2", cap_i); cf.set_value("s", "moto", bike.modele); cf.set_value("s", "shoe", bike.chaussure); cf.save(SAVE)
+func _save(ville := -1) -> void:
+	best = maxi(best, money); var cf := ConfigFile.new(); cf.set_value("s", "best", best); cf.set_value("s", "quality", quality); cf.set_value("s", "fps", show_fps); cf.set_value("s", "cap2", cap_i); cf.set_value("s", "ville", ville if ville >= 0 else Carte.VILLE); cf.set_value("s", "moto", bike.modele); cf.set_value("s", "shoe", bike.chaussure); cf.save(SAVE)
 
 func _on_crash() -> void:
 	snd.crash.play(); shake = 1.0; hud.say("آي! انتبه للطريق", Color(1, 0.5, 0.4), 2.2); if stage == 1: time_left -= 3.0
@@ -580,6 +583,10 @@ func _autopilot(dt: float) -> void:
 
 func _smoke() -> void:
 	await get_tree().process_frame
+	if OS.get_environment("DZ_BASCULE") != "":      # essai du bouton de ville : on change de ville, la scene se recharge, puis on revient
+		var nb := int(OS.get_environment("DZ_BASCULE")); print("SMOKE bascule : ville=", Carte.VILLE, " tuiles=", city.tiles.size(), " lieux=", city.places.size(), " depart=", dep.snapped(Vector3.ONE))
+		if nb <= 0: get_tree().quit(0); return
+		OS.set_environment("DZ_BASCULE", str(nb - 1)); _on_button("ville"); return
 	var h := city.hillroad
 	print("SMOKE scene ok, tuiles=", city.tiles.size(), " voitures=", life.cars.size(), " lieux=", city.places.size(), " rues=", K.elen.size(), " feux=", K.feux.size(), " montee=", int(h.total), "m")
 	# l'ecran doit suivre le jeu : un appui sur « انطلق » lance la partie et l'affichage se redessine
@@ -600,8 +607,11 @@ func _smoke() -> void:
 		if steps % 900 == 0 and OS.get_environment("DZ_LOG") != "": print("SMOKE  .. ", steps / 30, "s ", bike.position.snapped(Vector3.ONE), " v=", snappedf(bike.v, 0.1), " cible=", int(target.pos.distance_to(bike.position)), " ", dbg_a, _touched())
 		if stage == 1 and ls == 0: picks += 1
 		ls = stage
+		if Carte.VILLE == 1 and steps % 30 == 0 and absf(bike.position.y - city.base_y(bike.position)) > 3.0 and bike.fall <= 0.0: print("SMOKE   sous ou au-dessus du sol a ", bike.position.snapped(Vector3.ONE), " sol=", snappedf(city.base_y(bike.position), 0.1))
 		if is_nan(bike.position.x) or bike.position.y < -2.0 or absf(bike.position.x) > 5300.0: print("SMOKE hors carte ", bike.position); get_tree().quit(1); return
 	print("SMOKE livraisons=", done, " ramassages=", picks, " temps=", steps / 30, "s distance=", int(moved), "m chutes=", cr[0], " argent=", money)
+	if Carte.VILLE == 1:      # Constantine : pour l'instant, seulement les livraisons
+		var okc: bool = done >= 3 and picks >= 3; print("SMOKE all ok" if okc else "SMOKE ECHEC"); get_tree().quit(0 if okc else 1); return
 	# montee au Maqam Echahid puis retour en ville
 	var res := []
 	target = null; var hb := h.pts[0]; place_bike(Vector3(hb.x, 0, hb.z), atan2(-h.tan[0].x, -h.tan[0].z)); from_i = -1
@@ -712,6 +722,27 @@ func _shots() -> void:
 	var free := func(p: Vector3, q: Vector3, fv: float):
 		hud.visible = false; cam.position = p; cam.look_at(q); cam.fov = fv; life.view = Vector3.ZERO; city.stream(p, true); life.populate(p)
 	var run := func(n: int): for i in n: _process(1.0 / 60.0)
+	if Carte.VILLE == 1:      # Constantine : gare, ponts, vieille ville, vues d'ensemble
+		time_i = 0; apply_time(); start_game(); await get_tree().process_frame
+		var pont := func(nm: String, fr: float, sp: float, back := false):      # sur le tablier le plus proche d'un lieu
+			var c: Vector2 = Vector2.ZERO; for q in city.places: if q.name == nm: c = q.c
+			var bt = null; var bd := 1e9
+			for tb in K.tab: var Q: PackedVector3Array = tb[1]; var m := Q[Q.size() / 2]; var d := Vector2(m.x, m.z).distance_to(c); if d < bd and Q.size() > 6: bd = d; bt = tb
+			var Q: PackedVector3Array = bt[1]; var i := clampi(int(Q.size() * fr), 1, Q.size() - 2); var dv := (Q[i + 1] - Q[i - 1]) * (-1.0 if back else 1.0); ride.call(Q[i] + Vector3(-dv.z, 0, dv.x).normalized() * 1.2, atan2(-dv.x, -dv.z), sp)
+		if want.call("c_gare"): ride.call(dep, dep_yaw, 6.0); await shot.call("c1_gare")
+		if want.call("c_mcid"): pont.call("جسر سيدي مسيد", 0.25, 8.0); await shot.call("c2_sidi_mcid")
+		if want.call("c_kant"): pont.call("جسر القنطرة", 0.2, 8.0); await shot.call("c3_kantara")
+		if want.call("c_rach"): pont.call("جسر سيدي راشد", 0.3, 8.0); await shot.call("c4_sidi_rached")
+		if want.call("c_bey"): pont.call("جسر صالح باي", 0.3, 12.0); await shot.call("c5_salah_bey")
+		if want.call("c_rue"): street.call("المسرح الجهوي", 7.0); await shot.call("c6_centre"); street.call("دار البلدية", 7.0, [0]); await shot.call("c7_rue")
+		if want.call("c_q"):
+			var k := 0
+			for q in [["قصر الثقافة", [0]], ["البريد المركزي", [2]], ["مسجد الأمير عبد القادر", [0]], ["نصب الأموات", [0, 2]], ["فندق سيرتا", [0]], ["جامعة الأمير عبد القادر", [2]]]: street.call(q[0], 7.0, q[1], k % 2 == 1); await shot.call("d%d_quartier" % k); k += 1
+		if want.call("c_nuit"): time_i = 2; apply_time(); street.call("البريد المركزي", 7.0, [2]); await shot.call("e1_nuit"); time_i = 0; rain = true; apply_time(); pont.call("جسر القنطرة", 0.5, 8.0); await shot.call("e2_pluie"); rain = false; apply_time()
+		if want.call("c_vue"):
+			free.call(Vector3(-250, 330, -1250), Vector3(330, 215, -780), 62.0); await shot.call("c8_gorges")
+			free.call(Vector3(900, 420, 500), Vector3(150, 230, -500), 62.0); await shot.call("c9_ville")
+		get_tree().quit(); return
 	if want.call("log"):
 		start_game(); auto = true; var t0 := Time.get_ticks_usec(); var mx := 0
 		for i in 900: var t1 := Time.get_ticks_usec(); _process(1.0 / 60.0); mx = maxi(mx, Time.get_ticks_usec() - t1)

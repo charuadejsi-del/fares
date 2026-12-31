@@ -10,6 +10,7 @@ const ER := 40.0
 const MR := 21.0
 const MH := 92.0
 var city: City
+var vide := false
 var pts := PackedVector3Array()
 var arc := PackedFloat32Array()
 var tan := PackedVector3Array()
@@ -25,6 +26,7 @@ var rng := RandomNumberGenerator.new()
 
 func setup(c: City) -> void:
 	city = c; rng.seed = 31; var h := c.K.hill; var n := h.size() / 8
+	if n == 0: vide = true; return      # ville sans montee
 	for i in n: var k := i * 8; pts.append(Vector3(h[k], h[k + 2], h[k + 1])); off_l.append(h[k + 3]); off_r.append(h[k + 4]); arc.append(h[k + 5]); lm_l.append(h[k + 6]); lm_r.append(h[k + 7])
 	total = arc[n - 1]; bb = Rect2(Vector2(pts[0].x, pts[0].z), Vector2.ZERO); for p in pts: bb = bb.expand(Vector2(p.x, p.z))
 	for i in n: var a := pts[maxi(i - 1, 0)]; var b := pts[mini(i + 1, n - 1)]; tan.append(Vector3(b.x - a.x, 0, b.z - a.z).normalized())
@@ -65,6 +67,7 @@ func proj(p: Vector2, local := true) -> Array:
 	return [best, bt, (p - Vector2(c.x, c.z)).dot(r), c.y, sqrt(bd), r]
 
 func owns(p: Vector2) -> bool:
+	if vide: return false
 	if not bb.grow(9.0).has_point(p): return false
 	var q := proj(p); return q[4] < HW + SWK + 0.3 and arc[q[0]] > 28.0 and arc[q[0]] < total - 30.0
 func height(p: Vector2) -> float:
@@ -72,6 +75,7 @@ func height(p: Vector2) -> float:
 
 ## repousse la moto dans la chaussee (ou hors du mur si elle vient du parc) : [normale, penetration] ou []
 func push(p: Vector2) -> Array:
+	if vide: return []
 	if not bb.grow(9.0).has_point(p): return []
 	var q := proj(p); var i: int = q[0]; if arc[i] < 32.0 or arc[i] > total - 34.0: return []
 	var lim := HW + SWK - 0.55; var lat: float = q[2]; var l := absf(lat); if l <= lim or l > lim + 1.9: return []
@@ -98,6 +102,7 @@ func _uv(g: Geo, mat, sd: float, ai: float, aj: float, v0: float, v1: float) -> 
 	_setuv(g, mat, [Vector2(aj, v0), Vector2(ai, v0), Vector2(ai, v1), Vector2(aj, v1)] if sd > 0.0 else [Vector2(ai, v0), Vector2(aj, v0), Vector2(aj, v1), Vector2(ai, v1)])
 
 func build() -> void:
+	if vide: return
 	var n := exit_i + 1; var a := 0
 	while arc[a] < 28.0: a += 1
 	while a < n - 1:

@@ -1,16 +1,26 @@
 class_name Carte
 extends RefCounted
-## Plan d'Alger : relief, rues, lieux et itineraires. Donnees preparees par tools/carte (reseau.bin).
-const X0 := -4480.0
-const Z0 := -3200.0
-const X1 := 5280.0
-const Z1 := 3200.0
+## Plan de la ville : relief, rues, lieux et itineraires. Donnees preparees par tools/carte (Alger) et tools/cst (Constantine).
+static var VILLE := 0                    # 0 : Alger ; 1 : Constantine
+static var DIR := "res://carte/"
+static var X0 := -4480.0
+static var Z0 := -3200.0
+static var X1 := 5280.0
+static var Z1 := 3200.0
 const T := 160.0
-const G := 8.0
-const NX := 1221
-const NZ := 801
-const TX := 61
-const TZ := 40
+static var G := 8.0
+static var NX := 1221
+static var NZ := 801
+static var TX := 61
+static var TZ := 40
+static func dispo(v: int) -> bool: return v == 0 or (v == 1 and FileAccess.file_exists("res://carte/cst/reseau.bin"))
+static func choisir(v: int) -> void:
+	VILLE = v if dispo(v) else 0
+	if VILLE == 1: DIR = "res://carte/cst/"; X0 = -1280.0; Z0 = -1600.0; X1 = 1280.0; Z1 = 2400.0; G = 4.0; NX = 641; NZ = 1001; TX = 16; TZ = 25
+	else: DIR = "res://carte/"; X0 = -4480.0; Z0 = -3200.0; X1 = 5280.0; Z1 = 3200.0; G = 8.0; NX = 1221; NZ = 801; TX = 61; TZ = 40
+var ys := PackedFloat32Array()            # hauteur de la chaussee en chaque point de rue (Constantine)
+var sens := PackedInt32Array()            # rue -> 0 double sens, 1 sens des points, -1 sens inverse
+var tab: Array = []                       # tabliers de ponts : [demi-largeur, points (x, y, z), emprise]
 var J: Dictionary
 var nodes: PackedVector2Array            # carrefours
 var en: PackedInt32Array                 # rue -> 2 carrefours
@@ -33,9 +43,14 @@ static func unpack(path: String) -> PackedByteArray:
 	var f := FileAccess.open(path, FileAccess.READ); f.get_32(); var n := f.get_32(); return f.get_buffer(f.get_length() - 8).decompress(n, FileAccess.COMPRESSION_ZSTD)
 
 func _init() -> void:
-	var b := unpack("res://carte/reseau.bin"); var nj := b.decode_u32(0); J = JSON.parse_string(b.slice(4, 4 + nj).get_string_from_utf8()); var o := 4 + nj; var P: Array = []
+	var b := unpack(DIR + "reseau.bin"); var nj := b.decode_u32(0); J = JSON.parse_string(b.slice(4, 4 + nj).get_string_from_utf8()); var o := 4 + nj; var P: Array = []
 	for n in J.parts: P.append(b.slice(o, o + int(n))); o += int(n)
 	nodes = P[0].to_vector2_array(); en = P[1].to_int32_array(); ea = P[2].to_float32_array(); eo = P[3].to_int32_array(); pts = P[4].to_vector2_array(); hill = P[5].to_float32_array(); axe = P[6].to_float32_array(); hp = P[7].to_float32_array(); hv = P[8].to_float32_array()
+	if P.size() > 10: ys = P[9].to_float32_array(); sens = P[10].to_int32_array()
+	for d in J.get("tabliers", []):
+		var a: Array = d.p; var Q := PackedVector3Array(); var r := Rect2(Vector2(a[0], a[1]), Vector2.ZERO)
+		for i in a.size() / 3: Q.append(Vector3(a[i * 3], a[i * 3 + 2], a[i * 3 + 1])); r = r.expand(Vector2(a[i * 3], a[i * 3 + 1]))
+		tab.append([float(d.h), Q, r.grow(float(d.h) + 1.0)])
 	adj.resize(nodes.size()); for i in nodes.size(): adj[i] = PackedInt32Array()
 	nav.reserve_space(nodes.size())
 	for i in nodes.size(): nav.add_point(i, nodes[i], 1.35)
@@ -51,7 +66,7 @@ func _init() -> void:
 		var pk := mini(a, c) * 100000 + maxi(a, c); if not by_pair.has(pk) or elen[by_pair[pk]] > L: by_pair[pk] = e
 		if ea[e * 4 + 3] in [1.0, 2.0, 6.0]: nav.set_point_weight_scale(a, 1.0); nav.set_point_weight_scale(c, 1.0)
 	for n in J.feux: feux[int(n)] = true
-	voies = FileAccess.get_file_as_bytes("res://carte/voies.bin").to_float32_array()
+	voies = FileAccess.get_file_as_bytes(DIR + "voies.bin").to_float32_array()
 
 func etype(e: int) -> int: return int(ea[e * 4 + 3])
 func half(e: int) -> float: return ea[e * 4 + 1]
@@ -65,11 +80,23 @@ func drapeau(e: int, rev: bool) -> int: return int(voies[e * 8 + (7 if rev else 
 func wide(e: int) -> float: return voies[e * 8 + 4]
 
 func height(x: float, z: float, g: PackedFloat32Array = hp) -> float:
-	if x > 2950.0 and x < 3180.0 and z > 2030.0 and z < 2660.0: for p in J.ponts: if x > p[0] - 6.0 and x < p[2] + 6.0 and z < p[1] and z > p[5]: return 0.03
+	if VILLE == 0 and x > 2950.0 and x < 3180.0 and z > 2030.0 and z < 2660.0: for p in J.ponts: if x > p[0] - 6.0 and x < p[2] + 6.0 and z < p[1] and z > p[5]: return 0.03
 	var a := clampf((x - X0) / G, 0.0, NX - 1.001); var b := clampf((z - Z0) / G, 0.0, NZ - 1.001); var i := int(a); var j := int(b); var u := a - i; var v := b - j; var k := j * NX + i
 	var h0 := g[k]; var h2 := g[k + NX + 1]
 	if u >= v: var h1 := g[k + 1]; return h0 + (h1 - h0) * u + (h2 - h1) * v
 	var h3 := g[k + NX]; return h0 + (h2 - h3) * u + (h3 - h0) * v
+
+## tablier de pont a cet endroit, si l'on roule dessus (y au-dessus de la dalle, ou a moins de 2,2 m dessous) : [hauteur, ecart a l'axe, demi-largeur, normale] ou []
+func tablier(x: float, y: float, z: float) -> Array:
+	var best := []; var p := Vector2(x, z)
+	for t in tab:
+		if not t[2].has_point(p): continue
+		var Q: PackedVector3Array = t[1]
+		for i in Q.size() - 1:
+			var a := Vector2(Q[i].x, Q[i].z); var ab := Vector2(Q[i + 1].x, Q[i + 1].z) - a; var u := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0); var c := a + ab * u; if p.distance_to(c) > t[0]: continue
+			var h := lerpf(Q[i].y, Q[i + 1].y, u); if y < h - 2.2: continue
+			if best.is_empty() or absf(y - h) < absf(y - best[0]): var n := Vector2(-ab.y, ab.x).normalized(); best = [h, (p - c).dot(n), t[0], n]
+	return best
 
 ## rue la plus proche : [rue, segment, t, point, distance, cote (+ a droite), direction]
 func nearest(p: Vector2, types := []) -> Array:

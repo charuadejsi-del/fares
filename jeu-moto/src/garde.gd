@@ -34,7 +34,7 @@ func _stand(p: Vector3, d: Vector3) -> Node3D:      # d : sens de marche ; le pa
 	var n := Node3D.new(); n.transform = Transform3D(Basis.looking_at(d, Vector3.UP), p); add_child(n); return n
 func _pole(n: Node3D, h: float, x := 0.0) -> void: var g := Geo.new(); g.tube(city.M.metal, Vector3(x, 0, -0.03), Vector3(x, h, -0.03), 0.035, 0.035, 8, Color(0.42, 0.43, 0.44)); g.node(n, false, 200.0)
 func _radars() -> void:
-	var a := FileAccess.get_file_as_bytes("res://carte/radars.bin").to_float32_array()
+	var a := FileAccess.get_file_as_bytes("res://carte/radars.bin").to_float32_array() if Carte.VILLE == 0 else PackedFloat32Array()
 	for i in a.size() / 9:
 		var q := a.slice(i * 9, i * 9 + 9); var d := Vector3(q[7], 0, q[8]).normalized(); var lim := int(q[2]); var p := Vector3(q[3], K.height(q[3], q[4]) + City.CURB, q[4])
 		var n := _stand(p, d); var g := Geo.new(); var gr := Color(0.40, 0.42, 0.44); var dk := Color(0.015, 0.015, 0.018)
@@ -96,7 +96,7 @@ func _place(pp: Vector3) -> void:
 
 # ---------------------------------------------------------------- barrages dans la rue
 func _posts() -> void:
-	var a := FileAccess.get_file_as_bytes("res://carte/barrages.bin").to_float32_array(); var per := {}; var kinds := ["gend", "gend", "patrol", "bri", "police"]
+	var a := FileAccess.get_file_as_bytes("res://carte/barrages.bin").to_float32_array() if Carte.VILLE == 0 else PackedFloat32Array(); var per := {}; var kinds := ["gend", "gend", "patrol", "bri", "police"]
 	for i in a.size() / 8:
 		var q := a.slice(i * 8, i * 8 + 8); var e := int(q[0]); var rev := q[1] > 0.5; var d := Vector3(q[5], 0, q[6]).normalized(); var r := Vector3(-d.z, 0, d.x); var roc := K.etype(e) == 1; var ln := 1 if roc else 0; var px := K.lane(e, rev, ln); var bd := q[7]; var kd: String = kinds[i % kinds.size()]
 		var at := func(x: float, f: float, up := 0.0) -> Vector3: var z := Vector2(q[3], q[4]) + Vector2(r.x, r.z) * x + Vector2(d.x, d.z) * f; return Vector3(z.x, K.height(z.x, z.y) + up, z.y)

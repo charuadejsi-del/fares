@@ -26,3 +26,5 @@ CARTE (touche M) : cliquer sur un quartier pour y aller, la ligne jaune montre l
 
 QUALITE (menu ou pause) : 4 niveaux. Si le jeu n'est pas fluide, choisir un niveau plus bas.
 Carte graphique conseillee : compatible Vulkan, 4 Go de memoire ou plus.
+
+NOUVEAU : Constantine. Dans le menu, le bouton « المدينة » passe d'Alger a Constantine (premiere etape : conduite, ponts, livraisons ; la circulation arrive ensuite).

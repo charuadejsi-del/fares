@@ -4,7 +4,7 @@ extends Control
 signal pressed(id: String)
 var font: Font = load("res://assets/Tajawal-Bold.ttf")
 var cover: Texture2D = load("res://assets/cover.jpg")
-var plan: Texture2D = load("res://carte/plan.png")
+var plan: Texture2D = load(Carte.DIR + "plan.png")
 var game: Node
 var mode := "menu"
 var touches := {}            # index -> id
@@ -120,7 +120,7 @@ func _menu() -> void:
 	var x := size.x - 70
 	text(Vector2(x, size.y * 0.17), "DZAIR", 118, Color.WHITE, 2); text(Vector2(x, size.y * 0.17 + 100), "MOTO", 118, GOLD, 2)
 	text(Vector2(x, size.y * 0.17 + 178), "وصّل الطلبيات في شوارع البهجة قبل نفاد الوقت", 25, Color(1, 1, 1, 0.92), 2)
-	_button("start", "انطلق", true); _button("moto", game.bike.D.nom); _button("shoe", {tn = "TN", nike = "Blazer"}[game.bike.chaussure]); _button("time", game.time_name()); _button("rain", "مطر: " + ("نعم" if game.rain else "لا"))
+	_button("start", "انطلق", true); _button("moto", game.bike.D.nom); _button("shoe", {tn = "TN", nike = "Blazer"}[game.bike.chaussure]); if Carte.dispo(1): btn.ville = [Vector2(170, size.y - 166), Vector2(280, 58)]; _button("ville", "المدينة: " + ["الجزائر", "قسنطينة"][Carte.VILLE]); _button("time", game.time_name()); _button("rain", "مطر: " + ("نعم" if game.rain else "لا"))
 	_qual(); _button("cred", "المصادر")
 	if cred:
 		var r := Rect2(24, size.y - 442, 820, 316); panel(r, Color(INK, 0.92))
@@ -193,7 +193,7 @@ func _garde(mc: Vector2, mr: float, sc: float, R: Transform2D, o: Vector2) -> vo
 var zm := 0.4
 func _uvp(w: Vector2) -> Vector2: return Vector2((w.x - Carte.X0) / (Carte.X1 - Carte.X0), (w.y - Carte.Z0) / (Carte.Z1 - Carte.Z0))
 func _map_rect() -> Rect2:
-	var k := minf((size.x - 24.0) / 9760.0, (size.y - 24.0) / 6400.0); var d := Vector2(9760, 6400) * k; return Rect2((size - d) * 0.5, d)
+	var ext := Vector2(Carte.X1 - Carte.X0, Carte.Z1 - Carte.Z0); var k := minf((size.x - 24.0) / ext.x, (size.y - 24.0) / ext.y); var d := ext * k; return Rect2((size - d) * 0.5, d)
 func _on_map(p: Vector3) -> Vector2: var r := _map_rect(); return r.position + _uvp(Vector2(p.x, p.z)) * r.size
 func _tap_map(p: Vector2) -> void:
 	var b = null; var bd := 44.0

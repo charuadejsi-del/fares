@@ -291,6 +291,7 @@ func rejoin(c) -> void:
 	var v: float = c.v; var rp: Vector2 = c.rp; var fp: Vector2 = c.fp; c.e = e; c.rev = rev; c.ln = 0; _calm(c); _plan(c, 4.0); c.s = clampf(s - 4.0 + c.zf, 0.0, c.stop * 0.98); c.v = v; _on_path(c, true); var t: Vector2 = c.td; c.lat = clampf((fp - c.fp).dot(Vector2(-t.y, t.x)), -5.0, 5.0); c.rp = rp; _on_path(c)
 func _calm(c) -> void: c.sir = false; c.lat = 0.0; c.yo = 0.0; c.yl = 0.0; c.kick = Vector3.ZERO; c.kv = Vector3.ZERO; c.ky = 0.0; c.stun = 0.0; c.wait = 0.0; c.gho = 0.0; c.gap = 99.0; c.dive = 0.0; c.lv = 0.0; c.rp = Vector2.INF; c.jw = 0.0; c.bq = -1; c.bw = 0.0; _leave(c)
 func _spawn(c, pp: Vector3, r0: float, r1: float) -> bool:
+	if Carte.VILLE == 1: return false      # Constantine : circulation a l'etape suivante
 	for t in 8:
 		# la rue du joueur d'abord : devant (hors de vue) ou derriere, dans les deux sens
 		if not pe.is_empty() and rng.randf() < {0: 0.30, 1: 0.88, 2: 0.70, 4: 0.6, 6: 0.3, 7: 0.7}.get(K.etype(pe[0]), 0.3):
@@ -371,6 +372,7 @@ func _tick_sirens(dt: float, pp: Vector3) -> void:
 		h[1] = c; a.position = c.pos + Vector3.UP * 2.0; var vr: float = (h[2] - d) / maxf(dt, 0.004); h[2] = d; a.pitch_scale = lerpf(a.pitch_scale, clampf(1.0 + vr / 340.0, 0.86, 1.14), 0.12)      # effet Doppler
 ## fait passer un service d'urgence pres du joueur, a tour de role
 func _urgence(pp: Vector3) -> bool:
+	if Carte.VILLE == 1: return false
 	var kd: String = SECOURS[urg_i % SECOURS.size()];      # secours seulement : la police ne sort que pour une raison (garde.gd)
 	urg_i += 1; var front := urg_i % 3 == 0; var k := 0
 	for c in cars:

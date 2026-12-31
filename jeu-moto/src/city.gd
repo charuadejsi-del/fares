@@ -26,7 +26,7 @@ var lamp_pts: Array = []
 ## --- tuiles ---
 class Tuile:
 	var i := 0; var j := 0; var o := Vector3.ZERO; var node: Node3D; var stage := 0; var raw: PackedByteArray; var cnt: PackedInt32Array; var ofs: PackedInt32Array
-	var detail: Node3D; var park := PackedFloat32Array(); var lamps: Array = []; var trees := {}; var mur := PackedFloat32Array(); var rond := PackedFloat32Array(); var polys: Array = []; var cells := {}; var ymin := 0.0; var ymax := 0.0
+	var sol: MeshInstance3D; var detail: Node3D; var park := PackedFloat32Array(); var lamps: Array = []; var trees := {}; var mur := PackedFloat32Array(); var rond := PackedFloat32Array(); var polys: Array = []; var cells := {}; var ymin := 0.0; var ymax := 0.0
 	func arr(c: int) -> PackedFloat32Array: return raw.slice(ofs[c], ofs[c] + cnt[c] * 4).to_float32_array() if cnt[c] > 0 else PackedFloat32Array()
 var tiles := {}
 var _f: FileAccess
@@ -89,18 +89,20 @@ func build(_sd := 5) -> void:
 	rng.seed = 5; K = Carte.new(); Carte_I = K
 	_materials(); _materials2(); _units()
 	for q in K.J.places: places.append({name = q.n, pos = Vector3(q.x, K.height(q.x, q.z), q.z), main = q.m > 0.5, quarter = q.get("d", q.n), fr = q.f, c = Vector2(q.get("cx", q.x), q.get("cz", q.z))})
-	_f = FileAccess.open("res://carte/ville.bin", FileAccess.READ); _f.seek(16); _idx = _f.get_buffer(Carte.TX * Carte.TZ * 12).to_int32_array()
+	_f = FileAccess.open(Carte.DIR + "ville.bin", FileAccess.READ); _f.seek(16); _idx = _f.get_buffer(Carte.TX * Carte.TZ * 12).to_int32_array()
 	_mask = Image.create(Carte.TX, Carte.TZ, false, Image.FORMAT_R8); _mask.fill(Color.BLACK); _mask_t = ImageTexture.create_from_image(_mask); M.loin.set_shader_parameter("charge", _mask_t); M.terre.set_shader_parameter("charge", _mask_t)
 	hillroad = Hill.new(); add_child(hillroad); hillroad.setup(self); hillroad.build()
-	_pools(); _sea(); _far(); _monuments(); _port(); _signals(); _station(); _people(); _extra_plants()
+	if Carte.VILLE == 0: _pools(); _sea(); _far(); _monuments(); _port(); _signals(); _station(); _people(); _extra_plants()
+	else: _pools(); _far(); _cirta()
 static var Carte_I: Carte
 
 func _materials2() -> void:
-	var L := func(n: String) -> Texture: return load("res://carte/" + n)
+	var L := func(n: String) -> Texture: return load((Carte.DIR if n == "sol.png" else "res://carte/") + n)
 	M.imm = shm("imm_pc" if Gfx.PC else "imm", {tex = L.call("imm.png"), nrm = L.call("imm_n.png"), hgt = L.call("imm_h.png"), noise = tx("noise")})
 	M.coque = shm("coque", {tex = tx("plaster"), noise = tx("noise")})
 	M.trot_b = shm("trot_b", {tex = tx("curb")}); M.trot_d = shm("trot_d", {tex = tx("sidewalk"), nrm = tx("sidewalk_n"), noise = tx("noise")})
 	M.sol = shm("sol", {usure = tx("decals"), carte = L.call("sol.png"), tex = tx("asphalt"), nrm = tx("asphalt_n"), dal = tx("sidewalk"), dal_n = tx("sidewalk_n"), her = tx("ground"), her_n = tx("ground_n"), noise = tx("noise")})
+	if Carte.VILLE == 1: M.sol.set_shader_parameter("zone", Vector4(Carte.X0, Carte.Z0, Carte.X1 - Carte.X0, Carte.Z1 - Carte.Z0)); M.sol.set_shader_parameter("roche", 1.0); M.sol.set_shader_parameter("roc", load("res://carte/cst/roche.png"))
 	M.marque = shm("marque", {noise = tx("noise")}); M.marque.render_priority = -1
 	M.loin = shm("loin", {tex = L.call("imm.png")}); M.terre = shm("terre", {carte = L.call("sol.png"), noise = tx("noise")})
 	M.ens = shm("enseigne", {tex = L.call("enseignes.png")}); M.cont = shm("conteneur", {noise = tx("noise")}); M.halo = shm("halo", {tex = tx("glow")})
@@ -321,20 +323,21 @@ func _tile_open(i: int, j: int) -> Tuile:
 	for c in CATS.size(): t.ofs.append(o); o += t.cnt[c] * 4
 	t.node = Node3D.new(); t.node.position = t.o; add_child(t.node); return t
 
-func _terrain(t: Tuile) -> void:
-	var n := 21; var V := PackedVector3Array(); var N := PackedVector3Array(); var I := PackedInt32Array(); var tan := PackedFloat32Array(); var g := K.hv; var i0 := t.i * 20; var j0 := t.j * 20; var lo := 1e9; var hi := -1e9; var hmax := -1e9
+func _terrain(t: Tuile, st := 1, par: Node3D = null) -> MeshInstance3D:      # st : un point sur st (sol lointain allege)
+	var G := Carte.G * st; var nc := int(T / G); var n := nc + 1; var V := PackedVector3Array(); var N := PackedVector3Array(); var I := PackedInt32Array(); var tan := PackedFloat32Array(); var g := K.hv; var i0 := t.i * nc * st; var j0 := t.j * nc * st; var lo := 1e9; var hi := -1e9; var hmax := -1e9
 	for j in n:
 		for i in n:
-			var a := i0 + i; var b := j0 + j; var k := b * Carte.NX + a; var h := g[k]; V.append(Vector3(i * 8.0, h, j * 8.0)); lo = minf(lo, h); hi = maxf(hi, h); hmax = maxf(hmax, K.hp[k])
+			var a := i0 + i * st; var b := j0 + j * st; var k := b * Carte.NX + a; var h := g[k]; V.append(Vector3(i * G, h, j * G)); lo = minf(lo, h); hi = maxf(hi, h); hmax = maxf(hmax, K.hp[k])
 			var hx := g[k + (1 if a < Carte.NX - 1 else 0)] - g[k - (1 if a > 0 else 0)]; var hz := g[k + (Carte.NX if b < Carte.NZ - 1 else 0)] - g[k - (Carte.NX if b > 0 else 0)]
-			N.append(Vector3(-hx, 16.0, -hz).normalized()); var q := Vector3(16.0, hx, 0).normalized(); tan.append_array([q.x, q.y, q.z, 1.0])
-	t.ymin = lo; t.ymax = hmax; if hi < -10.0: return
+			N.append(Vector3(-hx, 2.0 * Carte.G, -hz).normalized()); var q := Vector3(2.0 * Carte.G, hx, 0).normalized(); tan.append_array([q.x, q.y, q.z, 1.0])
+	if st == 1 or par == null: t.ymin = lo; t.ymax = hmax
+	if hi < -10.0: return null
 	for j in n - 1:
 		for i in n - 1:
 			var k := j * n + i; if V[k].y < -10.0 and V[k + 1].y < -10.0 and V[k + n].y < -10.0 and V[k + n + 1].y < -10.0: continue
 			I.append_array([k, k + 1, k + n + 1, k, k + n + 1, k + n])
 	var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = V; a[Mesh.ARRAY_NORMAL] = N; a[Mesh.ARRAY_TANGENT] = tan; a[Mesh.ARRAY_INDEX] = I
-	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); m.surface_set_material(0, M.sol); var mi := MeshInstance3D.new(); mi.mesh = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; t.node.add_child(mi)
+	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); m.surface_set_material(0, M.sol); var mi := MeshInstance3D.new(); mi.mesh = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; (par if par else t.node).add_child(mi); return mi
 
 func _box(t: Tuile) -> AABB: return AABB(Vector3(-20, minf(t.ymin, t.ymax) - 6.0 if t.ymin > -10.0 else -6.0, -20), Vector3(T + 40, 0, T + 40)).expand(Vector3(0, t.ymax + 42.0, 0))
 func _caps(t: Tuile) -> void:
@@ -352,7 +355,7 @@ func _caps(t: Tuile) -> void:
 
 ## etape 1 : sol, immeubles, silhouettes des arbres
 func _stage1(t: Tuile) -> void:
-	_terrain(t); _caps(t); var b := _box(t); t.stage = 1
+	t.sol = _terrain(t, 2 if Carte.G < 8.0 else 1); _caps(t); var b := _box(t); t.stage = 1
 	mm_node(t.node, U.bat, t.arr(0), true, true, b, true)
 	for q in [["rue", 3, U.rue_c, 520.0], ["grand", 4, U.grand_c, 700.0], ["pin", 5, U.pin_c, 900.0], ["palm", 6, U.palm_c, 700.0]]: mm_node(t.node, q[2], t.arr(q[1]), false, false, b, false, q[3])
 	mm_node(t.node, U.cont, t.arr(16), false, true, b, true)
@@ -361,6 +364,7 @@ func _stage1(t: Tuile) -> void:
 ## etape 2 : tout ce qui se voit de pres, et les obstacles
 func _stage2(t: Tuile) -> void:
 	var d := Node3D.new(); t.detail = d; var b := _box(t); t.stage = 2
+	if Carte.G < 8.0 and t.sol: _terrain(t, 1, d); t.sol.visible = false      # de pres : sol fin
 	mm_node(d, U.trot, t.arr(1), false, true, b, false); mm_node(d, U.mark, t.arr(2), false, true, b, false)
 	mm_node(d, U.shrub, t.arr(7), false, false, b, false); mm_node(d, U.lamp, t.arr(8), false, false, b, true); mm_node(d, U.sign, t.arr(10), false, true, b, false); mm_node(d, U.banc, t.arr(13).slice(0, 0) if t.cnt[13] == 0 else _strip4(t.arr(13)), false, false, b, true)
 	mm_node(d, U.bal, t.arr(17), false, false, b, true); mm_node(d, U.born, t.arr(18), false, false, b, false)
@@ -402,7 +406,8 @@ func stream(p: Vector3, all := false) -> void:
 		_cx = p.x; _cz = p.z; jobs.clear(); var ci := floori((p.x - Carte.X0) / T); var cj := floori((p.z - Carte.Z0) / T); var R := ceili(r_far / T) + 1
 		for t in tiles.values():
 			var d := _dist(t.i, t.j, p); if d > r_far + 130.0: _drop(t)
-			elif t.stage == 2 and d > r_near + 90.0: t.detail.queue_free(); t.detail = null; t.stage = 1; t.cells.clear(); t.polys.clear(); t.lamps.clear(); t.park = PackedFloat32Array(); t.mur = PackedFloat32Array(); t.rond = PackedFloat32Array(); t.trees.clear()
+			elif t.stage == 2 and d > r_near + 90.0: t.detail.queue_free(); t.detail = null; t.stage = 1; if t.sol: t.sol.visible = true
+			if t.stage == 1 and t.detail == null: t.cells.clear(); t.polys.clear(); t.lamps.clear(); t.park = PackedFloat32Array(); t.mur = PackedFloat32Array(); t.rond = PackedFloat32Array(); t.trees.clear()
 		for i in range(maxi(0, ci - R), mini(Carte.TX - 1, ci + R) + 1):
 			for j in range(maxi(0, cj - R), mini(Carte.TZ - 1, cj + R) + 1):
 				if _idx[(j * Carte.TX + i) * 3] == 0: continue
@@ -480,17 +485,17 @@ func _sea() -> void:
 	sea.material_override = shm("sea", {nrm = tx("water_n")}); sea.gi_mode = GeometryInstance3D.GI_MODE_DISABLED; sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(sea); M.sea = sea.material_override
 	# le fond ne montre pas la mer sous la ville : elle passe sous le relief (cote 0), visible seulement au large, au port et dans l'oued
 func _far() -> void:
-	var b := Carte.unpack("res://carte/loin.bin"); var n := b.decode_u32(0); var o := 4 + n * 12
+	var b := Carte.unpack(Carte.DIR + "loin.bin"); var n := b.decode_u32(0); var o := 4 + n * 12
 	for i in n:
 		var c := b.decode_u32(4 + i * 12 + 8); var f := b.slice(o, o + c * 24).to_float32_array(); o += c * 24; var V := PackedVector3Array(); var A := PackedVector2Array(); var B := PackedVector2Array(); V.resize(c); A.resize(c); B.resize(c)
 		for k in c: var q := k * 6; V[k] = Vector3(f[q], f[q + 1], f[q + 2]); A[k] = Vector2(f[q + 3], f[q + 4]); B[k] = Vector2(f[q + 5], 0)
 		var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = V; a[Mesh.ARRAY_TEX_UV] = A; a[Mesh.ARRAY_TEX_UV2] = B; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); m.surface_set_material(0, M.loin)
 		var mi := MeshInstance3D.new(); mi.mesh = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED; add_child(mi)
 	# relief : 40 m dans la carte, 56 m autour
-	var st := 5; var nx := (Carte.NX - 1) / st + 1; var nz := (Carte.NZ - 1) / st + 1
-	_grid_mesh(nx, nz, func(i, j): return Vector3(Carte.X0 + i * st * 8.0, K.hp[mini(j * st, Carte.NZ - 1) * Carte.NX + mini(i * st, Carte.NX - 1)], Carte.Z0 + j * st * 8.0), func(_p): return false)
-	var f := FileAccess.open("res://carte/relief_loin.bin", FileAccess.READ); var w := f.get_32(); var h := f.get_32(); f.get_buffer(16); var R := f.get_buffer(w * h * 4).to_float32_array()
-	_grid_mesh(w, h, func(i, j): return Vector3(-6800.0 + i * 56.0, R[j * w + i], -5600.0 + j * 56.0), func(p): return p.x > Carte.X0 + 30 and p.x < Carte.X1 - 30 and p.z > Carte.Z0 + 30 and p.z < Carte.Z1 - 30)
+	var st := int(40.0 / Carte.G); var nx := (Carte.NX - 1) / st + 1; var nz := (Carte.NZ - 1) / st + 1
+	_grid_mesh(nx, nz, func(i, j): return Vector3(Carte.X0 + i * st * Carte.G, K.hp[mini(j * st, Carte.NZ - 1) * Carte.NX + mini(i * st, Carte.NX - 1)], Carte.Z0 + j * st * Carte.G), func(_p): return false)
+	var f := FileAccess.open(Carte.DIR + "relief_loin.bin", FileAccess.READ); var w := f.get_32(); var h := f.get_32(); var rx := float(f.get_32() as int if Carte.VILLE == 1 else -6800); var rz := float(f.get_32() as int if Carte.VILLE == 1 else -5600); var rs := float(f.get_32() if Carte.VILLE == 1 else 56); f.seek(24); var R := f.get_buffer(w * h * 4).to_float32_array()
+	_grid_mesh(w, h, func(i, j): return Vector3(rx + i * rs, R[j * w + i], rz + j * rs), func(p): return p.x > Carte.X0 + 30 and p.x < Carte.X1 - 30 and p.z > Carte.Z0 + 30 and p.z < Carte.Z1 - 30)
 func _grid_mesh(nx: int, nz: int, f: Callable, skip: Callable) -> void:
 	var V := PackedVector3Array(); var N := PackedVector3Array(); var I := PackedInt32Array(); V.resize(nx * nz); N.resize(nx * nz)
 	for j in nz: for i in nx: V[j * nx + i] = f.call(i, j)
@@ -503,6 +508,18 @@ func _grid_mesh(nx: int, nz: int, f: Callable, skip: Callable) -> void:
 			I.append_array([k, k + 1, k + nx + 1, k, k + nx + 1, k + nx])
 	var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = V; a[Mesh.ARRAY_NORMAL] = N; a[Mesh.ARRAY_INDEX] = I; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); m.surface_set_material(0, M.terre)
 	var mi := MeshInstance3D.new(); mi.mesh = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED; add_child(mi)
+
+## --- Constantine : monuments, ponts et oued du modele fourni ---
+func _cirta() -> void:
+	M.terre.set_shader_parameter("zone", Vector4(Carte.X0, Carte.Z0, Carte.X1 - Carte.X0, Carte.Z1 - Carte.Z0)); M.loin.set_shader_parameter("dim", Vector2(Carte.TX, Carte.TZ))
+	var sc: PackedScene = load("res://carte/cst/monuments.glb"); if sc == null: return
+	var n := sc.instantiate(); add_child(n)
+	for mi in n.find_children("*", "MeshInstance3D", true, false):
+		var m: Mesh = mi.mesh; mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		for s in m.get_surface_count():
+			var mt := m.surface_get_material(s) as StandardMaterial3D; if mt == null: continue
+			mt.vertex_color_use_as_albedo = true; mt.vertex_color_is_srgb = true; mt.cull_mode = BaseMaterial3D.CULL_DISABLED
+			if mt.resource_name in ["eau", "lm_water"]: mt.albedo_color = Color(0.42, 0.50, 0.44); mt.roughness = 0.08; mt.metallic = 0.2
 
 ## --- monuments ---
 func _mon_mat(n: String) -> Material:
@@ -653,7 +670,7 @@ func set_time(night: float, wet: float) -> void:
 	for l in st_lights: l.visible = night > 0.05; l.light_energy = float(l.get_meta("e", 2.6)) * night
 	for m in mon_win: m.emission_energy_multiplier = night * 1.1
 	for k in ["plaster", "paint", "mark", "ground"]: M[k].roughness = lerpf(0.88, 0.45, wet)
-	M.sea.set_shader_parameter("deep", (Color(0.018, 0.17, 0.30) if Gfx.PC else Color(0.02, 0.13, 0.2)).lerp(Color(0.004, 0.012, 0.03), night).lerp(Color(0.07, 0.11, 0.13), wet * (1.0 - night)))
+	if M.has("sea"): M.sea.set_shader_parameter("deep", (Color(0.018, 0.17, 0.30) if Gfx.PC else Color(0.02, 0.13, 0.2)).lerp(Color(0.004, 0.012, 0.03), night).lerp(Color(0.07, 0.11, 0.13), wet * (1.0 - night)))
 
 ## nuit, version PC : de vraies lampes suivent les lampadaires les plus proches
 var spots: Array = []
@@ -708,8 +725,10 @@ func _around(t: Tuile, r: Rect2) -> Array:
 	return o
 
 func base_y(p: Vector3) -> float:
+	if not K.tab.is_empty(): var d := K.tablier(p.x, p.y, p.z); if not d.is_empty(): return d[0]
 	var v := Vector2(p.x, p.z); return hillroad.proj(v)[3] if hillroad.owns(v) else maxf(K.height(p.x, p.z), -1.0)
 func ground_y(p: Vector3) -> float:
+	if not K.tab.is_empty(): var d := K.tablier(p.x, p.y, p.z); if not d.is_empty(): return d[0]
 	var v := Vector2(p.x, p.z); if hillroad.owns(v): return hillroad.height(v)
 	var y := maxf(K.height(p.x, p.z), -1.0)
 	for c in cell(v)[2]: if Geometry2D.is_point_in_polygon(v, c): return y + CURB

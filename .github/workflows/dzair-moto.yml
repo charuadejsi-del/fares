@@ -78,6 +78,13 @@ jobs:
           if grep -E "SCRIPT ERROR|Parse Error|Invalid (call|get|set|access)" /tmp/logs/smoke.log; then echo "Erreur de script"; exit 1; fi
           grep -q "SMOKE all ok" /tmp/logs/smoke.log || { echo "Le test de jeu a échoué"; exit 1; }
 
+      - name: Test de jeu automatique (Constantine)
+        run: |
+          DZ_VILLE=1 DZ_SMOKE=1 timeout 900 godot --headless --path . 2>&1 | grep -E "SMOKE|SCRIPT ERROR|Parse Error|Invalid (call|get|set|access)" > /tmp/logs/smoke_cst.log || true
+          cat /tmp/logs/smoke_cst.log
+          if grep -E "SCRIPT ERROR|Parse Error|Invalid (call|get|set|access)" /tmp/logs/smoke_cst.log; then echo "Erreur de script"; exit 1; fi
+          grep -q "SMOKE all ok" /tmp/logs/smoke_cst.log || { echo "Le test de Constantine a échoué"; exit 1; }
+
       - name: Version PC (Windows)
         run: |
           mkdir -p build/win
