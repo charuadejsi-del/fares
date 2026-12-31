@@ -87,6 +87,7 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 - **Image** : niveau « haute » calculé à 92 % de la résolution au lieu de 82 %, ombres jusqu'à 145 m, décor détaillé plus loin ; l'allègement automatique reste actif si la carte graphique ne suit pas.
 - **Carte** : fond assombri, noms des quartiers sur étiquette, pompe dessinée à côté de son atelier.
 - **Pompes de quartier** : vraies façades de distributeurs. **Messages** : une phrase longue reste entière à l'écran.
+- **iPhone** : le site s'arrêtait sur « The I/O read operation failed ». Safari perdait le paquet gardé dans un gros Blob ; il est maintenant lu en flux, décompressé directement en mémoire, avec reprise si le réseau coupe. Mémoire au démarrage : 183 Mo au lieu de 315 (mesure Chrome). Essayé dans WebKitGTK, pas encore sur un vrai iPhone.
 - Vérifié pour la 0.17 en ligne : le site démarre et se joue dans Chrome (rendu logiciel), 1323 reprises et 410 étapes passées sans blocage.
 
 ## Version 0.17

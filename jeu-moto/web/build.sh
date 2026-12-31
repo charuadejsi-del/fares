@@ -9,6 +9,8 @@ test -s "$T/m/index.wasm"; cp "$T/m/index.html" "$T/m/index.js" "$T/m/index.wasm
 gzip -9 -c "$T/m/index.pck" >"$OUT/mobile.pck.gz"; gzip -9 -c "$T/p/index.pck" >"$OUT/pc.pck.gz"
 V=$(cat "$OUT/index.html" "$OUT/index.js" "$OUT/mobile.pck.gz" "$OUT/pc.pck.gz" | cksum | cut -d' ' -f1)
 SM=$(wc -c <"$OUT/mobile.pck.gz"); SP=$(wc -c <"$OUT/pc.pck.gz"); NM=0; NP=0
+FM=$(wc -c <"$T/m/index.pck"); FP=$(wc -c <"$T/p/index.pck")      # tailles decompressees : la page reserve la memoire une seule fois
+sed -i 's/FS\.writeFile(path,new Uint8Array(buffer))}/FS.writeFile(path,new Uint8Array(buffer),{canOwn:true})}/' "$OUT/index.js"; grep -q 'canOwn:true})}' "$OUT/index.js"      # le paquet n'est pas recopie : 130 Mo de moins au demarrage
 for k in mobile pc; do split -b 45000000 -a 2 -d "$OUT/$k.pck.gz" "$T/$k."; i=0; for f in "$T/$k".[0-9][0-9]; do mv "$f" "$OUT/$k.pck.gz.$i"; i=$((i+1)); done; rm "$OUT/$k.pck.gz"; [ $k = pc ] && NP=$i || NM=$i; done
-printf 'window.DZ_VERSION="%s";window.DZ_SIZE={"mobile.pck.gz":%s,"pc.pck.gz":%s};window.DZ_PARTS={"mobile.pck.gz":%s,"pc.pck.gz":%s};\n' "$V" "$SM" "$SP" "$NM" "$NP" >"$OUT/version.js"
+printf 'window.DZ_VERSION="%s";window.DZ_SIZE={"mobile.pck.gz":%s,"pc.pck.gz":%s};window.DZ_PARTS={"mobile.pck.gz":%s,"pc.pck.gz":%s};window.DZ_FULL={"mobile.pck.gz":%s,"pc.pck.gz":%s};\n' "$V" "$SM" "$SP" "$NM" "$NP" "$FM" "$FP" >"$OUT/version.js"
 rm -rf "$T"; ls -la "$OUT"
