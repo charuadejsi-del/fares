@@ -50,7 +50,7 @@ def runs(m):
         out.append((k, j)); k = j + 1
     return out
 for e in E:
-    for a, b in runs(~e['deck']):
+    for a, b in runs(~(e['deck'] | e['gal'])):
         a, b = max(a - 1, 0), min(b + 1, len(e['P']) - 1)
         if b <= a: continue
         cv2.polylines(road, [px(e['P'][a:b + 1])], False, 255, int(round(2 * e['half'] * S)), cv2.LINE_AA, 4)
@@ -142,7 +142,7 @@ for d in D:
             if t is not None:
                 for q in ((a, c_, b), (a, d_, c_)):
                     for p in q: t['cap'].extend((p[0] - ox, p[1], p[2] - oz, 4))
-    TAB.append(dict(h=round(h, 2), p=[round(float(v), 2) for v in P.reshape(-1)]))
+    TAB.append(dict(e=int(d['e']), g=int(d.get('gal', False)), h=round(h, 2), p=[round(float(v), 2) for v in P.reshape(-1)]))
 # ---------------- marquages : axe des rues a double sens, voies des grands axes
 def mark(e, v, wd, kind, step=5.0):
     P, y = e['P'], e['y']; cs = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]; L = cs[-1]
@@ -168,7 +168,7 @@ for e in E:
     P = e['P']; cs = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]; st_ = 34.0 if e['ty'] == 2 else 46.0; s = 12.0; sg = 1
     while s < cs[-1] - 10:
         k = min(max(np.searchsorted(cs, s) - 1, 0), len(P) - 2)
-        if not e['deck'][k]:
+        if not e['deck'][k] and not e['gal'][k]:
             dd = (P[k + 1] - P[k]) / max(cs[k + 1] - cs[k], 1e-6); nn = np.array([-dd[1], dd[0]]) * sg; p = P[k] + dd * (s - cs[k]) + nn * (e['half'] + 0.7)
             if free(*p): yaw('lamp', p[0], hs(*p), p[1], np.arctan2(-nn[0], -nn[1])); rond(p[0], p[1], .14); nl += 1
         s += st_; sg = -sg
@@ -243,15 +243,20 @@ open(OUT + 'ville.bin', 'wb').write(struct.pack('<4sIII', b'DZV1', NT[0], NT[1],
 pts = []; off = [0]
 for e in E: pts.append(e['P']); off.append(off[-1] + len(e['P']))
 pts = np.vstack(pts).astype('<f4'); en = np.array([[e['a'], e['b']] for e in E], '<i4'); ea = np.array([[2 * (e['half'] + e['sw']) + 1.0, e['half'], max(e['sw'], 0.0), e['ty']] for e in E], '<f4')
-ys = np.concatenate([e['y'] for e in E]).astype('<f4'); sens = np.array([e['ow'] for e in E], '<i4'); lim = np.array([e['sp'] for e in E], '<i4')
-J = dict(ville='constantine', x0=X0, z0=Z0, x1=X1, z1=Z1, T=T, G=G, sea=-50.0, nx=NX, nz=NZ, nn=len(N), ne=len(E), np=len(pts), places=PL, feux=[], depart=dep, tabliers=TAB, ponts=[], mosq=[0, 0])
+ys = np.concatenate([e['y'] for e in E]).astype('<f4'); sens = np.array([e['ow'] for e in E], '<i4'); CI = pickle.load(open(W + 'circ.pkl', 'rb')); lim = CI['VIT'].astype('<i4')
+J = dict(ville='constantine', x0=X0, z0=Z0, x1=X1, z1=Z1, T=T, G=G, sea=-50.0, nx=NX, nz=NZ, nn=len(N), ne=len(E), np=len(pts), places=PL, feux=CI['FX'], depart=dep, tabliers=TAB, trous=json.load(open(W + 'trous.json')), ponts=[], mosq=[0, 0])
 Hq = (np.round(Hp * 128) / 128).astype('<f4'); e0 = np.zeros(0, '<f4')
 parts = [N.astype('<f4').tobytes(), en.tobytes(), ea.tobytes(), np.array(off, '<i4').tobytes(), pts.tobytes(), e0.tobytes(), e0.tobytes(), Hq.tobytes(), Hq.tobytes(), ys.tobytes(), sens.tobytes(), lim.tobytes()]
 J['parts'] = [len(p) for p in parts]; js = json.dumps(J, ensure_ascii=False).encode(); raw = struct.pack('<I', len(js)) + js + b''.join(parts); z = cx.compress(raw); open(OUT + 'reseau.bin', 'wb').write(struct.pack('<4sI', b'DZR1', len(raw)) + z); print('reseau.bin', round(len(z) / 1e6, 2), 'Mo')
-# voies : ecarts des voies a l'axe (aller 1, 2, retour 1, 2), largeur libre, voies par sens, drapeaux
-V = np.zeros((len(E), 8), '<f4')
-for i, e in enumerate(E): h = e['half']; two = e['ow'] != 0 and h >= 3.6; V[i] = [h * 0.5 if not two else h * 0.5, h * 0.5 if not two else -h * 0.5, h * 0.5, h * 0.5, 2 * h, 2 if two else 1, 2 if e['ty'] == 2 else 0, 2 if e['ty'] == 2 else 0]
-open(OUT + 'voies.bin', 'wb').write(V.tobytes())
+# ce qui couvre le sol : dessous des ponts et voutes des galeries (abri de la pluie), une case = 2 m, altitude codee sur 8 bits
+cv = np.zeros((int((Z1 - Z0) / 2), int((X1 - X0) / 2)), 'u1')
+for d in D:
+    P = d['P']; dr = np.gradient(P[:, :2], axis=0); dr /= np.maximum(np.hypot(*dr.T), 1e-6)[:, None]; R_ = np.c_[-dr[:, 1], dr[:, 0]] * d['half']; h_ = P[:, 2] + (6.0 if d.get('gal') else -0.9); a_, b_ = (1, len(P) - 2) if d.get('gal') else (0, len(P) - 1)
+    for i in range(a_, b_):
+        q = np.array([P[i, :2] - R_[i], P[i, :2] + R_[i], P[i + 1, :2] + R_[i + 1], P[i + 1, :2] - R_[i + 1]]); m_ = np.zeros_like(cv); q = (q - [X0, Z0]) / 2 - 0.5
+        x0_, y0_ = np.floor(q.min(0)).astype(int) - 1; x1_, y1_ = np.ceil(q.max(0)).astype(int) + 2; x0_, y0_ = max(x0_, 0), max(y0_, 0); sub = np.zeros((y1_ - y0_, x1_ - x0_), 'u1'); cv2.fillConvexPoly(sub, np.int32(np.round((q - [x0_, y0_]) * 16)), 1, cv2.LINE_8, 4)
+        c_ = int(np.clip(round((h_[i] + h_[i + 1]) / 2 / 1.35) + 1, 1, 255)); t_ = cv[y0_:y1_, x0_:x1_]; t_[:] = np.maximum(t_, sub[:t_.shape[0], :t_.shape[1]] * c_)
+cv2.imwrite(OUT + 'couvert.png', cv, [cv2.IMWRITE_PNG_COMPRESSION, 9]); print('couvert.png', cv.shape, int((cv > 0).sum() * 4), 'm2 abrites')
 # lointain : pas de ville lointaine ; relief prolonge au-dela de la carte (pas de 80 m)
 raw = struct.pack('<I', 0); open(OUT + 'loin.bin', 'wb').write(struct.pack('<4sI', b'DZL1', len(raw)) + cx.compress(raw))
 st = 80; xs = np.arange(-5200, 5201, st); zs = np.arange(-5600, 6401, st); XX, ZZ = np.meshgrid(xs, zs); cxx = np.clip(XX, X0 + 40, X1 - 40); czz = np.clip(ZZ, Z0 + 40, Z1 - 40)

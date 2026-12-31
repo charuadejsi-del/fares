@@ -1,0 +1,61 @@
+class_name Atelier
+extends Node3D
+## Ateliers de reparation dans la ville, et depanneuse quand la moto est loin de tout.
+const REMORQUE := 150; const PEINTURE := 200
+var game: Node
+var lieux: Array = []      # {pos : chaussee devant l'atelier, yaw}
+var ici := -1              # atelier devant lequel la moto est arretee
+var page := 0
+func setup(g: Node) -> void:
+	game = g; var K: Carte = g.city.K; var P: Array = g.city.places; var dep: Vector3 = g.dep; var pris: Array = []
+	# un atelier pres du depart, puis trois autres bien repartis
+	for k in 4:
+		var b = null; var bd := -1e9
+		for q in P:
+			var A := K.nearest(Vector2(q.pos.x, q.pos.z), [0, 2, 4, 6, 7]); if A.is_empty() or A[4] > 25.0 or K.elen[A[0]] < 45.0: continue
+			var d: float = q.pos.distance_to(dep); var s := -absf(d - 160.0) if k == 0 else 0.0
+			if k > 0: s = minf(1e9, 2600.0 - d * 0.35); for z in pris: s = minf(s, z.distance_to(q.pos))
+			if s > bd and not pris.has(q.pos): bd = s; b = q
+		if b != null: pris.append(b.pos); _pose(K, b.pos)
+func _pose(K: Carte, p: Vector3) -> void:
+	var A := K.nearest(Vector2(p.x, p.z), [0, 2, 4, 6, 7]); var d: Vector2 = A[6].normalized(); var c: Vector2 = A[3]; var s := signf((Vector2(p.x, p.z) - c).dot(Vector2(-d.y, d.x))); if s == 0.0: s = 1.0
+	var r := Vector2(-d.y, d.x) * s; var h: float = K.half(A[0]); var q := c + r * (h + 1.1) + d * 9.0; var ch := c + r * maxf(1.2, h - 2.3) + d * 9.0; var yh := K.height(ch.x, ch.y); var fw := d * s; lieux.append({pos = Vector3(ch.x, yh, ch.y), yaw = atan2(-fw.x, -fw.y)})
+	var n := Node3D.new(); add_child(n); n.position = Vector3(q.x, K.height(q.x, q.y) + 0.12, q.y); n.rotation.y = atan2(-r.x, -r.y) + PI; var g := Geo.new(); var bleu := _m(Color(0.012, 0.075, 0.22), 0.4); var gris := _m(Color(0.30, 0.31, 0.32), 0.45)
+	g.box(gris, Vector3(-0.8, 1.15, 0), Vector3(0.07, 2.3, 0.07)); g.box(gris, Vector3(0.8, 1.15, 0), Vector3(0.07, 2.3, 0.07)); g.box(bleu, Vector3(0, 1.95, 0), Vector3(1.9, 0.72, 0.06), Color.WHITE, 1.0, 0.0, true); g.box(_m(Color(0.75, 0.42, 0.02), 0.4), Vector3(0, 1.545, 0), Vector3(1.9, 0.09, 0.064)); g.node(n)
+	for f in 2:
+		for l in [["ورشة الدراجات", 1.99, 78], ["REPARATION MOTO", 1.72, 40]]:
+			var t := Label3D.new(); t.text = l[0]; t.font = load("res://assets/Tajawal-Bold.ttf"); t.font_size = l[2]; t.pixel_size = 0.0032; t.outline_size = 0; t.position = Vector3(0, l[1], 0.034 if f == 0 else -0.034); t.rotation.y = 0.0 if f == 0 else PI; t.double_sided = false; t.shaded = false; t.modulate = Color(0.92, 0.92, 0.9); t.visibility_range_end = 70.0; n.add_child(t)
+	for x in [-0.8, 0.8]: var w := n.transform * Vector3(x, 0, 0); game.city.circles.append(Vector3(w.x, w.z, 0.06))
+func _m(c: Color, r: float) -> StandardMaterial3D: var m := StandardMaterial3D.new(); m.albedo_color = c; m.roughness = r; m.vertex_color_use_as_albedo = true; return m
+func tick() -> void:
+	ici = -1; var b: Bike = game.bike; if absf(b.v) > 1.2 or b.fall > 0.0: return
+	for i in lieux.size(): if absf(lieux[i].pos.y - b.position.y) < 3.0 and Vector2(lieux[i].pos.x - b.position.x, lieux[i].pos.z - b.position.z).length() < 8.0: ici = i
+func entre() -> void:
+	if ici < 0 or game.garde.arret > 0.0 or not game.garde.chase.is_empty(): if ici >= 0: game.hud.say("الشرطة هنا، ارجع لاحقا", Color(1, 0.5, 0.4)); return
+	page = 0; game.bike.v = 0.0; game.hud.mode = "garage"; game.orb = 0.0; game.orp = 0.0; game.zoom = 1.0; game.show_a = 0.0
+func sort() -> void: game.hud.mode = "play"; game._save()
+## paye si possible ; sinon rien ne change
+func _paye(p: int) -> bool:
+	if game.money < p: game.hud.say("رصيدك لا يكفي", Color(1, 0.5, 0.4), 1.6); return false
+	game.money -= p; return true
+func action(id: String) -> void:
+	var D: Degats = game.bike.deg; var L := D.liste()
+	if id.begins_with("rep_"):
+		var i := page * 7 + int(id.substr(4)); if i < L.size() and _paye(D.prix(L[i])): D.repare(L[i])
+	else:
+		match id:
+			"tout": if (not L.is_empty() or D.usee()) and _paye(D.total() + (60 if L.is_empty() else 0)): D.repare_tout()
+			"peindre": if _paye(PEINTURE): D.repeint(); game.bike.repeindre(int(game.bike.teintes.get(game.bike.modele, 0)) + 1)
+			"polir": if D.usee() and _paye(PEINTURE / 2): D.repeint()
+			"secours": D.secours()
+			"suite": page = (page + 1) % maxi(1, ceili(L.size() / 7.0)); return
+			"sortir": sort(); return
+	page = mini(page, maxi(0, ceili(D.liste().size() / 7.0) - 1)); game._save()
+## depanneuse : toujours possible, meme sans argent ; la commande en cours perd du temps
+func remorque() -> void:
+	if game.hud.mode != "play" or game.bike.fall > 0.0 or lieux.is_empty(): return
+	if not game.garde.chase.is_empty() or game.garde.arret > 0.0: game.hud.say("لا يمكن الآن: الشرطة تطاردك", Color(1, 0.5, 0.4)); return
+	var b = null; var bd := 1e9
+	for l in lieux: var d: float = l.pos.distance_to(game.bike.position); if d < bd: bd = d; b = l
+	var p := mini(game.money, REMORQUE); game.money -= p; if game.stage == 1: game.time_left -= 20.0
+	game.place_bike(b.pos, b.yaw); game.hud.pop("-%d دج" % p); game.hud.say("وصلت إلى الورشة", Hud.GOLD, 3.0)

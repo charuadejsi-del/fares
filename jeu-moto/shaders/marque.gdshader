@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode skip_vertex_transform, depth_draw_never, shadows_disabled;
 // Marquage au sol. CUSTOM.x : 0 tirets, 1 ligne, 2 passage pieton, 3 tirets longs. Rapproche de la camera le long du rayon : jamais enterre par le relief.
-global uniform float wet;
+#include "res://shaders/eau.gdshaderinc"
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 varying vec3 wp;
 varying vec2 q;
@@ -17,5 +17,5 @@ void fragment() {
 	else if (k > 2.5) a = clamp((1.5 - abs(mod(q.x, 9.0) - 4.5)) / fx + 0.5, 0.0, 1.0);
 	else if (k > 1.5) { float fy = max(fwidth(q.y), 0.001); a = mix(clamp((0.25 - abs(mod(q.y, 1.0) - 0.5)) / fy + 0.5, 0.0, 1.0), 0.5, smoothstep(0.4, 1.2, fy)); }
 	float n = texture(noise, wp.xz * 0.31).r, n2 = texture(noise, wp.xz * 1.7).r; a *= smoothstep(0.30, 0.52, n * 0.55 + n2 * 0.62 + 0.10) * 0.88;
-	ALBEDO = vec3(0.60, 0.59, 0.55) * mix(0.82, 1.05, n2) * mix(1.0, 0.7, wet); ALPHA = a; ROUGHNESS = mix(0.78, 0.35, wet); SPECULAR = 0.3;
+	float w = wet * ciel(wp, 2); ALBEDO = vec3(0.60, 0.59, 0.55) * mix(0.82, 1.05, n2) * mix(1.0, 0.7, w); ALPHA = a * mix(1.0, 0.82, w); ROUGHNESS = mix(0.78, 0.22, w);      // la peinture mouillee est lisse SPECULAR = 0.3;
 }

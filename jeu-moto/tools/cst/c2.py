@@ -1,6 +1,6 @@
 # Constantine 2 : profil en long des rues (terrain lisse, tabliers des ponts, passages superieurs), puis relief aplani sous les chaussees.
 from base import *
-import pickle, collections
+import pickle, collections, json
 from scipy.sparse import coo_matrix; from scipy.sparse.linalg import spsolve
 from scipy.spatial import cKDTree; from shapely.geometry import LineString; from shapely.strtree import STRtree
 g = pickle.load(open(W + 'g0.pkl', 'rb')); N, E = g['N'], g['E']; TBZ = np.load(W + 'tabliers.npz'); GR = ('el_kantara', 'sidi_mcid', 'sidi_rached', 'salah_bey', 'pont_des_chutes', 'pont_du_diable', 'ponts_secondaires')
@@ -159,7 +159,15 @@ sl = np.array([e['slope'] for e in E]); print('pente max par rue : mediane %.3f,
 for e in sorted(E, key=lambda e: -e['slope'])[:6]: print('  raide', e['cls'], e['nm'][:30], round(e['slope'], 2), [round(float(v)) for v in e['P'][len(e['P']) // 2]], 'pont' if e['deck'].any() else '')
 print('ecart au terrain hors ponts : moyenne %.2f m, max %.1f m' % (np.abs(h - hn)[~deck].mean(), np.abs(h - hn)[~deck].max()), '; tabliers cales sur le modele :', int((~np.isnan(yd)).sum()), 'sur', int(deck.sum()))
 # --- tabliers : morceaux continus de points « pont » ---
+# --- galeries : la ou une rue en tunnel a vraiment du rocher au-dessus d'elle, le relief reste entier et la chaussee passe dessous ---
+GAL = []
+for ei, e in enumerate(E):
+    P = e['P']; cov = alt(P[:, 0], P[:, 1]) - e['y']; m = np.array(e['tun'], bool) & (cov > 8.0); e['gal'] = np.zeros(len(P), bool)
+    for k, j in _runs(m):
+        if j - k >= 5: e['gal'][k:j + 1] = True; e['deck'][k:j + 1] = False; GAL.append((ei, k, j))
+print('galeries', [(E[i]['cls'], round(float(np.hypot(*np.diff(E[i]['P'][k:j + 1], axis=0).T).sum()))) for i, k, j in GAL])
 D = []
+for ei, k, j in GAL: e = E[ei]; a, b = max(k - 1, 0), min(j + 1, len(e['P']) - 1); D.append(dict(e=ei, a=a, b=b, P=np.c_[e['P'][a:b + 1], e['y'][a:b + 1]], half=e['half'] + e['sw'] + 0.5, model=True, gal=True))
 for ei, e in enumerate(E):
     m = e['deck']; k = 0; n = len(m)
     while k < n:
@@ -173,7 +181,7 @@ print('tabliers', len(D), 'dont modele', sum(d['model'] for d in D), 'longueur',
 # --- relief : plat en travers sous la chaussee, talus au-dela ; rien sous les tabliers ---
 S = [];
 for e in E:
-    P, y = e['P'], e['y']; s = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]; t = np.arange(0, s[-1] + 0.5, 1.0); dk = np.interp(t, s, e['deck'].astype(float)) > 0.5
+    P, y = e['P'], e['y']; s = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]; t = np.arange(0, s[-1] + 0.5, 1.0); dk = np.interp(t, s, (e['deck'] | e['gal']).astype(float)) > 0.5
     q = np.c_[np.interp(t, s, P[:, 0]), np.interp(t, s, P[:, 1]), np.interp(t, s, y), np.full(len(t), e['half'] + e['sw'])]; S.append(q[~dk])
 S = np.vstack(S); kd = cKDTree(S[:, :2]); xs = X0 + np.arange(NX) * G; zs = Z0 + np.arange(NZ) * G; GX, GZ = np.meshgrid(xs, zs); nat = alt(GX, GZ)
 d, k = kd.query(np.c_[GX.ravel(), GZ.ravel()], k=4, distance_upper_bound=60.0); d = d.reshape(NZ, NX, 4); k = k.reshape(NZ, NX, 4)
@@ -182,5 +190,19 @@ ok = np.isfinite(d[..., 0]); k0 = np.where(ok, k[..., 0], 0); hr = S[k0, 2]; de 
 kk = np.where(np.isfinite(d), k, 0); w = np.where(np.isfinite(d), 1.0 / np.maximum(d, 0.5) ** 2, 0.0); w = np.where(np.abs(S[kk, 2] - hr[..., None]) < 1.5, w, 0.0); hr = (S[kk, 2] * w).sum(-1) / np.maximum(w.sum(-1), 1e-9)
 B = np.clip(np.abs(hr - nat) * 1.6, 6.0, 40.0); t = np.clip(de / B, 0, 1); t = t * t * (3 - 2 * t)
 Hp = np.where(ok, hr * (1 - t) + nat * t, nat); Hp[de < 0] = hr[de < 0]
+TROU = []
+for ei, k_, j_ in GAL:      # le rocher reste au-dessus de la galerie ; les mailles qui couperaient les entrees sont retirees
+    e = E[ei]; P = e['P'][k_:j_ + 1]; y = e['y'][k_:j_ + 1]; L_ = LineString(P); w_ = e['half'] + e['sw']; bb = L_.buffer(18).bounds; ins = {}
+    for i in range(int((bb[0] - X0) / G), int((bb[2] - X0) / G) + 2):
+        for j in range(int((bb[1] - Z0) / G), int((bb[3] - Z0) / G) + 2):
+            from shapely.geometry import Point
+            p = np.array([X0 + i * G, Z0 + j * G]); s_ = L_.project(Point(p)); d_ = L_.distance(Point(p)); dedans = 0.6 < s_ < L_.length - 0.6 and d_ < 15.0
+            if dedans: Hp[j, i] = max(nat[j, i], np.interp(s_, np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))], y) + 7.6)
+            ins[(i, j)] = (dedans, d_)
+    for (i, j), (a_, d_) in ins.items():
+        c = [ins.get(q) for q in ((i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1))]
+        if None in c: continue
+        if min(q[1] for q in c) < w_ + 1.2 and len({q[0] for q in c}) == 2: TROU.append((i, j))
+json.dump(TROU, open(W + 'trous.json', 'w')); print('mailles retirees aux entrees', len(TROU))
 np.savez_compressed(W + 'grid.npz', Hp=Hp.astype('f4'), nat=nat.astype('f4'), road=(ok & (de < -1.2)))
 pickle.dump(dict(N=N, E=E, D=D), open(W + 'g1.pkl', 'wb')); print('relief', Hp.shape, 'deblais/remblais max', round(float(np.abs(Hp - nat).max()), 1))

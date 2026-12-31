@@ -16,6 +16,7 @@ func setup(g: Node) -> void:
 
 ## vitesse permise : rocade 80, avenues et ponts 60, quartiers 40
 func limite(e: int) -> int:
+	if Carte.VILLE == 1: return K.vit[e]
 	match K.etype(e):
 		1: return 80
 		2, 4, 6, 7, 8: return 60
@@ -34,7 +35,7 @@ func _stand(p: Vector3, d: Vector3) -> Node3D:      # d : sens de marche ; le pa
 	var n := Node3D.new(); n.transform = Transform3D(Basis.looking_at(d, Vector3.UP), p); add_child(n); return n
 func _pole(n: Node3D, h: float, x := 0.0) -> void: var g := Geo.new(); g.tube(city.M.metal, Vector3(x, 0, -0.03), Vector3(x, h, -0.03), 0.035, 0.035, 8, Color(0.42, 0.43, 0.44)); g.node(n, false, 200.0)
 func _radars() -> void:
-	var a := FileAccess.get_file_as_bytes("res://carte/radars.bin").to_float32_array() if Carte.VILLE == 0 else PackedFloat32Array()
+	var a := FileAccess.get_file_as_bytes(Carte.DIR + "radars.bin").to_float32_array()
 	for i in a.size() / 9:
 		var q := a.slice(i * 9, i * 9 + 9); var d := Vector3(q[7], 0, q[8]).normalized(); var lim := int(q[2]); var p := Vector3(q[3], K.height(q[3], q[4]) + City.CURB, q[4])
 		var n := _stand(p, d); var g := Geo.new(); var gr := Color(0.40, 0.42, 0.44); var dk := Color(0.015, 0.015, 0.018)
@@ -84,6 +85,7 @@ func _place(pp: Vector3) -> void:
 	for q in posts:
 		if q.pos.distance_squared_to(pp) > 48000.0: continue
 		for a in q.ag:
+			if a.parti or a.n != null: continue
 			var d: float = a.x.origin.distance_to(pp); var l := 0 if d < (45.0 if Gfx.HQ else 22.0) else 1; var i: int = n[a.k][l]; if i >= 12: continue
 			var ph: float; if a.g: ph = (0.4375 * (0.5 - 0.5 * cos(ft * 1.4))) if q.signe == "stop" else 0.5 + 0.4375 * fposmod(ft * 0.85, 1.0)
 			else: ph = fposmod(ft * 0.16 + a.f, 1.0)
@@ -96,14 +98,15 @@ func _place(pp: Vector3) -> void:
 
 # ---------------------------------------------------------------- barrages dans la rue
 func _posts() -> void:
-	var a := FileAccess.get_file_as_bytes("res://carte/barrages.bin").to_float32_array() if Carte.VILLE == 0 else PackedFloat32Array(); var per := {}; var kinds := ["gend", "gend", "patrol", "bri", "police"]
+	var a := FileAccess.get_file_as_bytes(Carte.DIR + "barrages.bin").to_float32_array(); var per := {}; var kinds := ["gend", "gend", "patrol", "bri", "police"]
 	for i in a.size() / 8:
 		var q := a.slice(i * 8, i * 8 + 8); var e := int(q[0]); var rev := q[1] > 0.5; var d := Vector3(q[5], 0, q[6]).normalized(); var r := Vector3(-d.z, 0, d.x); var roc := K.etype(e) == 1; var ln := 1 if roc else 0; var px := K.lane(e, rev, ln); var bd := q[7]; var kd: String = kinds[i % kinds.size()]
 		var at := func(x: float, f: float, up := 0.0) -> Vector3: var z := Vector2(q[3], q[4]) + Vector2(r.x, r.z) * x + Vector2(d.x, d.z) * f; return Vector3(z.x, K.height(z.x, z.y) + up, z.y)
 		# vehicules en chicane, poses en travers des files fermees
 		var V := [[3.7, 5.0, 0.62], [12.0, -5.0, -0.62]] if roc else [[px + 5.0, 4.0, -0.62], [bd - 1.25, -10.0, 0.0]]
+		var au := []
 		for v in V:
-			var c := life._new_car(kd); c.fix = true; c.e = -2; c.pos = at.call(v[0], v[1]); c.tilt = Basis.looking_at(d.rotated(Vector3.UP, v[2]), Vector3.UP); c.dir = -c.tilt.z; life.cars.append(c)
+			var c := life._new_car(kd); au.append(c); c.v = 0.0; c.fix = true; c.e = -2; c.pos = at.call(v[0], v[1]); c.tilt = Basis.looking_at(d.rotated(Vector3.UP, v[2]), Vector3.UP); c.dir = -c.tilt.z; life.cars.append(c); c.x0 = Transform3D(c.tilt, c.pos)
 		var g := Geo.new(); var L := []
 		for k in 8: L.append([lerpf(15.0 if roc else bd - 0.5, px + 2.15, k / 7.0), -44.0 + k * 3.9]); if roc: L.append([lerpf(2.0, px - 2.15, k / 7.0), -44.0 + k * 3.9])
 		for k in 8: L.append([px + 2.15, -12.5 + k * 4.0]); if roc: L.append([px - 2.15, -12.5 + k * 4.0])
@@ -116,8 +119,8 @@ func _posts() -> void:
 		var sp: Vector3 = at.call(px + 2.75, -16.5); var sn := _stand(sp, d); _pole(sn, 1.75); var sg := Geo.new(); var rd := StandardMaterial3D.new(); rd.albedo_color = Color(0.70, 0.015, 0.02); rd.roughness = 0.4; var wh := StandardMaterial3D.new(); wh.albedo_color = Color(0.92, 0.92, 0.9); sg.tube(wh, Vector3(0, 1.75, 0), Vector3(0, 1.75, 0.02), 0.40, 0.40, 8); sg.tube(rd, Vector3(0, 1.75, 0.02), Vector3(0, 1.75, 0.03), 0.365, 0.365, 8); sg.box(city.M.metal, Vector3(0, 0.03, 0), Vector3(0.5, 0.06, 0.5), Color(0.1, 0.1, 0.1)); sg.node(sn, false, 200.0); _lab(sn, "STOP\nقف", Vector3(0, 1.74, 0.04), 80, 0.0030); city.circles.append(Vector3(sp.x, sp.z, 0.3))
 		var ty := _ty(kd); var ar := "ak" if kd != "police" and kd != "bri" else "fort"; var ag := []
 		var F := [[px + 2.72, -13.0, true, "", 0.10], [px + 3.3, -5.5, false, ar, 0.35], [(px - 2.9) if roc else bd - 1.6, -2.0 if roc else -16.0, false, ar, -0.3 if roc else 0.4], [(px - 3.4) if roc else px + 3.4, 9.0, false, ar, 2.6]]
-		for w in F: var p: Vector3 = at.call(w[0], w[1]); ag.append({k = ty, g = w[2], arme = w[3], x = Transform3D(Basis.looking_at(-d, Vector3.UP) * Basis(Vector3.UP, w[4]), p), f = rng.randf()}); city.circles.append(Vector3(p.x, p.z, 0.34))
-		var b := {id = i, pos = at.call(px, -12.0), dir = d, r = r, e = e, rev = rev, ln = ln, kind = kd, ag = ag, signe = "va", tient = false, t = 0.0, ordre = false, att = 0.0, vu = false, fait = 0.0, lib = 0.0, mg = null}
+		for w in F: var p: Vector3 = at.call(w[0], w[1]); ag.append({k = ty, g = w[2], arme = w[3], x = Transform3D(Basis.looking_at(-d, Vector3.UP) * Basis(Vector3.UP, w[4]), p), f = rng.randf(), n = null, parti = false, geste = "", vite = 0.8, x0 = p, but = p, tb = 3.0 + rng.randf() * 9.0, act = 0.0}); city.circles.append(Vector3(p.x, p.z, 0.34))
+		var b := {id = i, pos = at.call(px, -12.0), dir = d, r = r, e = e, rev = rev, ln = ln, kind = kd, ag = ag, autos = au, signe = "va", tient = false, t = 0.0, ordre = false, att = 0.0, vu = false, fait = 0.0, lib = 0.0, mg = null, ctl = {}}
 		posts.append(b); life.barr.append(b)
 func _cone(g: Geo, o: Vector3) -> void:
 	var or_ := Color(0.95, 0.20, 0.02); var wh := Color(0.85, 0.85, 0.82); var m = city.M.paint
@@ -128,88 +131,267 @@ func _tick_posts(dt: float) -> void:
 	for b in posts:
 		b.fait = maxf(0.0, b.fait - dt); b.lib = maxf(0.0, b.lib - dt); b.signe = "stop" if b.tient or b.ordre else "va"
 		var d: Vector3 = b.pos - p; var f := d.dot(b.dir)
-		if absf(f) > 130.0 or absf(d.cross(b.dir).y) > 18.0: b.vu = false; b.ordre = false; b.att = 0.0; continue
+		if absf(f) > 130.0 or absf(d.cross(b.dir).y) > 18.0 or absf(d.y) > 8.0: b.vu = false; b.ordre = false; b.att = 0.0; continue
 		if f > 0.0 and f < 95.0 and not b.vu and bike.fwd().dot(b.dir) > 0.5 and b.fait <= 0.0:
 			b.vu = true; b.ordre = chase.is_empty() and rng.randf() < 0.45; b.att = 0.0; game.hud.say("حاجز أمني، خفف السرعة", Color(0.55, 0.78, 1.0), 3.0)
 		if not b.vu: continue
 		if f > 0.0 and f < 42.0 and v > 12.5 and b.t <= 0.0: b.t = 6.0; b.ordre = true; if not game.headless: game.snd.sifflet.play()
 		b.t = maxf(0.0, b.t - dt)
 		if b.ordre and f < 34.0 and f > -3.0:
-			if game.hud.msg_t <= 0.3: game.hud.say("قف! مراقبة", Color(1.0, 0.75, 0.35), 1.0)
-			if v < 1.0 and f < 16.0: b.att += dt
-			if b.att > 2.6: b.ordre = false; b.lib = 6.0; game.hud.say("تفضل، طريق السلامة", Color(0.6, 1.0, 0.7), 3.0)
+			if game.hud.msg_t <= 0.3 and b.ctl.is_empty(): game.hud.say("قف! مراقبة", Color(1.0, 0.75, 0.35), 1.0)
+			if v < 1.0 and f < 16.0:
+				b.att += dt
+				if _controle_poste(b, dt): b.ordre = false; b.lib = 6.0
+			elif not b.ctl.is_empty() and v > 2.0: b.ctl = {}; b.att = 0.0      # il repart avant la fin
 		if f <= -3.0:      # la ligne est franchie
 			b.vu = false; b.fait = 25.0
 			if (b.ordre and v > 3.0) or v > 13.9: b.ordre = false; game.hud.say("هربت من الحاجز! الشرطة تطاردك", Color(1.0, 0.45, 0.35), 4.0); poursuite(2, 800, b)
-			b.ordre = false
+			b.ordre = false; b.ctl = {}
+## controle a pied au barrage : l'agent qui fait la circulation vient au pilote, verifie les papiers et rend la voie
+const POSTE := [["salut", "السلام عليكم، مراقبة عادية", 1.9], ["demande", "ورّيني أوراق الموتو من فضلك", 2.4], ["lit", "", 2.6], ["rend", "صحّيت، تقدر تروح. ربي يحفظك", 2.0]]
+func _controle_poste(b: Dictionary, dt: float) -> bool:
+	var a: Dictionary = b.ag[0]
+	if a.n == null:      # version legere : un simple arret
+		if b.att > 2.6: game.hud.say("تفضل، طريق السلامة", Color(0.6, 1.0, 0.7), 3.0); return true
+		return false
+	if b.ctl.is_empty():
+		var s := signf((a.n.global_position - bike.position).dot(bike.fwd().cross(Vector3.UP))); if s == 0.0: s = 1.0
+		var but := bike.position + bike.fwd().cross(Vector3.UP) * s * 1.45 + bike.fwd() * 0.3; b.ctl = {n = -1, t = 0.0, but = but, la = false, att = 0.0}
+	var C: Dictionary = b.ctl; C.att += dt
+	if not C.la: a.but = C.but; a.vite = 1.4; C.la = a.n.global_position.distance_to(C.but) < 0.5 or C.att > 14.0; return false
+	C.t -= dt
+	if C.t <= 0.0:
+		C.n += 1; if C.n >= POSTE.size(): b.ctl = {}; a.but = a.x0; a.geste = ""; return true
+		var q: Array = POSTE[C.n]; C.t = q[2]; a.geste = q[0]; if q[1] != "": game.hud.dit("الدركي" if b.kind == "gend" else "الشرطي", q[1], q[2] + 0.3); repliques.append(q[1])
+	return false
+
+## --- vie du barrage : quatre personnages distincts, chacun son horloge, son regard et ses petites marches ---
+const PRES := 46.0
+func _vie_posts(dt: float) -> void:
+	if not Agent.dispo("pol"): return
+	for b in posts:
+		var d: float = b.pos.distance_to(bike.position)
+		if d > PRES + 14.0:
+			for a in b.ag: if a.n != null and not a.parti: a.n.queue_free(); a.n = null
+			if d > 150.0: _remet(b)
+			continue
+		if b.ag[0].n == null and d > PRES: continue
+		var suiv = null; var sd := 60.0      # le prochain vehicule dans la file controlee
+		for c in life._near(b.pos - b.dir * 14.0): if c.e == b.e and c.rev == b.rev: var f: float = (b.pos - c.pos).dot(b.dir) - c.hl; if f > -2.0 and f < sd: sd = f; suiv = c
+		var fm: float = (b.pos - bike.position).dot(b.dir); var moi: bool = fm > -2.0 and fm < sd and absf((b.pos - bike.position).cross(b.dir).y) < 6.0; if moi: sd = fm
+		for i in b.ag.size():
+			var a: Dictionary = b.ag[i]; if a.parti: continue
+			if a.n == null:
+				a.n = Agent.new(); add_child(a.n); a.n.batir(_ty(b.kind), a.f); a.n.global_transform = a.x; a.but = a.x0; if a.arme != "" and mm_ar.has(a.arme): a.n.armer(mm_ar[a.arme].mesh)
+			var n: Agent = a.n; var cap: Vector3 = a.x.basis.z * -1.0; var libre := true
+			if i == 0:      # il fait la circulation : regard sur le vehicule suivant, geste selon la situation
+				if b.ctl.is_empty():
+					var cible: Vector3 = bike.position + Vector3.UP * 1.4 if moi else suiv.pos + Vector3.UP * 1.1 if suiv != null else Vector3.INF; n.regard = cible; a.geste = ("stop" if b.signe == "stop" and sd < 17.0 else "lent" if sd > 13.0 and sd < 34.0 else "va" if sd < 13.0 else "mains") if cible != Vector3.INF else "mains"; a.but = a.x0
+				else: n.regard = bike.position + Vector3.UP * 1.45; cap = bike.position - n.global_position; libre = b.ctl.la
+			else:
+				a.tb -= dt; if a.tb <= 0.0:      # il change d'appui, parle a son voisin, consulte sa radio, fait quelques pas
+					a.tb = 5.0 + rng.randf() * 11.0; var z := rng.randi() % 5; a.act = z; a.geste = "radio" if z == 0 else "arme" if a.arme != "" else "mains"; if z in [1, 2]: a.but = a.x0 + b.dir * rng.randf_range(-1.3, 1.3) + b.r * rng.randf_range(-0.35, 0.35)
+				var vo: Dictionary = b.ag[1 + i % 3]; n.regard = vo.n.global_position + Vector3.UP * 1.6 if a.act == 3.0 and vo.n != null and vo.n != n else bike.position + Vector3.UP * 1.4 if fm > -8.0 and fm < 26.0 and a.act != 4.0 else suiv.pos + Vector3.UP if suiv != null and a.act == 4.0 else Vector3.INF
+			var to: Vector3 = a.but - n.global_position; to.y = 0.0; var L := to.length(); var vv := 0.0
+			if L > 0.10: vv = minf(a.get("vite", 0.8), 0.2 + L * 2.0); cap = to
+			else: a.vite = 0.8
+			var ec := wrapf(atan2(-cap.x, -cap.z) - n.rotation.y, -PI, PI); n.rotation = Vector3(0, n.rotation.y + clampf(ec, -dt * 3.6, dt * 3.6), 0); if absf(ec) > 0.9: vv = 0.0
+			var q := n.global_position + to.normalized() * minf(vv * dt, L); q.y = city.ground_y(q + Vector3.UP * 0.5); n.global_position = q; n.geste = a.geste if vv < 0.3 and libre else ("arme" if a.arme != "" else ""); if n.arme != null: n.arme.visible = n.g0 == "arme" and n.gk > 0.4
+			a.cad = a.get("cad", 0) + 1; if d < 26.0 or a.cad % 2 == 0: n.anime(dt if d < 26.0 else dt * 2.0, vv)
+## l'agent a pied voit la fuite : il previent, rejoint la voiture du barrage, s'installe, ferme et part
+func _embarque(b: Dictionary) -> void:
+	var a: Dictionary = b.ag[1]; if a.n == null or a.parti or not Patrouille.possible(b.kind): return
+	for c in b.autos:
+		if c.e != -2: continue
+		var q := {c = c, i = 0, u = 0.0, o = 0.0, w = 0.0, rang = 2, p = null}; var p := Patrouille.new(self, c, q, a.n); p.post = b; q.p = p; a.parti = true; p.suite = "poursuit"; a.n.geste = "radio"; if a.n.arme != null: a.n.arme.visible = false
+		p.depart = 1.1; equipe.append(p); return
+func _remet(b: Dictionary) -> void:      # loin du joueur, le barrage retrouve son monde
+	for a in b.ag: if a.parti and not equipe.any(func(p): return p.post == b) and not libres.any(func(p): return p.post == b): a.parti = false; a.n = null
+	for c in b.autos: if c.e != -2 and not c.chase and not libres.any(func(p): return is_same(p.c, c)) and not equipe.any(func(p): return is_same(p.c, c)): life._out(c); c.fix = true; c.e = -2; c.sir = false; c.pos = c.x0.origin; c.tilt = c.x0.basis; c.dir = -c.tilt.z; c.v = 0.0
 
 # ---------------------------------------------------------------- poursuite
 var chase: Array = []; var trail := PackedVector3Array(); var faute := 0; var ch_t := 0.0; var loin_t := 0.0; var pris_t := 0.0; var arret := 0.0; var stop_ag = null
+var libres: Array = []; var equipe: Array = []; var repliques: Array = []      # patrouilles reparties, patrouilles qui embarquent, phrases dites
+var stop_t := 0.0; var stop_ok := false; var stop_p := Vector3.ZERO; var bouge_t := 0.0; var cause := ""; var ctl := {}; var evades := 0
 func _trail() -> void:
-	var p := bike.position; if trail.is_empty() or (chase.is_empty() and trail[-1].distance_to(p) > 40.0): trail = PackedVector3Array([p]); return
+	var p := bike.position; if trail.is_empty() or (chase.is_empty() and equipe.is_empty() and trail[-1].distance_to(p) > 40.0): trail = PackedVector3Array([p]); return
 	if trail[-1].distance_to(p) > 1.5: trail.append(p)
-	if trail.size() > 260:
-		var cut := trail.size() - 220; trail = trail.slice(cut); for q in chase: q.i -= cut
+	var mx := 260 if equipe.is_empty() else 900
+	if trail.size() > mx:
+		var cut := trail.size() - mx + 40; trail = trail.slice(cut); for q in chase: q.i -= cut
 func poursuite(n: int, f: int, b = null) -> void:
-	faute = maxi(faute, f); ch_t = 0.0; loin_t = 0.0
+	faute = maxi(faute, f); ch_t = 0.0; loin_t = 0.0; ctl = {}
 	var roc := lim_now == 80; var want: Array = ["gend", "patrol"] if roc else ["police", "patrol"]; if b != null: want = [b.kind, "patrol" if b.kind != "patrol" else "police"]
+	if trail.is_empty(): trail = PackedVector3Array([bike.position])
+	if b != null: _embarque(b)
 	for k in n:
 		if chase.size() >= 2: return
 		for c in life.cars:
 			if c.kind != want[k % 2] or c.fix: continue
-			life._out(c); life._calm(c); var i := -1; var L := 0.0
-			for j in range(trail.size() - 1, 0, -1): L += trail[j].distance_to(trail[j - 1]); if L > 62.0 + 16.0 * k: i = j - 1; break
+			life._out(c); life._calm(c); var i := -1; var L := 0.0; var recule := 78.0 + 16.0 * k
+			for j in range(trail.size() - 1, 0, -1): L += trail[j].distance_to(trail[j - 1]); if L > recule: i = j - 1; break
 			var P: Vector3; var d: Vector3
 			if i >= 0: P = trail[i]; d = (trail[i + 1] - trail[i]).normalized()
 			else:      # trace trop courte : elle arrive par la rue, derriere
-				i = 0; P = trail[0]; d = bike.fwd(); var q := life._along(-(70.0 + 16.0 * k))
+				i = 0; P = trail[0]; d = bike.fwd(); var q := life._along(-(recule + 8.0))
 				if not q.is_empty():
 					var h := life.pfw; P = game._sur(q[0], q[1], q[2]); d = life.pfw; life.pfw = h; var T := PackedVector3Array(); var nb := int(trail[0].distance_to(P) / 2.0)
 					for m in nb: T.append(P.lerp(trail[0], m / float(nb)))
 					for x in chase: x.i += T.size()
 					T.append_array(trail); trail = T; if trail.size() > 1: d = (trail[1] - trail[0]).normalized()
-			c.e = -3; c.fix = true; c.chase = true; c.sir = true; c.v = maxf(9.0, absf(bike.v) * 0.8); var fw := Vector2(d.x, d.z).normalized(); c.fp = Vector2(P.x, P.z); c.rp = c.fp - fw * (c.zf + c.za); life._pose(c, c.fp, fw); chase.append({c = c, i = i, u = 0.0, o = 0.0, w = 0.0}); break
+			c.v = maxf(9.0, absf(bike.v) * 0.8); var fw := Vector2(d.x, d.z).normalized(); c.pos = P; c.fp = Vector2(P.x, P.z); c.rp = c.fp - fw * (c.zf + c.za); life._pose(c, c.fp, fw); _engage(c, i); break
 	if not chase.is_empty(): life.alerte = ""
+func _engage(c, i: int, p = null) -> void:
+	c.e = -3; c.fix = true; c.chase = true; c.sir = true; c.muet = false; var q := {c = c, i = i, u = 0.0, o = 0.0, w = 0.0, rang = chase.size(), p = p}
+	if p != null: p.q = q
+	elif Patrouille.possible(c.kind): q.p = Patrouille.new(self, c, q)
+	chase.append(q)
 func fin(ok: bool) -> void:
-	for q in chase: life.rejoin(q.c)
-	chase.clear(); faute = 0; pris_t = 0.0; loin_t = 0.0
+	for q in chase.duplicate():
+		if q.p != null: repart(q.p); q.p.suite = "repart"; q.p._va("libre")
+		else: life.rejoin(q.c)
+	chase.clear(); faute = 0; pris_t = 0.0; loin_t = 0.0; stop_ok = false; stop_t = 0.0; ctl = {}
 	if ok: game.hud.say("أفلتّ من الشرطة", Color(0.6, 1.0, 0.7), 3.0)
-func vide() -> void: for q in chase: life._out(q.c); q.c.fix = false; q.c.chase = false; q.c.sir = false
-func remise() -> void: vide(); chase.clear(); trail = PackedVector3Array(); faute = 0; arret = 0.0; stop_ag = null; pris_t = 0.0; for b in posts: b.vu = false; b.ordre = false; b.fait = 0.0
+func neuf(n: int) -> void:      # detection d'arret et barrages comme au premier passage
+	rng.seed = n; stop_t = 0.0; stop_ok = false; bouge_t = 0.0; cause = ""; ctl = {}; ch_t = 0.0; loin_t = 0.0; dit_t = 0.0; faute = 0; trail.clear(); flash_t = 0.0
+	for r in radars: r.t = 0.0; r.x = 1e9
+	for b in posts: b.ordre = false; b.att = 0.0; b.vu = false; b.fait = 0.0; b.lib = 0.0; b.t = 0.0; b.ctl = {}
+func vide() -> void:
+	for q in chase:
+		if q.p != null: q.p.libere()
+		life._out(q.c); q.c.fix = false; q.c.chase = false; q.c.sir = false
+	for p in libres + equipe: if not p.fini: p.libere(); life._out(p.c); p.c.fix = false; p.c.chase = false; p.c.sir = false
+	libres.clear(); equipe.clear()
+	for b in posts:
+		for a in b.ag:
+			if a.n != null and is_instance_valid(a.n) and not a.parti: a.n.queue_free()
+			a.n = null; a.parti = false; a.but = a.x0
+		b.ctl = {}; _remet(b)
+func remise() -> void: vide(); chase.clear(); trail = PackedVector3Array(); faute = 0; arret = 0.0; stop_ag = null; pris_t = 0.0; stop_ok = false; stop_t = 0.0; ctl = {}; for b in posts: b.vu = false; b.ordre = false; b.fait = 0.0
+
+## --- le joueur s'est-il vraiment arrete pour la police ? ---
+func en_controle() -> bool:      # le chronometre de la livraison s'arrete pendant un controle
+	return not ctl.is_empty() or stop_ok and not chase.is_empty() or posts.any(func(b): return not b.ctl.is_empty())
+func _attente() -> String:      # feu rouge ou file : ce n'est pas un arret volontaire
+	if not life.pe.is_empty():
+		var e: int = life.pe[0]; var rev: bool = life.pe[1]; var n := K.en[e * 2 + (0 if rev else 1)]; var rest: float = K.elen[e] - life.pe[2]
+		if K.feux.has(n) and rest < 22.0 and City.phase(n, city.sig_arm.get(e * 2 + (0 if rev else 1), 0), game.t) != 0: return "feu"
+	var f := bike.fwd()
+	for c in life._near(bike.position):
+		if c.e < 0: continue
+		var d: Vector3 = c.pos - bike.position; var x := d.dot(f); if x > 0.0 and x < 6.0 + c.hl and absf(d.cross(f).y) < 1.7 and c.dir.dot(f) > 0.6 and c.v < 1.5: return "file"
+	return ""
+func _bord() -> bool:      # range sur le cote de la chaussee
+	var A := K.nearest(Vector2(bike.position.x, bike.position.z), [], bike.position.y); return A.is_empty() or A[4] > K.half(A[0]) - 2.4 or K.half(A[0]) < 3.0
+func _detecte(dt: float) -> void:
+	var v := absf(bike.v)
+	if not stop_ok:
+		cause = _attente() if v < 1.4 else ""
+		if v < 0.55 and (cause == "" or bike.fall > 0.0): stop_t += dt * (1.0 if _bord() else 0.62)
+		elif v > 1.2 or cause != "": stop_t = 0.0
+		if stop_t >= 2.0: stop_ok = true; stop_p = bike.position; bouge_t = 0.0
+	elif v > 1.7 and bike.position.distance_to(stop_p) > 2.2:      # seuils differents a l'arret et au depart
+		bouge_t += dt; if bouge_t > 0.35: stop_ok = false; stop_t = 0.0
+	else: bouge_t = 0.0
+
+func mur(a: Vector3, b: Vector3) -> bool:      # mur, voiture garee ou parapet entre deux points
+	var p := Vector2(a.x, a.z); var q := Vector2(b.x, b.z)
+	for z in [q, (p + q) * 0.5]:
+		for w in city.cell(z)[0]:
+			if w[3] == 5 and Geometry2D.get_closest_point_to_segment(z, w[0], w[1]).distance_to(z) < w[2] + 0.25: return true
+			if w[3] != 5 and Geometry2D.segment_intersects_segment(p, q, w[0], w[1]) != null: return true
+	if not K.tab.is_empty(): var t := K.tablier(b.x, b.y + 0.4, b.z); if not t.is_empty() and absf(t[1]) > t[2] - 0.35: return true
+	return false
+func voiture_a(p: Vector3, sauf) -> bool:
+	for o in life._near(p):
+		if is_same(o, sauf) or o.v > 1.0: continue
+		var d: Vector3 = p - o.pos; if absf(d.y) < 2.5 and absf(d.dot(o.dir)) < o.hl + 0.4 and absf(d.dot(o.dir.cross(Vector3.UP))) < o.hw + 0.4: return true
+	return false
+func voie_libre(c) -> bool:      # reinsertion : personne n'arrive par derriere, rien devant
+	for o in life._near(c.pos):
+		if is_same(o, c) or o.e < 0: continue
+		var d: Vector3 = o.pos - c.pos; var f := d.dot(c.dir); var s := absf(d.cross(c.dir).y); if s > 4.6 or absf(d.y) > 3.0: continue
+		if f > -14.0 - o.v * 2.0 and f < 9.0 and o.dir.dot(c.dir) > 0.3 and (f > -6.0 or o.v > 1.0): return false
+	return true
+
+## une seule patrouille mene le controle ; l'amende n'est appliquee qu'une fois, au verdict
+func controle(p, dt: float) -> bool:
+	if ctl.is_empty(): ctl = {p = p, n = -1, t = 0.0, f = faute * 2, paye = false}
+	ctl.t -= dt; if ctl.t > 0.0: return false
+	ctl.n += 1; var qui: String = "الدركي" if p.c.kind == "gend" else "الشرطي"; var S := [["salut", "السلام عليكم، شرطة المرور" if p.c.kind != "gend" else "السلام عليكم، الدرك الوطني", 2.0], ["demande", "ورّيني أوراق الموتو من فضلك", 2.4], ["lit", "", 2.0], ["lit", "راك فتّ القانون، عندك مخالفة %d دج" % ctl.f, 2.6], ["rend", "صحّيت، تقدر تروح. ربي يحفظك", 2.0]]
+	if p.et == "voix": S = [["", "السلام عليكم، ابق في مكانك", 2.2], ["", "راك فتّ القانون، عندك مخالفة %d دج" % ctl.f, 3.0], ["", "تقدر تروح. ربي يحفظك", 2.0]]
+	if ctl.n >= S.size(): ctl = {}; stop_ok = true; return true
+	var q: Array = S[ctl.n]; ctl.t = q[2]; p.ag.geste = q[0]; if q[1] != "": game.hud.dit(qui, q[1], q[2] + 0.3); repliques.append(q[1])
+	if str(q[1]).contains("مخالفة") and not ctl.paye: ctl.paye = true; payer(ctl.f); faute = 0; if not game.headless: game.snd.sifflet.play()
+	return false
+func interrompt(p) -> void:      # il repart avant la fin : la sanction deja prononcee n'est pas appliquee deux fois
+	var paye: bool = ctl.get("paye", false); ctl = {}; evades += 1; game.hud.dit("", "", 0.0)
+	if paye: p.suite = "repart"
+	else: faute = maxi(faute, 200) + 200; game.hud.say("هربت من المراقبة! الشرطة تطاردك", Color(1.0, 0.45, 0.35), 3.0)
+func reprend(p) -> void:      # remonte et porte fermee : la poursuite repart
+	ch_t = 0.0; loin_t = 0.0; var b := 0; var bd := 1e9
+	for i in trail.size(): var d: float = trail[i].distance_to(p.c.pos); if d < bd: bd = d; b = i
+	if equipe.has(p):
+		equipe.erase(p); if chase.is_empty() or faute == 0: p.suite = "repart"; repart(p); p._va("libre"); return
+		_engage(p.c, b, p); p.c.fp = Vector2(p.c.pos.x, p.c.pos.z) + Vector2(p.c.dir.x, p.c.dir.z) * p.c.zf; p.c.rp = Vector2(p.c.pos.x, p.c.pos.z) - Vector2(p.c.dir.x, p.c.dir.z) * p.c.za
+	else: p.q.i = mini(b, maxi(0, trail.size() - 2)); p.q.u = 0.0
+func repart(p) -> void:
+	chase = chase.filter(func(q): return q.p != p); for i in chase.size(): chase[i].rang = i
+	var v: float = p.c.v; life.rejoin(p.c); p.c.v = minf(p.c.v, v); if not libres.has(p): libres.append(p)
+	if chase.is_empty(): stop_ok = false; stop_t = 0.0; faute = 0
+	elif faute == 0: fin(false)      # la seconde patrouille reprend aussi sa route
+
+func conduit(q: Dictionary, dt: float, keep: float, gare: bool) -> void:
+	var c = q.c; var gap := 0.0; var n := trail.size(); var pv := absf(bike.v)
+	if n < 2: c.v = move_toward(c.v, 0.0, 8.0 * dt); return
+	q.i = clampi(q.i, 0, n - 2)
+	for j in range(q.i, n - 1): gap += trail[j].distance_to(trail[j + 1])
+	gap += trail[-1].distance_to(bike.position) - q.u; q.ecart = gap - keep; var want := clampf(pv + (gap - keep) * 0.42, 0.0, 39.0); if gap < keep - 2.0: want = 0.0
+	if gare: want = clampf((gap - keep) * 0.75, -1.3, 12.0); if absf(gap - keep) < 0.35: want = 0.0
+	# circulation devant : on deborde du cote libre, sinon on suit
+	var off := 0.0; var fw: Vector3 = c.dir; var r := Vector3(-fw.z, 0, fw.x)
+	for o in life._near(c.pos):
+		if is_same(o, c) or (o.chase and not gare): continue
+		var d: Vector3 = o.pos - c.pos; if absf(d.y) > 3.0: continue
+		var f := d.dot(fw); var s := d.dot(r); if f < 0.0 or f > 10.0 + c.v * 1.1 or absf(s) > 2.2: continue
+		off = -2.5 if s >= 0.0 else 2.5; if f < c.hl + o.hl + 2.5 and absf(s) < c.hw + o.hw + 0.1: want = minf(want, maxf(2.5, o.v)) if want > 0.0 else want
+	if gare: off *= clampf((gap - keep) / 9.0, 0.0, 1.0)
+	q.o = move_toward(q.o, off, dt * 3.2); var v0: float = c.v; c.v = move_toward(c.v, want, (6.5 if want > c.v else 10.0) * dt * (0.55 if gare else 1.0)); c.fre = 0.25 if c.v < v0 - 0.02 or gare and absf(c.v) < 0.1 else maxf(0.0, c.fre - dt); c.dive = lerpf(c.dive, clampf((c.v - v0) / maxf(dt, 0.004) * 0.0042, -0.034, 0.016), minf(1.0, dt * 6.0))
+	var ds: float = c.v * dt; q.u += ds; c.spin = fposmod(c.spin - ds / c.r, TAU)
+	while q.i < n - 2 and q.u > trail[q.i].distance_to(trail[q.i + 1]): q.u -= trail[q.i].distance_to(trail[q.i + 1]); q.i += 1
+	while q.u < 0.0 and q.i > 0: q.i -= 1; q.u += trail[q.i].distance_to(trail[q.i + 1])
+	var a := trail[q.i]; var b := trail[q.i + 1]; var L := maxf(0.01, a.distance_to(b)); var pt := a.lerp(b, clampf(q.u / L, 0.0, 1.0)); var t := trail[mini(n - 1, q.i + 3)] - trail[maxi(0, q.i - 2)]; t.y = 0.0; t = t.normalized() if t.length() > 0.1 else c.dir
+	q.w = lerpf(q.w, q.o, minf(1.0, dt * 4.0)); var tr := Vector3(-t.z, 0, t.x); var F := Vector2(pt.x + tr.x * q.w, pt.z + tr.z * q.w); var F0: Vector2 = c.fp; if F0.distance_to(F) < 6.0: F = F0.move_toward(F0.lerp(F, minf(1.0, dt * 14.0)), maxf(absf(c.v), 0.4 if absf(c.v) > 0.05 else 0.0) * dt * 1.6 + 0.0005)
+	c.fp = F; var wb: float = c.zf + c.za; var rv: Vector2 = (F - c.rp).normalized(); if rv.dot(Vector2(t.x, t.z)) < 0.0: rv = Vector2(t.x, t.z)
+	c.rp = F - rv * wb; c.pos.y = lerpf(c.pos.y, pt.y, 0.3) if absf(c.pos.y - pt.y) > 2.5 else c.pos.y; c.sa = lerpf(c.sa, clampf(rv.angle_to(Vector2(t.x, t.z)), -0.6, 0.6), 0.2); life._pose(c, F, rv)
+
 func _tick_chase(dt: float) -> void:
-	if arret > 0.0:
+	for p in equipe.duplicate(): p.tick(dt)
+	for p in libres.duplicate():
+		p.tick(dt)
+		if p.fini: libres.erase(p); if p.post != null: _remet(p.post)
+	if arret > 0.0:      # version legere (telephone et site) : arret court, sans descente
 		arret -= dt; for q in chase: q.c.v = 0.0
 		if arret <= 0.0: stop_ag = null; fin(false); game.hud.say("انطلق، واحترم السرعة", Color.WHITE, 2.5)
 		return
 	if chase.is_empty(): return
-	ch_t += dt; var pv := absf(bike.v); var near := 1e9
-	for q in chase:
-		var c = q.c; var gap := 0.0; var n := trail.size()
-		if n < 2: continue
-		q.i = clampi(q.i, 0, n - 2)
-		for j in range(q.i, n - 1): gap += trail[j].distance_to(trail[j + 1])
-		gap += trail[-1].distance_to(bike.position) - q.u; var keep := 8.5 + 9.0 * chase.find(q); var want := clampf(pv + (gap - keep) * 0.42, 0.0, 39.0); if gap < keep - 2.0: want = 0.0
-		# circulation devant : on deborde du cote libre, sinon on suit
-		var off := 0.0; var fw: Vector3 = c.dir; var r := Vector3(-fw.z, 0, fw.x)
-		for o in life._near(c.pos):
-			if is_same(o, c) or o.chase: continue
-			var d: Vector3 = o.pos - c.pos; var f := d.dot(fw); var s := d.dot(r) + 0.0; if f < 0.0 or f > 10.0 + c.v * 1.1 or absf(s - q.o * 0.0) > 2.2: continue
-			off = -2.5 if s >= 0.0 else 2.5; if f < c.hl + o.hl + 2.5 and absf(s) < c.hw + o.hw + 0.1: want = minf(want, maxf(2.5, o.v))
-		q.o = move_toward(q.o, off, dt * 3.2); var v0: float = c.v; c.v = move_toward(c.v, want, (6.5 if want > c.v else 10.0) * dt); c.dive = lerpf(c.dive, clampf((c.v - v0) / maxf(dt, 0.004) * 0.0042, -0.034, 0.016), minf(1.0, dt * 6.0))
-		var ds: float = c.v * dt; q.u += ds; c.spin = fposmod(c.spin - ds / c.r, TAU)
-		while q.i < n - 2 and q.u > trail[q.i].distance_to(trail[q.i + 1]): q.u -= trail[q.i].distance_to(trail[q.i + 1]); q.i += 1
-		var a := trail[q.i]; var b := trail[q.i + 1]; var L := maxf(0.01, a.distance_to(b)); var pt := a.lerp(b, clampf(q.u / L, 0.0, 1.0)); var t := trail[mini(n - 1, q.i + 3)] - trail[maxi(0, q.i - 2)]; t.y = 0.0; t = t.normalized() if t.length() > 0.1 else c.dir
-		q.w = lerpf(q.w, q.o, minf(1.0, dt * 4.0)); var tr := Vector3(-t.z, 0, t.x); var F := Vector2(pt.x + tr.x * q.w, pt.z + tr.z * q.w); var F0: Vector2 = c.fp; F = F0.lerp(F, minf(1.0, dt * 14.0)) if F0.distance_to(F) < 6.0 else F; c.fp = F
-		var wb: float = c.zf + c.za; var rv: Vector2 = (F - c.rp).normalized(); if rv.dot(Vector2(t.x, t.z)) < 0.0: rv = Vector2(t.x, t.z)
-		c.rp = F - rv * wb; life._pose(c, F, rv); near = minf(near, c.pos.distance_to(bike.position))
-	if near < 13.0 and (pv < 2.0 or bike.fall > 0.0): pris_t += dt
-	else: pris_t = maxf(0.0, pris_t - dt)
-	if pris_t > 1.4: _pris(); return
+	_detecte(dt); var near := 1e9; var roule := true; var leger := true
+	for q in chase.duplicate():
+		if q.p != null: q.p.tick(dt); leger = false; roule = roule and q.p.et in ["conduite", "gare"]
+		else: conduit(q, dt, 8.5 + 9.0 * q.rang, false)
+		near = minf(near, q.c.pos.distance_to(bike.position))
+	if chase.is_empty() or not roule: return
+	ch_t += dt
+	if leger:
+		if near < 13.0 and stop_ok: pris_t += dt
+		if pris_t > 0.3: _pris(); return
+	elif near < 45.0 and not stop_ok and absf(bike.v) > 3.0: dit_t -= dt; if dit_t <= 0.0: dit_t = 7.0; game.hud.dit("مكبر الصوت", "السلام عليكم، حبّس على اليمين من فضلك", 3.0); repliques.append("السلام عليكم، حبّس على اليمين من فضلك")
 	loin_t = loin_t + dt if near > 135.0 else 0.0
-	if loin_t > 7.0 or ch_t > 80.0: fin(true)
+	if loin_t > 7.0 or ch_t > 90.0 and near > 40.0: fin(true)
+var dit_t := 0.0
 func _pris() -> void:
 	var f := faute * 2; payer(f); game.hud.say("أوقفتك الشرطة   غرامة %d دج" % f, Color(1.0, 0.5, 0.4), 4.5); arret = 4.2; pris_t = 0.0; faute = 0; if not game.headless: game.snd.sifflet.play()
 	var c = chase[0].c; var r := Vector3(-bike.fwd().z, 0, bike.fwd().x); var p := bike.position + bike.fwd() * 1.3 - r * 1.25; p.y = city.base_y(p); var l := bike.position - p; l.y = 0.0; stop_ag = {k = _ty(c.kind), x = Transform3D(Basis.looking_at(l.normalized(), Vector3.UP), p)}
 
 func tick(dt: float) -> void:
-	kmh = absf(bike.v) * 3.6; _limite(); _trail(); _tick_radars(dt); _tick_posts(dt); _tick_chase(dt); _place(bike.position)
+	kmh = absf(bike.v) * 3.6; _limite(); _trail(); _tick_radars(dt); _tick_posts(dt); _tick_chase(dt); _vie_posts(dt); _place(bike.position)

@@ -42,10 +42,29 @@ static func mat(nm: String, veh: String) -> Material:
 		if k == "bri_t0": m.set_shader_parameter("cadre", Vector4(0.38073, 0.37037, 0.60521, 0.58796))
 		if k == "vanhool_t2": m.set_shader_parameter("glow", 1.0)
 	_m[k] = m; return m
+## porte du conducteur des voitures de police : charniere, longueur, poignee (repere de la voiture), siege
+const PORTE := {police = {ch = Vector3(-0.90, 0, -1.142), L = 1.03, poi = Vector3(-0.955, 1.03, -0.27), seat = Vector3(-0.36, 0.92, -0.33)}, patrol = {ch = Vector3(-0.93, 0, -0.928), L = 1.16, poi = Vector3(-0.985, 1.06, 0.08), seat = Vector3(-0.36, 0.85, -0.03)}, bri = {ch = Vector3(-0.90, 0, -0.835), L = 0.99, poi = Vector3(-0.945, 1.0, 0.03), seat = Vector3(-0.36, 0.86, -0.05)}}
+static func porte(veh: String) -> Dictionary: return PORTE.get(FILE.get(veh, veh), {})
+## separe un modele en caisse et porte ; la porte est ramenee a sa charniere
+static func deux(m: ArrayMesh, ch: Vector3) -> Array:
+	var pt: PackedInt32Array = m.get_meta("porte", PackedInt32Array()); if pt.is_empty(): return []
+	var o := [ArrayMesh.new(), ArrayMesh.new()]
+	for i in m.get_surface_count():
+		var k := 1 if pt.has(i) else 0; var a := m.surface_get_arrays(i)
+		if k == 1:
+			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			for j in v.size(): v[j] -= ch
+			a[Mesh.ARRAY_VERTEX] = v
+		(o[k] as ArrayMesh).add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); (o[k] as ArrayMesh).surface_set_material(o[k].get_surface_count() - 1, m.surface_get_material(i))
+	return o
 static func mesh(veh: String, lod: int) -> ArrayMesh:
 	var f := DIR + "%s_%d.glb" % [FILE.get(veh, veh), lod]; if lod == 0 and not ResourceLoader.exists(f): f = DIR + "%s_1.glb" % FILE.get(veh, veh)      # site : version moyenne
 	var sc: Node = (load(f) as PackedScene).instantiate(); var src: Mesh
 	for n in [sc] + sc.find_children("*", "MeshInstance3D", true, false): if n is MeshInstance3D: src = n.mesh; break
 	var o: ArrayMesh = src.duplicate()
-	for i in o.get_surface_count(): o.surface_set_material(i, mat(src.surface_get_material(i).resource_name, veh))
+	var pt := PackedInt32Array()      # surfaces de la porte du conducteur (tools/pc/portes.py)
+	for i in o.get_surface_count():
+		var nm: String = src.surface_get_material(i).resource_name; if nm.ends_with("@p"): pt.append(i); nm = nm.trim_suffix("@p")
+		o.surface_set_material(i, mat(nm, veh))
+	if not pt.is_empty(): o.set_meta("porte", pt)
 	sc.free(); return o

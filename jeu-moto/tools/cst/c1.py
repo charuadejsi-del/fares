@@ -105,6 +105,21 @@ for e in E:
     if e['ow']: h = {'trunk': 4.1, 'primary': 3.9, 'secondary': 3.6}.get(e['cls'], 2.5 if e['cls'] != 'service' else 2.0)      # sens unique : chaussee de deux voies sur les grands axes, une voie large ailleurs
     if e['lk']: h = 2.6
     e['half'] = h; e['sw'] = 0.0 if e['cls'] in ('trunk', 'service') or e['lk'] else 1.6
+# giratoires : les donnees n'y notent pas le sens unique (implicite) ; on le retablit, dans le sens inverse des aiguilles d'une montre
+import networkx as nx
+GU = nx.Graph()
+for i, e in enumerate(E):
+    if e['a'] != e['b'] and ln(e) < 70 and e['cls'] not in ('residential', 'service') and not e['lk']: GU.add_edge(e['a'], e['b'], i=i)
+RG = []
+for cy in nx.simple_cycles(GU, length_bound=12):
+    ks = [(GU[cy[k]][cy[(k + 1) % len(cy)]]['i'], cy[k]) for k in range(len(cy))]; Pq = [E[i]['P'] if E[i]['a'] == n else E[i]['P'][::-1] for i, n in ks]; per = sum(ln(E[i]) for i, _ in ks)
+    if not 45 < per < 200: continue
+    Q = np.vstack(Pq); ce = (Q.max(0) + Q.min(0)) / 2; r = np.hypot(*(Q - ce).T)
+    if r.std() / r.mean() > 0.13: continue
+    ar = np.sum(Q[:, 0] * np.roll(Q[:, 1], -1) - Q[:, 1] * np.roll(Q[:, 0], -1)); pos = ar < 0      # z vers le sud : aire negative = sens inverse des aiguilles
+    for i, n in ks: e = E[i]; e['ow'] = 1 if (e['a'] == n) == pos else -1; e['ring'] = True; e['half'] = 3.9 if e['cls'] != 'tertiary' else 3.3
+    RG.append((round(float(ce[0])), round(float(ce[1])), round(float(r.mean()))))
+print('giratoires', RG)
 N = np.array(N); print('noeuds', len(N), 'rues', len(E), 'km', round(sum(ln(e) for e in E) / 1000, 1), 'ponts', sum(e['deck'].any() for e in E), 'tunnels', sum(e['tun'].any() for e in E), 'sens uniques', sum(e['ow'] != 0 for e in E))
 print(collections.Counter(e['cls'] for e in E))
 pickle.dump(dict(N=N, E=E), open(W + 'g0.pkl', 'wb'))

@@ -90,10 +90,11 @@ func build(_sd := 5) -> void:
 	_materials(); _materials2(); _units()
 	for q in K.J.places: places.append({name = q.n, pos = Vector3(q.x, K.height(q.x, q.z), q.z), main = q.m > 0.5, quarter = q.get("d", q.n), fr = q.f, c = Vector2(q.get("cx", q.x), q.get("cz", q.z))})
 	_f = FileAccess.open(Carte.DIR + "ville.bin", FileAccess.READ); _f.seek(16); _idx = _f.get_buffer(Carte.TX * Carte.TZ * 12).to_int32_array()
-	_mask = Image.create(Carte.TX, Carte.TZ, false, Image.FORMAT_R8); _mask.fill(Color.BLACK); _mask_t = ImageTexture.create_from_image(_mask); M.loin.set_shader_parameter("charge", _mask_t); M.terre.set_shader_parameter("charge", _mask_t)
+	_mask = Image.create(Carte.TX, Carte.TZ, false, Image.FORMAT_RG8); _mask.fill(Color.BLACK); _mask_t = ImageTexture.create_from_image(_mask); M.loin.set_shader_parameter("charge", _mask_t); M.terre.set_shader_parameter("charge", _mask_t)
+	for q in K.J.get("trous", []): trous[int(q[1]) * 100000 + int(q[0])] = true
 	hillroad = Hill.new(); add_child(hillroad); hillroad.setup(self); hillroad.build()
 	if Carte.VILLE == 0: _pools(); _sea(); _far(); _monuments(); _port(); _signals(); _station(); _people(); _extra_plants()
-	else: _pools(); _far(); _cirta()
+	else: _pools(); _far(); _cirta(); _signals(); _galeries()
 static var Carte_I: Carte
 
 func _materials2() -> void:
@@ -323,6 +324,7 @@ func _tile_open(i: int, j: int) -> Tuile:
 	for c in CATS.size(): t.ofs.append(o); o += t.cnt[c] * 4
 	t.node = Node3D.new(); t.node.position = t.o; add_child(t.node); return t
 
+var trous := {}      # mailles du relief retirees
 func _terrain(t: Tuile, st := 1, par: Node3D = null) -> MeshInstance3D:      # st : un point sur st (sol lointain allege)
 	var G := Carte.G * st; var nc := int(T / G); var n := nc + 1; var V := PackedVector3Array(); var N := PackedVector3Array(); var I := PackedInt32Array(); var tan := PackedFloat32Array(); var g := K.hv; var i0 := t.i * nc * st; var j0 := t.j * nc * st; var lo := 1e9; var hi := -1e9; var hmax := -1e9
 	for j in n:
@@ -334,6 +336,10 @@ func _terrain(t: Tuile, st := 1, par: Node3D = null) -> MeshInstance3D:      # s
 	if hi < -10.0: return null
 	for j in n - 1:
 		for i in n - 1:
+			if not trous.is_empty():      # entrees des galeries
+				var ouvert := false
+				for u in st: for v in st: if trous.has((j0 + j * st + v) * 100000 + i0 + i * st + u): ouvert = true
+				if ouvert: continue
 			var k := j * n + i; if V[k].y < -10.0 and V[k + 1].y < -10.0 and V[k + n].y < -10.0 and V[k + n + 1].y < -10.0: continue
 			I.append_array([k, k + 1, k + n + 1, k, k + n + 1, k + n])
 	var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = V; a[Mesh.ARRAY_NORMAL] = N; a[Mesh.ARRAY_TANGENT] = tan; a[Mesh.ARRAY_INDEX] = I
@@ -355,11 +361,11 @@ func _caps(t: Tuile) -> void:
 
 ## etape 1 : sol, immeubles, silhouettes des arbres
 func _stage1(t: Tuile) -> void:
-	t.sol = _terrain(t, 2 if Carte.G < 8.0 else 1); _caps(t); var b := _box(t); t.stage = 1
+	t.sol = _terrain(t, 2 if Carte.G < 8.0 else 1); _caps(t); var b := _box(t); t.stage = 1; _mask.set_pixel(t.i, t.j, Color(0, 1, 0)); _dirty = true
 	mm_node(t.node, U.bat, t.arr(0), true, true, b, true)
 	for q in [["rue", 3, U.rue_c, 520.0], ["grand", 4, U.grand_c, 700.0], ["pin", 5, U.pin_c, 900.0], ["palm", 6, U.palm_c, 700.0]]: mm_node(t.node, q[2], t.arr(q[1]), false, false, b, false, q[3])
 	mm_node(t.node, U.cont, t.arr(16), false, true, b, true)
-	_mask.set_pixel(t.i, t.j, Color.WHITE); _dirty = true
+	_mask.set_pixel(t.i, t.j, Color(1, 1, 0)); _dirty = true
 
 ## etape 2 : tout ce qui se voit de pres, et les obstacles
 func _stage2(t: Tuile) -> void:
@@ -521,6 +527,37 @@ func _cirta() -> void:
 			mt.vertex_color_use_as_albedo = true; mt.vertex_color_is_srgb = true; mt.cull_mode = BaseMaterial3D.CULL_DISABLED
 			if mt.resource_name in ["eau", "lm_water"]: mt.albedo_color = Color(0.42, 0.50, 0.44); mt.roughness = 0.08; mt.metallic = 0.2
 
+## galeries creusees dans le rocher : voute, entrees maconnees, eclairage permanent
+func _galeries() -> void:
+	for t in K.tab:
+		if not t[4]: continue
+		var Q: PackedVector3Array = t[1]; var w: float = t[0]; var S := [Vector2(-w, -0.3), Vector2(-w, 3.3), Vector2(-w * 0.88, 4.6), Vector2(-w * 0.55, 5.6), Vector2(0, 6.0), Vector2(w * 0.55, 5.6), Vector2(w * 0.88, 4.6), Vector2(w, 3.3), Vector2(w, -0.3)]
+		var b: StandardMaterial3D = M.beton.duplicate(); b.cull_mode = BaseMaterial3D.CULL_DISABLED; b.albedo_color = Color(0.40, 0.385, 0.35); var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); st.set_material(b)
+		var P := Q.slice(1, Q.size() - 1); var R := []; for i in P.size(): var d := P[mini(i + 1, P.size() - 1)] - P[maxi(i - 1, 0)]; R.append(Vector3(-d.z, 0, d.x).normalized())
+		var q := func(A: Vector3, B: Vector3, C: Vector3, D: Vector3, n: Vector3): for p in [A, B, C, A, C, D]: st.set_normal(n); st.set_tangent(Plane(Vector3.RIGHT if absf(n.x) < 0.9 else Vector3.BACK, 1.0)); st.add_vertex(p)
+		for i in P.size() - 1:
+			for k in S.size() - 1:
+				var a: Vector2 = S[k]; var c: Vector2 = S[k + 1]; var ax: Vector3 = R[i]; var n: Vector3 = (ax * (a.y - c.y) + Vector3.UP * (c.x - a.x)).normalized() * -1.0; if n.dot(ax * (a.x + c.x) * 0.5 + Vector3.UP * ((a.y + c.y) * 0.5 - 2.5)) > 0.0: n = -n
+				q.call(P[i] + R[i] * a.x + Vector3.UP * a.y, P[i + 1] + R[i + 1] * a.x + Vector3.UP * a.y, P[i + 1] + R[i + 1] * c.x + Vector3.UP * c.y, P[i] + R[i] * c.x + Vector3.UP * c.y, n)
+		for e in 2:      # facade d'entree
+			var o: Vector3 = P[0] if e == 0 else P[-1]; var r: Vector3 = R[0] if e == 0 else R[-1]; var f := r.cross(Vector3.UP).normalized() * (1.0 if e == 0 else -1.0); if f.dot(o - P[P.size() / 2]) < 0.0: f = -f
+			var X := 13.0; var H := 9.4
+			for z in [0.0, -0.9]:
+				var u: Vector3 = o + f * z; var nn := f if z == 0.0 else -f
+				for sd: float in [-1.0, 1.0]: q.call(u + r * sd * w + Vector3.UP * -1.2, u + r * sd * X + Vector3.UP * -1.2, u + r * sd * X + Vector3.UP * H, u + r * sd * w + Vector3.UP * H, nn)
+				for k in range(1, S.size() - 2): q.call(u + r * S[k].x + Vector3.UP * S[k].y, u + r * S[k + 1].x + Vector3.UP * S[k + 1].y, u + r * S[k + 1].x + Vector3.UP * H, u + r * S[k].x + Vector3.UP * H, nn)
+			q.call(o - r * X + Vector3.UP * H, o + r * X + Vector3.UP * H, o + r * X - f * 0.9 + Vector3.UP * H, o - r * X - f * 0.9 + Vector3.UP * H, Vector3.UP)
+			for sd: float in [-1.0, 1.0]: var g0 := o + r * sd * (w - 0.1) + Vector3.UP * -0.03; q.call(g0, o + r * sd * X + Vector3.UP * -0.03, o + r * sd * X + f * 7.0 + Vector3.UP * -0.03, g0 + f * 7.0, Vector3.UP); walls.append([Vector2(g0.x, g0.z), Vector2((o + r * sd * X).x, (o + r * sd * X).z)])
+		var mi := MeshInstance3D.new(); mi.mesh = st.commit(); mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED; add_child(mi)
+		var lm := StandardMaterial3D.new(); lm.albedo_color = Color(0.9, 0.85, 0.7); lm.emission_enabled = true; lm.emission = Color(1.0, 0.80, 0.50); lm.emission_energy_multiplier = 3.0; var g := Geo.new(); var L := 0.0; var nx := 5.0
+		for i in P.size() - 1:
+			var ln := P[i].distance_to(P[i + 1])
+			while nx < L + ln:
+				var p := P[i].lerp(P[i + 1], (nx - L) / ln); var dy := atan2(-(P[i + 1] - P[i]).x, -(P[i + 1] - P[i]).z); for sd in [-1.0, 1.0]: g.box(lm, p + R[i] * sd * w * 0.72 + Vector3.UP * 4.95, Vector3(0.22, 0.10, 1.3), Color.WHITE, 1.0, dy, true)
+				var l := OmniLight3D.new(); l.position = p + Vector3.UP * 4.4; l.omni_range = 13.0; l.omni_attenuation = 1.1; l.light_energy = 2.6; l.light_color = Color(1.0, 0.80, 0.52); l.light_specular = 0.4; l.distance_fade_enabled = true; l.distance_fade_begin = 80.0; l.distance_fade_length = 20.0; add_child(l); nx += 11.0
+			L += ln
+		g.node(self, false)
+
 ## --- monuments ---
 func _mon_mat(n: String) -> Material:
 	var P := {"Stuc sculpté": [Color(0.93, 0.91, 0.85), 0.72, 0.0, "s"], "Chaux ivoire": [Color(0.90, 0.88, 0.82), 0.82, 0.0, "s"], "Marbre veiné": [Color(0.86, 0.81, 0.72), 0.38, 0.0, "s"], "Calcaire": [Color(0.78, 0.70, 0.58), 0.8, 0.0, "s"], "Travertin clair": [Color(0.80, 0.74, 0.63), 0.7, 0.0, "s"], "Dallage de toiture": [Color(0.60, 0.57, 0.52), 0.85, 0.0, "s"], "Marbre du parvis": [Color(0.82, 0.80, 0.76), 0.22, 0.0, "s"], "Béton rugueux": [Color(0.62, 0.60, 0.57), 0.88, 0.0, "s"], "Granit gris": [Color(0.50, 0.49, 0.46), 0.5, 0.0, "s"],
@@ -631,7 +668,7 @@ static func phase(n: int, g: int, t: float) -> int:
 	return 0 if c < 7.0 else (1 if c < 8.4 else 2)
 func _signals() -> void:
 	var g := Geo.new(); var dk := Color(0.07, 0.07, 0.07); var lamps := []; g.tube(M.paint, Vector3.ZERO, Vector3.UP * 3.0, 0.06, 0.06, 6, dk); g.box(M.paint, Vector3.UP * 3.35, Vector3(0.34, 0.95, 0.26), dk, 1.0, 0.0, true); var pole := g.mesh(); var zones := {}
-	var fx := FileAccess.get_file_as_bytes("res://carte/feux.bin").to_float32_array(); var pos_feux := {}      # emplacements sur le trottoir (outil voirie.py)
+	var fx := FileAccess.get_file_as_bytes(Carte.DIR + "feux.bin").to_float32_array(); var pos_feux := {}      # emplacements sur le trottoir (outil voirie.py)
 	for i in fx.size() / 5: pos_feux[int(fx[i * 5])] = fx.slice(i * 5 + 1, i * 5 + 5)
 	for n in K.feux:
 		var arms: Array = []; var ref := Vector2.ZERO
@@ -647,7 +684,7 @@ func _signals() -> void:
 			for k in 3: sig.append([n, gr, k, pos]); lamps.append(Transform3D(Basis(Vector3.UP, yaw), pos + Vector3.UP * (3.05 + 0.3 * k) + Vector3(d.x, 0, d.y) * 0.135))
 	for z in zones:
 		var a := PackedFloat32Array(); for t in zones[z]: _tf(a, t.origin, t.basis.x, t.basis.z)
-		mm_node(self, pole, a, false, false, AABB(Vector3(z.x * 320.0 - 10, -2, z.y * 320.0 - 10), Vector3(340, 160, 340)), false, 420.0)
+		mm_node(self, pole, a, false, false, AABB(Vector3(z.x * 320.0 - 10, -2, z.y * 320.0 - 10), Vector3(340, 160 if Carte.VILLE == 0 else 460, 340)), false, 420.0)
 	var qm := QuadMesh.new(); qm.size = Vector2(0.24, 0.24)
 	var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.vertex_color_use_as_albedo = true; m.albedo_texture = tx("glow"); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR; m.alpha_scissor_threshold = 0.05; qm.material = m
 	lights_mm = MultiMesh.new(); lights_mm.transform_format = MultiMesh.TRANSFORM_3D; lights_mm.use_colors = true; lights_mm.mesh = qm; lights_mm.instance_count = lamps.size()
@@ -673,14 +710,14 @@ func set_time(night: float, wet: float) -> void:
 	if M.has("sea"): M.sea.set_shader_parameter("deep", (Color(0.018, 0.17, 0.30) if Gfx.PC else Color(0.02, 0.13, 0.2)).lerp(Color(0.004, 0.012, 0.03), night).lerp(Color(0.07, 0.11, 0.13), wet * (1.0 - night)))
 
 ## nuit, version PC : de vraies lampes suivent les lampadaires les plus proches
-var spots: Array = []
+var spots: Array = []; var lampes: Array = []      # lampadaires proches (reflets sur la chaussee mouillee)
 func tick_lamps(p: Vector3, f: Vector3, night: float) -> void:
 	if spots.is_empty():
 		for i in 28:
 			var l := OmniLight3D.new(); l.omni_range = 17.0; l.omni_attenuation = 1.15; l.light_color = Color(1.0, 0.72, 0.43); l.light_specular = 0.5; l.light_volumetric_fog_energy = 0.8; l.shadow_enabled = false; l.distance_fade_enabled = true; l.distance_fade_begin = 90.0; l.distance_fade_length = 20.0; add_child(l); spots.append(l)
 	var c := p + f * 24.0; var L := lamp_pts.filter(func(q): return q.distance_squared_to(c) < 7000.0)
 	for t in near_tiles(c, 80.0): for q in t.lamps: if q.distance_squared_to(c) < 7000.0: L.append(q)
-	L.sort_custom(func(a, b): return a.distance_squared_to(c) < b.distance_squared_to(c))
+	L.sort_custom(func(a, b): return a.distance_squared_to(c) < b.distance_squared_to(c)); lampes = L.slice(0, 14)
 	for i in spots.size():
 		spots[i].visible = i < L.size() and night > 0.05
 		if spots[i].visible: spots[i].position = L[i]; spots[i].light_energy = 5.5 * night

@@ -1,6 +1,6 @@
 shader_type spatial;
 // Sol de la ville : asphalte, herbe et dallage choisis dans la carte des sols (R distance a la bordure x 20, G herbe, B dallage).
-global uniform float wet;
+#include "res://shaders/eau.gdshaderinc"
 uniform sampler2D carte : filter_linear, repeat_disable;
 uniform sampler2D tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D nrm : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
@@ -49,7 +49,12 @@ void fragment() {
 		if (rk > 0.01) { vec3 an = abs(normalize(wn)); vec3 r1 = texture(roc, vec2(wp.x + wp.z, wp.y) * 0.07).rgb; vec3 r2 = texture(roc, wp.xz * 0.05).rgb; vec3 rc = mix(r1, r2, smoothstep(0.5, 0.8, an.y)) * mix(0.75, 1.1, n) * vec3(0.92, 0.84, 0.70); c = mix(c, rc, rk); g *= 1.0 - rk; dep = mix(dep, 1.0, rk); }
 		if (g > 0.01) c = mix(c, c * vec3(1.12, 1.02, 0.80), 0.5 * g);      // herbe seche
 	}
-	float puddle = smoothstep(0.52, 0.66, n * 0.75 + n2 * 0.25) * wet * (1.0 - g);
-	ALBEDO = c * mix(1.0, 0.42, max(wet * 0.8, puddle)); AO = 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.3, d)) * (1.0 - g); AO_LIGHT_AFFECT = 0.3;
-	ROUGHNESS = mix(mix(0.90, 0.34, wet), 0.04, puddle); SPECULAR = mix(0.32, 0.8, wet); NORMAL_MAP = mix(nn, vec3(0.5, 0.5, 1.0), puddle); NORMAL_MAP_DEPTH = mix(dep, 0.35, wet);
+	vec3 up = normalize(wn); vec3 ea = eau(wp, n, n2, smoothstep(0.975, 0.997, up.y) * (1.0 - g), 1.0 - smoothstep(0.15, 1.0, d)); float w = ea.x; float puddle = ea.y;
+	ALBEDO = c * mix(1.0, 0.42, max(w * 0.8, puddle)); AO = 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.3, d)) * (1.0 - g); AO_LIGHT_AFFECT = 0.3;
+	float ru = mix(mix(0.90, mix(0.30, 0.46, n3), w), 0.04, puddle); vec3 nm = mix(nn, vec3(0.5, 0.5, 1.0), puddle); dep = mix(dep, 0.35, w);
+	if (w > 0.02) {
+		vec2 ro = ronds(wp.xz, clamp(1.4 - max(fwidth(wp.x), fwidth(wp.z)) * 26.0, 0.0, 1.0) * ea.z * mix(0.25, 1.0, puddle)); nm.xy += ro * 0.16; dep = mix(dep, 1.0, step(0.001, abs(ro.x) + abs(ro.y)) * puddle);
+		if (src_n > 0) { vec3 nW = normalize(up + vec3(nm.x * 2.0 - 1.0, 0.0, nm.y * 2.0 - 1.0) * dep * 0.55); vec3 vW = normalize(CAMERA_POSITION_WORLD - wp); EMISSION = reflets(wp, nW, vW, mix(ru, 0.16, puddle)) * w * (1.0 - g * 0.9); }
+	}
+	ROUGHNESS = ru; SPECULAR = mix(0.32, 0.8, w); NORMAL_MAP = nm; NORMAL_MAP_DEPTH = dep;
 }

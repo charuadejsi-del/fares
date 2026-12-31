@@ -20,6 +20,11 @@ static func choisir(v: int) -> void:
 	else: DIR = "res://carte/"; X0 = -4480.0; Z0 = -3200.0; X1 = 5280.0; Z1 = 3200.0; G = 8.0; NX = 1221; NZ = 801; TX = 61; TZ = 40
 var ys := PackedFloat32Array()            # hauteur de la chaussee en chaque point de rue (Constantine)
 var sens := PackedInt32Array()            # rue -> 0 double sens, 1 sens des points, -1 sens inverse
+var vit := PackedInt32Array()             # rue -> vitesse permise (Constantine)
+var tgrid := {}                           # case de 8 m -> [tablier, segment, ...]
+var cercle := {}                          # rue de giratoire -> numero du giratoire
+var cercle_l := PackedFloat32Array()      # longueur de chaque giratoire
+var by_dir := {}                          # carrefour a * 100000 + b -> rue, dans le sens autorise
 var tab: Array = []                       # tabliers de ponts : [demi-largeur, points (x, y, z), emprise]
 var J: Dictionary
 var nodes: PackedVector2Array            # carrefours
@@ -46,11 +51,17 @@ func _init() -> void:
 	var b := unpack(DIR + "reseau.bin"); var nj := b.decode_u32(0); J = JSON.parse_string(b.slice(4, 4 + nj).get_string_from_utf8()); var o := 4 + nj; var P: Array = []
 	for n in J.parts: P.append(b.slice(o, o + int(n))); o += int(n)
 	nodes = P[0].to_vector2_array(); en = P[1].to_int32_array(); ea = P[2].to_float32_array(); eo = P[3].to_int32_array(); pts = P[4].to_vector2_array(); hill = P[5].to_float32_array(); axe = P[6].to_float32_array(); hp = P[7].to_float32_array(); hv = P[8].to_float32_array()
-	if P.size() > 10: ys = P[9].to_float32_array(); sens = P[10].to_int32_array()
+	if P.size() > 10: ys = P[9].to_float32_array(); sens = P[10].to_int32_array(); vit = P[11].to_int32_array()
 	for d in J.get("tabliers", []):
 		var a: Array = d.p; var Q := PackedVector3Array(); var r := Rect2(Vector2(a[0], a[1]), Vector2.ZERO)
 		for i in a.size() / 3: Q.append(Vector3(a[i * 3], a[i * 3 + 2], a[i * 3 + 1])); r = r.expand(Vector2(a[i * 3], a[i * 3 + 1]))
-		tab.append([float(d.h), Q, r.grow(float(d.h) + 1.0)])
+		var h := float(d.h); var ti := tab.size(); tab.append([h, Q, r.grow(h + 1.0), int(d.get("e", -1)), int(d.get("g", 0)) == 1])
+		for i in Q.size() - 1:
+			var lo := Vector2(minf(Q[i].x, Q[i + 1].x), minf(Q[i].z, Q[i + 1].z)) - Vector2(h, h); var hi := Vector2(maxf(Q[i].x, Q[i + 1].x), maxf(Q[i].z, Q[i + 1].z)) + Vector2(h, h)
+			for x in range(floori(lo.x / 8.0), floori(hi.x / 8.0) + 1):
+				for z in range(floori(lo.y / 8.0), floori(hi.y / 8.0) + 1):
+					var k := x * 100000 + z; if not tgrid.has(k): tgrid[k] = PackedInt32Array()
+					tgrid[k].append(ti); tgrid[k].append(i)
 	adj.resize(nodes.size()); for i in nodes.size(): adj[i] = PackedInt32Array()
 	nav.reserve_space(nodes.size())
 	for i in nodes.size(): nav.add_point(i, nodes[i], 1.35)
@@ -62,11 +73,23 @@ func _init() -> void:
 				for z in range(floori(minf(p.y, q.y) / 64.0), floori(maxf(p.y, q.y) / 64.0) + 1):
 					var k := x * 100000 + z; if not grid.has(k): grid[k] = PackedInt32Array()
 					if grid[k].is_empty() or grid[k][grid[k].size() - 1] != e: grid[k].append(e)
-		elen.append(L); if a != c: nav.connect_points(a, c)
+		elen.append(L); var sn := sens[e] if not sens.is_empty() else 0
+		if a != c and sn == 0: nav.connect_points(a, c)
+		elif a != c: nav.connect_points(a if sn > 0 else c, c if sn > 0 else a, false)
+		if sn >= 0: var kd := a * 100000 + c; if not by_dir.has(kd) or elen[by_dir[kd]] > L: by_dir[kd] = e
+		if sn <= 0: var kd := c * 100000 + a; if not by_dir.has(kd) or elen[by_dir[kd]] > L: by_dir[kd] = e
 		var pk := mini(a, c) * 100000 + maxi(a, c); if not by_pair.has(pk) or elen[by_pair[pk]] > L: by_pair[pk] = e
 		if ea[e * 4 + 3] in [1.0, 2.0, 6.0]: nav.set_point_weight_scale(a, 1.0); nav.set_point_weight_scale(c, 1.0)
 	for n in J.feux: feux[int(n)] = true
 	voies = FileAccess.get_file_as_bytes(DIR + "voies.bin").to_float32_array()
+	if VILLE == 1:
+		for e in en.size() / 2:
+			if cercle.has(e) or not (drapeau(e, false) & 4 or drapeau(e, true) & 4): continue
+			var g := cercle_l.size(); cercle_l.append(0.0); var F := [e]
+			while not F.is_empty():
+				var x: int = F.pop_back(); if cercle.has(x): continue
+				cercle[x] = g; cercle_l[g] += elen[x]
+				for k in 2: for z in adj[en[x * 2 + k]]: if not cercle.has(z) and (drapeau(z, false) & 4 or drapeau(z, true) & 4): F.append(z)
 
 func etype(e: int) -> int: return int(ea[e * 4 + 3])
 func half(e: int) -> float: return ea[e * 4 + 1]
@@ -87,19 +110,34 @@ func height(x: float, z: float, g: PackedFloat32Array = hp) -> float:
 	var h3 := g[k + NX]; return h0 + (h2 - h3) * u + (h3 - h0) * v
 
 ## tablier de pont a cet endroit, si l'on roule dessus (y au-dessus de la dalle, ou a moins de 2,2 m dessous) : [hauteur, ecart a l'axe, demi-largeur, normale] ou []
-func tablier(x: float, y: float, z: float) -> Array:
+func tablier(x: float, y: float, z: float, tol := 0.8, rues := []) -> Array:      # rues : tabliers de ces rues seulement (voitures)
+	var cs = tgrid.get(floori(x / 8.0) * 100000 + floori(z / 8.0)); if cs == null: return []
 	var best := []; var p := Vector2(x, z)
-	for t in tab:
-		if not t[2].has_point(p): continue
-		var Q: PackedVector3Array = t[1]
-		for i in Q.size() - 1:
+	for kc in range(0, cs.size(), 2):
+			var t: Array = tab[cs[kc]]; if not rues.is_empty() and not t[3] in rues: continue
+			if t[4] and rues.is_empty() and y > t[1][0].y + 5.5 + absf(t[1][-1].y - t[1][0].y): continue      # au-dessus d'une galerie : on est sur la colline
+			var Q: PackedVector3Array = t[1]; var i: int = cs[kc + 1]
 			var a := Vector2(Q[i].x, Q[i].z); var ab := Vector2(Q[i + 1].x, Q[i + 1].z) - a; var u := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0); var c := a + ab * u; if p.distance_to(c) > t[0]: continue
-			var h := lerpf(Q[i].y, Q[i + 1].y, u); if y < h - 2.2: continue
+			var h := lerpf(Q[i].y, Q[i + 1].y, u); if y < h - tol: continue
 			if best.is_empty() or absf(y - h) < absf(y - best[0]): var n := Vector2(-ab.y, ab.x).normalized(); best = [h, (p - c).dot(n), t[0], n, minf(c.distance_to(Vector2(Q[0].x, Q[0].z)), c.distance_to(Vector2(Q[Q.size() - 1].x, Q[Q.size() - 1].z)))]      # dernier : distance au bout le plus proche
 	return best
 
 ## rue la plus proche : [rue, segment, t, point, distance, cote (+ a droite), direction]
-func nearest(p: Vector2, types := []) -> Array:
+## hauteur de la chaussee a l'abscisse s de la rue e (points regulierement espaces)
+func prof(e: int, s: float) -> float:
+	if ys.is_empty():
+		var q := edge_pts(e); var r := s
+		for i in q.size() - 1:
+			var L := q[i].distance_to(q[i + 1])
+			if r <= L or i == q.size() - 2: var z := q[i].lerp(q[i + 1], clampf(r / maxf(L, 0.01), 0.0, 1.0)); return height(z.x, z.y)
+			r -= L
+	var n := eo[e + 1] - eo[e]; var f := clampf(s / maxf(elen[e], 0.1), 0.0, 1.0) * (n - 1); var i := mini(int(f), n - 2); return lerpf(ys[eo[e] + i], ys[eo[e] + i + 1], f - i)
+## la rue peut-elle etre prise dans ce sens ? (sens unique, bout de carte)
+func permis(e: int, rev: bool) -> bool: return drapeau(e, rev) & 9 == 0
+func rond(e: int, rev: bool) -> bool: return drapeau(e, rev) & 4 != 0
+func _seg(a: int, b: int) -> int: return by_dir[a * 100000 + b] if by_dir.has(a * 100000 + b) else by_pair[mini(a, b) * 100000 + maxi(a, b)]
+## y : altitude de celui qui cherche ; une rue d'un autre etage (pont, ravin) n'est pas retenue
+func nearest(p: Vector2, types := [], y := INF) -> Array:
 	var best := []; var bd := 1e18; var cx := floori(p.x / 64.0); var cz := floori(p.y / 64.0); var seen := {}
 	for r in 9:
 		for x in range(cx - r, cx + r + 1):
@@ -111,7 +149,7 @@ func nearest(p: Vector2, types := []) -> Array:
 					if not types.is_empty() and not etype(e) in types: continue
 					for i in range(eo[e], eo[e + 1] - 1):
 						var a := pts[i]; var d := pts[i + 1] - a; var t := clampf((p - a).dot(d) / maxf(d.length_squared(), 0.0001), 0.0, 1.0); var q := a + d * t; var m := p.distance_squared_to(q)
-						if m < bd: bd = m; best = [e, i - eo[e], t, q, 0.0, 0.0, d]
+						if m < bd and (y == INF or ys.is_empty() or absf(lerpf(ys[i], ys[i + 1], t) - y) < 3.6): bd = m; best = [e, i - eo[e], t, q, 0.0, 0.0, d]
 		if not best.is_empty() and sqrt(bd) < r * 64.0: break
 	if best.is_empty(): return best
 	best[4] = sqrt(bd); var f: Vector2 = best[6].normalized(); best[6] = f; best[5] = (p - best[3]).dot(Vector2(-f.y, f.x)); return best
@@ -126,8 +164,9 @@ func shifted(o: PackedVector2Array, off: float) -> PackedVector2Array:
 	for i in n: var d := (o[mini(i + 1, n - 1)] - o[maxi(i - 1, 0)]).normalized(); r.append(o[i] + Vector2(-d.y, d.x) * off)
 	return r
 
-func route(from: Vector2, to: Vector2, fwd := Vector2.ZERO) -> PackedVector2Array:
-	var A := nearest(from, [1, 2]); if A.is_empty() or A[4] > half(A[0]) + 1.5: A = nearest(from)      # depart sur la grande voie ou l'on roule, pas sur la bretelle voisine
+func route(from: Vector2, to: Vector2, fwd := Vector2.ZERO, y := INF) -> PackedVector2Array:
+	var A := nearest(from, [1, 2], y); if A.is_empty() or A[4] > half(A[0]) + 1.5: A = nearest(from, [], y)
+	if A.is_empty(): A = nearest(from)      # depart sur la grande voie ou l'on roule, pas sur la bretelle voisine
 	var B := nearest(to); if A.is_empty() or B.is_empty(): return PackedVector2Array([from, to])
 	var ea_: int = A[0]; var eb: int = B[0]; var pa := edge_pts(ea_); var pb := edge_pts(eb); var out := PackedVector2Array()
 	if ea_ == eb and not (etype(ea_) == 1):
@@ -144,19 +183,20 @@ func route(from: Vector2, to: Vector2, fwd := Vector2.ZERO) -> PackedVector2Arra
 		for v in 2:
 			var nb := en[eb * 2 + v]; var cb := sb if v == 0 else elen[eb] - sb; if etype(eb) == 1 and v == (0 if B[5] > 0.0 else 1) and false: cb += 500.0
 			var ids := nav.get_id_path(na, nb); if ids.is_empty(): continue
-			var L := ca + cb; for i in ids.size() - 1: L += elen[by_pair[mini(ids[i], ids[i + 1]) * 100000 + maxi(ids[i], ids[i + 1])]]
+			var L := ca + cb; for i in ids.size() - 1: L += elen[_seg(ids[i], ids[i + 1])]
+			if not sens.is_empty(): L += (600.0 if drapeau(ea_, u == 0) & 8 else 0.0) + (600.0 if drapeau(eb, v == 1) & 8 else 0.0)      # contresens
 			if L < best: best = L; bi = ids; ends = [u, v]
 	if ends.is_empty(): return PackedVector2Array([from, to])
 	# pas d'aller-retour sur la meme rue : on part directement du bon cote, et on arrive sans depasser
-	if bi.size() > 1 and etype(ea_) != 1 and by_pair[mini(bi[0], bi[1]) * 100000 + maxi(bi[0], bi[1])] == ea_: bi.remove_at(0); ends[0] = 1 - ends[0]
-	if bi.size() > 1 and etype(eb) != 1 and by_pair[mini(bi[-1], bi[-2]) * 100000 + maxi(bi[-1], bi[-2])] == eb: bi.remove_at(bi.size() - 1); ends[1] = 1 - ends[1]
+	if bi.size() > 1 and etype(ea_) != 1 and _seg(bi[0], bi[1]) == ea_: bi.remove_at(0); ends[0] = 1 - ends[0]
+	if bi.size() > 1 and etype(eb) != 1 and _seg(bi[-2], bi[-1]) == eb: bi.remove_at(bi.size() - 1); ends[1] = 1 - ends[1]
 	var add := func(o: PackedVector2Array, ty: int): out.append_array(shifted(o, 7.75) if ty == 1 else o)
 	var h := PackedVector2Array([A[3]])
 	if ends[0] == 0: for i in range(A[1], -1, -1): h.append(pa[i])
 	else: for i in range(A[1] + 1, pa.size()): h.append(pa[i])
 	add.call(h, etype(ea_))
 	for i in bi.size() - 1:
-		var e: int = by_pair[mini(bi[i], bi[i + 1]) * 100000 + maxi(bi[i], bi[i + 1])]; add.call(edge_pts(e, en[e * 2] != bi[i]), etype(e))
+		var e: int = _seg(bi[i], bi[i + 1]); add.call(edge_pts(e, en[e * 2] != bi[i]), etype(e))
 	h = PackedVector2Array()
 	if ends[1] == 0: for i in B[1] + 1: h.append(pb[i])
 	else: for i in range(pb.size() - 1, B[1], -1): h.append(pb[i])

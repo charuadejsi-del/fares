@@ -16,21 +16,33 @@ uniform float y0 = 0.0;        // hauteur du noeud (roues) : l'ombre du sol depe
 uniform float head_e = 0.4;
 uniform float tail_e = 0.7;
 global uniform float wet;
+uniform float jan = 0.0;       // jante rapee par les trottoirs et les chocs
+#include "res://shaders/degats.gdshaderinc"
 varying vec3 lp;
+varying vec3 ln;
 float fold(vec3 n) { vec3 a = dFdx(n); vec3 b = dFdy(n); return min(dot(a, a) + dot(b, b), 1.0); }
 float soft(float r, float k) { float a = r * r; return sqrt(sqrt(a * a + min(k * 0.55, 0.20))); }
-void vertex() { lp = VERTEX; }
+void vertex() { lp = VERTEX; ln = NORMAL; if (mk_n > 0) VERTEX += creux(VERTEX); }
 void fragment() {
 	vec4 t = texture(tex, UV); vec3 vc = pow(COLOR.rgb, vec3(2.2));
 	if (cut > 0.5 && t.a < 0.4) discard;
 	vec3 c = mix(vc, t.rgb, use_tex); float r = mix(UV.x, rough, use_tex); float m = mix(UV.y, metal * smoothstep(0.10, 0.42, dot(t.rgb, vec3(0.333))), use_tex);
 	float fr = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	c = mix(c, mix(paint, paint * 1.3 + 0.006, fr * 0.5), use_paint);
+	float co = coat; vec2 u = mk_n > 0 ? usure(lp, normalize(ln)) : vec2(0.0);
+	if (jan > 0.0) { float rj = length(lp.yz) / max(y0, 0.01); float an = atan(lp.y, lp.z); u.x = max(u.x, smoothstep(0.50, 0.60, rj) * (1.0 - smoothstep(0.80, 0.84, rj)) * (1.0 - smoothstep(0.66, 0.78, r)) * smoothstep(1.0 - jan * 0.75, 1.06 - jan * 0.6, dn(vec2(an * 5.0, 2.0)) * 0.6 + dn(vec2(an * 70.0, lp.x * 300.0)) * 0.4)); u.y = u.x; }
+	if (u.x > 0.0) {      // peinture : blanchie puis plastique nu ; metal : rayure claire ; plastique noir : blanchi
+		float me = smoothstep(0.4, 0.7, m); vec3 dessous = mix(mix(vec3(0.42), vec3(0.030), u.y), vec3(0.62, 0.62, 0.64), me); if (use_paint < 0.5 && dot(c, vec3(0.333)) < 0.05) dessous = mix(vec3(0.115), vec3(0.62, 0.62, 0.64), me);
+		c = mix(c, dessous, u.x * 0.92); r = mix(r, mix(0.80, 0.42, me), u.x); co *= 1.0 - u.x;
+	}
+	if (fel > 0.0 && dot(normalize(ln), fel_n) > 0.35) { float f = felure(lp); c = mix(c, vec3(0.75), f); r = mix(r, 0.6, f); m *= 1.0 - f; }
 	float y = lp.y + y0; float d = smoothstep(0.40, 0.05, y) * 0.08; float k = fold(NORMAL);
-	ALBEDO = mix(c, vec3(0.10, 0.09, 0.075), d); METALLIC = m * (1.0 - d); SPECULAR = mix(0.5, 0.12, smoothstep(0.45, 0.85, r)); AO = mix(1.0, 0.30, smoothstep(0.75, 0.05, y)); AO_LIGHT_AFFECT = 0.25;
-	ROUGHNESS = soft(r * mix(1.0, 0.7, wet), k); float ct = coat * (1.0 - smoothstep(0.05, 0.5, k)); CLEARCOAT = ct; CLEARCOAT_ROUGHNESS = soft(0.05, k);
+	ALBEDO = mix(c, vec3(0.10, 0.09, 0.075), d); METALLIC = m * (1.0 - d); SPECULAR = mix(0.5, 0.12, smoothstep(0.45, 0.85, r)) * (1.0 - 0.5 * u.x); AO = mix(1.0, 0.30, smoothstep(0.75, 0.05, y)); AO_LIGHT_AFFECT = 0.25;
+	ROUGHNESS = soft(r * mix(1.0, 0.7, wet), k); float ct = co * (1.0 - smoothstep(0.05, 0.5, k)); CLEARCOAT = ct; CLEARCOAT_ROUGHNESS = soft(0.05, k);
 	if (use_n > 0.5) NORMAL_MAP = texture(nrm, UV).xyz;
 	if (!FRONT_FACING) NORMAL = -NORMAL;
+	if (mk_n > 0) { float h = u.x * 0.00045; vec3 px = dFdx(VERTEX); vec3 py = dFdy(VERTEX); vec3 r1 = cross(py, NORMAL); vec3 r2 = cross(NORMAL, px); float de = dot(px, r1); vec3 g = sign(de) * (dFdx(h) * r1 + dFdy(h) * r2); NORMAL = normalize(abs(de) * NORMAL + g); }      // creux des rayures
 	float red = step(0.0, lp.z);
 	EMISSION = lamp * mix(c * head_e, vec3(1.0, 0.05, 0.03) * max(c.r, 0.25) * tail_e, red);
+	if (fel > 0.0 && lamp > 0.5) EMISSION *= (1.0 - 0.96 * smoothstep(1.0 - fel * 0.95, 1.06 - fel * 0.9, dn(lp.xy * 55.0) * 0.7 + 0.15)) * (1.0 - 0.8 * felure(lp));      // diodes mortes et verre fendu
 }

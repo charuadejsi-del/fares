@@ -16,7 +16,7 @@ var btn := {}
 ## ordinateur (programme Windows ou navigateur de bureau) : pas de boutons tactiles a l'ecran
 var desk: bool = Gfx.PC or OS.has_feature("windows") or (OS.has_feature("web") and str(JavaScriptBridge.eval("matchMedia('(pointer: coarse)').matches ? 'doigt' : 'souris'")) != "doigt")
 var hint := 14.0
-const KEYS := "الأسهم: القيادة    الفأرة: الكاميرا    العجلة: تقريب    V: عرض الدراجة    R: إعادة للطريق    C: زاوية    مسافة: ويلي    M: الخريطة    H: المنبه    Esc: استراحة"
+const KEYS := "الأسهم: القيادة    الفأرة: الكاميرا    العجلة: تقريب    V: عرض الدراجة    R: إعادة للطريق    T: القاطرة    C: زاوية    مسافة: ويلي    M: الخريطة    H: المنبه    Esc: استراحة"
 var fond: Texture2D = null      # image figee derriere la pause
 const CREDITS := ["المصادر", "TMAX وBMW والسيارات الجديدة والأحذية: ملفات قدمها صاحب اللعبة", "Golf IV: Fratzica (CC BY 4.0)   —   حافلة تويوتا: Belmihoub (Sketchfab)", "BRI وسيارات الشرطة والدرك: ملفات قدمها صاحب اللعبة، المؤلف للتأكيد", "الشخصيات: Microsoft Rocketbox (MIT)   —   الأشجار: ez-tree, Daniel Greenheck (MIT)", "الخريطة: © المساهمون في OpenStreetMap (ODbL)   —   خريطة Alger Libre   —   Real-ESRGAN", "المحرك: Godot Engine (MIT)   —   القائمة الكاملة في ملف CREDITS.txt"]
 var cred := false
@@ -36,11 +36,16 @@ func layout() -> void:
 		btn.time = [Vector2(s.x - 345, y + 168), Vector2(170, 62)]
 		btn.rain = [Vector2(s.x - 155, y + 168), Vector2(170, 62)]
 		btn.qual = [Vector2(s.x - 345, y + 242), Vector2(170, 62)]; btn.cap = [Vector2(s.x - 190, y + 242), Vector2(124, 62)]; btn.fps = [Vector2(s.x - 97, y + 242), Vector2(50, 62)]; btn.cred = [Vector2(92, s.y - 94), Vector2(132, 48)]
+	elif mode == "garage":
+		var w := 470.0; var x := s.x - 24 - w / 2; var y := 118.0; var D: Degats = game.bike.deg; var L := D.liste()
+		for i in mini(7, L.size() - game.atelier.page * 7): btn["rep_%d" % i] = [Vector2(x, y + 22 + i * 50), Vector2(w - 28, 44)]
+		if L.size() > 7: btn.suite = [Vector2(x, y + 370), Vector2(w - 28, 34)]
+		y = maxf(s.y - 172, y + 400); btn.tout = [Vector2(x, y), Vector2(w - 28, 54)]; btn.peindre = [Vector2(x - 150, y + 58), Vector2(142, 46)]; btn.polir = [Vector2(x, y + 58), Vector2(142, 46)]; btn.secours = [Vector2(x + 150, y + 58), Vector2(142, 46)]; btn.sortir = [Vector2(x, y + 112), Vector2(w - 28, 46)]
 	elif mode == "pause":
-		btn.resume = [s / 2 + Vector2(0, -70), Vector2(340, 78)]; btn.time = [s / 2 + Vector2(-88, 22), Vector2(164, 66)]; btn.rain = [s / 2 + Vector2(88, 22), Vector2(164, 66)]; btn.qual = [s / 2 + Vector2(-88, 98), Vector2(164, 66)]; btn.cap = [s / 2 + Vector2(62, 98), Vector2(124, 66)]; btn.fps = [s / 2 + Vector2(150, 98), Vector2(44, 66)]; btn.menu = [s / 2 + Vector2(0, 174), Vector2(340, 66)]
+		btn.resume = [s / 2 + Vector2(0, -70), Vector2(340, 78)]; btn.time = [s / 2 + Vector2(-88, 22), Vector2(164, 66)]; btn.rain = [s / 2 + Vector2(88, 22), Vector2(164, 66)]; btn.qual = [s / 2 + Vector2(-88, 98), Vector2(164, 66)]; btn.cap = [s / 2 + Vector2(62, 98), Vector2(124, 66)]; btn.fps = [s / 2 + Vector2(150, 98), Vector2(44, 66)]; btn.tow = [s / 2 + Vector2(0, 170), Vector2(340, 58)]; btn.menu = [s / 2 + Vector2(0, 238), Vector2(340, 58)]; btn.vis = [s / 2 + Vector2(0, 298), Vector2(340, 42)]
 	else:
 		if mode == "map": btn.map = [Vector2(s.x - 54, 54), 32.0]; return
-		btn.map = [Vector2(112, 112), 88.0]
+		btn.map = [Vector2(112, 112), 88.0]; if game != null and game.atelier != null and game.atelier.ici >= 0: btn.garage = [Vector2(s.x / 2, s.y * 0.62), Vector2(360, 62)]
 		if desk: btn.cam = [Vector2(s.x - 132, 54), 32.0]; btn.pause = [Vector2(s.x - 54, 54), 32.0]; return
 		btn.left = [Vector2(118, s.y - 128), 78.0]; btn.right = [Vector2(296, s.y - 128), 78.0]
 		btn.gas = [Vector2(s.x - 122, s.y - 150), 92.0]; btn.brake = [Vector2(s.x - 318, s.y - 108), 68.0]
@@ -72,13 +77,15 @@ func _input(e: InputEvent) -> void:
 func held(id: String) -> bool:
 	return touches.values().has(id)
 
+var qui := ""; var rep := ""; var rep_t := 0.0      # replique sous-titree
+func dit(q: String, t: String, d: float) -> void: qui = q; rep = t; rep_t = d
 func say(t: String, c := Color.WHITE, d := 3.0) -> void: msg = t; msg_c = c; msg_t = d
 func pop(t: String) -> void:
 	pops.append([t, 0.0])
 	if pops.size() > 3: pops.pop_front()
 
 func _process(dt: float) -> void:
-	flash = maxf(0.0, flash - dt * 2.6); msg_t -= dt; size = get_viewport_rect().size; layout()
+	flash = maxf(0.0, flash - dt * 2.6); msg_t -= dt; rep_t -= dt; size = get_viewport_rect().size; layout()
 	if mode == "play": hint = maxf(0.0, hint - dt)
 	for q in pops: q[1] += dt
 	while not pops.is_empty() and pops[0][1] > 1.6: pops.pop_front()
@@ -105,8 +112,9 @@ func _draw() -> void:
 		"pause":
 			if fond != null: draw_texture_rect(fond, Rect2(Vector2.ZERO, size), false)
 			draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.03, 0.05, 0.66)); text(Vector2(size.x / 2, size.y / 2 - 180), "استراحة", 60, Color.WHITE)
-			_button("resume", "تابع", true); _button("time", game.time_name()); _button("rain", "مطر: " + ("نعم" if game.rain else "لا")); _qual(); _button("menu", "القائمة الرئيسية")
+			_button("resume", "تابع", true); _button("time", game.time_name()); _button("rain", "مطر: " + game.meteo.nom()); _qual(); _button("tow", "القاطرة إلى الورشة (%d دج)" % mini(game.money, Atelier.REMORQUE)); _button("menu", "القائمة الرئيسية"); _button("vis", "قطرات الخوذة: " + ["كاملة", "خفيفة", "بدون"][game.meteo.visiere])
 		"map": _map()
+		"garage": _garage()
 		_: _play()
 
 func _qual() -> void:
@@ -120,7 +128,7 @@ func _menu() -> void:
 	var x := size.x - 70
 	text(Vector2(x, size.y * 0.17), "DZAIR", 118, Color.WHITE, 2); text(Vector2(x, size.y * 0.17 + 100), "MOTO", 118, GOLD, 2)
 	text(Vector2(x, size.y * 0.17 + 178), "وصّل الطلبيات في شوارع البهجة قبل نفاد الوقت", 25, Color(1, 1, 1, 0.92), 2)
-	_button("start", "انطلق", true); _button("moto", game.bike.D.nom); _button("shoe", {tn = "TN", nike = "Blazer"}[game.bike.chaussure]); if Carte.dispo(1): btn.ville = [Vector2(170, size.y - 166), Vector2(280, 58)]; _button("ville", "المدينة: " + ["الجزائر", "قسنطينة"][Carte.VILLE]); _button("time", game.time_name()); _button("rain", "مطر: " + ("نعم" if game.rain else "لا"))
+	_button("start", "انطلق", true); _button("moto", game.bike.D.nom); _button("shoe", {tn = "TN", nike = "Blazer"}[game.bike.chaussure]); if Carte.dispo(1): btn.ville = [Vector2(170, size.y - 166), Vector2(280, 58)]; _button("ville", "المدينة: " + ["الجزائر", "قسنطينة"][Carte.VILLE]); _button("time", game.time_name()); _button("rain", "مطر: " + game.meteo.nom())
 	_qual(); _button("cred", "المصادر")
 	if cred:
 		var r := Rect2(24, size.y - 442, 820, 316); panel(r, Color(INK, 0.92))
@@ -176,19 +184,45 @@ func _play() -> void:
 	elif hint > 0.0: var ha := clampf(hint, 0.0, 1.0); var kw := font.get_string_size(KEYS, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 44.0; panel(Rect2(size.x / 2 - kw / 2, size.y - 50, kw, 34), Color(INK, 0.62 * ha)); text(Vector2(size.x / 2, size.y - 33), KEYS, 16, Color(1, 1, 1, 0.92 * ha), 1, false)
 	var cm = btn.cam; _ring(cm[0], cm[1], held("cam")); draw_rect(Rect2(cm[0] - Vector2(14, 9), Vector2(28, 19)), Color.WHITE, false, 3); draw_circle(cm[0], 5, Color.WHITE)
 	var ps = btn.pause; _ring(ps[0], ps[1], held("pause")); draw_rect(Rect2(ps[0] + Vector2(-10, -11), Vector2(6, 22)), Color.WHITE); draw_rect(Rect2(ps[0] + Vector2(4, -11), Vector2(6, 22)), Color.WHITE)
+	if rep_t > 0.0 and rep != "":
+		var rw := font.get_string_size(rep, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x + 56.0; var ra := clampf(rep_t * 3.0, 0.0, 1.0); var rr := Rect2(size.x / 2 - rw / 2, size.y * 0.76, rw, 74); panel(rr, Color(INK, 0.80 * ra)); text(Vector2(size.x / 2, rr.position.y + 18), qui, 18, Color(0.55, 0.78, 1.0, ra), 1, false); text(Vector2(size.x / 2, rr.position.y + 48), rep, 30, Color(1, 1, 1, ra), 1, false)
+	if btn.has("garage"): _button("garage", "ادخل الورشة" + ("   (G)" if desk else ""), true)
+	_etat()
 	if flash > 0.0: draw_rect(Rect2(Vector2.ZERO, size), Color(1, 1, 1, flash * flash * 0.85))
 	if msg_t > 0.0:
 		var al := clampf(msg_t * 2.0, 0, 1); text(Vector2(size.x / 2, size.y * 0.26), msg, 42, Color(msg_c, al))
 
+## atelier : diagnostic, prix, reparation piece par piece
+func _garage() -> void:
+	var D: Degats = game.bike.deg; var L := D.liste(); var w := 470.0; var r := Rect2(size.x - 24 - w, 20, w, size.y - 40); panel(r, Color(INK, 0.88)); var pg: int = game.atelier.page
+	text(Vector2(r.end.x - 20, 50), "الورشة", 38, GOLD, 2, false); text(Vector2(r.position.x + 20, 50), "%d دج" % game.money, 30, Color.WHITE, 0, false); text(Vector2(r.end.x - 20, 88), game.bike.D.nom + ("   سليمة" if L.is_empty() and not D.usee() else "   خدوش فقط" if L.is_empty() else ""), 22, Color(1, 1, 1, 0.8), 2, false)
+	for i in mini(7, L.size() - pg * 7):
+		var z: String = L[pg * 7 + i]; var b = btn["rep_%d" % i]; var q := Rect2(b[0] - b[1] / 2, b[1]); var a := D.g(z); var c := Color(1, 0.36, 0.26) if a >= 0.9 else Color(1, 0.66, 0.25) if a >= 0.4 else Color(0.95, 0.88, 0.45); panel(q, Color(1, 1, 1, 0.07), 10)
+		text(Vector2(q.end.x - 14, q.position.y + 22), Degats.C[z][3], 23, Color.WHITE, 2, false); text(Vector2(q.get_center().x - 12, q.position.y + 22), "مكسور" if a >= 1.0 else "ضرر %d%%" % roundi(a * 100.0), 19, c, 1, false); text(Vector2(q.position.x + 14, q.position.y + 22), "%d دج" % D.prix(z), 22, GOLD if game.money >= D.prix(z) else Color(1, 1, 1, 0.35), 0, false)
+	if btn.has("suite"): _button("suite", "بقية القطع")
+	_button("tout", "إصلاح الكل   %d دج" % (D.total() + (60 if L.is_empty() and D.usee() else 0)), true); _button("polir", "تلميع %d" % (Atelier.PEINTURE / 2)); _button("peindre", "طلاء %d" % Atelier.PEINTURE); _button("secours", "للسير مجانا"); _button("sortir", "خروج")
+	if msg_t > 0.0: text(Vector2(size.x * 0.32, size.y * 0.22), msg, 34, msg_c)
+## etat de la moto pendant la conduite : seulement les pannes qui comptent
+func _etat() -> void:
+	var D: Degats = game.bike.deg; var L := []
+	for z in ["moteur", "fourche", "jante_av", "jante_ar", "guidon", "opt_g", "opt_d"]: if D.g(z) >= 0.5: L.append(z)
+	for i in L.size(): var a := D.g(L[i]); var p := Vector2(24, 268 + i * 30); draw_circle(p, 6, Color(1, 0.32, 0.22) if a >= 0.9 else Color(1, 0.68, 0.25)); text(p + Vector2(16, 0), Degats.C[L[i]][3], 18, Color(1, 1, 1, 0.9), 0)
+
 ## radars et barrages sur la mini-carte, bandeau de poursuite
 func _garde(mc: Vector2, mr: float, sc: float, R: Transform2D, o: Vector2) -> void:
 	var G: Garde = game.garde
+	for l in game.atelier.lieux:      # ateliers : pastille bleue
+		var q: Vector2 = R * ((Vector2(l.pos.x, l.pos.z) - o) * sc); if q.length() < mr - 8: draw_circle(mc + q, 8.0, INK); draw_circle(mc + q, 6.5, Color(0.10, 0.42, 0.95)); draw_rect(Rect2(mc + q - Vector2(1.4, 4.2), Vector2(2.8, 8.4)), Color.WHITE); draw_rect(Rect2(mc + q - Vector2(3.4, 4.2), Vector2(6.8, 2.6)), Color.WHITE)
 	for r in G.radars:
 		var q: Vector2 = R * ((Vector2(r.pos.x, r.pos.z) - o) * sc); if q.length() < mr - 8: draw_circle(mc + q, 7.5, INK); draw_circle(mc + q, 6.0, Color(0.95, 0.95, 0.93)); draw_arc(mc + q, 5.2, 0, TAU, 18, Color(0.85, 0.05, 0.05), 2.4, true)
 	if G.chase.is_empty(): return
 	var a := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.012); var L := Color(0.10, 0.25, 1.0, 0.42 * a); var D := Color(1.0, 0.08, 0.06, 0.42 * (1.0 - a)); var z := Color(0, 0, 0, 0); var w := 110.0
 	draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(w, 0), Vector2(w, size.y), Vector2(0, size.y)]), PackedColorArray([L, z, z, L])); draw_polygon(PackedVector2Array([Vector2(size.x, 0), Vector2(size.x - w, 0), Vector2(size.x - w, size.y), size]), PackedColorArray([D, z, z, D]))
-	if G.arret <= 0.0: panel(Rect2(size.x / 2 - 190, 100, 380, 40), Color(0.10, 0.16, 0.45, 0.85) if a > 0.5 else Color(0.45, 0.06, 0.06, 0.85)); text(Vector2(size.x / 2, 120), "الشرطة تطاردك: اهرب أو توقف", 22, Color.WHITE, 1, false)
+	if G.arret <= 0.0:
+		var tx := "الشرطة تطاردك: توقف على اليمين"; if G.stop_ok: tx = "مراقبة: ابق في مكانك"
+		elif G.cause != "": tx = "إشارة حمراء" if G.cause == "feu" else "طابور سيارات"
+		panel(Rect2(size.x / 2 - 190, 100, 380, 40), Color(0.10, 0.16, 0.45, 0.85) if a > 0.5 and not G.stop_ok else Color(0.10, 0.30, 0.20, 0.88) if G.stop_ok else Color(0.45, 0.06, 0.06, 0.85)); text(Vector2(size.x / 2, 120), tx, 22, Color.WHITE, 1, false)
+		if not G.stop_ok and G.stop_t > 0.1: draw_rect(Rect2(size.x / 2 - 180, 134, 360 * clampf(G.stop_t / 2.0, 0.0, 1.0), 4), GOLD)
 ## ---- grande carte : le plan complet, un appui sur un quartier y conduit
 var zm := 0.4
 func _uvp(w: Vector2) -> Vector2: return Vector2((w.x - Carte.X0) / (Carte.X1 - Carte.X0), (w.y - Carte.Z0) / (Carte.Z1 - Carte.Z0))
@@ -211,6 +245,7 @@ func _map() -> void:
 		for o in [Vector2(-w - 9, -9), Vector2(9, -9), Vector2(-w / 2, -26), Vector2(-w / 2, 8), Vector2(-w - 9, -20), Vector2(9, -20), Vector2(-w - 9, 3), Vector2(9, 3)]:
 			var box := Rect2(p + o, Vector2(w, 17)); if used.any(func(u): return u.intersects(box)): continue
 			used.append(box); text(box.position + Vector2(w / 2, 9), q.name, 15, Color.WHITE); break
+	for l in game.atelier.lieux: var g := _on_map(l.pos); draw_circle(g, 9, INK); draw_circle(g, 7, Color(0.10, 0.42, 0.95)); draw_rect(Rect2(g - Vector2(1.4, 4.2), Vector2(2.8, 8.4)), Color.WHITE); draw_rect(Rect2(g - Vector2(3.4, 4.2), Vector2(6.8, 2.6)), Color.WHITE)
 	if game.target: var g := _on_map(game.dest()); draw_circle(g, 10, INK); draw_circle(g, 7, GOLD)
 	var b: Bike = game.bike; var m := _on_map(b.position); var T2 := Transform2D(-b.yaw, m); draw_colored_polygon(T2 * PackedVector2Array([Vector2(0, -15), Vector2(10, 11), Vector2(0, 5), Vector2(-10, 11)]), INK); draw_colored_polygon(T2 * PackedVector2Array([Vector2(0, -11), Vector2(7, 8), Vector2(0, 3), Vector2(-7, 8)]), Color(1, 0.3, 0.22))
 	panel(Rect2(size.x / 2 - 260, 14, 520, 46), Color(INK, 0.85)); text(Vector2(size.x / 2, 37), "اختر حيا لتذهب إليه", 24, Color.WHITE, 1, false); text(Vector2(size.x - 14, size.y - 16), "© OpenStreetMap", 15, Color(1, 1, 1, 0.8), 2)

@@ -65,6 +65,10 @@ func _limb(a: int, b: int, c: int, t: Vector3, pole: Vector3) -> void:
 ## conversion repere du scooter -> squelette
 func _s(p: Vector3) -> Vector3: return Vector3(-p.x, p.y, -p.z)
 
+## doigts et paume d'une main posee sur une poignee d'axe ax (repere du scooter). k : 0 gauche, 1 droite
+static func prise(a: Vector3, k: int) -> Array:
+	var ax := Vector3(-a.x, a.y, -a.z).normalized() * (1.0 if k == 0 else -1.0); var fwd := ax.cross(Vector3.UP).normalized(); if fwd.z < 0.0: fwd = -fwd
+	var fx := (fwd * 0.93 - Vector3.UP * 0.34).normalized(); var fy := (-Vector3.UP + fx * fx.dot(Vector3.UP)).normalized(); return [Vector3(-fx.x, fx.y, -fx.z), Vector3(-fy.x, fy.y, -fy.z)]
 ## hip : bassin ; tilt : buste vers l'avant ; gl, gr : poignees [centre, axe] ; ft : chevilles ; look : regard
 func pose(hip: Vector3, tilt: float, roll: float, hands: Array, ft: Array, look: Basis) -> void:
 	for i in rest.size(): sk.set_bone_pose_rotation(i, rest[i].basis.get_rotation_quaternion()); sk.set_bone_pose_position(i, rest[i].origin)
@@ -79,14 +83,13 @@ func pose(hip: Vector3, tilt: float, roll: float, hands: Array, ft: Array, look:
 		var S: String = ["L ", "R "][k]; var sg := 1.0 if k == 0 else -1.0
 		# epaules legerement avancees
 		_turn(bi(S + "Clavicle"), Quaternion(Vector3.UP, -0.16 * sg) * Quaternion(Z, -0.05 * sg))
-		var g: Vector3 = _s(hands[k][0]); var ax := _s(hands[k][1]).normalized() * (1.0 if k == 0 else -1.0)      # axe de la poignee, vers la gauche du pilote (+X)
-		var fwd := ax.cross(Vector3.UP).normalized(); if fwd.z < 0.0: fwd = -fwd
-		var fx := (fwd * 0.93 - Vector3.UP * 0.34).normalized(); var fy := (-Vector3.UP + fx * fx.dot(Vector3.UP)).normalized(); var fz := fx.cross(fy)
+		var g: Vector3 = _s(hands[k][0]); var H: Array = [hands[k][1], hands[k][2]] if hands[k].size() > 2 else prise(hands[k][1], k); var serre: float = hands[k][3] if hands[k].size() > 2 else 1.0
+		var fx := _s(H[0]).normalized(); var fy := _s(H[1]); fy = (fy - fx * fy.dot(fx)).normalized(); var fz := fx.cross(fy)
 		var wr := g - fx * 0.082 - fy * 0.030
 		_limb(bi(S + "UpperArm"), bi(S + "Forearm"), bi(S + "Hand"), wr, Vector3(0.80 * sg, -0.75, -0.25))
 		_set_global_basis(bi(S + "Hand"), Basis(fx, fy, fz)); _fk(bi(S + "Hand"))
 		for f in range(1, 5):
-			for j in 3: var b := bi(S + "Finger%d%s" % [f, ["", "1", "2"][j]]); sk.set_bone_pose_rotation(b, sk.get_bone_pose_rotation(b) * Quaternion(Vector3.BACK, [0.78, 1.15, 0.80][j]))
+			for j in 3: var b := bi(S + "Finger%d%s" % [f, ["", "1", "2"][j]]); sk.set_bone_pose_rotation(b, sk.get_bone_pose_rotation(b) * Quaternion(Vector3.BACK, [0.78, 1.15, 0.80][j] * serre))
 		for j in 3: var b := bi(S + "Finger0" + ["", "1", "2"][j]); sk.set_bone_pose_rotation(b, sk.get_bone_pose_rotation(b) * Quaternion(Vector3.BACK, [0.25, 0.35, 0.45][j]))
 		# jambes
 		_limb(bi(S + "Thigh"), bi(S + "Calf"), bi(S + "Foot"), _s(ft[k][0]), Vector3(pole.x * sg, pole.y, pole.z))

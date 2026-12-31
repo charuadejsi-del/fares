@@ -28,6 +28,7 @@ var bump_v := 0.0
 var gy := 0.0
 var fall := 0.0              # > 0 : chute en cours
 var fall_dir := 1.0
+var rel: Releve = null      # le pilote se releve et redresse la moto
 var fly := Vector3.ZERO
 var wet := 0.0
 var in_gas := 0.0
@@ -47,6 +48,8 @@ var parts := {}
 # etat physique
 var thr := 0.0; var brk := 0.0      # poignee et leviers : ils ont leur propre inertie
 var lean_v := 0.0; var wheel_v := 0.0; var acc := 0.0; var lat := 0.0      # vitesses d'inclinaison et de cabrage, accelerations ressenties
+var mu_vu := 1.3      # adherence du moment (panneau de mise au point)
+func adherence() -> float: return mu_vu
 var zf := 0.0; var zfv := 0.0; var zr := 0.0; var zrv := 0.0      # enfoncement des suspensions avant et arriere (m)
 var nf := 0.5; var nr := 0.5         # part du poids sur chaque roue
 var skid_f := 0.0; var skid_r := 0.0  # 0 : la roue accroche, 1 : elle glisse
@@ -86,9 +89,12 @@ var modele := "tmax"; var D: Dictionary = MOTOS.tmax
 ## livree : rugosite, metal, vernis, options (n : relief, f : feux, c : percee)
 const TEXS := {livree = [0.30, 0.0, 1.0, ""], mech = [0.42, 0.75, 0.0, "n"], mech2 = [0.35, 0.8, 0.0, ""], feux = [0.10, 0.2, 0.6, "f"], chaine = [0.40, 0.8, 0.0, ""], cadran = [0.25, 0.0, 0.5, ""], poste = [0.52, 0.25, 0.0, ""], jante = [0.34, 0.5, 0.3, ""], pot = [0.26, 0.9, 0.0, ""], miroir = [0.02, 1.0, 0.0, ""], collect = [0.28, 0.85, 0.0, ""], disque = [0.30, 0.9, 0.0, "c"], pneu = [0.86, 0.0, 0.0, "n"], pneu2 = [0.86, 0.0, 0.0, "n"]}
 var feux: Array = []      # matieres des feux
+var noeuds := {}      # piece -> maillages
+var mats_n := {}      # piece -> matieres (chaque piece a les siennes : une marque ne deborde jamais sur la voisine)
+var deg: Degats; var sans_fx := false
 func _mat(n: String) -> Material:
 	if n == "gl":
-		var g := StandardMaterial3D.new(); g.albedo_color = Color(0.05, 0.058, 0.07, 0.50 if modele == "tmax" else 0.30); g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; g.roughness = 0.04; g.metallic_specular = 0.9; g.cull_mode = BaseMaterial3D.CULL_DISABLED; return g
+		var g := ShaderMaterial.new(); g.shader = load("res://shaders/verre.gdshader"); g.set_shader_parameter("teinte", Color(0.05, 0.058, 0.07, 0.50 if modele == "tmax" else 0.30)); return g
 	var m := ShaderMaterial.new(); m.shader = load("res://shaders/moto.gdshader")
 	if n.begins_with("t_"):
 		var k := n.substr(2); var q: Array = TEXS[k]; var p := "res://models/tex/%s_%s" % [modele, k]; m.set_shader_parameter("tex", load(p + ".png")); m.set_shader_parameter("use_tex", 1.0); m.set_shader_parameter("rough", q[0]); m.set_shader_parameter("metal", q[1]); m.set_shader_parameter("coat", q[2])
@@ -97,31 +103,37 @@ func _mat(n: String) -> Material:
 		if "f" in q[3]: m.set_shader_parameter("lamp", 1.0); feux.append(m)
 		return m
 	match n:
-		"pt": m.set_shader_parameter("use_paint", 1.0); m.set_shader_parameter("paint", D.paints[teinte % D.paints.size()]); m.set_shader_parameter("coat", 1.0)
+		"pt": m.set_shader_parameter("use_paint", 1.0); m.set_shader_parameter("paint", D.paints[int(teintes.get(modele, 0)) % D.paints.size()]); m.set_meta("peint", true); m.set_shader_parameter("coat", 1.0)
 		"led", "rub": m.set_shader_parameter("lamp", 1.0); feux.append(m)
 		"ecran": m.set_shader_parameter("coat", 1.0)
 	return m
-var teinte := 0
+var teintes := {}      # couleur choisie pour chaque modele
+func repeindre(i: int) -> void:
+	teintes[modele] = i % D.paints.size()
+	for n in mats_n: for m in mats_n[n]: if m.get_meta("peint", false): m.set_shader_parameter("paint", D.paints[teintes[modele]])
 func _piece(sc: Node, n: String, parent: Node3D, mats: Dictionary) -> void:
 	for c in sc.find_children("*", "MeshInstance3D", true, false):
 		if c.name != n: continue
-		var mi := MeshInstance3D.new(); mi.mesh = c.mesh; parent.add_child(mi)
+		var mi := MeshInstance3D.new(); mi.mesh = c.mesh; parent.add_child(mi); if not noeuds.has(n): noeuds[n] = []
+		noeuds[n].append(mi)
 		for i in c.mesh.get_surface_count(): var k: String = c.mesh.surface_get_material(i).resource_name; _pose_mat(mi, i, k, n, mats)
 func _pose_mat(mi: MeshInstance3D, i: int, k: String, n: String, mats: Dictionary) -> void:
-	var q := k + ("/" + n if n.begins_with("roue") else "")
+	var q := k + "/" + n
 	if not mats.has(q):
-		mats[q] = _mat(k); if n.begins_with("roue") and mats[q] is ShaderMaterial: mats[q].set_shader_parameter("y0", FR if n == "roue_av" else RR)
+		mats[q] = _mat(k); mats[q].set_meta("piece", n); if not mats_n.has(n): mats_n[n] = []
+		mats_n[n].append(mats[q]); if n.begins_with("roue") and mats[q] is ShaderMaterial: mats[q].set_shader_parameter("y0", FR if n == "roue_av" else RR)
 	mi.set_surface_override_material(i, mats[q])
 
 func build(k := "tmax") -> void:
 	var box_on: bool = box_case != null and box_case.visible
-	for c in get_children(): remove_child(c); c.queue_free()
+	for c in get_children(): if c != deg: remove_child(c); c.queue_free()
+	noeuds.clear(); mats_n.clear()
 	modele = k; D = MOTOS[k]; VMAX = D.vmax; M = D.m; H = D.h; EMP = D.emp; FMAX = D.f; PMAX = D.p; FZ = D.fz; RZ = D.rz; FR = D.fr; RR = D.rr; RAKE = D.rake; RA = D.ra; drag = (PMAX / VMAX - ROLL) / (VMAX * VMAX); feux.clear(); steer_x = Transform3D.IDENTITY
 	root = Node3D.new(); add_child(root); chassis = Node3D.new(); root.add_child(chassis); bars = Node3D.new(); chassis.add_child(bars); fork = Node3D.new(); root.add_child(fork)
 	fwheel = Node3D.new(); fwheel.position = Vector3(0, FR, FZ); fork.add_child(fwheel); rwheel = Node3D.new(); rwheel.position = Vector3(0, RR, RZ); root.add_child(rwheel)
 	var f := "res://models/m_%s_0.glb" % k; if not Gfx.PC or not ResourceLoader.exists(f): f = "res://models/m_%s_1.glb" % k
 	var sc: Node = (load(f) as PackedScene).instantiate(); var mats := {}
-	for q in [["corps", chassis], ["fourche", fork], ["guidon", bars], ["roue_av", fwheel], ["roue_ar", rwheel]]: _piece(sc, q[0], q[1], mats)
+	for q in [["corps", chassis], ["fourche", fork], ["guidon", bars], ["roue_av", fwheel], ["roue_ar", rwheel], ["retro_g", chassis], ["retro_d", chassis], ["bulle", chassis], ["opt_g", chassis], ["opt_d", chassis], ["gb", fork], ["clig_g", chassis], ["clig_d", chassis], ["clig_ag", chassis], ["clig_ad", chassis]]: _piece(sc, q[0], q[1], mats)
 	sc.free(); var blk := mat(Color(0.018, 0.018, 0.02), 0.5)
 	# plaque algerienne, sur le support d'origine
 	if k == "s1000": _plaque(Vector3(0, 0.727, 0.993), -0.49, blk)
@@ -134,7 +146,9 @@ func build(k := "tmax") -> void:
 	box_case = Node3D.new(); box_case.position = D.box; chassis.add_child(box_case); var cg := Geo.new(); var red := mat(Color(0.42, 0.025, 0.02), 0.42); var refl := mat(Color(0.85, 0.85, 0.82), 0.3)
 	cg.box(red, Vector3.ZERO, Vector3(0.42, 0.33, 0.40), Color.WHITE, 1.0, 0.0, true); cg.box(blk, Vector3(0, 0.175, 0), Vector3(0.44, 0.03, 0.42)); cg.box(refl, Vector3(0, -0.12, 0), Vector3(0.425, 0.025, 0.405)); cg.box(blk, Vector3(0, -0.185, 0), Vector3(0.34, 0.05, 0.34), Color.WHITE, 1.0, 0.0, true); cg.node(box_case)
 	var l := Label3D.new(); l.text = "DZAIR"; l.font = load("res://assets/Tajawal-Bold.ttf"); l.font_size = 60; l.pixel_size = 0.0014; l.outline_size = 0; l.position = Vector3(0, 0.03, 0.204); l.shaded = true; box_case.add_child(l); box_case.visible = box_on
-	_rider(); set_light(nuit)
+	_rider()
+	if deg == null: deg = Degats.new(); deg.bike = self; add_child(deg)
+	deg.charge(); deg.applique()
 var nuit := 0.0
 func _plaque(at: Vector3, tilt: float, blk: Material) -> void:
 	var ph := Node3D.new(); ph.transform = Transform3D(Basis(Vector3.RIGHT, tilt), at); chassis.add_child(ph)
@@ -162,7 +176,7 @@ func pose_rider(_dt: float) -> void:
 	(rider as Rider).pole = D.pole; (rider as Rider).pose(hip, tilt, -lean * 0.35, hands, ft, look)
 
 func reset_to(p: Vector3, y: float) -> void:
-	position = p; yaw = y; v = 0.0; shown = 0.0; slip = 0.0; lean = 0.0; wheelie = 0.0; pitch = 0.0; slope = 0.0; fall = 0.0; bump = 0.0; bump_v = 0.0; thr = 0.0; brk = 0.0; lean_v = 0.0; wheel_v = 0.0; acc = 0.0; lat = 0.0; zf = 0.0; zfv = 0.0; zr = 0.0; zrv = 0.0; skid_f = 0.0; skid_r = 0.0; over = 0.0; gy = city.ground_y(p); curb = gy - city.base_y(p); position.y = gy; rotation = Vector3(0, yaw, 0)
+	position = p; yaw = y; v = 0.0; shown = 0.0; slip = 0.0; lean = 0.0; wheelie = 0.0; pitch = 0.0; slope = 0.0; fall = 0.0; bump = 0.0; bump_v = 0.0; thr = 0.0; brk = 0.0; rel = null; lean_v = 0.0; wheel_v = 0.0; acc = 0.0; lat = 0.0; zf = 0.0; zfv = 0.0; zr = 0.0; zrv = 0.0; skid_f = 0.0; skid_r = 0.0; over = 0.0; gy = city.ground_y(p); curb = gy - city.base_y(p); position.y = gy; rotation = Vector3(0, yaw, 0)
 	root.transform = Transform3D.IDENTITY; chassis.transform = Transform3D.IDENTITY; if rider.get_parent() != chassis: rider.reparent(chassis, false)
 	rider.transform = Transform3D.IDENTITY; pose_rider(0.0)
 
@@ -171,7 +185,7 @@ func fwd() -> Vector3: return Vector3(-sin(yaw), 0, -cos(yaw))
 func vel_dir() -> Vector3: return Vector3(-sin(yaw + slip), 0, -cos(yaw + slip))
 
 func tick(dt: float) -> void:
-	var p0 := position; _tick(dt)
+	var p0 := position; pas = dt; _tick(dt); deg.tick(dt)
 	shown = lerpf(shown, position.distance_to(p0) / maxf(dt, 0.0001), 1.0 - exp(-dt * 9.0))
 	if fall <= 0.0 and absf(v) > shown + 6.0 and hit_force > 0.0: v = move_toward(v, shown * signf(v), dt * 30.0)      # bloque : la vitesse interne suit le reel
 
@@ -183,7 +197,7 @@ func _tick(dt: float) -> void:
 	thr = move_toward(thr, in_gas, dt * (5.0 if in_gas > thr else 9.0)); brk = move_toward(brk, in_brake, dt * (5.5 if in_brake > brk else 10.0))
 	# --- charge sur chaque roue : le freinage charge l'avant, l'acceleration charge l'arriere ---
 	var tr := clampf(-acc / G * H / EMP, -0.42, 0.42); nf = lerpf(nf, 0.49 + tr, 1.0 - exp(-dt * 12.0)); nr = 1.0 - nf
-	var mu := lerpf(1.30, 0.90, wet) * (0.86 if curb > 0.05 else 1.0); var W := M * G * cos(atan(slope))
+	mu_vu = lerpf(1.30, 0.86, minf(wet, 1.0)) - 0.24 * smoothstep(0.55, 1.15, wet) * smoothstep(4.0, 16.0, sp) * (0.86 if curb > 0.05 else 1.0); var mu := mu_vu; var W := M * G * cos(atan(slope))
 	# --- effort lateral demande par l'inclinaison ---
 	var low := steer * 1.15 * v / 1.55 * lerpf(0.85, 0.2, smoothstep(1.0, 12.0, sp))
 	var high := G * tan(lean) / maxf(sp, 5.0) * lerpf(1.25, 1.12, smoothstep(6.0, 13.0, sp)) * signf(v)      # plus vive en ville, inchangee sur la rocade
@@ -192,9 +206,9 @@ func _tick(dt: float) -> void:
 	# --- efforts en long : chaque pneu partage son adherence entre virage et freinage ---
 	var rest_f := sqrt(maxf(0.04, 1.0 - pow(minf(fy * nf / maxf(cap_f, 1.0), 0.98), 2.0))) * cap_f; var rest_r := sqrt(maxf(0.04, 1.0 - pow(minf(fy * nr / maxf(cap_r, 1.0), 0.98), 2.0))) * cap_r
 	var drive := 0.0; var fb := 0.0; var rb := 0.0
-	if thr > 0.0 and brk < 0.5: drive = minf(FMAX, PMAX / maxf(sp, 3.0)) * thr
+	if thr > 0.0 and brk < 0.5 and not deg.mort: drive = minf(FMAX, PMAX / maxf(sp, 3.0)) * thr * deg.k_moteur
 	if v > 0.15:
-		fb = brk * 0.96 * M * G * 0.72; rb = brk * 0.96 * M * G * 0.40      # freins couples : 72 % / 40 % du poids a fond, l'arriere peut se bloquer
+		fb = brk * 0.96 * M * G * 0.72 * deg.k_frein; rb = brk * 0.96 * M * G * 0.40      # freins couples : 72 % / 40 % du poids a fond, l'arriere peut se bloquer
 	elif in_brake > 0.0: drive = -520.0 * in_brake if v > -2.4 else 0.0      # marche arriere, au pas
 	var lk_f := clampf((fb - rest_f) / maxf(rest_f, 60.0), 0.0, 1.0); var lk_r := clampf(rb / maxf(rest_r, 60.0) - 1.0, 0.0, 1.0) + clampf(absf(drive) / maxf(rest_r, 60.0) - 1.0, 0.0, 1.0) * lerpf(0.04, 0.30, wet)      # antipatinage : la roue ne patine un peu que sous la pluie
 	skid_f = lerpf(skid_f, lk_f, 1.0 - exp(-dt * 14.0)); skid_r = lerpf(skid_r, lk_r, 1.0 - exp(-dt * 10.0))
@@ -209,7 +223,7 @@ func _tick(dt: float) -> void:
 	# --- inclinaison : le scooter a une inertie, il bascule d'autant moins vite qu'il roule vite ---
 	steer = move_toward(steer, in_steer, dt * lerpf(1.6, 1.0, smoothstep(10.0, 24.0, sp)) * (4.6 if signf(in_steer) == signf(steer) or in_steer == 0.0 else 7.0))
 	var maxl := deg_to_rad(lerpf(15.0, D.inc, smoothstep(1.5, 11.0, sp))) * lerpf(1.0, 0.80, wet) * lerpf(1.0, 0.86, brk)
-	var kl := lerpf(150.0, 58.0, smoothstep(6.0, 30.0, sp)); lean_v += ((steer * maxl - lean) * kl - lean_v * 2.0 * sqrt(kl) * 0.86) * dt; lean = clampf(lean + lean_v * dt, -0.95, 0.95)
+	var kl := lerpf(150.0, 58.0, smoothstep(6.0, 30.0, sp)); lean_v += ((steer * maxl + deg.tire * smoothstep(3.0, 12.0, sp) - lean) * kl - lean_v * 2.0 * sqrt(kl) * 0.86) * dt; lean = clampf(lean + lean_v * dt, -0.95, 0.95)
 	# --- glisse : la trajectoire suit le cap tant que les pneus fournissent l'effort lateral ---
 	yaw -= rate * dt
 	if sp > 2.5 and v > 0.0:
@@ -218,7 +232,7 @@ func _tick(dt: float) -> void:
 		over = maxf(0.0, over + ((absf(slip) - 0.42) * 3.0 if absf(slip) > 0.42 else -2.0) * dt)
 		if absf(slip) > 0.12: v -= amax * absf(sin(slip)) * 0.8 * dt
 		slip = clampf(slip, -0.75, 0.75)
-		if over > 0.55 and sp > 27.8: over = 0.0; fall_dir = 1.0 if lean >= 0.0 else -1.0; hit_force = 6.0; crash(Vector2(vel_dir().x, vel_dir().z) * 0.4); return      # perte d'adherence prolongee : chute par glissade
+		if over > 0.55 and sp > 27.8: over = 0.0; fall_dir = 1.0 if lean >= 0.0 else -1.0; hit_force = 6.0; crash(Vector2(vel_dir().x, vel_dir().z) * 0.4, true); return      # perte d'adherence prolongee : chute par glissade
 	else: slip = lerpf(slip, 0.0, 1.0 - exp(-dt * 9.0)); lat = rate * sp; over = 0.0
 	# --- roue arriere : un vrai balancier, il faut garder du gaz ---
 	var tw := in_wheelie and v > 3.5 and in_gas > 0.0 and in_brake <= 0.0; var up := (0.62 + 0.05 * sin(Time.get_ticks_msec() * 0.006)) if tw else 0.0
@@ -233,6 +247,7 @@ func _tick(dt: float) -> void:
 	if fall > 0.0: return
 	var ng := city.base_y(position); var nc := city.ground_y(position) - ng; var f := fwd()      # le relief porte la moto, les bordures la secouent
 	var s0 := slope; slope = lerpf(slope, clampf((city.base_y(position + f) - city.base_y(position - f)) * 0.5, -0.4, 0.4), 1.0 - exp(-dt * 10.0))
+	if deg.voile_av > 0.0 and sp > 1.0: zfv += sin(spin_f) * deg.voile_av * 0.05 * minf(1.0, sp / 12.0)      # jante voilee : la direction bat
 	if absf(nc - curb) > 0.01: var hit := (nc - curb) * 8.0 * clampf(sp / 6.0, 0.3, 1.8); zfv += hit; zrv += hit * 0.7
 	curb = lerpf(curb, nc, 1.0 - exp(-dt * 26.0)); gy = ng + curb
 	position.y = gy
@@ -251,20 +266,21 @@ func _visual(dt: float) -> void:
 	var piv := Vector3(0, 0.0, RZ); var B := Basis(Vector3.RIGHT, wheelie)
 	root.transform = root.transform * Transform3D(B, piv - B * piv)
 	chassis.transform = Transform3D(Basis(Vector3.RIGHT, -pitch), Vector3(0, -zr - RZ * pitch, 0))      # la caisse repose sur ses deux suspensions
-	spin_f = fposmod(spin_f - v * dt / FR * (1.0 - skid_f), TAU); spin = fposmod(spin - v * dt / RR * (1.0 - skid_r * 0.95 * signf(brk)) - (skid_r * thr * 22.0 * dt), TAU); fwheel.rotation.x = spin_f; rwheel.rotation.x = spin
-	sa_v = lerpf(sa_v, -steer * lerpf(0.42, 0.035, smoothstep(1.0, 11.0, absf(v))) + clampf(lean_v * 0.035, -0.09, 0.09) * smoothstep(5.0, 12.0, absf(v)) + slip * 0.8 * smoothstep(0.08, 0.3, absf(slip)), 1.0 - exp(-dt * 14.0)); var sa := sa_v      # contre-braquage
+	spin_f = fposmod(spin_f - v * dt / FR * (1.0 - skid_f), TAU); spin = fposmod(spin - v * dt / RR * (1.0 - skid_r * 0.95 * signf(brk)) - (skid_r * thr * 22.0 * dt), TAU); fwheel.basis = Basis(Vector3.BACK, 0.035 * deg.voile_av) * Basis(Vector3.RIGHT, spin_f) * Basis(Vector3.BACK, 0.03 * deg.voile_av); rwheel.basis = Basis(Vector3.RIGHT, spin) * Basis(Vector3.BACK, 0.03 * deg.voile_ar)
+	sa_v = lerpf(sa_v, -steer * lerpf(0.42, 0.035, smoothstep(1.0, 11.0, absf(v))) + clampf(lean_v * 0.035, -0.09, 0.09) * smoothstep(5.0, 12.0, absf(v)) + slip * 0.8 * smoothstep(0.08, 0.3, absf(slip)), 1.0 - exp(-dt * 14.0)); var sa := sa_v - deg.tire * 0.9      # contre-braquage
 	var SB := Basis(RAKE, sa); steer_x = Transform3D(SB, RA - SB * RA); fork.transform = steer_x; bars.transform = steer_x
 	pose_rider(dt)
 
 ## contact : cv = vitesse de l'obstacle, mr = part de l'echange de quantite de mouvement (1 : obstacle fixe)
 ## au bout d'un pont, une rue part de cote : le garde-corps s'ouvre sur sa chaussee
 func _sortie(p: Vector2) -> bool:
-	var q := city.K.nearest(p); return not q.is_empty() and q[4] < city.K.half(q[0]) + 0.6
-func _push(n: Vector2, pen: float, soft := false, cv := Vector2.ZERO, mr := 1.0) -> float:
+	var q := city.K.nearest(p, [], position.y); return not q.is_empty() and q[4] < city.K.half(q[0]) + 0.6
+var pas := 0.016
+func _push(n: Vector2, pen: float, soft := false, cv := Vector2.ZERO, mr := 1.0, h0 := 0.0, h1 := 1.4) -> float:
 	position.x += n.x * pen; position.z += n.y * pen
 	var d := vel_dir(); var V := Vector2(d.x, d.z) * v; var vn := -(V - cv).dot(n)
 	if vn <= 0.0: return 0.0
-	hit_force = maxf(hit_force, vn)
+	hit_force = maxf(hit_force, vn); var Vr := V - cv; deg.choc(n, vn, Vr + n * vn, h0, h1, pas)
 	var f3 := fwd(); var f2 := Vector2(f3.x, f3.z); var side := n.dot(Vector2(-f2.y, f2.x))
 	if vn > 9.5 and not soft and absf(v) > 27.8: crash(n); return vn      # chute seulement au-dessus de 100 km/h
 	V += n * vn * 1.12 * mr      # la vitesse normale est rendue a l'obstacle, le reste glisse le long
@@ -284,7 +300,7 @@ func _collide() -> void:
 		var A: Vector2 = w[0]; var B: Vector2 = w[1]; var q := Geometry2D.get_closest_point_to_segment(p, A, B); var d := p - q; var L := d.length()
 		var R2: float = R + (w[2] if w[3] == 5 else 0.0); if L > R2: continue
 		if L < 0.0001: var t := (B - A).normalized(); d = Vector2(-t.y, t.x); L = 1.0; q = p; _push(d, R2)
-		else: _push(d / L, R2 - L, w[3] == 3 and absf(v) < 14.0)
+		else: _push(d / L, R2 - L, w[3] == 3 and absf(v) < 14.0, Vector2.ZERO, 1.0, 0.15 if w[3] == 5 else 0.0, 0.85 if w[3] in [3, 5] else 1.4)
 		if fall > 0.0: return
 		p = Vector2(position.x, position.z)
 	for c in C[1]:
@@ -296,7 +312,7 @@ func _collide() -> void:
 		if fall > 0.0: return
 	if not city.K.tab.is_empty():      # sur un pont : on reste entre les garde-corps
 		var td := city.K.tablier(position.x, position.y + 0.5, position.z)
-		if not td.is_empty() and absf(td[1]) > td[2] - 0.75 and (td[4] > 16.0 or not _sortie(p)): _push(-td[3] * signf(td[1]), absf(td[1]) - (td[2] - 0.75)); if fall > 0.0: return
+		if not td.is_empty() and absf(td[1]) > td[2] - 0.75 and (td[4] > 16.0 or not _sortie(p)): _push(-td[3] * signf(td[1]), absf(td[1]) - (td[2] - 0.75), false, Vector2.ZERO, 1.0, 0.0, 1.05); if fall > 0.0: return
 	var lim := Rect2(Carte.X0 + 14.0, Carte.Z0 + 60.0, Carte.X1 - Carte.X0 - 64.0, Carte.Z1 - Carte.Z0 - 150.0) if Carte.VILLE == 0 else Rect2(Carte.X0 + 50.0, Carte.Z0 + 20.0, Carte.X1 - Carte.X0 - 100.0, Carte.Z1 - Carte.Z0 - 40.0)      # bord de la carte
 	if not lim.has_point(p): var q := p.clamp(lim.position, lim.end); position.x = q.x; position.z = q.y; v *= 0.9; edge = 1.0
 	var bf := fwd()
@@ -307,28 +323,22 @@ func _collide() -> void:
 		for o: float in [0.82, -0.82, 0.0]:      # roue avant, roue arriere, milieu : la moto a sa vraie longueur
 			var d: Vector3 = position + bf * o - c.pos; var f: float = d.dot(c.dir); var s := d.dot(rt)
 			if absf(f) < hz and absf(s) < hx:
-				var n: Vector3 = rt * signf(s) if hx - absf(s) < hz - absf(f) else c.dir * signf(f); var pen := minf(hx - absf(s), hz - absf(f)); var cd: Vector3 = c.dir * c.v; var vn := _push(Vector2(n.x, n.z), pen, false, Vector2(cd.x, cd.z), 0.80 if not c.big else 0.95); if vn > 0.0: life.bump(c, n, vn)
+				var n: Vector3 = rt * signf(s) if hx - absf(s) < hz - absf(f) else c.dir * signf(f); var pen := minf(hx - absf(s), hz - absf(f)); var cd: Vector3 = c.dir * c.v; var vn := _push(Vector2(n.x, n.z), pen, false, Vector2(cd.x, cd.z), 0.80 if not c.big else 0.95, 0.18, 0.95 if not c.big else 1.4); if vn > 0.0: life.bump(c, n, vn, position + bf * o)
 				if f > 0.0 and not c.fix: c.v = minf(c.v, 0.2); c.stun = maxf(c.stun, 0.4)      # au contact, la voiture s'arrete au lieu de pousser
 				break
 		if fall > 0.0: return
 
-func crash(n: Vector2) -> void:
+func crash(n: Vector2, glisse := false) -> void:
 	dbg = " v=%.1f slip=%.2f lean=%.2f steer=%.1f brk=%.1f choc=%.1f gliss=%s" % [v, slip, lean, in_steer, brk, hit_force, hit_force == 6.0]
 	fall = 0.0001; fall_dir = 1.0 if lean >= 0.0 else -1.0; thr = 0.0; brk = 0.0
-	var d := vel_dir() * v; fly = Vector3(d.x * 0.45 + n.x * 2.0, 2.6 + absf(v) * 0.09, d.z * 0.45 + n.y * 2.0); v *= -0.22; wheelie = 0.0
-	rider.reparent(self, true); crashed.emit()
+	var d := vel_dir() * v; fly = Vector3(d.x * 0.45 + n.x * 2.0, 2.6 + absf(v) * 0.09, d.z * 0.45 + n.y * 2.0); v *= 0.94 if glisse else -0.22; wheelie = 0.0
+	if glisse: fly = Vector3(d.x * 0.90, 0.6, d.z * 0.90)      # il a perdu l'adherence : moto et pilote filent ensemble sur l'enrobe
+	rider.reparent(self, true); rel = Releve.new(self, fly); deg.chute(fall_dir, absf(d.length())); crashed.emit()
 
 func _tick_fall(dt: float) -> void:
-	fall += dt; v = move_toward(v, 0.0, dt * 7.0); position += fwd() * v * dt; yaw += v * 0.12 * dt; rotation.y = yaw; gy = city.ground_y(position); position.y = gy
-	_wall_only()
-	var k := 1.0 - exp(-fall * 6.0); root.transform = Transform3D(Basis(Vector3.BACK, -fall_dir * k * 1.33), Vector3(0, 0.12 * k, 0)); spin -= dt * 14.0 * maxf(0.0, 1.0 - fall * 0.5); rwheel.rotation.x = spin
-	# pilote : vol plane puis glissade, il se releve ensuite avec la moto
-	fly.y -= 9.8 * dt; var g := rider.global_position + fly * dt; var floor_y := gy + 0.22
-	var pos2 := Vector2(g.x, g.z)
-	if city.blocked(Vector2(rider.global_position.x, rider.global_position.z), pos2): g.x = rider.global_position.x; g.z = rider.global_position.z; fly.x *= -0.2; fly.z *= -0.2
-	var lying := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, -1.45)
-	if g.y < floor_y - 0.2: g.y = floor_y - 0.2; fly.y = absf(fly.y) * 0.18; fly.x *= exp(-dt * 5.0); fly.z *= exp(-dt * 5.0)
-	rider.global_transform = Transform3D(rider.global_transform.basis.orthonormalized().slerp(lying, 1.0 - exp(-dt * 5.0)), g)
+	var m := 2.4 if rel.et != "glisse" and in_gas > 0.0 else 1.0; dt *= m; fall += dt; rel.tick(dt)      # gaz : on accelere la remise en selle
+	if rel.fini: reset_to(position, yaw)
+	elif rel.et == "glisse" and fall > 14.0: rel.echec = true
 
 func _wall_only() -> void:
 	var p := Vector2(position.x, position.z); var hp := city.hillroad.push(p)
@@ -338,8 +348,9 @@ func _wall_only() -> void:
 		if L > 0.001 and L < 0.5: position.x += d.x / L * (0.5 - L); position.z += d.y / L * (0.5 - L)
 
 func set_light(n: float) -> void:
-	nuit = n; head_light.light_energy = 20.0 * n; head_light.visible = n > 0.05
-	for m in feux: m.set_shader_parameter("head_e", 1.6 + 4.0 * n)
+	nuit = n; var ph := deg.phares() if deg != null else 1.0; head_light.light_energy = 20.0 * n * ph; head_light.visible = n > 0.05 and ph > 0.01; head_light.rotation.y = 0.0 if deg == null else 0.10 * (deg.phare("opt_g") - deg.phare("opt_d")) + deg.tire * 1.2      # une optique cassee deporte le faisceau
+	for m in feux: var pc: String = m.get_meta("piece", ""); m.set_shader_parameter("head_e", (1.6 + 4.0 * n) * (deg.phare(pc) if deg != null and pc in ["opt_g", "opt_d"] else 1.0))
 func update_tail(night: float) -> void:
 	var b := in_brake > 0.0; glow_mat.albedo_color.a = (0.30 if b else 0.02) + 0.10 * night
-	for m in feux: m.set_shader_parameter("tail_e", 4.5 if b else 0.35 + night)
+	var fa := 1.0 if deg == null else 1.0 - 0.8 * smoothstep(0.3, 1.0, deg.g("feu"))
+	for m in feux: m.set_shader_parameter("tail_e", (4.5 if b else 0.35 + night) * fa)
