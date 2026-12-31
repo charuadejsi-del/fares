@@ -4,7 +4,7 @@ extends CanvasLayer
 var k := 0.0; var vu := 0.0; var txt := ""; var tps := 0.0; var fin := -1.0; var image: Texture2D; var toile: Control; var f1: Font; var garde_: Array = []
 const ASTUCES := ["R : ترجع الدراجة إلى الطريق إذا علقت", "V : عرض الدراجة من كل الزوايا", "خفف السرعة قبل الرادار، المسموح به ظاهر بجانب العداد", "عند الحاجز: خفف وتوقف إذا طلب منك الدركي", "الفأرة تدير الكاميرا حول الدراجة", "تحت المطر: الأرض زلقة، ابتعد عن البرك"]
 func _ready() -> void:
-	var libre := DisplayServer.get_name() != "headless"; for v in ["DZ_STAT", "DZ_SMOKE", "DZ_SHOT", "DZ_AUDIT"]: libre = libre and OS.get_environment(v) == ""
+	var libre := DisplayServer.get_name() != "headless"; for v in ["DZ_STAT", "DZ_CAMP", "DZ_SMOKE", "DZ_SHOT", "DZ_AUDIT"]: libre = libre and OS.get_environment(v) == ""
 	if not libre or OS.has_feature("web") or OS.has_feature("mobile"): get_tree().change_scene_to_file.call_deferred("res://main.tscn"); return
 	layer = 120; image = load("res://assets/cover.jpg"); f1 = load("res://assets/Tajawal-Bold.ttf"); toile = Control.new(); toile.set_anchors_preset(Control.PRESET_FULL_RECT); toile.mouse_filter = Control.MOUSE_FILTER_STOP; add_child(toile); toile.draw.connect(_dessine)
 	Engine.max_fps = 60; avance(0.02, "تحضير اللعبة"); await _images(3)

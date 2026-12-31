@@ -17,7 +17,7 @@ var btn := {}
 var desk: bool = Gfx.PC or OS.has_feature("windows") or (OS.has_feature("web") and str(JavaScriptBridge.eval("matchMedia('(pointer: coarse)').matches ? 'doigt' : 'souris'")) != "doigt")
 var hint := 14.0
 const KEYS := "الأسهم: القيادة    الفأرة: الكاميرا    العجلة: تقريب    V: عرض الدراجة    R: إعادة للطريق    T: القاطرة    C: زاوية    مسافة: ويلي    M: الخريطة    H: المنبه    Esc: استراحة"
-const KEYS_H := "الأسهم: القيادة    E: اهدر / تفاعل    I: إشارة    Tab: التيليفون    M: الخريطة    R: للطريق    T: القاطرة    C: الكاميرا    مسافة: ويلي    Esc: استراحة"
+const KEYS_H := "الأسهم: القيادة    E: اهدر    B: خدمة    I: إشارة    Tab: التيليفون    M: الخريطة    R: للطريق    T: القاطرة    C: الكاميرا    مسافة: ويلي    Esc: استراحة"
 var fond: Texture2D = null      # image figee derriere la pause
 const CREDITS := ["المصادر", "TMAX وBMW والسيارات الجديدة والأحذية: ملفات قدمها صاحب اللعبة", "Golf IV: Fratzica (CC BY 4.0)   —   حافلة تويوتا: Belmihoub (Sketchfab)", "BRI وسيارات الشرطة والدرك: ملفات قدمها صاحب اللعبة، المؤلف للتأكيد", "208, Clio, R15: Nieve5677 — Superb, 800: BHP3D — G, Coaster: Belmihoub — R3: e-restrepo1114 (CC BY)", "Fabia, Clio RS: Ddiaz Design (CC BY-NC-SA) — Scania: geyges — حركة السقوط: mocap.cs.cmu.edu", "الشخصيات: Microsoft Rocketbox (MIT)   —   الأشجار: ez-tree, Daniel Greenheck (MIT)", "الخريطة: © المساهمون في OpenStreetMap (ODbL)   —   خريطة Alger Libre   —   Real-ESRGAN", "المحرك: Godot Engine (MIT)   —   القائمة الكاملة في ملف CREDITS.txt"]
 var cred := false; var sur_t := 0.0
@@ -226,6 +226,7 @@ func _play() -> void:
 	if game.show_fps: text(Vector2(size.x - 344, 98), "%d FPS   min %d   %d%%" % [roundi(game.fps_now), roundi(game.fps_low), roundi(game.base_scale * 100)], 19, Color(1, 1, 1, 0.85), 0)
 	_banner()
 	var G: Garde = game.garde      # poursuite : pourquoi, et quoi faire
+	if G != null and G.pap != null and mode == "play" and not G.pap.retenus().is_empty() and not G.pap.actif(): var tt := "الأوراق عند الشرطة  %d دج" % G.pap.du_total(); text(Vector2(size.x - 24, size.y * 0.30), tt, 17, Color(1.0, 0.62, 0.40), 2, false)
 	if G != null and not G.chase.is_empty() and G.motif != "" and G.arret <= 0.0 and G.ctl.is_empty():
 		var r := Rect2(size.x / 2 - 215, 18, 430, 62); panel(r, Color(INK, 0.80), 14); var cl := fposmod(Time.get_ticks_msec() * 0.003, 1.0) < 0.5; draw_circle(Vector2(r.position.x + 24, 49), 8.0, Color(0.95, 0.16, 0.12) if cl else Color(0.35, 0.05, 0.05)); draw_circle(Vector2(r.end.x - 24, 49), 8.0, Color(0.10, 0.10, 0.35) if cl else Color(0.20, 0.45, 1.0))
 		text(Vector2(size.x / 2, 38), G.motif, 20, Color.WHITE, 1, false); text(Vector2(size.x / 2, 62), "توقف على اليمين" if G.near_ < 60.0 else "الشرطة تبحث عنك", 17, GOLD, 1, false)

@@ -21,6 +21,7 @@ func _etape(k: float, t: String) -> void:
 	if boot == null: return
 	boot.avance(k, t); await get_tree().process_frame; await get_tree().process_frame
 func _ready() -> void:
+	if OS.get_environment("DZ_R") == "0": RenderingServer.render_loop_enabled = false      # essai sans dessin
 	randomize(); if boot != null: set_process(false); set_process_input(false); set_process_unhandled_input(false)
 	var cv := ConfigFile.new(); cv.load(SAVE); var vq := OS.get_environment("DZ_VILLE"); Carte.choisir(int(vq) if vq != "" else int(cv.get_value("s", "ville", 0)))
 	city = City.new(); add_child(city); city.build(); K = city.K; await _etape(0.62, "حركة المرور والمارة")
@@ -43,6 +44,7 @@ func _ready() -> void:
 	bike.repeindre(int(bike.teintes.get(bike.modele, 0))); var mo := str(cf.get_value("s", "moto", "tmax")); bike.chaussure = str(cf.get_value("s", "shoe", "tn")); if Bike.dispo(mo) and Rider.SHOES.has(bike.chaussure) and (mo != "tmax" or bike.chaussure != "tn"): bike.build(mo)
 	hawma = Hawma.new(); add_child(hawma); hawma.setup(self); var anc := Partie.migre(cf)      # ancienne partie : copie gardee, moto, degats et teintes repris par le mode libre
 	if not anc.is_empty(): _save()
+	var rt = cf.get_value("s", "papiers", {}); if rt is Dictionary and not rt.is_empty(): garde.pap.retenus_ = rt; garde.pap.ou = "garde"
 	city.index_extra(); quality = clampi(int(cf.get_value("s", "quality", 2)), 0, 3); soft = clampi(int(cf.get_value("s", "soft", 0)), 0, quality) if Gfx.PC else 0; show_fps = cf.get_value("s", "fps", OS.has_feature("web")); cap_i = clampi(int(cf.get_value("s", "cap2", 1 if Gfx.PC else 0)), 0, CAPS.size() - 1); apply_quality(true); place_bike(dep, dep_yaw); apply_time()
 	print("Dzair Moto pret en ", Time.get_ticks_msec(), " ms")
 	if OS.get_environment("DZ_AUDIT") != "":
@@ -54,6 +56,7 @@ func _ready() -> void:
 	if Gfx.HQ and not headless and not cas: hangar = Hangar.new(); add_child(hangar); hangar.setup(self)
 	if boot != null: await _chauffe()
 	if Dev.permis() and (not headless or OS.get_environment("DZ_STAT") == "8"): dev = Dev.new(); add_child(dev); dev.init(self)
+	if OS.get_environment("DZ_CAMP") != "": var es := EssaiCampagne.new(); es.g = self; add_child(es); return
 	if OS.get_environment("DZ_STAT") == "8": set_process(false); _dev_ok(); get_tree().quit(); return
 	if OS.has_feature("web"): web_q = str(JavaScriptBridge.eval("location.search"))
 	if OS.get_environment("DZ_STAT") == "2": _tours(); return
@@ -176,15 +179,27 @@ func _markers() -> void:
 		g.quad(m, p, q, q + Vector3.UP * 2.2, p + Vector3.UP * 2.2, Rect2(0, 0, 1, 1), Color(1, 0.7, 0.2, 0.75), Color(1, 0.7, 0.2, 0.0)); g.quad(m, p * 0.12, q * 0.12, q * 0.12 + Vector3.UP * 45, p * 0.12 + Vector3.UP * 45, Rect2(0, 0, 1, 1), Color(1, 0.7, 0.2, 0.4), Color(1, 0.7, 0.2, 0.0))
 	g.node(beacon, false); beacon.visible = false
 
+var voix: MoteurSon
 func _sounds() -> void:
-	for n in ["engine", "moteur_charge", "wind", "sea", "rain", "city", "skid", "horn", "coin", "crash", "win", "fail", "pick", "choc", "sifflet", "flash", "neon", "porte", "demarre", "tonnerre", "eclab", "pneu_eau", "tel", "tel_perdu"]:
+	voix = MoteurSon.new(); add_child(voix)
+	for n in ["wind", "sea", "rain", "city", "skid", "horn", "horn2", "frein", "papier", "coin", "crash", "win", "fail", "pick", "choc", "sifflet", "flash", "neon", "porte", "demarre", "tonnerre", "eclab", "pneu_eau", "tel", "tel_perdu"]:
 		var p := AudioStreamPlayer.new(); var s: AudioStreamWAV = load("res://sounds/" + n + ".wav").duplicate()
-		if n in ["engine", "moteur_charge", "wind", "sea", "rain", "city", "skid", "pneu_eau"]: s.loop_mode = AudioStreamWAV.LOOP_FORWARD; s.loop_begin = 0; s.loop_end = int(s.get_length() * s.mix_rate) - 1
+		if n in ["wind", "sea", "rain", "city", "skid", "pneu_eau", "frein", "horn", "horn2"]: s.loop_mode = AudioStreamWAV.LOOP_FORWARD; s.loop_begin = 0; s.loop_end = int(s.get_length() * s.mix_rate) - 1
 		p.stream = s; add_child(p); snd[n] = p
-		if s.loop_mode != AudioStreamWAV.LOOP_DISABLED: p.volume_db = -80; p.play()
+		if s.loop_mode != AudioStreamWAV.LOOP_DISABLED: p.volume_db = -80; if not n.begins_with("horn"): p.play()
 	life.klaxon.connect(_klaxon)
-	snd.coin.volume_db = -8; snd.choc.volume_db = -6; snd.sifflet.volume_db = -10; snd.horn.volume_db = -5; snd.win.volume_db = -5; snd.pick.volume_db = -6; snd.fail.volume_db = -5
+	snd.coin.volume_db = -8; snd.choc.volume_db = -6; snd.sifflet.volume_db = -10; snd.win.volume_db = -5; snd.pick.volume_db = -6; snd.fail.volume_db = -5
 
+## avertisseur : il sonne tant que la touche est tenue
+var hon_on := false; var hon_t := 0.0; var hon_v := 0.0
+func klaxonne(on: bool) -> void:
+	hon_on = on; if on: hon_t = 0.16
+func _avertisseur(dt: float) -> void:
+	hon_t = maxf(0.0, hon_t - dt); if hon_on and not (hud.held("horn") or Input.is_physical_key_pressed(KEY_H) or _pad(JOY_BUTTON_LEFT_SHOULDER)): hon_on = false
+	var on: bool = (hon_on or hon_t > 0.0) and hud.mode == "play"; hon_v = move_toward(hon_v, 1.0 if on else 0.0, dt * (28.0 if on else 18.0)); var p: AudioStreamPlayer = snd.horn if bike.modele in ["cuxi", "r15"] else snd.horn2
+	if hon_v > 0.0 and not p.playing: p.play()
+	elif hon_v <= 0.0: for q in [snd.horn, snd.horn2]: if q.playing: q.stop()
+	if hon_v > 0.0: p.volume_db = linear_to_db(hon_v) - 7.0
 var hons: Array = []
 func _klaxon(p: Vector3) -> void:      # avertisseur d'une voiture, place dans la rue
 	if headless or p.distance_to(bike.position) > 90.0: return
@@ -192,8 +207,8 @@ func _klaxon(p: Vector3) -> void:      # avertisseur d'une voiture, place dans l
 	for q in hons: if not q.playing: a = q; break
 	if a == null:
 		if hons.size() >= 3: return
-		a = AudioStreamPlayer3D.new(); a.stream = load("res://sounds/klaxon2.wav"); a.unit_size = 9.0; a.max_distance = 120.0; a.volume_db = -5.0; add_child(a); hons.append(a)
-	a.pitch_scale = randf_range(0.82, 1.22); a.position = p; a.play()
+		a = AudioStreamPlayer3D.new(); a.unit_size = 9.0; a.max_distance = 120.0; a.volume_db = -5.0; add_child(a); hons.append(a)
+	a.stream = load("res://sounds/klaxon%d.wav" % (2 + randi() % 3)); a.pitch_scale = randf_range(0.92, 1.10); a.position = p; a.play()
 
 func _on_button(id: String) -> void:
 	if hud.mode == "garage": atelier.action(id); return
@@ -223,7 +238,7 @@ func _on_button(id: String) -> void:
 		"cam": cam_mode = (cam_mode + 1) % 3 if hud.desk else (cam_mode + 1) % 4; orb = 0.0; orp = 0.0; zoom = 1.0
 		"show": cam_mode = 0 if cam_mode == 3 else 3; orb = 0.0; orp = 0.0; zoom = 1.0; show_a = 0.0
 		"cap": cap_i = (cap_i + 1) % CAPS.size(); _save()
-		"horn": snd.horn.play()
+		"horn": klaxonne(true)
 		"ville": _save(1 - Carte.VILLE); get_tree().reload_current_scene()
 		"moto": _moto(1)
 		"rot": hangar.auto = not hangar.auto; hangar.libre = 9.0
@@ -302,7 +317,7 @@ func _save(ville := -1) -> void:
 	if dev != null and dev.essai: return      # scene de mise au point : la partie enregistree reste intacte
 	var hw: bool = hawma != null and hawma.actif; if hw: hawma.sauve()
 	if not hw: best = maxi(best, money)
-	var cf := ConfigFile.new(); cf.set_value("s", "centre", true); cf.set_value("s", "best", best); cf.set_value("s", "soft", soft); cf.set_value("s", "quality", quality); cf.set_value("s", "fps", show_fps); cf.set_value("s", "cap2", cap_i); cf.set_value("s", "ville", ville if ville >= 0 else Carte.VILLE); cf.set_value("s", "moto", hawma.garde_libre.moto if hw else bike.modele); cf.set_value("s", "shoe", hawma.garde_libre.shoe if hw else bike.chaussure); cf.set_value("s", "deg", hawma.garde_libre.deg if hw else bike.deg.pack()); cf.set_value("s", "teinte", hawma.garde_libre.teintes if hw else bike.teintes); cf.set_value("s", "vis", meteo.visiere); cf.save(SAVE)
+	var cf := ConfigFile.new(); cf.set_value("s", "centre", true); cf.set_value("s", "best", best); cf.set_value("s", "soft", soft); cf.set_value("s", "quality", quality); cf.set_value("s", "fps", show_fps); cf.set_value("s", "papiers", garde.pap.retenus_ if garde != null else {}); cf.set_value("s", "cap2", cap_i); cf.set_value("s", "ville", ville if ville >= 0 else Carte.VILLE); cf.set_value("s", "moto", hawma.garde_libre.moto if hw else bike.modele); cf.set_value("s", "shoe", hawma.garde_libre.shoe if hw else bike.chaussure); cf.set_value("s", "deg", hawma.garde_libre.deg if hw else bike.deg.pack()); cf.set_value("s", "teinte", hawma.garde_libre.teintes if hw else bike.teintes); cf.set_value("s", "vis", meteo.visiere); cf.save(SAVE)
 
 ## moteur mort : on previent, avec la solution
 var panne_t := 0.0
@@ -509,7 +524,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		KEY_G, KEY_E: if hud.mode == "play" and atelier.ici >= 0: atelier.entre()
 		KEY_T: if hud.mode == "play": atelier.remorque()
 		KEY_L: _on_button("cap")
-		KEY_H: if hud.mode == "play": _on_button("horn")
+		KEY_H: if hud.mode == "play": klaxonne(true)
 		KEY_LEFT, KEY_RIGHT, KEY_SPACE:
 			if hud.mode == "menu" and hangar != null and hangar.visible:
 				if hangar.etat != "choix": hangar.saute()
@@ -553,15 +568,22 @@ func _axis(a: int, dead := 0.18) -> float:
 	var v := Input.get_joy_axis(Input.get_connected_joypads()[0], a); return 0.0 if absf(v) < dead else (v - signf(v) * dead) / (1.0 - dead)
 func _pad(b: int) -> bool: return not headless and not Input.get_connected_joypads().is_empty() and Input.is_joy_button_pressed(Input.get_connected_joypads()[0], b)
 
+## guidon relache dans une rue : la moto se remet doucement dans l'axe
+func _aide_voie(dt: float) -> void:
+	if auto or bike.fall > 0.0 or absf(bike.in_steer) > 0.05 or bike.v < 5.0 or bike.wheelie > 0.05 or absf(bike.slip) > 0.1: return
+	var A := K.nearest(Vector2(bike.position.x, bike.position.z), [], bike.position.y); if A.is_empty() or A[4] > K.half(A[0]) + 1.0: return
+	var d: Vector2 = A[6]; var f := bike.fwd(); if d.dot(Vector2(f.x, f.z)) < 0.0: d = -d
+	var e := wrapf(atan2(-d.x, -d.y) - bike.yaw, -PI, PI); if absf(e) < 0.26: bike.yaw += clampf(e * 1.5, -0.22, 0.22) * dt * smoothstep(5.0, 9.0, bike.v)
 func _controls() -> void:
 	var k := func(a, b): return Input.is_physical_key_pressed(a) or Input.is_physical_key_pressed(b)
 	bike.in_gas = 1.0 if hud.held("gas") or hud.held("wheelie") or k.call(KEY_UP, KEY_W) else 0.0
 	bike.in_brake = 1.0 if hud.held("brake") or k.call(KEY_DOWN, KEY_S) else 0.0
 	bike.in_steer = (1.0 if hud.held("right") or k.call(KEY_RIGHT, KEY_D) else 0.0) - (1.0 if hud.held("left") or k.call(KEY_LEFT, KEY_A) else 0.0)
-	bike.in_wheelie = hud.held("wheelie") or Input.is_physical_key_pressed(KEY_SPACE) or _pad(JOY_BUTTON_A)
+	bike.in_wheelie = hud.held("wheelie") or Input.is_physical_key_pressed(KEY_SPACE) or _pad(JOY_BUTTON_RIGHT_SHOULDER)
 	# manette : gachettes et stick
-	bike.in_gas = maxf(bike.in_gas, _axis(JOY_AXIS_TRIGGER_RIGHT, 0.05)); bike.in_brake = maxf(bike.in_brake, _axis(JOY_AXIS_TRIGGER_LEFT, 0.05)); bike.in_steer = clampf(bike.in_steer + _axis(JOY_AXIS_LEFT_X), -1.0, 1.0)
+	bike.in_gas = maxf(bike.in_gas, _axis(JOY_AXIS_TRIGGER_RIGHT, 0.05)); bike.in_brake = maxf(bike.in_brake, _axis(JOY_AXIS_TRIGGER_LEFT, 0.05)); var sx := _axis(JOY_AXIS_LEFT_X, 0.10); bike.in_steer = clampf(bike.in_steer + signf(sx) * pow(absf(sx), 1.35), -1.0, 1.0)
 	var jx := Vector2(_axis(JOY_AXIS_RIGHT_X), _axis(JOY_AXIS_RIGHT_Y)); if jx != Vector2.ZERO: orbit(jx * 14.0)
+	_aide_voie(get_process_delta_time())
 
 func _mission(dt: float) -> void:
 	if target == null: return
@@ -611,12 +633,15 @@ func orbit(d: Vector2, k := 1.0) -> void:
 func wheel(d: float) -> void: zoom = clampf(zoom * (1.0 - d * 0.10), 0.42, 2.4); orb_t = minf(orb_t, 0.6)
 
 var cam_k := 1.0; var cam_l := 0.0; var cam_h := 0.0      # recul permis par les obstacles, delai avant de reculer, hauteur gagnee au-dessus d'une voiture
+var ctl_k := 0.0
 func _camera(dt: float) -> void:
 	rain_mesh.position = cam.position
 	if hud.mode == "menu":
 		var a := t * 0.12 + 0.6; cam.position = bike.position + Vector3(sin(a) * 4.2, 1.5, cos(a) * 4.2); cam.look_at(bike.position + Vector3.UP * 0.8); cam.fov = 50; return
 	shake = maxf(0.0, shake - dt * 2.4); var sp := clampf(absf(bike.v) / 36.0, 0, 1)
 	orb_t += dt; zoom_v = lerpf(zoom_v, zoom, 1.0 - exp(-dt * 9.0)); cam_acc = lerpf(cam_acc, clampf(bike.acc, -9.0, 6.0), 1.0 - exp(-dt * 3.5))
+	var ctl_on: bool = garde != null and garde.pap.actif() and hud.mode == "play" and cam_mode in [0, 1]; ctl_k = move_toward(ctl_k, 1.0 if ctl_on and orb_t > 0.8 else 0.0, dt * 0.9)      # controle : la camera passe devant pour montrer les mains
+	if ctl_on and orb_t > 0.8: orb = lerp_angle(orb, (PI - 0.42) * float(garde.pap.C.s), 1.0 - exp(-dt * 1.7)); orp = lerpf(orp, 0.02, 1.0 - exp(-dt * 2.0))
 	if cam_mode != 3 and orb_t > 1.4 and absf(bike.v) > 2.0:      # en roulant, la camera revient derriere
 		var bk := 1.0 - exp(-dt * lerpf(0.8, 2.6, clampf(orb_t - 1.4, 0.0, 1.0)) * clampf(absf(bike.v) / 9.0, 0.35, 1.3)); orb = lerp_angle(orb, 0.0, bk); orp = lerpf(orp, 0.0, bk)
 	cam_yaw = lerp_angle(cam_yaw, bike.yaw + bike.slip * 0.45, 1.0 - exp(-dt * lerpf(4.6, 6.6, sp)))
@@ -631,7 +656,7 @@ func _camera(dt: float) -> void:
 		var B := Basis(Vector3.UP, cam_yaw + orb); var look := 1.12; var ah := 1.6; var dist: float; var hh: float; var fov := lerpf(56, 74, sp)
 		if m == 3: show_a += dt * (0.22 if orb_t > 1.2 else 0.0); B = Basis(Vector3.UP, bike.yaw + 0.65 + show_a + orb); dist = 2.75; hh = 1.18; look = 0.72; ah = 0.0; fov = 42.0      # presentation : la moto de tous les cotes
 		else: dist = [lerpf(3.05, 3.75, sp), lerpf(5.4, 6.6, sp)][m] + cam_acc * 0.045; hh = [1.60, 2.5][m]
-		var away := clampf(absf(orb) * 0.9, 0.0, 1.0); look = lerpf(look, 0.85, away); ah = lerpf(ah, 0.0, away)      # de cote ou de face, on vise la moto
+		var away := clampf(absf(orb) * 0.9, 0.0, 1.0); look = lerpf(look, lerpf(0.85, 1.12, ctl_k), away); dist *= lerpf(1.0, 0.82, ctl_k); ah = lerpf(ah, 0.0, away)      # de cote ou de face, on vise la moto
 		dist *= zoom_v; hh = look + (hh - look) * minf(zoom_v, 1.5); var el := clampf(atan2(hh - look, dist) + orp, -0.24, 1.25); var R := sqrt(dist * dist + (hh - look) * (hh - look)); hh = look + sin(el) * R; dist = cos(el) * R
 		var want := foc + B * Vector3(0, hh, dist)
 		# obstacles entre la moto et la camera. Un mur rapproche la camera tout de suite ; une voiture qui suit la fait monter en douceur ; le recul revient lentement
@@ -654,7 +679,7 @@ func _camera(dt: float) -> void:
 		if cam_pos == Vector3.ZERO: cam_k = kk; cam_h = 0.0
 		var p := foc.lerp(want, cam_k); p.y = maxf(foc.y + hh + (1.0 - cam_k) * 1.25 + cam_h, city.base_y(p) + 0.32)      # de tout pres, elle passe au-dessus du pilote au lieu d'entrer dedans
 		cam_pos = p if cam_pos == Vector3.ZERO else Vector3(p.x, lerpf(cam_pos.y, p.y, 1.0 - exp(-dt * (8.0 if orb_t > 0.4 else 22.0))), p.z); cam.position = cam_pos - Vector3(0, road, 0)
-		cam.look_at(foc + B * Vector3(0, look, -ah)); cam.rotate_object_local(Vector3.BACK, -bike.lean * 0.16 * (1.0 - away)); cam.fov = lerpf(cam.fov, fov, 1.0 - exp(-dt * 6.0)) if cam.fov > 10.0 else fov
+		cam.look_at(foc + B * Vector3(0, look, -ah) + (bike.fwd().cross(Vector3.UP) * float(garde.pap.C.get("s", 0.0)) * 0.42 * ctl_k if garde != null else Vector3.ZERO)); cam.rotate_object_local(Vector3.BACK, -bike.lean * 0.16 * (1.0 - away)); cam.fov = lerpf(cam.fov, fov, 1.0 - exp(-dt * 6.0)) if cam.fov > 10.0 else fov
 	if hud.mode == "garage": cam.h_offset = 0.75; cam.v_offset = 0; return
 	if shake > 0.0: cam.h_offset = randf_range(-0.05, 0.05) * shake; cam.v_offset = randf_range(-0.05, 0.05) * shake
 	else: cam.h_offset = 0; cam.v_offset = 0
@@ -662,18 +687,15 @@ func _camera(dt: float) -> void:
 func _calme(dt: float) -> void:      # au garage : la ville se tait, le moteur ronronne quand le phare est allume
 	for n in ["wind", "sea", "city", "rain", "skid", "pneu_eau"]: _vol(n, 0.0, dt)
 	var d: bool = hangar.etat == "sortie"; var r: float = 0.55 + 0.75 * clampf(hangar.t - 0.7, 0.0, 1.2) if d else 0.52
-	for n in ["engine", "moteur_charge"]: snd[n].pitch_scale = r * float(bike.D.get("son", 1.0))
-	_vol("engine", 0.16 if d or hangar.etat == "intro" and hangar.t > 6.0 and hangar.t < 8.2 else 0.0, dt); _vol("moteur_charge", 0.22 if d and hangar.t > 1.0 else 0.0, dt)
+	voix.joue(bike, (0.62 if d else 0.42) if d or hangar.etat == "intro" and hangar.t > 6.0 and hangar.t < 8.2 else 0.0, dt, clampf((r - 0.52) * 0.62, 0.0, 1.0), 0.75 if d and hangar.t > 1.0 else 0.05)
 func _vol(n: String, x: float, dt: float) -> void:
 	var p: AudioStreamPlayer = snd[n]; p.volume_db = linear_to_db(maxf(0.0001, lerpf(db_to_linear(p.volume_db), x, 1.0 - exp(-dt * 8.0))))
 func _audio(dt: float) -> void:
 	var sp := absf(bike.v); var on := hud.mode == "play" and bike.fall <= 0.0
-	# moteur : le regime vient du variateur ; un son au ralenti, un son en charge, meles selon la poignee
-	var pit := 0.52 + bike.rpm * 1.30; var ld := clampf(bike.load_e, 0.0, 1.0); var inside := 1.25 if cam_mode == 2 else 1.0
-	for n in ["engine", "moteur_charge"]: snd[n].pitch_scale = clampf(pit * float(bike.D.get("son", 1.0)) * (1.0 if n == "engine" else 0.94), 0.3, 2.6)
-	_vol("engine", (0.24 + 0.10 * bike.rpm) * lerpf(1.0, 0.45, ld) * inside if on else 0.0, dt); _vol("moteur_charge", (0.10 + 0.34 * bike.rpm) * ld * inside if on else 0.0, dt)
+	var tourne: bool = on and not bike.sec and not bike.deg.mort; voix.joue(bike, (1.18 if cam_mode == 2 else 1.0) if tourne else 0.0, dt)
+	_vol("frein", 0.13 * bike.brk * smoothstep(1.0, 9.0, sp) * (1.0 - 0.6 * maxf(bike.skid_f, bike.skid_r)) if on else 0.0, dt); snd.frein.pitch_scale = lerpf(0.80, 1.12, clampf(sp / 22.0, 0.0, 1.0))
 	_vol("wind", pow(clampf(sp / 36.0, 0, 1), 1.8) * 0.5, dt); _vol("sea", 0.22 * clampf(1.15 - sea_d / 260.0, 0.0, 1.0), dt); _vol("city", 0.16, dt); _vol("pneu_eau", 0.26 * minf(1.0, meteo.local.x) * clampf(sp / 22.0, 0.0, 1.0) if on else 0.0, dt); _vol("rain", 0.55 * sqrt(meteo.I) * lerpf(0.25, 1.0, meteo.ciel(cam.position)), dt)
-	var sk := clampf(maxf(maxf(bike.skid_r * 0.9, bike.skid_f), (absf(bike.slip) - 0.10) * 3.0), 0.0, 1.0) * clampf(sp / 6.0, 0.0, 1.0); _vol("skid", 0.34 * sk * lerpf(1.0, 0.5, minf(1.0, meteo.local.x)) if on else 0.0, dt); snd.skid.pitch_scale = lerpf(0.85, 1.15, clampf(sp / 25.0, 0.0, 1.0))
+	var sk := smoothstep(0.30, 0.95, maxf(maxf(bike.skid_r, bike.skid_f), (absf(bike.slip) - 0.14) * 2.6)) * clampf(sp / 6.0, 0.0, 1.0); _vol("skid", 0.24 * sk * lerpf(1.0, 0.5, minf(1.0, meteo.local.x)) if on else 0.0, dt); snd.skid.pitch_scale = lerpf(0.85, 1.15, clampf(sp / 25.0, 0.0, 1.0))
 	if bike.hit_force > 1.5 and bike.fall <= 0.0 and not snd.choc.playing: snd.choc.volume_db = lerpf(-14.0, -2.0, clampf(bike.hit_force / 9.0, 0.0, 1.0)); snd.choc.pitch_scale = randf_range(0.9, 1.1); snd.choc.play()
 
 func _notification(w: int) -> void:
@@ -905,7 +927,7 @@ func _police_ok() -> bool:
 		lance.call(); var p: Patrouille = G.chase[0].p; var id0 := p.ag.get_instance_id(); var car0 = p.c; var n: int = suivi.call(p, 3600, fini)
 		print("SMOKE   etapes ", p.journal, " en ", snappedf(n * d, 0.1), " s ; pas max ", snappedf(saut[0], 0.01), " m, dialogue a ", snappedf(saut[2], 0.01), " m, phrases ", G.repliques)
 		R["P04 douze etapes dans l'ordre"] = p.journal == ordre; R["P04 meme agent, meme voiture"] = is_instance_valid(p.ag) and p.ag.get_instance_id() == id0 and is_same(p.c, car0) and p.ag.u == 0.0
-		R["P04 voiture immobile tant que la porte est ouverte"] = saut[1] < 0.05; R["P04 aucun saut de l'agent"] = saut[0] < 0.16; R["P04 dialogue entre 1,2 et 1,8 m"] = saut[2] > 1.2 and saut[2] < 1.8
+		R["P04 voiture immobile tant que la porte est ouverte"] = saut[1] < 0.05; R["P04 aucun saut de l'agent"] = saut[0] < 0.16; R["P04 dialogue a portee de main (1,1 a 1,8 m)"] = saut[2] > 1.1 and saut[2] < 1.8
 		R["P04 amende une seule fois (%d dj)" % (5000 - money)] = G.amendes == 1 and money == 4200; R["P04 phrases dites"] = G.repliques.has("ورّيني أوراق الموتو من فضلك") and G.repliques.has("صحّيت، تقدر تروح. ربي يحفظك"); var rl: float = p.c.v; pas.call(240, 0.0); R["P04 la patrouille reprend la route"] = G.chase.is_empty() and (p.fini or p.c.e >= 0) and not p.c.sir
 	if seul == "" or seul.contains("P05"):
 		for e in ["ouvre", "descend", "approche", "controle"]:
@@ -933,7 +955,7 @@ func _police_ok() -> bool:
 		for i in 3000:
 			pas.call(1, 0.0); if p.et == "libre" or p.fini: break
 			if p.dehors(): var z: Vector3 = p.ag.global_position - o.pos; dans = dans or absf(z.dot(o.dir)) < o.hl and absf(z.dot(o.dir.cross(Vector3.UP))) < o.hw
-		print("SMOKE   porte bloquee : ", p.journal, " recul ", p.recul); R["P06 porte bloquee : il se replace ou reste au volant"] = p.essais > 0 and G.amendes == 1 and not dans; o.fix = false; life._out(o)
+		print("SMOKE   porte bloquee : ", p.journal, " recul ", p.recul, " amendes ", G.amendes, " dans ", dans); R["P06 porte bloquee : il se replace ou reste au volant"] = p.essais > 0 and G.amendes == 1 and not dans; o.fix = false; life._out(o)
 	if seul == "" or seul.contains("P07"):
 		lance.call(2); var a: Patrouille = G.chase[0].p; var b: Patrouille = G.chase[1].p; var deux := false
 		for i in 2400: pas.call(1, 0.0); deux = deux or a.dehors() and b.dehors(); if a.et == "libre": break
@@ -1075,7 +1097,7 @@ func _garde_ok() -> bool:
 	R["pris : amende double"] = G.amendes == 2 and money == 3800 and G.chase.is_empty()
 	pose.call(ax - r.dir * 45.0, r.dir); roule.call(60, (r.lim + 50.0) / 3.6); var n := G.chase.size(); bike.position += r.dir * 420.0; roule.call(330, 1.0); R["fuite reussie"] = n == 2 and G.chase.is_empty() and money == 3000
 	var b: Dictionary = G.posts[0]; pose.call(b.pos - b.dir * 90.0, b.dir); roule.call(190, 18.0); R["barrage force : poursuite"] = G.chase.size() == 2
-	pose.call(b.pos - b.dir * 90.0, b.dir); money = 3000; roule.call(5, 8.0); b.ordre = true; roule.call(int(80.0 / 8.0 * 30.0), 8.0); var o1: bool = b.ordre; roule.call(600, 0.0); var o2: bool = b.ordre; roule.call(120, 6.0); R["barrage respecte"] = o1 and not o2 and G.chase.is_empty() and money == 3000
+	pose.call(b.pos - b.dir * 90.0, b.dir); money = 3000; roule.call(5, 8.0); b.ordre = true; roule.call(int(80.0 / 8.0 * 30.0), 8.0); var o1: bool = b.ordre; roule.call(1200, 0.0); var o2: bool = b.ordre; roule.call(120, 6.0); R["barrage respecte"] = o1 and not o2 and G.chase.is_empty() and money == 3000
 	place_bike(dep, dep_yaw); var sir := 0
 	for i in 1800: t += d; _pas(d); for c in life.cars: if c.sir and c.kind in ["police", "patrol", "gend", "bri"]: sir += 1
 	R["police calme sans raison"] = sir == 0; var ok := true

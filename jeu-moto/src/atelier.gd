@@ -37,6 +37,7 @@ func sort() -> void: game.hud.mode = "play"; game._save()
 ## paye si possible ; sinon rien ne change
 func _paye(p: int) -> bool:
 	var camp: bool = game.hawma != null and game.hawma.actif
+	if camp and str(game.hawma.P.d.assure.get(game.bike.modele, {}).get("t", "")) == "tous": p = ceili(p * 0.5); game.hud.say("الأسيرونس خلّصت النص", Hud.GOLD, 2.0)      # tous risques : la moitie est prise en charge
 	if camp and game.hawma.P.depense(p, "الورشة", "Atelier"): return true      # poche, puis carte bancaire
 	if not camp and game.money >= p: game.money -= p; return true
 	game.hud.say("رصيدك لا يكفي", Color(1, 0.5, 0.4), 1.6); return false

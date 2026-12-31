@@ -24,6 +24,7 @@ const GENS := {      # cle : [nom, nom francais, modele, role arabe, role franca
 	pere = ["بابا", "Papa", "m15", "باباك", "Ton père"],
 	nadia = ["مدام نادية", "Mme Nadia", "bf1", "البنكة والعقار", "Banque et immobilier"],
 	client = ["الزبون", "Le client", "m02", "زبون", "Client"], cliente = ["الزبونة", "La cliente", "f09", "زبونة", "Cliente"],
+	agent = ["الشرطي", "Le policier", "pol", "شرطي في الفوريار", "Policier au guichet"],
 	vieux = ["عمي الطاهر", "Ammi Tahar", "m15", "جار قديم", "Vieux voisin"], hadja = ["الحاجة فاطمة", "Hadja Fatma", "f10", "جارة", "Voisine"], jeune = ["الشاب", "Un jeune", "m20", "شاب من الحومة", "Jeune du quartier"], moi = ["أنت", "Toi", "", "", ""]}
 static func nom(q: String) -> String: return GENS[q][0] if GENS.has(q) else q
 static func nom_fr(q: String) -> String: return GENS[q][1] if GENS.has(q) else q

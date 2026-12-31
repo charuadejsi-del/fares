@@ -6,13 +6,19 @@ const DUREE := 520.0      # secondes de jeu par moment de la journee (matin, cou
 const LOGIS := {parents = ["عند الوالدين", "Chez les parents", 0, 0, "عمارة الوالدين"], studio = ["ستوديو في وسط البلاد", "Studio au centre", 1200, 6000, "استوديو للكراء"], appart = ["شقة في التيليملي", "Appartement au Télemly", 0, 160000, "شقة التيليملي"]}      # loyer par jour, prix d'entree
 const ASSUR := {tiers = ["ضد الغير", "Au tiers", 900, 7], tous = ["ضد كل الأخطار", "Tous risques", 2400, 7]}
 const CASQUES := {noir = ["كاسك أكحل", "Casque noir", 0, Color(0.020, 0.021, 0.024)], blanc = ["كاسك أبيض", "Casque blanc", 1800, Color(0.62, 0.62, 0.60)], rouge = ["كاسك أحمر", "Casque rouge", 2200, Color(0.42, 0.02, 0.02)], vert = ["كاسك أخضر", "Casque vert", 2200, Color(0.02, 0.26, 0.10)], bleu = ["كاسك أزرق", "Casque bleu", 2200, Color(0.03, 0.10, 0.42)]}
-var h: Node; var P: Partie; var commandes: Array = []; var rng := RandomNumberGenerator.new(); var attend_heure := false
+var h: Node; var P: Partie; var commandes: Array = []; var rng := RandomNumberGenerator.new(); var avis_t := 30.0
 func _init(H: Node) -> void: h = H; P = H.P; rng.randomize()
 func moment() -> String: return ["الصباح", "المغرب", "الليل"][clampi(int(P.d.heure), 0, 2)]
 func montre() -> String: var t: float = [8.0, 17.5, 21.0][clampi(int(P.d.heure), 0, 2)] + [9.0, 3.0, 5.0][clampi(int(P.d.heure), 0, 2)] * clampf(float(P.d.temps) / DUREE, 0.0, 0.99); return "%02d:%02d" % [int(t) % 24, int(fposmod(t, 1.0) * 60.0)]
 func tick(dt: float) -> void:
 	P.d.temps = float(P.d.temps) + dt
-	if bool(P.d.param.vie): P.d.fatigue = minf(1.0, float(P.d.fatigue) + dt / 2600.0); P.d.faim = minf(1.0, float(P.d.faim) + dt / 2000.0)
+	if bool(P.d.param.vie):
+		avis_t -= dt
+		if avis_t <= 0.0 and h.M.is_empty() and not h.recit.parle(): 
+			avis_t = 90.0
+			if float(P.d.fatigue) > 0.75: h.recit.dit("moi", "عييت... قهوة ولا نرقد", "Je fatigue… un café ou un lit", false, 2.6)
+			elif float(P.d.faim) > 0.75: h.recit.dit("moi", "الجوع! وين ناكل؟", "J’ai faim ! Où manger ?", false, 2.6)
+		P.d.fatigue = minf(1.0, float(P.d.fatigue) + dt / 2600.0); P.d.faim = minf(1.0, float(P.d.faim) + dt / 2000.0)
 	if float(P.d.temps) > DUREE and h.M.is_empty() and h.libre.is_empty() and h.arrete() and h.game.garde.chase.is_empty() and not h.recit.parle() and h.recit.choix.is_empty() and not h.plein: avance()      # le temps passe quand la moto est arretee, jamais en pleine rue
 func avance() -> void:
 	P.d.temps = 0.0; var n := int(P.d.heure) + 1
@@ -61,5 +67,5 @@ func annonces() -> Array:
 	return P.d.annonces
 func cote(m: String) -> int:      # ce que vaut ma moto aujourd'hui
 	var u := float(P.d.usure.get(m, 0.2)); var g: Dictionary = P.d.deg.get(m, {}).get("g", {}) if m != h.bike.modele else h.bike.deg.etat().g; var x := 0.0; for z in g: x += float(g[z])
-	return int(maxf(0.18, 0.96 - 0.45 * u - 0.06 * x) * Partie.PRIX[m] / 500.0) * 500
+	return int(maxf(0.18, 0.96 - 0.45 * u - 0.06 * x - 0.05 * float(P.d.sale.get(m, 0.0))) * Partie.PRIX[m] / 500.0) * 500
 func assuree(m: String) -> bool: return P.d.assure.has(m)

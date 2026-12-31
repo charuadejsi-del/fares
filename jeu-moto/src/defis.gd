@@ -10,7 +10,8 @@ static func medaille(o: Dictionary, s: float) -> int:
 	return 0
 static func debut(h: Node, o: Dictionary) -> void:
 	var p := depart(h, o); h.st.dep = p[0]; h.st.cap = p[1]; h.st.ph = "va"; h._cible({name = NOM[o.k][0], fr = NOM[o.k][1], pos = Vector3(p[0].x, h.city.base_y(Vector3(p[0].x, 0, p[0].y)) if o.k != "pente" else h.K.height(p[0].x, p[0].y), p[0].y), quarter = ""})
-	if h.decor == null: h.decor = Node3D.new(); h.add_child(h.decor); _decor(h, o)
+	if h.decor != null: h.decor.queue_free()      # nouvel essai : la piste est refaite, avec les reperes dont l'epreuve a besoin
+	h.decor = Node3D.new(); h.add_child(h.decor); _decor(h, o)
 static func depart(h: Node, o: Dictionary) -> Array:
 	match o.k:
 		"tour": var T := Centre.trace(); return [T[0], (T[1] - T[0]).normalized()]
@@ -28,6 +29,9 @@ static func _decor(h: Node, o: Dictionary) -> void:
 		"slalom":
 			h.st.portes = []
 			for i in int(o.n): var p := A + d * (10.0 + i * float(o.pas)); h.st.portes.append(p); _cone(h, p)
+			var L0 := 10.0 + int(o.n) * float(o.pas); var xx := 2.0      # la trajectoire est peinte au sol : bon cote de chaque cone
+			while xx < L0 - 1.0:
+				var c0 := A + d * xx + r * 1.7 * cos(PI * (xx - 10.0) / float(o.pas)); var c1 := A + d * (xx + 0.9) + r * 1.7 * cos(PI * (xx - 9.1) / float(o.pas)); _ligne(h, c0, c1, Color(0.92, 0.90, 0.80), 0.07); xx += 1.7
 			_ligne(h, A + d * (10.0 + int(o.n) * float(o.pas)) - r * 4, A + d * (10.0 + int(o.n) * float(o.pas)) + r * 4, j)
 		"equilibre": for s in [-1.0, 1.0]: _ligne(h, A + d * 4.0 + r * s * float(o.larg) * 0.5, A + d * (4.0 + float(o.long)) + r * s * float(o.larg) * 0.5, j)
 		"parking":
@@ -50,7 +54,10 @@ static func valeur(o: Dictionary, s: float) -> String:
 static func tick(h: Node, dt: float) -> void:
 	var o: Dictionary = h.S[1]; var B: Bike = h.bike; var st: Dictionary = h.st; var p := Vector2(B.position.x, B.position.z); var A: Vector2 = st.dep; var d: Vector2 = st.cap; var r := Vector2(-d.y, d.x); var x := (p - A).dot(d); var z := (p - A).dot(r)
 	if st.ph == "va":
-		if p.distance_to(A) < 7.0 and h.arrete():
+		var direct: bool = h.V().get("direct", false) and p.distance_to(A) < 160.0      # nouvel essai : retour immediat a la ligne de depart
+		if not direct and p.distance_to(A) < 16.0 and absf(B.v) >= 2.5 and h.game.hud.msg_t <= 0.0: h.game.hud.say("احبس هنا باش نبداو", Color.WHITE, 0.6)
+		if B.fall <= 0.0 and (direct or p.distance_to(A) < 9.0 and absf(B.v) < 2.5):
+			h.V().erase("direct")
 			if o.has("moto") and B.modele != o.moto: h.game.hud.say("هذا التحدي بـ " + Bike.MOTOS[o.moto].nom, Color(1, 0.6, 0.4), 1.0); return
 			h.recit.voile = 1.0; h.recit.voile_txt = ""; B.reset_to(Vector3(A.x, h.city.base_y(Vector3(A.x, B.position.y + 0.5, A.y)), A.y), atan2(-d.x, -d.y)); h.game.cam_yaw = B.yaw; h.game.life.clear_near(B.position, 8.0)
 			h.game.target = null; h.game.beacon.visible = false; h.game.route = PackedVector3Array(); h.game.route_node.mesh = null; st.ph = "pret"; st.t = 0.0; st.i = 0; st.touches = 0; st.v = 0.0; st.pied = 0.0; st.lit = 0.0; h.game.hud.say("انطلق كي تكون واجد", Hud.GOLD, 2.0)
@@ -61,6 +68,10 @@ static func tick(h: Node, dt: float) -> void:
 		if absf(B.v) > 0.8: st.ph = "jeu"; st.t = 0.0; st.e0 = float(h.P.d.essence[B.modele]); st.d0 = float(h.P.d.km); st.k = 0
 		return
 	st.v = maxf(st.v, B.v)
+	if not o.k in ["eco", "tour", "pente"]:      # jamais bloque : quitter la piste ou trainer relance l'epreuve
+		var fin := 10.0 + int(o.get("n", 0)) * float(o.get("pas", 0.0)) if o.k == "slalom" else float(o.get("dist", 0.0)) if o.k == "frein" else 4.0 + float(o.get("long", 0.0)) if o.k == "equilibre" else 30.0
+		if x < -12.0 or x > fin + 34.0 or absf(z) > 26.0: h.rate("خرجت من المسار", "Tu as quitté la piste"); return
+		if st.t > maxf(60.0, float(o.seuils[2]) * (2.5 if o.k != "frein" else 0.0)): h.rate("طوّلت بزاف", "Trop long"); return
 	match o.k:
 		"slalom":
 			var C: Array = st.portes
@@ -69,7 +80,8 @@ static func tick(h: Node, dt: float) -> void:
 				var xi: float = (C[st.i] - A).dot(d)
 				if x > xi:
 					var cote := 1.0 if int(st.i) % 2 == 0 else -1.0
-					if z * cote < 0.0 or absf(z) > 6.0: h.rate("فتّ القمع من الجهة الغالطة", "Mauvais côté du cône"); return
+					if o.get("doux", false) and z * cote < 0.0 and absf(z) <= 6.0: st.touches += 1; h.game.hud.say("+2 ثا، تبع الخط الأبيض", Color(1, 0.6, 0.4), 1.4)      # premiere lecon : une penalite, pas un echec
+					elif z * cote < 0.0 or absf(z) > 6.0: h.rate("فتّ القمع من الجهة الغالطة", "Mauvais côté du cône"); return
 					st.i += 1
 			elif x > 10.0 + int(o.n) * float(o.pas): _resultat(h, st.t + 2.0 * st.touches)
 		"equilibre":

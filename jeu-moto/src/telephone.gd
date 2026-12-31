@@ -5,6 +5,7 @@ const APPS := [["messages", "الرسائل", "Messages", Color(0.20, 0.70, 0.35
 	["banque", "البنكة", "Banque", Color(0.08, 0.30, 0.52)], ["livraison", "توصيل", "Livraison", Color(0.94, 0.42, 0.10)], ["marche", "السوق", "Marketplace", Color(0.55, 0.32, 0.80)], ["camera", "الكاميرا", "Caméra", Color(0.30, 0.32, 0.36)],
 	["galerie", "الصور", "Galerie", Color(0.86, 0.30, 0.48)], ["garage", "الكراج", "Garage", Color(0.36, 0.40, 0.46)], ["meteo", "الطقس", "Météo", Color(0.30, 0.66, 0.90)], ["reseau", "حومتنا", "Réseau social", Color(0.76, 0.20, 0.60)],
 	["missions", "المهمات", "Missions", Color(0.95, 0.72, 0.18)], ["immo", "العقار", "Immobilier", Color(0.46, 0.60, 0.24)], ["docs", "الوثائق", "Documents", Color(0.50, 0.44, 0.36)], ["assur", "الأسيرونس", "Assurance", Color(0.12, 0.55, 0.62)], ["param", "الإعدادات", "Paramètres", Color(0.42, 0.44, 0.48)]]
+const EQUIP := {pont = ["بونطة", "Pont élévateur", 7000], compresseur = ["كومبريسور", "Compresseur", 5000], outils = ["علبة مفاتيح", "Outillage", 3000], banc = ["بون ديساي", "Banc d’essai", 16000], vitrine = ["ڤيترينة", "Vitrine et enseigne", 9000]}
 const L_ := 380.0; const H_ := 760.0; const FOND := Color(0.055, 0.065, 0.085); const CARTE := Color(0.115, 0.13, 0.165)
 var h: Node; var P: Partie; var app := ""; var page := ""; var arg = null; var y0 := 0.0; var haut_c := 0.0; var sel := -1; var neufs := 0; var o_k := 0.0; var tf := Transform2D.IDENTITY; var souris := Vector2(-1, -1); var info := ""; var info_t := 0.0; var tex := {}; var onglet := "p"
 func _ready() -> void: mouse_filter = MOUSE_FILTER_IGNORE; visible = false
@@ -14,6 +15,8 @@ func bascule() -> void:
 	if h.game.hud.mode != "play" or h.bike.fall > 0.0: return
 	if absf(h.bike.v) > 14.0: h.game.hud.say("خفّف قبل ما تحل التيليفون", Color(1, 0.7, 0.4), 2.0); return      # pas au guidon a pleine vitesse
 	P = h.P; app = ""; page = ""; y0 = 0.0; sel = -1; o_k = 0.0; visible = true; h.game.hud.mode = "tel"; compte()
+func ouvre_sur(a: String) -> void:      # depuis un commerce : l'application correspondante
+	bascule(); if visible: app = a; o_k = 0.6; if a == "marche": onglet = "a"
 func ferme() -> void: visible = false; if h.game.hud.mode == "tel": h.game.hud.mode = "play"
 func dis(t: String) -> void: info = t; info_t = 2.6
 func _process(dt: float) -> void:
@@ -187,6 +190,9 @@ func _garage() -> void:
 	sec("الموتو تاعك دروك"); var D: Degats = h.bike.deg; var L := D.liste(); if L.is_empty(): txt("كلش مليح، ما كاين والو مكسور")
 	for z in L: rang(Degats.C[z][3], "Réparable à l’atelier", "%d%%" % int(D.g(z) * 100), "", CARTE, ROUGE if D.g(z) > 0.6 else OR)
 	bouton("روح للورشة (GPS)", "gps:at"); bouton("روح للمغسلة (GPS)", "gps:lv", BLEU)
+	if P.d.local != "":
+		for e in EQUIP: rang(EQUIP[e][0], EQUIP[e][1], "كاين" if P.d.equip.has(e) else da(EQUIP[e][2]), "" if P.d.equip.has(e) else "equip:" + e, CARTE, VERT if P.d.equip.has(e) else OR)
+		rang("زيد ميكانيسيان", "Embaucher : 2 clients de plus par jour, 1 100 DZD de salaire", str(P.d.perso.size()), "embauche:0" if P.d.perso.size() < 4 else "")
 	if P.d.local != "": var S: Array = P.d.stats.get("garage", [0, 0, 0]); sec("كراجك"); rang("سمعة الكراج", "Réputation : clients satisfaits", "%d%%" % int(P.d.sante), ""); rang("آخر يوم: %d كليان" % int(S[2]), "Recettes %s · charges %s" % [da(int(S[0])), da(int(S[1]))], da(int(S[0]) - int(S[1])), "", CARTE, VERT if int(S[0]) >= int(S[1]) else ROUGE)
 func _meteo() -> void:
 	var N := [["صافي", "Ciel dégagé"], ["شوية مطر", "Pluie faible"], ["مطر قوي", "Forte pluie"], ["متقلب", "Variable"]]; var q: int = h.game.meteo.niveau; txt("وسط العاصمة", 16); txt(N[q][0], 40, Color.WHITE); txt(N[q][1], 17); rang("الطريق", "État de la chaussée", "جافة" if h.game.meteo.H < 0.08 else "مبلولة %d%%" % int(h.game.meteo.H * 100), "", CARTE, BLEU); rang("الالتصاق", "Adhérence des pneus", "%d%%" % int(h.bike.adherence() / 1.3 * 100), "", CARTE, VERT)
@@ -213,6 +219,7 @@ func _immo() -> void:
 	sec("محلات تجارية"); if P.d.local != "": rang("محلّك: " + P.d.local, "Ton local commercial", "GPS", "gpsn:" + P.d.local)
 	else: txt("المحلات يتحلّو مع الفصل الخامس من القصة"); txt("Les locaux s’ouvrent au chapitre 5 de la campagne.", 14)
 func _docs() -> void:
+	var pr: Dictionary = P.d.papiers; if not pr.is_empty(): rang("الأوراق عند الشرطة", "Papiers retenus : paie au guichet de la fourrière ou à un barrage", da(h.game.garde.pap.du_total()), "gpsn:فورْيان البلدية", CARTE, ROUGE)
 	rang("رخصة السياقة", "Permis A, valable", "صالحة", "", CARTE, VERT); for m in P.d.motos: rang("بطاقة رمادية: " + Bike.MOTOS[m].nom, "Carte grise à ton nom · " + ("assurance jusqu’au jour %d" % int(P.d.assure[m].fin) if h.vie.assuree(m) else "sans assurance"), "كاينة", "", CARTE, VERT)
 	sec("المخالفات (أموال اللعبة)  ·  Contraventions"); if P.d.amendes.is_empty(): txt("ما عندك حتى مخالفة")
 	for i in P.d.amendes.size(): var a: Dictionary = P.d.amendes[i]; rang(a.m, "Jour %d · majorée et fourrière après 6 jours" % int(a.j), da(int(a.n)), "pv:%d" % i, CARTE, ROUGE)
@@ -247,7 +254,7 @@ func fais(id: String) -> void:
 		"ret": var n := int(P.d.banque) if a == "0" else mini(int(a), int(P.d.banque)); h.game.money += n; P.d.banque = int(P.d.banque) - n; dis("خرّجت " + da(n))
 		"pret": var n := plafond(); P.d.pret = int(n * 1.12); P.gagne(n, "قرض من البنكة", "Prêt bancaire", true); dis("القرض وصل للبنكة")
 		"remb": var n := mini(int(P.d.pret), P.total() if a == "0" else mini(int(a), P.total())); if P.depense(n, "ترجيع القرض", "Remboursement"): P.d.pret = int(P.d.pret) - n
-		"cmd": var o: Dictionary = h.vie.commandes[int(a)]; h.vie.commandes.remove_at(int(a)); ferme(); h.commande(o)
+		"cmd" when int(a) < h.vie.commandes.size(): var o: Dictionary = h.vie.commandes[int(a)]; h.vie.commandes.remove_at(int(a)); ferme(); h.commande(o)
 		"libre": h.libre = {}; h._nettoie(); dis("حبّست الطلبية")
 		"insp":
 			if P.depense(200, "فحص موتو", "Inspection"): P.d.annonces[int(a)].vu = true
@@ -279,10 +286,16 @@ func fais(id: String) -> void:
 		"ass":
 			if P.depense(Vie.ASSUR[a][2], "أسيرونس " + Hud.COURT[q[2]], "Assurance " + Hud.COURT[q[2]]): P.d.assure[q[2]] = {t = a, fin = int(P.d.jour) + Vie.ASSUR[a][3]}; dis("الموتو مؤمّنة")
 			else: dis("ما عندكش الدراهم")
+		"equip":
+			if P.depense(EQUIP[a][2], EQUIP[a][0], EQUIP[a][1]): P.d.equip.append(a); P.d.sante = mini(100, int(P.d.sante) + 4); dis("تجهيز جديد في الورشة")
+			else: dis("ما عندكش الدراهم")
+		"embauche":
+			if P.depense(1500, "توظيف", "Embauche"): P.d.perso.append("aide"); dis("مرحبا بيه في الفريق")
+			else: dis("ما عندكش الدراهم")
 		"remorque": ferme(); h.game.atelier.remorque()
 		"litre": ferme(); h.depanne()
 		"par": _regle(a)
-	if q[0] in ["dep", "ret", "pret", "remb", "ach", "vend", "casque", "logis", "pv", "four", "ass", "monte", "par", "pub", "chau"]: h.sauve()
+	if q[0] in ["dep", "ret", "pret", "remb", "ach", "vend", "casque", "logis", "pv", "four", "ass", "monte", "par", "pub", "chau", "equip", "embauche"]: h.sauve()
 func _gps_vers(l: Dictionary) -> void: h.game.gps = l; h.game._reroute(); ferme(); h.game.hud.say("الطريق إلى: " + l.name, Hud.GOLD)
 func _regle(a: String) -> void:
 	match a:

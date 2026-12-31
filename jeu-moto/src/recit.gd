@@ -3,7 +3,7 @@ extends Dessin
 ## Recit de la campagne : objectif en haut, dialogue sous-titre (arabe, puis francais), choix numerotes, bilan de mission, voile.
 var h: Node      # Hawma
 var qui := ""; var ar := ""; var fr := ""; var t := 0.0; var dur := 0.0; var appel := false; var file: Array = []
-var choix: Array = []; var ch_ar := ""; var ch_fr := ""; var ch_qui := ""; var ch_t := 0.0; signal choisi(i: int)
+var choix: Array = []; var ch_ar := ""; var ch_fr := ""; var ch_qui := ""; var ch_t := 0.0; var sel := -1; signal choisi(i: int)
 var noir_t := 0.0; var generique: Array = []; var gen_t := 0.0; var img := {}
 var bilan := {}; var voile := 0.0; var voile_but := 0.0; var voile_v := 2.0; var voile_txt := ""
 var fr_on := true
@@ -13,7 +13,7 @@ func dit(q: String, a: String, f: String, tel := false, d := 0.0) -> void: qui =
 func parle() -> bool: return ar != "" and t < dur
 func tais() -> void: ar = ""; fr = ""; dur = 0.0
 func passe() -> void: if parle() and t > 0.25: t = dur
-func demande(q: String, a: String, f: String, L: Array) -> void: ch_qui = q; ch_ar = a; ch_fr = f; choix = L; ch_t = 0.0; tais()
+func demande(q: String, a: String, f: String, L: Array) -> void: ch_qui = q; ch_ar = a; ch_fr = f; choix = L; ch_t = 0.0; sel = -1; tais()
 func retire() -> void: choix = []
 func repond(i: int) -> void:
 	if i < 0 or i >= choix.size() or ch_t < 0.25: return
@@ -39,6 +39,8 @@ func _input(e: InputEvent) -> void:
 func _draw() -> void:
 	zones.clear()
 	if h != null and h.actif and h.game.hud.mode == "play": _objectif(); _indice(); _dialogue(); _bilan(); _generique()
+	if h != null and h.actif and bool(h.P.d.param.vie) and float(h.P.d.fatigue) > 0.6:      # fatigue : les bords de l'image s'assombrissent
+		var a := (float(h.P.d.fatigue) - 0.6) * 1.6; var w := size.x * 0.22; var n := Color(0, 0, 0, a); var z := Color(0, 0, 0, 0); draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(w, 0), Vector2(w, size.y), Vector2(0, size.y)]), PackedColorArray([n, z, z, n])); draw_polygon(PackedVector2Array([Vector2(size.x, 0), Vector2(size.x - w, 0), Vector2(size.x - w, size.y), size]), PackedColorArray([n, z, z, n]))
 	if voile > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.012, 0.02, voile)); if voile_txt != "": texte(size / 2, voile_txt, 40, Color(1, 1, 1, voile))
 func _indice() -> void:      # la vieille photo qui sert d'indice
@@ -68,7 +70,7 @@ func _dialogue() -> void:
 		texte(Vector2(size.x / 2, y + 17), Pnj.nom(ch_qui) if ch_qui != "" else "اختار", 18, BLEU); para(Rect2(x + 20, y + 30, w - 40, 0), ch_ar, 27, Color.WHITE); if fr_on: para(Rect2(x + 20, y + 32 + ha, w - 40, 0), ch_fr, 17, Color(1, 1, 1, 0.72))
 		var yy := y + 40.0 + ha + hf
 		for i in choix.size():
-			var r := Rect2(x + 12, yy, w - 24, hs[i]); var so := zone(r, "ch%d" % i); pan(r, Color(OR, 0.30) if so else Color(1, 1, 1, 0.08), 12); draw_circle(Vector2(r.end.x - 24, r.get_center().y), 14.0, OR); texte(Vector2(r.end.x - 24, r.get_center().y), str(i + 1), 18, ENCRE)
+			var r := Rect2(x + 12, yy, w - 24, hs[i]); var so := zone(r, "ch%d" % i) or i == sel; pan(r, Color(OR, 0.30) if so else Color(1, 1, 1, 0.08), 12); draw_circle(Vector2(r.end.x - 24, r.get_center().y), 14.0, OR); texte(Vector2(r.end.x - 24, r.get_center().y), str(i + 1), 18, ENCRE)
 			var q := para(Rect2(x + 24, yy + 6, w - 90, 0), choix[i][0], 23, Color.WHITE, 2); if fr_on: para(Rect2(x + 24, yy + 7 + q, w - 90, 0), choix[i][1], 15, Color(1, 1, 1, 0.70), 2)
 			yy += hs[i] + 6.0
 		return

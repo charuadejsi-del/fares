@@ -69,12 +69,27 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 |---|---|
 | `parcours` : nouvelle partie, CUXi, deux missions et pizza sous la pluie conduites par le pilote automatique, contrôle au barrage, chute à droite, réparation d'une pièce, panne sèche, sauvegarde et reprise | 12 contrôles réussis |
 | `campagne` (`CH=p`, `s`, `r` ou `d`, `OPT=0` ou `1`) : chaque mission, trajet dans le secteur, sauvegarde et reprise à chaque étape, paiement unique | 160 sur 160 |
+| `DZ_CAMP=3` : chaque point de reprise des 160 missions est raté puis recommencé | 1 323 reprises, 0 erreur ; aussi joué dans la version compilée Windows |
+| `DZ_CAMP=2 DZ_SEED=n` : joueur imprévisible (touches, téléphone, police, pause, garage) | 900 s par graine, 0 arrêt |
+| `papiers` : échange de la main à la main sur les six motos, amende, papiers retenus, guichet | tout juste, mains à 4–6 cm |
+| `services` : commerces, garage, assurance, amendes | 13 sur 13 |
+| `conduite` : missions chronométrées conduites dans la circulation | délais tenus, marge minimale 24 % |
+| `moto` : CUXi 95 km/h, freinage 60-0 13,8 m (avant 14,9), rayon à 60 km/h 24 m (avant 32) | mesuré |
 | `fins` : à chaque choix, la réponse qui favorise la fin visée | trois fins accessibles |
 | `evenements` : cinquante événements, réponse, puis voitures, rues, lumière et habitants remis en place | 50 sur 50 |
 | `DZ_STAT=3 DZ_LIEU=ville DZ_DUREE=600` : dix minutes de circulation autour de la Grande Poste, 116 véhicules | moyenne 31 km/h ; 11 km/h avant correction. 29 arrêts de plus de 25 s, une paire encore imbriquée |
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.15
+
+- **Fermeture brutale corrigée.** Recommencer une épreuve (slalom de la première mission) perdait les repères de la piste ; la version compilée lisait alors un tableau absent et se fermait (0xc0000005, `Array::is_empty`). La piste est refaite à chaque essai.
+- **Papiers.** Un seul objet passe de la poche du pilote à sa main, à celle de l'agent, puis revient (`src/papiers.gd`). Sans argent, il reste chez l'agent ; on le reprend en payant à un barrage ou au guichet de la fourrière (touche B).
+- **Conduite.** Guidon plus vif, virage plus serré, freins plus forts avec antiblocage, remise dans l'axe quand on lâche le guidon, CUXi à 95 km/h.
+- **Sons.** `tools/moteurs.py` : moteur simulé par moto (allumage, échappement, six rapports), klaxons, plaquettes, papier. Écoute humaine à faire.
+- **Manette** (`src/manette.gd`) : PS4, PS5, Xbox. Non essayée sur une vraie manette.
+- **Première leçon.** Trajectoire peinte au sol, pénalité au lieu d'un échec, retour automatique au départ.
 
 ## Essais
 

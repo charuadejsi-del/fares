@@ -9,7 +9,7 @@ p01 = {t = "أول خرجة", f = "Première sortie", diff = 1, prix = 600, xp =
 		["tel", "amine", "واش يا خو! سمعت بلي وليت مول موتو! راني نستنى فيك في قهوة الرايس", "Alors mon frère ! J’ai appris que tu as une moto ! Je t’attends au café Raïs"],
 		["va", "قهوة الرايس", {pnj = "amine"}],
 		["dit", "amine", "هيا نشوفو واش تعرف تسوق. تبعني للساحة تاع الرصيف، كاين أقماع", "On va voir si tu sais conduire. Viens à la cour du quai, il y a des cônes", "parle"],
-		["defi", {k = "slalom", n = 5, pas = 10.0, seuils = [14.0, 19.0, 60.0]}],
+		["defi", {k = "slalom", n = 5, pas = 10.0, doux = true, seuils = [14.0, 19.0, 60.0]}],
 		["tel", "amine", "صحّة! دروك جرّب الفرانات: سرّع مليح واحبس فوق الخط الأحمر", "Bien ! Maintenant teste les freins : accélère et arrête-toi sur la ligne rouge"],
 		["defi", {k = "frein", vmin = 32.0, dist = 44.0, zone = 16.0, seuils = [0.6, 1.5, 9.0]}],
 		["tel", "amine", "راك واجد يا خو! مول الـ CUXi رسمي. نعرف واحد يقدر يخدّمك...", "Tu es prêt mon frère ! Officiellement maître de la CUXi. Je connais quelqu’un qui peut te donner du travail…"]]},

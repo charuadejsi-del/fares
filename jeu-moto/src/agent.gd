@@ -12,6 +12,7 @@ var regard := Vector3.INF; var rg_k := 0.0; var rg_d := Vector3.FORWARD
 var main_d := Vector3.INF; var main_g := Vector3.INF; var md_k := 0.0; var mg_k := 0.0; var md_p := Vector3.ZERO; var mg_p := Vector3.ZERO      # mains posees sur un point du monde (poignee, porte)
 var u := -1.0                       # voiture : 0 assis au volant, 1 debout dehors ; -1 : a pied
 var car = null; var info := {}      # voiture et reperes
+var sans_papier := false            # l'objet echange est dessine par Papiers
 var arme: Node3D; var papier: MeshInstance3D; var lent := 0.0
 static var NUIT := 0.0; var torche: SpotLight3D; var baton: MeshInstance3D      # de nuit : lampe torche, baton lumineux, bandes reflechissantes
 var humeur := 0.0                   # decalage propre : deux agents ne bougent jamais ensemble
@@ -129,7 +130,7 @@ func _geste(w: float) -> void:
 		"rend", "lit":
 			var lit := g0 == "lit"; var pr := Vector3(0.115, 1.17, -0.27) if lit else Vector3(0.14, 1.16, -0.46); _bras("R ", w, pr, Vector3(-0.55, 0.35, -0.75) if lit else Vector3(-0.1, 0.15, -1), Vector3(-0.5, 0.8, 0.2) if lit else Vector3(-0.2, 1, 0), 0.40, Vector3(0.7, -0.9, 0.0))
 			if lit: _bras("L ", w, Vector3(-0.115, 1.17, -0.27), Vector3(0.55, 0.35, -0.75), Vector3(0.5, 0.8, 0.2), 0.40, Vector3(0.7, -0.9, 0.0))
-			papier.visible = w > 0.5; papier.transform = Transform3D(Basis(Vector3.RIGHT, 0.75), Vector3(0.0, 1.235, -0.345)) if lit else Transform3D(Basis(Vector3.RIGHT, 0.12), _s(gp[bi("R Hand")].origin) + Vector3(-0.02, 0.035, -0.15))
+			papier.visible = w > 0.5 and not sans_papier; papier.transform = Transform3D(Basis(Vector3.RIGHT, 0.75), Vector3(0.0, 1.235, -0.345)) if lit else Transform3D(Basis(Vector3.RIGHT, 0.12), _s(gp[bi("R Hand")].origin) + Vector3(-0.02, 0.035, -0.15))
 		"radio": _bras("L ", w, Vector3(-0.15, 1.40, -0.17), Vector3(0.35, 0.75, 0.25), Vector3(0.3, -0.1, 0.8), 0.7, Vector3(0.9, -0.7, 0.0)); _turn(bi("Head"), Quaternion(Vector3.UP, 0.35 * w))
 		"mains": _bras("R ", w, Vector3(0.10, 0.96, -0.24), Vector3(-0.8, -0.2, -0.45), Vector3(-0.2, 0.1, 1), 0.3, Vector3(0.9, -0.6, -0.2)); _bras("L ", w, Vector3(-0.08, 0.99, -0.26), Vector3(0.8, -0.2, -0.45), Vector3(0.2, 0.1, 1), 0.3, Vector3(0.9, -0.6, -0.2))
 		"arme":

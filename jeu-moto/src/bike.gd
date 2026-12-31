@@ -94,7 +94,7 @@ const MOTOS := {
 	vmax = {nom = "YAMAHA VMAX 1700", vmax = 61.0, m = 388.0, h = 0.58, emp = 1.700, f = 3700.0, p = 122000.0, inc = 40.0, fz = -0.850, rz = 0.850, fr = 0.300, rr = 0.336, rake = Vector3(0, 0.9365, 0.3508), ra = Vector3(0, 0.0, -0.962),
 		grip = Vector3(0.324, 1.010, -0.434), gax = Vector3(0.119, 0.0, 0.013), hip = Vector3(0, 0.872, 0.27), tilt = 0.26, tiltv = 0.18, foot = Vector3(0.285, 0.410, 0.215), fa = 0.16, sol = Vector3(-0.38, 0.11, 0.06), pole = Vector3(0.427, 0.345, 0.836), light = Vector3(0, 0.84, -0.76), tail = Vector3(0, 0.74, 1.08), box = Vector3(0, 1.110, 0.78), plate = [Vector3(0, 0.580, 1.140), -0.06], son = 0.72,
 		paints = [Color(0.62, 0.03, 0.08), Color(0.05, 0.05, 0.055), Color(0.30, 0.31, 0.33), Color(0.03, 0.10, 0.34)]},
-	cuxi = {nom = "YAMAHA CUXi 100", vmax = 23.6, m = 165.0, h = 0.55, emp = 1.190, f = 760.0, p = 5400.0, inc = 38.0, fz = -0.595, rz = 0.595, fr = 0.210, rr = 0.210, rake = Vector3(0, 0.9709, 0.2393), ra = Vector3(0, 0.0, -0.647),
+	cuxi = {nom = "YAMAHA CUXi 100", vmax = 27.0, m = 165.0, h = 0.55, emp = 1.190, f = 820.0, p = 6500.0, inc = 38.0, fz = -0.595, rz = 0.595, fr = 0.210, rr = 0.210, rake = Vector3(0, 0.9709, 0.2393), ra = Vector3(0, 0.0, -0.647),
 		grip = Vector3(0.253, 0.977, -0.346), gax = Vector3(0.119, 0.0, 0.013), hip = Vector3(0, 0.885, 0.27), tilt = 0.06, tiltv = 0.14, foot = Vector3(0.130, 0.380, -0.110), fa = 0.0, sol = Vector3(-0.32, 0.11, 0.00), pole = Vector3(0.40, 0.75, 0.55), light = Vector3(0, 0.62, -0.72), tail = Vector3(0, 0.585, 0.88), box = Vector3(0, 1.010, 0.66), plate = [Vector3(0, 0.372, 0.910), -0.06], son = 1.30,
 		paints = [Color(1.0, 0.93, 0.80), Color(0.62, 0.05, 0.06), Color(0.42, 0.66, 0.66), Color(0.10, 0.10, 0.11)]}}
 const ORDRE := ["tmax", "s1000", "vmax", "r3", "r15", "cuxi"]
@@ -179,6 +179,7 @@ func _rider() -> void:
 	rider.build(helm, visor, null, chaussure); pose_rider(0.0)
 var chaussure := "tn"
 
+var main := {}; var vers := Vector3.INF; var vers_k := 0.0; var vers_d := 0.0      # main libre {k, p, fx, fy, serre, w} et regard impose (controle de police)
 func pose_rider(_dt: float) -> void:
 	var f := clampf(absf(v) / 25.0, 0.0, 1.0); var hip: Vector3 = D.hip + Vector3(lean * 0.07, -clampf(bump, -0.03, 0.03) * 0.5, clampf(acc, -9.0, 6.0) * 0.004)
 	var tilt: float = D.tilt + D.tiltv * f - wheelie * 0.25 - pitch * 0.5 - clampf(acc, -9.0, 6.0) * 0.012 + 0.010 * sin(Time.get_ticks_msec() * 0.0021)
@@ -189,9 +190,13 @@ func pose_rider(_dt: float) -> void:
 		var an := Vector3(D.foot.x * sg, D.foot.y, D.foot.z); var fa: float = D.fa
 		if sg < 0.0: an = an.lerp(D.sol, down); fa = lerpf(fa, 0.0, down)
 		ft.append([an, fa])
-	var look := Basis(Vector3.UP, clampf(-steer * 0.45, -0.5, 0.5)) * Basis(Vector3.BACK, lean * 0.55) * Basis(Vector3.RIGHT, -0.05)
+	if main.get("w", 0.0) > 0.0:
+		var k: int = main.k; var P0 := Rider.prise(hands[k][1], k); var w := smoothstep(0.0, 1.0, main.w); var q0 := _repere(P0[0], P0[1]).get_rotation_quaternion(); var q1 := _repere(main.fx, main.fy).get_rotation_quaternion(); var B := Basis(q0.slerp(q1, w)); hands[k] = [(hands[k][0] as Vector3).lerp(main.p, w), B.x, B.y, lerpf(1.0, main.serre, w)]
+	vers_k = move_toward(vers_k, 1.0 if vers != Vector3.INF else 0.0, _dt * 2.4); if vers != Vector3.INF: var z := chassis.global_transform.affine_inverse() * vers; vers_d = lerp_angle(vers_d, clampf(atan2(-z.x, -(z.z - D.hip.z)), -1.25, 1.25), 1.0 - exp(-_dt * 7.0))
+	var look := Basis(Vector3.UP, vers_d * smoothstep(0.0, 1.0, vers_k)) * Basis(Vector3.UP, clampf(-steer * 0.45, -0.5, 0.5)) * Basis(Vector3.BACK, lean * 0.55) * Basis(Vector3.RIGHT, -0.05)
 	(rider as Rider).pole = D.pole; (rider as Rider).pose(hip, tilt, -lean * 0.35, hands, ft, look)
 
+static func _repere(x: Vector3, y: Vector3) -> Basis: var a := x.normalized(); var b := (y - a * y.dot(a)).normalized(); return Basis(a, b, a.cross(b))
 func reset_to(p: Vector3, y: float) -> void:
 	position = p; yaw = y; v = 0.0; shown = 0.0; slip = 0.0; lean = 0.0; wheelie = 0.0; pitch = 0.0; slope = 0.0; fall = 0.0; bump = 0.0; bump_v = 0.0; thr = 0.0; brk = 0.0; rel = null; lean_v = 0.0; wheel_v = 0.0; acc = 0.0; lat = 0.0; zf = 0.0; zfv = 0.0; zr = 0.0; zrv = 0.0; skid_f = 0.0; skid_r = 0.0; over = 0.0; gy = city.ground_y(p); curb = gy - city.base_y(p); position.y = gy; rotation = Vector3(0, yaw, 0)
 	root.transform = Transform3D.IDENTITY; chassis.transform = Transform3D.IDENTITY; if rider.get_parent() != chassis: rider.reparent(chassis, false)
@@ -216,18 +221,18 @@ func _tick(dt: float) -> void:
 	var tr := clampf(-acc / G * H / EMP, -0.42, 0.42); nf = lerpf(nf, 0.49 + tr, 1.0 - exp(-dt * 12.0)); nr = 1.0 - nf
 	mu_vu = lerpf(1.30, 0.86, minf(wet, 1.0)) - 0.24 * smoothstep(0.55, 1.15, wet) * smoothstep(4.0, 16.0, sp) * (0.86 if curb > 0.05 else 1.0); var mu := mu_vu; var W := M * G * cos(atan(slope))
 	# --- effort lateral demande par l'inclinaison ---
-	var low := steer * 1.15 * v / 1.55 * lerpf(0.85, 0.2, smoothstep(1.0, 12.0, sp))
-	var high := G * tan(lean) / maxf(sp, 5.0) * lerpf(1.25, 1.12, smoothstep(6.0, 13.0, sp)) * signf(v)      # plus vive en ville, inchangee sur la rocade
-	var rate := lerpf(low, high, smoothstep(3.0, 8.0, sp)) * (1.0 - minf(wheelie * 1.2, 0.85))
+	var low := steer * 1.15 * v / 1.55 * lerpf(0.95, 0.28, smoothstep(1.0, 12.0, sp))
+	var high := G * tan(lean) / maxf(sp, 5.0) * lerpf(1.85, 1.28, smoothstep(9.0, 24.0, sp)) * signf(v)      # guidage vif en ville, plus pose sur la rocade
+	var rate := lerpf(low, high, smoothstep(3.0, 8.0, sp)) * (1.0 - minf(wheelie * 1.2, 0.85)); var rmax := 0.90 * mu * G / maxf(sp, 2.0); rate = clampf(rate, -rmax, rmax)      # le guidon seul ne fait jamais decrocher les pneus
 	var fy := absf(rate) * sp * M; var cap_f := mu * nf * W; var cap_r := mu * nr * W
 	# --- efforts en long : chaque pneu partage son adherence entre virage et freinage ---
 	var rest_f := sqrt(maxf(0.04, 1.0 - pow(minf(fy * nf / maxf(cap_f, 1.0), 0.98), 2.0))) * cap_f; var rest_r := sqrt(maxf(0.04, 1.0 - pow(minf(fy * nr / maxf(cap_r, 1.0), 0.98), 2.0))) * cap_r
 	var drive := 0.0; var fb := 0.0; var rb := 0.0
 	if thr > 0.0 and brk < 0.5 and not deg.mort and not sec: drive = minf(FMAX, PMAX / maxf(sp, 3.0)) * thr * deg.k_moteur * (1.0 - 0.18 * usure)
 	if v > 0.15:
-		fb = brk * 0.96 * M * G * 0.72 * deg.k_frein; rb = brk * 0.96 * M * G * 0.40      # freins couples : 72 % / 40 % du poids a fond, l'arriere peut se bloquer
+		fb = brk * 0.96 * M * G * 0.82 * deg.k_frein; rb = brk * 0.96 * M * G * 0.36      # freins couples : 82 % / 36 % du poids a fond ; l'antiblocage retient l'arriere
 	elif in_brake > 0.0: drive = -520.0 * in_brake if v > -2.4 else 0.0      # marche arriere, au pas
-	var lk_f := clampf((fb - rest_f) / maxf(rest_f, 60.0), 0.0, 1.0); var lk_r := clampf(rb / maxf(rest_r, 60.0) - 1.0, 0.0, 1.0) + clampf(absf(drive) / maxf(rest_r, 60.0) - 1.0, 0.0, 1.0) * lerpf(0.04, 0.30, wet)      # antipatinage : la roue ne patine un peu que sous la pluie
+	var lk_f := clampf((fb - rest_f) / maxf(rest_f, 60.0), 0.0, 1.0); var lk_r := clampf(rb / maxf(rest_r, 60.0) - 1.0, 0.0, 1.0) * lerpf(0.10, 0.45, minf(wet, 1.0)) + clampf(absf(drive) / maxf(rest_r, 60.0) - 1.0, 0.0, 1.0) * lerpf(0.04, 0.30, wet)      # antipatinage : la roue ne patine un peu que sous la pluie
 	skid_f = lerpf(skid_f, lk_f, 1.0 - exp(-dt * 14.0)); skid_r = lerpf(skid_r, lk_r, 1.0 - exp(-dt * 10.0))
 	fb = minf(fb, rest_f * 0.97); rb = minf(rb, rest_r * lerpf(1.0, 0.82, skid_r)); drive = clampf(drive, -rest_r, rest_r * lerpf(1.0, 0.85, skid_r))
 	var F := drive - fb - rb
@@ -238,9 +243,9 @@ func _tick(dt: float) -> void:
 	if in_gas <= 0.0 and in_brake <= 0.0 and absf(v) < 0.3 and absf(slope) < 0.25: v = 0.0
 	acc = lerpf(acc, (v - pv) / maxf(dt, 0.0001) + G * slope, 1.0 - exp(-dt * 16.0))
 	# --- inclinaison : le scooter a une inertie, il bascule d'autant moins vite qu'il roule vite ---
-	steer = move_toward(steer, in_steer, dt * lerpf(1.6, 1.0, smoothstep(10.0, 24.0, sp)) * (4.6 if signf(in_steer) == signf(steer) or in_steer == 0.0 else 7.0))
-	var maxl := deg_to_rad(lerpf(15.0, D.inc, smoothstep(1.5, 11.0, sp))) * lerpf(1.0, 0.80, wet) * lerpf(1.0, 0.86, brk)
-	var kl := lerpf(150.0, 58.0, smoothstep(6.0, 30.0, sp)); lean_v += ((steer * maxl + deg.tire * smoothstep(3.0, 12.0, sp) - lean) * kl - lean_v * 2.0 * sqrt(kl) * 0.86) * dt; lean = clampf(lean + lean_v * dt, -0.95, 0.95)
+	steer = move_toward(steer, in_steer * (0.72 + 0.28 * absf(in_steer)), dt * lerpf(1.7, 1.0, smoothstep(10.0, 24.0, sp)) * (4.6 if signf(in_steer) == signf(steer) or in_steer == 0.0 else 7.0))
+	var maxl := deg_to_rad(lerpf(18.0, D.inc, smoothstep(1.5, 9.0, sp))) * lerpf(1.0, 0.80, wet) * lerpf(1.0, 0.86, brk)
+	var kl := lerpf(190.0, 74.0, smoothstep(6.0, 30.0, sp)); lean_v += ((steer * maxl + deg.tire * smoothstep(3.0, 12.0, sp) - lean) * kl - lean_v * 2.0 * sqrt(kl) * 0.86) * dt; lean = clampf(lean + lean_v * dt, -0.95, 0.95)
 	# --- glisse : la trajectoire suit le cap tant que les pneus fournissent l'effort lateral ---
 	yaw -= rate * dt
 	if sp > 2.5 and v > 0.0:
