@@ -82,6 +82,13 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
 
+## Version 0.18
+
+- **Image** : niveau « haute » calculé à 92 % de la résolution au lieu de 82 %, ombres jusqu'à 145 m, décor détaillé plus loin ; l'allègement automatique reste actif si la carte graphique ne suit pas.
+- **Carte** : fond assombri, noms des quartiers sur étiquette, pompe dessinée à côté de son atelier.
+- **Pompes de quartier** : vraies façades de distributeurs. **Messages** : une phrase longue reste entière à l'écran.
+- Vérifié pour la 0.17 en ligne : le site démarre et se joue dans Chrome (rendu logiciel), 1323 reprises et 410 étapes passées sans blocage.
+
 ## Version 0.17
 
 - **Ville entière ouverte** : plus de périmètre (`Centre.ferme` le remet). 718 km de rues, 166 adresses toutes reliées par le GPS, 36 radars, 5 barrages, 12 ateliers, 9 points d'essence. Les adresses des missions n'ont pas bougé.

@@ -33,7 +33,7 @@ func ouvre(neuve: bool) -> void:
 	else: var z := devant(lieu("maison").pos, 26.0); p = z[0]; y = z[1]      # nouvelle partie, ou position perdue : devant la maison des parents
 	game.place_bike(p, y); M = {}; i = -1; st = {}; attente = 5.0 if neuve else 6.0; offre = ""
 	casque(); if neuve: vie.message("mere", "وليدي، رد بالك على روحك في الطريق. الكاسك!", "Mon fils, fais attention sur la route. Le casque !"); P.sauve()
-	tel.compte(); service = false; marques.cle = ""; if neuve: game.hud.say("العب كيما تحب: دور في العاصمة، وصّل الطلبيات (J)، ولا روح للمهمات (!)", Hud.GOLD, 7.0)
+	tel.compte(); service = false; marques.cle = ""; if neuve: game.hud.say("العب كيما تحب: دور، وصّل (J)، ولا المهمات (!)", Hud.GOLD, 7.0)
 	var c: Dictionary = P.d.cours; if c.has("id") and Contenu.existe(c.id): _charge_mission(c.id); recit.fondu(0.0); _pas(clampi(int(c.i), 0, M.E.size() - 1), true); recit.dit("moi", "نكمّل من وين حبست", "Je reprends où je m’étais arrêté", false, 2.6)
 func ferme() -> void:      # retour au menu : la campagne est ecrite, l'etat du mode libre revient
 	if not actif: return

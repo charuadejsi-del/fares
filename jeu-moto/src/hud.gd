@@ -286,7 +286,7 @@ func _play() -> void:
 	_etat()
 	if flash > 0.0: draw_rect(Rect2(Vector2.ZERO, size), Color(1, 1, 1, flash * flash * 0.30))
 	if msg_t > 0.0:
-		var al := clampf(msg_t * 2.0, 0, 1); text(Vector2(size.x / 2, size.y * 0.26), msg, 42, Color(msg_c, al))
+		var al := clampf(msg_t * 2.0, 0, 1); var fs := int(42.0 * minf(1.0, (size.x - 80.0) / maxf(1.0, font.get_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 42).x))); text(Vector2(size.x / 2, size.y * 0.26), msg, fs, Color(msg_c, al))      # une phrase longue reste entiere a l'ecran
 
 ## atelier : diagnostic, prix, reparation piece par piece
 func _garage() -> void:
@@ -351,7 +351,7 @@ func _tap_map(p: Vector2) -> void:
 	if b != null: game.gps = b; game._reroute(); mode = "play"; game.take_mouse(); say("الطريق إلى: " + b.name, GOLD)
 func _fond(v: Rect2) -> void:
 	var c := Rect2(Carte.X0, Carte.Z0, Carte.X1 - Carte.X0, Carte.Z1 - Carte.Z0); var i := v.intersection(c); var u := plan.get_size() / c.size
-	draw_texture_rect_region(plan, Rect2((i.position - v.position) * _km(), i.size * _km()), Rect2((i.position - c.position) * u, i.size * u))
+	draw_texture_rect_region(plan, Rect2((i.position - v.position) * _km(), i.size * _km()), Rect2((i.position - c.position) * u, i.size * u), Color(0.62, 0.64, 0.68))      # assombri : les noms et les reperes ressortent
 func _noms_rues(v: Rect2) -> void:
 	for q in Centre.RUES:
 		var m: int = q.p.size() / 2; var a: Vector2 = q.p[m - 1]; var b: Vector2 = q.p[m]; var c := ((a + b) * 0.5 - v.position) * _km(); var an := (b - a).angle()
@@ -385,8 +385,8 @@ func _map() -> void:
 		var p := _on_map(q.pos); draw_circle(p, 5, INK); draw_circle(p, 3.4, Color.WHITE); var w := font.get_string_size(q.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 		for o in [Vector2(-w - 9, -9), Vector2(9, -9), Vector2(-w / 2, -26), Vector2(-w / 2, 8), Vector2(-w - 9, -20), Vector2(9, -20), Vector2(-w - 9, 3), Vector2(9, 3)]:
 			var box := Rect2(p + o, Vector2(w, 17)); if used.any(func(u): return u.intersects(box)): continue
-			used.append(box); text(box.position + Vector2(w / 2, 9), q.name, 16, Color.WHITE); break
-	for z in game.atelier.pompes: _pastille(_on_map(z), Color(1.0, 0.80, 0.05), 6.5)
+			used.append(box); panel(box.grow_individual(5, 1, 5, 2), Color(INK, 0.78), 6); text(box.position + Vector2(w / 2, 9), q.name, 16, Color.WHITE); break
+	for z in game.atelier.pompes: _pastille(_on_map(z) + (Vector2(13, 9) if km < 0.9 and not z.is_equal_approx(Centre.POMPE) else Vector2.ZERO), Color(1.0, 0.80, 0.05), 6.5)      # de loin, la pompe se dessine a cote de son atelier
 	for l in game.atelier.lieux: var g := _on_map(l.pos); draw_circle(g, 9, INK); draw_circle(g, 7, Color(0.10, 0.42, 0.95)); draw_rect(Rect2(g - Vector2(1.4, 4.2), Vector2(2.8, 8.4)), Color.WHITE); draw_rect(Rect2(g - Vector2(3.4, 4.2), Vector2(6.8, 2.6)), Color.WHITE)
 	var ms := get_local_mouse_position(); var su = null
 	if W.marques.libre():

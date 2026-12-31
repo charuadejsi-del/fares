@@ -390,7 +390,7 @@ const QUAL := [
 const QUAL_PC := [
 	{name = "منخفضة", scale = 0.66, msaa = 0, sh = 90.0, atlas = 2048, lod = 2.0, far = 0.8, ssr = false, refl = false, vol = false, ssil = false, soft = 1, vue = 560.0, pres = 210.0},
 	{name = "متوسطة", scale = 0.74, msaa = 0, sh = 100.0, atlas = 2048, lod = 1.0, far = 1.0, ssr = false, refl = true, vol = false, ssil = false, soft = 2, vue = 760.0, pres = 240.0},
-	{name = "عالية", scale = 0.82, msaa = 0, sh = 120.0, atlas = 4096, lod = 1.0, far = 1.1, ssr = true, refl = true, vol = false, ssil = false, soft = 2, vue = 860.0, pres = 250.0},
+	{name = "عالية", scale = 0.92, msaa = 0, sh = 145.0, atlas = 4096, lod = 0.8, far = 1.25, ssr = true, refl = true, vol = false, ssil = false, soft = 3, vue = 980.0, pres = 270.0},
 	{name = "قصوى", scale = 1.0, msaa = 2, sh = 230.0, atlas = 8192, lod = 0.5, far = 1.7, ssr = true, refl = true, vol = true, ssil = true, soft = 4, vue = 1300.0, pres = 300.0}]
 var quality := 2; var soft := 0; var show_fps := false; var base_scale := 1.0
 var q_t := 0.0; var q_n := 0; var fps_now := 0.0; var fps_low := 0.0; var worst := 0.0
