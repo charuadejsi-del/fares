@@ -37,6 +37,17 @@ $GODOT_HEAD_INCLUDE
 </div>
 <div id="turn">أدر الهاتف إلى الوضع الأفقي للعب</div>
 <script>
+// A la creation de chaque matiere, Godot compile d'avance quatre programmes « tout allume » (avec lightmap) que ce jeu n'utilise jamais :
+// 171 programmes sur 276, et les plus lourds. On les remplace par un programme vide ; ceux qui dessinent vraiment sont compiles normalement.
+(() => {
+  if (!window.WebGL2RenderingContext) return;
+  const P = WebGL2RenderingContext.prototype, S = P.shaderSource, vu = window.dzVide = { vides: 0, vrais: 0 };
+  const VIDE = { 0x8B31: '#version 300 es\nvoid main(){gl_Position=vec4(0.0);}', 0x8B30: '#version 300 es\nprecision mediump float;out vec4 c;void main(){c=vec4(0.0);}' };
+  P.shaderSource = function (o, code) {
+    const t = code.slice(0, 1500), x = t.includes('#define BASE_PASS') && !t.includes('#define DISABLE_LIGHTMAP') && VIDE[this.getShaderParameter(o, 0x8B4F)];
+    vu[x ? 'vides' : 'vrais']++; return S.call(this, o, x || code);
+  };
+})();
 // Appareils Apple : WebKit fige l'image (ecran noir, le son continue) quand une texture de rendu est allouee avec texImage2D puis lue.
 // Au moment ou le moteur l'attache comme cible, on la realloue en stockage fixe (texStorage2D) ; la cible de page d'Emscripten (format sans taille, redimensionnee sur place) est laissee telle quelle. Voir godotengine/godot#126426.
 (() => {
