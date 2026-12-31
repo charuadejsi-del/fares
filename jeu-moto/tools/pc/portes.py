@@ -6,7 +6,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 R=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','models','')
 CT={5121:'u1',5123:'<u2',5125:'<u4',5126:'<f4',5120:'i1',5122:'<i2'}; NK={'SCALAR':1,'VEC2':2,'VEC3':3,'VEC4':4}
-MAIN={'police':'t3','patrol':'t0','bri':'t0'}      # matiere de la grande peau de porte
+MAIN={'police':'t3','patrol':'t0','bri':'t0','gclass':'t30'}      # matiere de la grande peau de porte
 def run(k):
     f=R+k+'_0.glb'; b=open(f,'rb').read(); n=struct.unpack('<I',b[12:16])[0]; J=json.loads(b[20:20+n]); bn=bytearray(b[28+n:])
     def acc(i):

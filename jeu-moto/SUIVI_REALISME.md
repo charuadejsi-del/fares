@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.12-test (Godot 4.7.2, Forward+ sous Windows).
+**Version en cours :** 0.13-test (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.12-test, commit `919b394`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -14,6 +14,20 @@
 | 3 Pluie | Humidité, flaques, séchage, abri réel des ponts et tunnels, reflets des sources mobiles, visière, adhérence | `src/meteo.gd`, `shaders/eau.gdshaderinc`, `sol`, `trot_*`, `rain`, `visiere` |
 | 4 Police | Contrôle en 12 étapes par le même agent, interruptions, feu rouge distingué d'un arrêt, porte bloquée, barrage habité, agent à pied qui rejoint sa voiture, sous-titres en darija, éclairage de nuit | `src/patrouille.gd`, `src/agent.gd`, `src/garde.gd` |
 | Outils | Panneau F3, scènes reproductibles F4/F5, pluie F6, sortie F7. Actif seulement si la version contient « test » | `src/dev.gd` |
+
+### Version 0.13
+
+| Lot | Contenu | Fichiers principaux |
+|---|---|---|
+| Véhicules | 8 voitures, 4 motos, autocars Coaster et Scania, tracteur et remorque articulée, logos d'origine, vernis et reflets | `src/veh.gd`, `src/life.gd`, `src/bike.gd`, `src/reflets.gd`, `shaders/veh_*.gdshader` |
+| Garage | Film d'entrée (à passer), choix des motos et couleurs, départ | `src/hangar.gd`, `src/hud.gd` |
+| Chute | Roulé, relevage et marche d'après captures de mouvement, pieds posés | `src/releve.gd`, `src/rider.gd`, `models/rider/chute.bin` |
+| Police | Tolérance de 6 km/h, poursuite au-delà de 15, motif affiché, contrôle imposé quand la patrouille reste collée | `src/garde.gd` |
+| Caméra | Distance lissée, passe au-dessus des véhicules proches | `src/main.gd` |
+| Pluie | Gouttes, impacts, gerbes et embruns des roues, gouttes sur les carrosseries, orage | `src/pluie.gd`, `shaders/goutte.gdshader`, `shaders/impact.gdshader` |
+| Rues | Balcons, ferronneries, stores, enseignes, linge, jardinières, perrons, terrasses et soubassements en relief (PC, Alger) | `src/facades.gd`, `shaders/balcon.gdshader`, `shaders/ferron.gdshader`, `shaders/store.gdshader` |
+| Installateur | `DzairMoto-Setup.exe` (Inno Setup, sans droits administrateur, non signé) | `tools/setup/dzair-moto.iss` |
+| Constantine | En pause : cachée et absente des téléchargements, sources conservées | `src/carte.gd` (`PAUSE`), `export_presets.cfg` |
 
 ## Essais
 
@@ -49,4 +63,4 @@
 
 ## Prochaine action
 
-Lot 6 : témoins et intervention unique des secours (V01), piétons et voitures garées à Constantine, façades d'après les photos fournies, sons.
+Supérette avec la robe en vitrine, enseigne Naftal, téléphone Samsung M32, puis corrections d'après l'essai de la 0.13 par l'auteur du jeu.

@@ -78,13 +78,6 @@ jobs:
           if grep -E "SCRIPT ERROR|Parse Error|Invalid (call|get|set|access)" /tmp/logs/smoke.log; then echo "Erreur de script"; exit 1; fi
           grep -q "SMOKE all ok" /tmp/logs/smoke.log || { echo "Le test de jeu a échoué"; exit 1; }
 
-      - name: Test de jeu automatique (Constantine)
-        run: |
-          DZ_VILLE=1 DZ_SMOKE=1 timeout 900 godot --headless --path . 2>&1 | grep -E "SMOKE|SCRIPT ERROR|Parse Error|Invalid (call|get|set|access)" > /tmp/logs/smoke_cst.log || true
-          cat /tmp/logs/smoke_cst.log
-          if grep -E "SCRIPT ERROR|Parse Error|Invalid (call|get|set|access)" /tmp/logs/smoke_cst.log; then echo "Erreur de script"; exit 1; fi
-          grep -q "SMOKE all ok" /tmp/logs/smoke_cst.log || { echo "Le test de Constantine a échoué"; exit 1; }
-
       - name: Version PC (Windows)
         run: |
           mkdir -p build/win
@@ -154,12 +147,56 @@ jobs:
           Get-Content smoke.log | Select-String "SMOKE|SCRIPT ERROR"
           Get-Content smoke.log | Select-String "SMOKE" | Select-Object -Last 9 | ForEach-Object { Write-Host "::notice title=Jeu::$($_.Line)" }
           if (-not (Select-String -Path smoke.log -Pattern "SMOKE all ok" -Quiet)) { exit 1 }
+      - uses: actions/checkout@v4
+        with:
+          path: depot
+          sparse-checkout: jeu-moto/tools/setup
+      - name: Installateur (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          $d = "$PWD\depot\jeu-moto\tools\setup"
+          & $iscc /Qp "/DSRC=$PWD\jeu" "/DVER=0.13.${{ github.run_number }}" "/DOUT=$PWD\sortie" "$d\dzair-moto.iss"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Write-Host "::notice title=Setup::$([math]::Round((Get-Item sortie\DzairMoto-Setup.exe).Length / 1MB)) Mo"
+      - name: Essai de l'installateur (installation, ouverture, désinstallation)
+        shell: pwsh
+        run: |
+          $dst = "$PWD\essai"
+          $p = Start-Process sortie\DzairMoto-Setup.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER","/DIR=`"$dst`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or -not (Test-Path "$dst\DzairMoto.exe")) { Write-Host "Installation en echec : $($p.ExitCode)"; exit 1 }
+          $env:DZ_SMOKE = ""
+          $q = Start-Process "$dst\DzairMoto.exe" -ArgumentList "--headless","--quit-after","120","--log-file","$PWD\setup.log" -PassThru
+          if (-not $q.WaitForExit(180000)) { $q.Kill(); Write-Host "Le jeu installe ne se ferme pas"; exit 1 }
+          if (-not (Select-String -Path setup.log -Pattern "Dzair Moto pret" -Quiet) -or (Select-String -Path setup.log -Pattern "SCRIPT ERROR" -Quiet)) { Get-Content setup.log; exit 1 }
+          $u = Start-Process "$dst\unins000.exe" -ArgumentList "/VERYSILENT","/NORESTART" -Wait -PassThru
+          Write-Host "::notice title=Setup::installe, ouvert et desinstalle"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installateur
+          retention-days: 2
+          compression-level: 0
+          path: sortie/DzairMoto-Setup.exe
+
+  rendu:
+    name: Photos du jeu sur Windows (information)
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: livrables
+      - name: Ouverture du dossier
+        shell: pwsh
+        run: Expand-Archive dzair-moto-pc.zip -DestinationPath jeu
       - name: Rendu haute qualité (carte graphique simulée)
         continue-on-error: true
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force captures | Out-Null
-          $env:DZ_SMOKE = ""; $env:DZ_SHOT = "$PWD\captures" -replace "\\","/"; $env:DZ_ONLY = "poste,ville,night"; $env:DZ_Q = "1"
+          $env:DZ_SMOKE = ""; $env:DZ_SHOT = "$PWD\captures" -replace "\\","/"; $env:DZ_ONLY = "ville,rain,night"; $env:DZ_Q = "1"
           $p = Start-Process jeu\DzairMoto.exe -ArgumentList "--rendering-driver","d3d12","--resolution","1280x720","--audio-driver","Dummy","--log-file","$PWD\rendu.log" -PassThru
           if (-not $p.WaitForExit(1200000)) { $p.Kill(); Write-Host "Delai depasse" }
           Get-Content rendu.log | Select-Object -First 40
@@ -187,8 +224,9 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: livrables
           path: livrables
+          merge-multiple: true
+          pattern: '{livrables,installateur}'
 
       - name: Version de test (PC + site + APK)
         uses: softprops/action-gh-release@v2
@@ -198,8 +236,9 @@ jobs:
           prerelease: true
           make_latest: false
           target_commitish: ${{ github.sha }}
-          body: "Version de test, pas encore validée. PC : dzair-moto-pc.zip. L'APK validé reste dans dzair-moto-latest."
+          body: "Version de test, pas encore validée. PC : DzairMoto-Setup.exe (installateur) ou dzair-moto-pc.zip (sans installation). L'APK validé reste dans dzair-moto-latest."
           files: |
+            livrables/DzairMoto-Setup.exe
             livrables/dzair-moto-pc.zip
             livrables/dzair-moto-site.zip
             livrables/dzair-moto.apk

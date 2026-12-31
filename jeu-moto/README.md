@@ -13,7 +13,7 @@ Régénérer les fichiers : `python3 tools/meshes.py && python3 tools/textures.p
 
 Modèles réels : scripts Blender/Python dans `tools/pc/` (`dump.py` extrait, `veh.py` retire l'invisible et redresse les roues, `lod.py` fabrique 3 niveaux de détail, `vtex.py` textures et plaques, `moto0.py`/`moto.py` motos, `shoe.py` chaussures, `kyo.py` téléphone, `arme.py` armes des agents, `peds2.py` + `mkpeds.gd` passants et agents animés, `seats.py` + `mkdrv.gd` conducteurs, `trees.py` arbres). `tools/carte/voirie.py` calcule voies, feux, radars, barrages et places de stationnement.
 
-Version 0.12-test : essais automatiques `DZ_SMOKE=1` (partie complète), `DZ_STAT=3` (circulation), `4` (radars, barrages), `5` (dégâts), `6` (contrôle de police), `7` (pluie), `8` (scènes reproductibles), `9` (chute et relevage). Panneau de mise au point dans le jeu : F3 (voir `SUIVI_REALISME.md`).
+Version 0.13-test : essais automatiques `DZ_SMOKE=1` (partie complète), `DZ_STAT=3` (circulation), `4` (radars, barrages), `5` (dégâts), `6` (contrôle de police), `7` (pluie), `8` (scènes reproductibles), `9` (chute et relevage). Panneau de mise au point dans le jeu : F3 (voir `SUIVI_REALISME.md`).
 
 Deux rendus : `Gfx.PC` (Forward+ sous Windows : lumière indirecte, reflets, occlusion, relief des façades, lampadaires réels) et rendu compatible (site, téléphone). `python3 tools/lite.py <dossier>` crée la copie allégée utilisée pour le site et l'APK.
 
@@ -24,7 +24,9 @@ Version navigateur : `sh web/build.sh build/site` (un paquet de textures pour t�
 Publication : chaque envoi sur `jeu-moto` teste le jeu (Linux puis vrai Windows) et met à jour la version `dzair-moto-test` (programme PC, site, APK de test). Le lien final `dzair-moto-latest` n'est mis à jour que si le message de commit contient `[final]`.
 
 
-## Constantine (deuxième ville, version PC)
+## Constantine (deuxième ville, en pause)
+
+En pause depuis la 0.13 : `Carte.PAUSE` la cache du menu et les exports l'excluent. Les sources restent dans le dépôt.
 
 Le dossier `carte/cst/` contient Constantine : rues réelles (sens uniques, ponts, limitations), relief, immeubles posés sur les emprises réelles, monuments et ponts.
 Il est fabriqué par `tools/cst/tout.sh` à partir de l'archive des sources (données Overture Maps / OpenStreetMap, relief, emprises) et du modèle `constantine.glb` fournis par l'auteur du jeu :

@@ -18,7 +18,7 @@ var desk: bool = Gfx.PC or OS.has_feature("windows") or (OS.has_feature("web") a
 var hint := 14.0
 const KEYS := "الأسهم: القيادة    الفأرة: الكاميرا    العجلة: تقريب    V: عرض الدراجة    R: إعادة للطريق    T: القاطرة    C: زاوية    مسافة: ويلي    M: الخريطة    H: المنبه    Esc: استراحة"
 var fond: Texture2D = null      # image figee derriere la pause
-const CREDITS := ["المصادر", "TMAX وBMW والسيارات الجديدة والأحذية: ملفات قدمها صاحب اللعبة", "Golf IV: Fratzica (CC BY 4.0)   —   حافلة تويوتا: Belmihoub (Sketchfab)", "BRI وسيارات الشرطة والدرك: ملفات قدمها صاحب اللعبة، المؤلف للتأكيد", "الشخصيات: Microsoft Rocketbox (MIT)   —   الأشجار: ez-tree, Daniel Greenheck (MIT)", "الخريطة: © المساهمون في OpenStreetMap (ODbL)   —   خريطة Alger Libre   —   Real-ESRGAN", "المحرك: Godot Engine (MIT)   —   القائمة الكاملة في ملف CREDITS.txt"]
+const CREDITS := ["المصادر", "TMAX وBMW والسيارات الجديدة والأحذية: ملفات قدمها صاحب اللعبة", "Golf IV: Fratzica (CC BY 4.0)   —   حافلة تويوتا: Belmihoub (Sketchfab)", "BRI وسيارات الشرطة والدرك: ملفات قدمها صاحب اللعبة، المؤلف للتأكيد", "208, Clio, R15: Nieve5677 — Superb, 800: BHP3D — G, Coaster: Belmihoub — R3: e-restrepo1114 (CC BY)", "Fabia, Clio RS: Ddiaz Design (CC BY-NC-SA) — Scania: geyges — حركة السقوط: mocap.cs.cmu.edu", "الشخصيات: Microsoft Rocketbox (MIT)   —   الأشجار: ez-tree, Daniel Greenheck (MIT)", "الخريطة: © المساهمون في OpenStreetMap (ODbL)   —   خريطة Alger Libre   —   Real-ESRGAN", "المحرك: Godot Engine (MIT)   —   القائمة الكاملة في ملف CREDITS.txt"]
 var cred := false
 var flash := 0.0            # eclair du radar
 const GOLD := Color(1.0, 0.74, 0.26)
@@ -29,7 +29,8 @@ func _ready() -> void:
 
 func layout() -> void:
 	var s := size; btn = {}
-	if mode == "menu":
+	if mode == "menu" and game != null and game.hangar != null: _hg_layout()
+	elif mode == "menu":
 		var y := s.y * 0.525
 		btn.start = [Vector2(s.x - 250, y), Vector2(360, 82)]
 		btn.moto = [Vector2(s.x - 312, y + 94), Vector2(236, 62)]; btn.shoe = [Vector2(s.x - 126, y + 94), Vector2(112, 62)]
@@ -85,7 +86,8 @@ func pop(t: String) -> void:
 	if pops.size() > 3: pops.pop_front()
 
 func _process(dt: float) -> void:
-	flash = maxf(0.0, flash - dt * 2.6); msg_t -= dt; rep_t -= dt; size = get_viewport_rect().size; layout()
+	flash = maxf(0.0, flash - dt * 2.6); if mode == "play": blanc = maxf(0.0, blanc - dt * 1.1)
+	msg_t -= dt; rep_t -= dt; size = get_viewport_rect().size; layout()
 	if mode == "play": hint = maxf(0.0, hint - dt)
 	for q in pops: q[1] += dt
 	while not pops.is_empty() and pops[0][1] > 1.6: pops.pop_front()
@@ -108,7 +110,9 @@ func _draw() -> void:
 	draws += 1
 	if btn.is_empty() or game == null: return
 	match mode:
-		"menu": _menu()
+		"menu":
+			if game.hangar != null: _hg()
+			else: _menu()
 		"pause":
 			if fond != null: draw_texture_rect(fond, Rect2(Vector2.ZERO, size), false)
 			draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.03, 0.05, 0.66)); text(Vector2(size.x / 2, size.y / 2 - 180), "استراحة", 60, Color.WHITE)
@@ -121,6 +125,68 @@ func _qual() -> void:
 	_button("qual", "جودة: " + game.quality_name()); _button("cap", game.cap_name()); _button("fps", ""); var b = btn.fps
 	for i in 3: draw_rect(Rect2(b[0] + Vector2(-13 + i * 10, 11 - i * 8), Vector2(7, 6 + i * 8)), GOLD if game.show_fps else Color(1, 1, 1, 0.55))      # affichage du compteur
 
+## ------------------------------------------------ garage 03
+const LIME := Color(0.863, 1.0, 0.439); const NUIT := Color(0.063, 0.102, 0.149)
+const COURT := {tmax = "TMAX", s1000 = "S1000RR", vmax = "VMAX", r3 = "R3", r15 = "R15", cuxi = "CUXi"}
+var blanc := 0.0
+func _lg(t: String, sz: int) -> float: return font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
+func _hg_layout() -> void:
+	var H: Hangar = game.hangar; var s := size
+	if not H.visible or H.etat != "choix" and H.ui < 0.5: return
+	var x := s.x - 34.0; var L: Array = Bike.ORDRE.filter(func(q): return Bike.dispo(q)); L.reverse()
+	for k in L: var w := _lg(COURT[k], 19) + 34.0; btn["m_" + k] = [Vector2(x - w / 2, 48), Vector2(w, 42)]; x -= w + 3.0
+	for i in game.bike.D.paints.size(): btn["c_%d" % i] = [Vector2(62 + i * 48, s.y - 54), 17.0]
+	btn.start = [Vector2(s.x / 2, s.y - 62), Vector2(300, 74)]
+	x = s.x - 34.0
+	for q in [["rc", 44.0], ["zp", 44.0], ["zm", 44.0], ["rot", 92.0]]: btn[q[0]] = [Vector2(x - q[1] / 2, s.y - 54), Vector2(q[1], 42)]; x -= q[1] + 3.0
+	var y := 122.0
+	for k in ["shoe", "time", "rain", "qual", "cap", "cred"]: btn[k] = [Vector2(s.x - 118, y), Vector2(168, 40)]; y += 48.0
+	btn.fps = [Vector2(s.x - 226, 122.0 + 48.0 * 4), Vector2(40, 40)]
+func _pil(id: String, t: String, a: float, on := false, sz := 19) -> void:
+	if not btn.has(id): return
+	var b = btn[id]; var r := Rect2(b[0] - b[1] / 2, b[1]); var ho := r.has_point(get_local_mouse_position()); var c := LIME if on else Color(1, 1, 1, 0.16 if ho else 0.0)
+	if c.a > 0.0: panel(r, Color(c, c.a * a), int(r.size.y / 2))
+	text(b[0], t, sz, Color(NUIT if on else Color.WHITE, a), 1, false)
+func _barre(p: Vector2, n: String, v: float, a: float) -> void:
+	text(p, n, 17, Color(1, 1, 1, 0.72 * a), 0, true); var r := Rect2(p + Vector2(92, -4), Vector2(190, 6)); panel(r, Color(1, 1, 1, 0.16 * a), 3); panel(Rect2(r.position, Vector2(maxf(6.0, r.size.x * clampf(v, 0.0, 1.0)), 6)), Color(LIME, a), 3)
+func _hg() -> void:
+	var H: Hangar = game.hangar; var s := size
+	if not H.visible:      # la ville se prepare
+		draw_rect(Rect2(Vector2.ZERO, s), Color(0.012, 0.014, 0.018)); text(s / 2 - Vector2(0, 26), "DZAIR MOTO", 54, Color.WHITE); var k := clampf(game.warm / 24.0, 0.05, 1.0); panel(Rect2(s.x / 2 - 130, s.y / 2 + 34, 260, 5), Color(1, 1, 1, 0.14), 2); panel(Rect2(s.x / 2 - 130, s.y / 2 + 34, 260 * k, 5), LIME, 2); return
+	if H.voile > 0.0: draw_rect(Rect2(Vector2.ZERO, s), Color(0.012, 0.014, 0.018, H.voile))
+	if H.etat == "intro" and H.t < Hangar.ENTREE - 1.2: text(Vector2(s.x / 2, s.y - 34), "اضغط لتخطي المشهد", 18, Color(1, 1, 1, 0.55 * smoothstep(1.2, 2.0, H.t)))
+	var a: float = H.ui
+	if a > 0.01:
+		var B: Bike = game.bike; var D: Dictionary = B.D
+		var g := PackedVector2Array([Vector2.ZERO, Vector2(s.x, 0), Vector2(s.x, 150), Vector2(0, 150)]); draw_polygon(g, PackedColorArray([Color(INK, 0.62 * a), Color(INK, 0.62 * a), Color(INK, 0), Color(INK, 0)]))
+		g = PackedVector2Array([Vector2(0, s.y - 170), Vector2(s.x, s.y - 170), s, Vector2(0, s.y)]); draw_polygon(g, PackedColorArray([Color(INK, 0), Color(INK, 0), Color(INK, 0.66 * a), Color(INK, 0.66 * a)]))
+		text(Vector2(36, 36), "ALGER   /   GARAGE 03", 15, Color(LIME, a), 0, true)
+		draw_set_transform_matrix(Transform2D(Vector2(1, 0), Vector2(-0.18, 1), Vector2(38, 78))); text(Vector2.ZERO, D.nom, 50, Color(1, 1, 1, a), 0, true); draw_set_transform_matrix(Transform2D.IDENTITY)
+		_barre(Vector2(38, 132), "السرعة", D.vmax / 64.0, a); _barre(Vector2(38, 160), "التسارع", D.f / D.m / 11.1, a); _barre(Vector2(38, 188), "الرشاقة", (D.inc - 30.0) / 21.0 * lerpf(1.0, 0.75, (D.m - 165.0) / 223.0), a)
+		text(Vector2(38, 218), "السرعة القصوى في اللعبة: %d كم/س" % roundi(D.vmax * 3.6), 17, Color(1, 1, 1, 0.72 * a), 0, true)
+		if not btn.has("start"): return
+		# choix de la moto
+		var x0 := s.x; for k in btn: if k.begins_with("m_"): x0 = minf(x0, btn[k][0].x - btn[k][1].x / 2)
+		panel(Rect2(x0 - 5, 22, s.x - 29 - x0 + 5, 52), Color(NUIT, 0.87 * a), 26); for k in btn: if k.begins_with("m_"): _pil(k, COURT[k.substr(2)], a, k.substr(2) == B.modele)
+		# couleur
+		var P: Array = D.paints; var ci := int(B.teintes.get(B.modele, 0)) % P.size(); panel(Rect2(34, s.y - 80, P.size() * 48 + 8, 52), Color(NUIT, 0.87 * a), 26)
+		for i in P.size():
+			var b = btn["c_%d" % i]; if i == ci: draw_circle(b[0], 20.0, Color(LIME, a)); draw_circle(b[0], 17.0, Color(NUIT, a))
+			draw_circle(b[0], 14.0, Color(P[i], a) if P.size() > 1 else Color(0.55, 0.57, 0.62, a)); draw_arc(b[0], 14.0, 0, TAU, 40, Color(1, 1, 1, 0.28 * a), 1.2, true)
+		# outils de vue
+		var w: float = s.x - 34.0 - (btn.rot[0].x - btn.rot[1].x / 2); panel(Rect2(s.x - 34 - w - 5, s.y - 80, w + 10, 52), Color(NUIT, 0.87 * a), 26); _pil("rot", "دوران", a, H.auto); _pil("zm", "−", a, false, 26); _pil("zp", "+", a, false, 26); _pil("rc", "◦", a, false, 34)
+		# reglages
+		for k in ["shoe", "time", "rain", "qual", "cap", "cred", "fps"]: var b = btn[k]; panel(Rect2(b[0] - b[1] / 2, b[1]), Color(NUIT, 0.72 * a), 20)
+		_pil("shoe", "الحذاء: " + {tn = "TN", nike = "Blazer"}[B.chaussure], a, false, 17); _pil("time", game.time_name(), a, false, 17); _pil("rain", "مطر: " + game.meteo.nom(), a, false, 17); _pil("qual", "جودة: " + game.quality_name(), a, false, 17); _pil("cap", game.cap_name(), a, false, 17); _pil("cred", "المصادر", a, cred, 17); _pil("fps", "", a)
+		var f = btn.fps; for i in 3: draw_rect(Rect2(f[0] + Vector2(-11 + i * 8, 8 - i * 6), Vector2(5, 5 + i * 6)), Color(LIME if game.show_fps else Color(1, 1, 1, 0.55), a))
+		# depart
+		var st = btn.start; var r := Rect2(st[0] - st[1] / 2, st[1]); var ho := r.has_point(get_local_mouse_position()); panel(r.grow(2.0 if ho else 0.0), Color(LIME.lightened(0.25) if ho else LIME, a), 38); text(st[0], "انطلق", 36, Color(NUIT, a), 1, false)
+		if game.best > 0: text(Vector2(s.x / 2, s.y - 118), "أفضل رصيد: %d دج" % game.best, 18, Color(1, 1, 1, 0.8 * a))
+		text(Vector2(s.x / 2, s.y - 14), "اسحب للتدوير   العجلة: تقريب   الأسهم: تغيير الدراجة", 14, Color(1, 1, 1, 0.6 * a))
+		if cred:
+			var c := Rect2(34, s.y - 546, 840, 442); panel(c, Color(INK, 0.94), 22)
+			for i in CREDITS.size(): text(Vector2(c.end.x - 26, c.position.y + 36 + i * 38), CREDITS[i], 26 if i == 0 else 18, LIME if i == 0 else Color.WHITE, 2, false)
+	if blanc > 0.0: draw_rect(Rect2(Vector2.ZERO, s), Color(1, 1, 1, blanc))
 func _menu() -> void:
 	var k := maxf(size.x / 1280.0, size.y / 853.0); var d := Vector2(1280, 853) * k
 	draw_texture_rect(cover, Rect2((size - d) * Vector2(0.5, 0.55), d), false)
@@ -140,9 +206,15 @@ func _ring(p: Vector2, r: float, dn: bool, c := Color.WHITE) -> void:
 	draw_circle(p, r, Color(INK, 0.62 if dn else 0.36)); draw_arc(p, r, 0, TAU, 48, Color(c, 0.95 if dn else 0.55), 3.0, true)
 
 func _play() -> void:
+	if blanc > 0.0: draw_rect(Rect2(Vector2.ZERO, size), Color(1, 1, 1, blanc * blanc))      # sortie du garage : l'oeil s'habitue au jour
 	var b: Bike = game.bike
 	if game.show_fps: text(Vector2(size.x - 344, 98), "%d FPS   min %d   %d%%" % [roundi(game.fps_now), roundi(game.fps_low), roundi(game.base_scale * 100)], 19, Color(1, 1, 1, 0.85), 0)
 	_banner()
+	var G: Garde = game.garde      # poursuite : pourquoi, et quoi faire
+	if G != null and not G.chase.is_empty() and G.motif != "" and G.arret <= 0.0 and G.ctl.is_empty():
+		var r := Rect2(size.x / 2 - 215, 18, 430, 62); panel(r, Color(INK, 0.80), 14); var cl := fposmod(Time.get_ticks_msec() * 0.003, 1.0) < 0.5; draw_circle(Vector2(r.position.x + 24, 49), 8.0, Color(0.95, 0.16, 0.12) if cl else Color(0.35, 0.05, 0.05)); draw_circle(Vector2(r.end.x - 24, 49), 8.0, Color(0.10, 0.10, 0.35) if cl else Color(0.20, 0.45, 1.0))
+		text(Vector2(size.x / 2, 38), G.motif, 20, Color.WHITE, 1, false); text(Vector2(size.x / 2, 62), "توقف على اليمين" if G.near_ < 60.0 else "الشرطة تبحث عنك", 17, GOLD, 1, false)
+		if G.colle > 0.5: draw_rect(Rect2(r.position.x + 14, r.end.y - 5, (r.size.x - 28) * clampf(G.colle / Garde.COLLE, 0.0, 1.0), 3), Color(1.0, 0.35, 0.25))
 	# mini-carte
 	var mc := Vector2(112, 112); var mr := 88.0; draw_circle(mc, mr + 4, Color(INK, 0.85)); var sc := lerpf(0.44, 0.27, clampf(absf(b.v) / 24.0, 0.0, 1.0)); zm = lerpf(zm, sc, 0.04); sc = zm
 	var R := Transform2D(b.yaw, Vector2.ZERO); var o := Vector2(b.position.x, b.position.z); var P := PackedVector2Array(); var V := PackedVector2Array(); var Ri := R.affine_inverse()
@@ -156,7 +228,7 @@ func _play() -> void:
 	if game.target:
 		var g: Vector3 = game.dest(); var t: Vector2 = R * ((Vector2(g.x, g.z) - o) * sc); t = t.limit_length(mr - 8); draw_circle(mc + t, 8, INK); draw_circle(mc + t, 6, GOLD)
 	for c in game.life.cars:
-		if not (c.sir or c.fix) or (c.pos - b.position).length() > 330.0: continue
+		if not (c.sir or c.fix) or c.tire != null or (c.pos - b.position).length() > 330.0: continue
 		var q: Vector2 = R * ((Vector2(c.pos.x, c.pos.z) - o) * sc); if q.length() < mr - 6: draw_circle(mc + q, 5.0, INK); draw_circle(mc + q, 3.8, Color(0.25, 0.5, 1.0) if fposmod(Time.get_ticks_msec() * 0.004, 1.0) < 0.5 or c.fix else Color(1.0, 0.25, 0.2))
 	draw_arc(mc, mr + 2, 0, TAU, 60, Color(INK, 0.9), 5.0, true); draw_colored_polygon(PackedVector2Array([mc + Vector2(0, -11), mc + Vector2(8, 9), mc + Vector2(0, 4), mc + Vector2(-8, 9)]), INK); draw_colored_polygon(PackedVector2Array([mc + Vector2(0, -8), mc + Vector2(5.5, 6.5), mc + Vector2(0, 3), mc + Vector2(-5.5, 6.5)]), Color.WHITE)
 	if game.zone != null: var zw := font.get_string_size(game.zone.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 28.0; panel(Rect2(112 - zw / 2, 210, zw, 30), Color(INK, 0.72), 15); text(Vector2(112, 225), game.zone.name, 20, Color.WHITE, 1, false)

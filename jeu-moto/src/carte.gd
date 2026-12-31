@@ -13,7 +13,8 @@ static var NX := 1221
 static var NZ := 801
 static var TX := 61
 static var TZ := 40
-static func dispo(v: int) -> bool: return v == 0 or (v == 1 and FileAccess.file_exists("res://carte/cst/reseau.bin"))
+const PAUSE := true      # Constantine en pause : cachee du menu et absente des telechargements (DZ_VILLE=1 pour y travailler)
+static func dispo(v: int) -> bool: return v == 0 or (v == 1 and (not PAUSE or OS.get_environment("DZ_VILLE") == "1") and FileAccess.file_exists("res://carte/cst/reseau.bin"))
 static func choisir(v: int) -> void:
 	VILLE = v if dispo(v) else 0
 	if VILLE == 1: DIR = "res://carte/cst/"; X0 = -1280.0; Z0 = -1600.0; X1 = 1280.0; Z1 = 2400.0; G = 4.0; NX = 641; NZ = 1001; TX = 16; TZ = 25

@@ -6,16 +6,16 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 R=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','models','')
 PIECES=['','retro_g','retro_d','bulle','clig_g','clig_d','opt_g','opt_d','gb','coque_g','coque_d','nez','arriere','pot','feu','jante_av','jante_ar','fourche','guidon','moteur','clig_ag','clig_ad']
-BASE={'gb':'fourche'}; NB=['corps','fourche','guidon','roue_av','roue_ar']
-GEO={'tmax':(.275,-.788,.286,.788),'s1000':(.296,-.734,.317,.700)}      # rayon et z des essieux
-def load(f):
+BASE={'gb':'fourche'}; BASEK={'cuxi':{'retro_g':'guidon','retro_d':'guidon'},'vmax':{'retro_g':'guidon','retro_d':'guidon','opt_g':'guidon','opt_d':'guidon','clig_g':'guidon','clig_d':'guidon'}}; NB=['corps','fourche','guidon','roue_av','roue_ar']
+GEO={'tmax':(.275,-.788,.286,.788),'s1000':(.296,-.734,.317,.700),'cuxi':(.210,-.595,.210,.595),'vmax':(.300,-.850,.336,.850),'r3':(.295,-.751,.313,.629),'r15':(.288,-.707,.306,.588)}      # rayon et z des essieux
+def load(f,k=''):
     b=open(f,'rb').read(); n=struct.unpack('<I',b[12:16])[0]; J=json.loads(b[20:20+n]); bn=b[28+n:]
     def acc(i):
         a=J['accessors'][i]; v=J['bufferViews'][a['bufferView']]; dt={5121:'u1',5123:'<u2',5125:'<u4',5126:'<f4'}[a['componentType']]; k={'SCALAR':1,'VEC2':2,'VEC3':3,'VEC4':4}[a['type']]
         return np.frombuffer(bn,dt,a['count']*k,v.get('byteOffset',0)+a.get('byteOffset',0)).reshape(-1,k)
     O={k:{} for k in NB}
     for nd in J['nodes']:
-        base=nd['name'] if nd['name'] in NB else BASE.get(nd['name'],'corps')
+        base=nd['name'] if nd['name'] in NB else BASEK.get(k,{}).get(nd['name'],BASE.get(nd['name'],'corps'))
         for p in J['meshes'][nd['mesh']]['primitives']:
             at=p['attributes']; m=J['materials'][p['material']]['name']
             O[base].setdefault(m,[]).append((acc(at['POSITION']),acc(at['NORMAL']),acc(at['TEXCOORD_0']),acc(at['COLOR_0']),acc(p['indices']).reshape(-1,3).astype(np.int64)))
@@ -52,6 +52,7 @@ def comps(V,T):      # composante de chaque triangle, sommets confondus soudes
     return connected_components(coo_matrix((np.ones(len(e)),(e[:,0],e[:,1])),(n,n)),directed=False)[1][W[:,0]]
 def classe(k,base,m,a,b,n):      # piece d'une composante : boite a..b
     c=(a+b)/2; g='_g' if c[0]<0 else '_d'
+    if k in('cuxi','vmax','r3','r15'): return classe2(k,base,m,a,b,c,g)
     if base=='fourche': return 'gb' if (m=='t_livree' if k=='s1000' else b[2]-a[2]>.4 and b[0]-a[0]<.2) else None
     if base!='corps': return None
     if k=='tmax':
@@ -65,17 +66,34 @@ def classe(k,base,m,a,b,n):      # piece d'une composante : boite a..b
         if m in('gl','t_mech') and a[0]*b[0]>0 and max(b-a)<.11 and b[1]<.57 and a[1]>.505 and abs(c[2]+.515)<.05 and abs(c[0])>.2: return 'clig'+g
         if m in('gl','t_mech') and a[0]*b[0]>0 and max(b-a)<.11 and a[1]>.80 and b[1]<.87 and a[2]>.88 and abs(c[0])>.06: return 'clig_a'+g[1]
     return None
+def classe2(k,base,m,a,b,c,g):
+    un=a[0]*b[0]>0; e=b-a
+    if base=='fourche': return 'gb' if e[2]>.30 and e[0]>.09 and e[0]<.30 and e[1]>.10 and (m=='pt' or k=='r15' and m!='rub') else None
+    if k in('cuxi','vmax'):
+        if base=='guidon':
+            if un and abs(c[0])>.17 and b[1]>1.05 and a[1]>.985: return 'retro'+g
+            if k=='vmax' and b[1]<.93 and a[1]>.73 and un and abs(c[0])>.12 and m!='ecran': return 'clig'+g
+            if k=='vmax' and m in('led','gl') and b[1]<.93: return 'opt_g' if c[1]>.83 else 'opt_d'
+        if base=='corps' and k=='cuxi':
+            if m=='led' and c[2]<-.6: return 'opt_g' if c[1]>.62 else 'opt_d'
+        return None
+    if base!='corps': return None
+    if m=='gl' and b[1]>1.0: return 'bulle'
+    if un and min(abs(a[0]),abs(b[0]))>.075 and b[1]>.985 and a[1]>.86 and b[2]<-.54: return 'retro'+g
+    if un and max(e)<.14 and c[2]<-.42 and abs(c[0])>.19 and .55<c[1]<.76: return 'clig'+g
+    if un and max(e)<.14 and c[2]>.80 and abs(c[0])>.09 and .6<c[1]<.9: return 'clig_a'+g[1]
+    return None
 def zone(k,base,m,P):      # piece fixe : par zone
     x,y,z=P.T; o=np.full(len(P),'',object)
     if base in('fourche','guidon'): o[:]=base; return o
     if base=='roue_av': o[:]='jante_av'; return o
     if base=='roue_ar': o[:]='jante_ar'; return o
     o[:]=np.where(x<0,'coque_g','coque_d'); o[(y<.45)&(np.abs(z)<.45)]='moteur'; o[z<-.55]='nez'; o[z>.60]='arriere'
-    pot=(m=='t_pot') if k=='s1000' else (x>.10)&(y<.63)&(z>.28); o[pot]='pot'; o[(m in('rub','t_feux'))&(z>0)]='feu'; return o
+    pot=(m=='t_pot') if k=='s1000' else (np.abs(x)>.20)&(y<.58)&(z>.30) if k=='vmax' else (x>.10)&(y<.63 if k=='tmax' else y<.55)&(z>.28 if k=='tmax' else z>.35); o[pot]='pot'; o[(m in('rub','t_feux'))&(z>0)]='feu'; return o
 def run(k):
     fr,fz,rr,rz=GEO[k]
     for lod in (0,1):
-        O=load(R+'m_%s_%d.glb'%(k,lod)); out={b:{} for b in NB}; sil=[]
+        O=load(R+'m_%s_%d.glb'%(k,lod),k); out={b:{} for b in NB}; sil=[]
         for base in NB:
             for m,(V,N,U,C,T) in O[base].items():
                 l=comps(V,T); nm=np.full(len(T),base,object)
@@ -101,4 +119,4 @@ def run(k):
             np.array(rec,'<f4').tofile(R+'../carte/m_%s.bin'%k); print('silhouette',len(rec))
             for a,nm_ in ((24,'gauche'),(8,'droite'),(0,'avant'),(16,'arriere')): print('  ',nm_,[(b*10,PIECES[int(r[2])]) for b in range(14) for r in [max([r for r in rec if r[0]==a and r[1]==b],key=lambda r:r[3]*np.sin(2*np.pi*a/32)-r[5]*np.cos(2*np.pi*a/32),default=None)] if r])
 if __name__=='__main__':
-    for k in GEO: run(k)
+    for k in (sys.argv[1:] or GEO): run(k)

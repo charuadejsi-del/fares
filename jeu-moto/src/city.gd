@@ -29,6 +29,7 @@ class Tuile:
 	var sol: MeshInstance3D; var detail: Node3D; var park := PackedFloat32Array(); var lamps: Array = []; var trees := {}; var mur := PackedFloat32Array(); var rond := PackedFloat32Array(); var polys: Array = []; var cells := {}; var ymin := 0.0; var ymax := 0.0
 	func arr(c: int) -> PackedFloat32Array: return raw.slice(ofs[c], ofs[c] + cnt[c] * 4).to_float32_array() if cnt[c] > 0 else PackedFloat32Array()
 var tiles := {}
+var facades: Facades
 var _f: FileAccess
 var _idx: PackedInt32Array
 var _mask: Image
@@ -92,6 +93,7 @@ func build(_sd := 5) -> void:
 	_f = FileAccess.open(Carte.DIR + "ville.bin", FileAccess.READ); _f.seek(16); _idx = _f.get_buffer(Carte.TX * Carte.TZ * 12).to_int32_array()
 	_mask = Image.create(Carte.TX, Carte.TZ, false, Image.FORMAT_RG8); _mask.fill(Color.BLACK); _mask_t = ImageTexture.create_from_image(_mask); M.loin.set_shader_parameter("charge", _mask_t); M.terre.set_shader_parameter("charge", _mask_t)
 	for q in K.J.get("trous", []): trous[int(q[1]) * 100000 + int(q[0])] = true
+	if Gfx.PC and Carte.VILLE == 0: facades = Facades.new(); add_child(facades); facades.setup(self)
 	hillroad = Hill.new(); add_child(hillroad); hillroad.setup(self); hillroad.build()
 	if Carte.VILLE == 0: _pools(); _sea(); _far(); _monuments(); _port(); _signals(); _station(); _people(); _extra_plants()
 	else: _pools(); _far(); _cirta(); _signals(); _galeries()
@@ -343,7 +345,7 @@ func _terrain(t: Tuile, st := 1, par: Node3D = null) -> MeshInstance3D:      # s
 			var k := j * n + i; if V[k].y < -10.0 and V[k + 1].y < -10.0 and V[k + n].y < -10.0 and V[k + n + 1].y < -10.0: continue
 			I.append_array([k, k + 1, k + n + 1, k, k + n + 1, k + n])
 	var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = V; a[Mesh.ARRAY_NORMAL] = N; a[Mesh.ARRAY_TANGENT] = tan; a[Mesh.ARRAY_INDEX] = I
-	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); m.surface_set_material(0, M.sol); var mi := MeshInstance3D.new(); mi.mesh = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; (par if par else t.node).add_child(mi); return mi
+	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); m.surface_set_material(0, M.sol); var mi := MeshInstance3D.new(); mi.mesh = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.layers = 5; (par if par else t.node).add_child(mi); return mi
 
 func _box(t: Tuile) -> AABB: return AABB(Vector3(-20, minf(t.ymin, t.ymax) - 6.0 if t.ymin > -10.0 else -6.0, -20), Vector3(T + 40, 0, T + 40)).expand(Vector3(0, t.ymax + 42.0, 0))
 func _caps(t: Tuile) -> void:
@@ -357,7 +359,7 @@ func _caps(t: Tuile) -> void:
 	for m in by:
 		var ar := []; ar.resize(Mesh.ARRAY_MAX); ar[Mesh.ARRAY_VERTEX] = by[m][0]; ar[Mesh.ARRAY_NORMAL] = by[m][1]; ar[Mesh.ARRAY_TANGENT] = by[m][2]
 		ms.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ar); ms.surface_set_material(ms.get_surface_count() - 1, [M.asph, M.asph, M.pave, M.pelouse, M.beton, M.beton, M.sable, M.quai][m])
-	var mi := MeshInstance3D.new(); mi.mesh = ms; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; t.node.add_child(mi)
+	var mi := MeshInstance3D.new(); mi.mesh = ms; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.layers = 5; t.node.add_child(mi)      # couche 3 : la chaussee mouillee recoit aussi les reflets de la rue
 
 ## etape 1 : sol, immeubles, silhouettes des arbres
 func _stage1(t: Tuile) -> void:
@@ -372,7 +374,8 @@ func _stage2(t: Tuile) -> void:
 	var d := Node3D.new(); t.detail = d; var b := _box(t); t.stage = 2
 	if Carte.G < 8.0 and t.sol: _terrain(t, 1, d); t.sol.visible = false      # de pres : sol fin
 	mm_node(d, U.trot, t.arr(1), false, true, b, false); mm_node(d, U.mark, t.arr(2), false, true, b, false)
-	mm_node(d, U.shrub, t.arr(7), false, false, b, false); mm_node(d, U.lamp, t.arr(8), false, false, b, true); mm_node(d, U.sign, t.arr(10), false, true, b, false); mm_node(d, U.banc, t.arr(13).slice(0, 0) if t.cnt[13] == 0 else _strip4(t.arr(13)), false, false, b, true)
+	mm_node(d, U.shrub, t.arr(7), false, false, b, false); mm_node(d, U.lamp, t.arr(8), false, false, b, true); if facades == null: mm_node(d, U.sign, t.arr(10), false, true, b, false)
+	mm_node(d, U.banc, t.arr(13).slice(0, 0) if t.cnt[13] == 0 else _strip4(t.arr(13)), false, false, b, true)
 	mm_node(d, U.bal, t.arr(17), false, false, b, true); mm_node(d, U.born, t.arr(18), false, false, b, false)
 	var h := mm_node(d, U.halo, t.arr(8), false, false, b, false); if h: h.visible = _night > 0.05; h.add_to_group("halo")
 	_roofs(t, d, b); t.node.add_child(d)
@@ -428,7 +431,15 @@ func stream(p: Vector3, all := false) -> void:
 			var t := _tile_open(q[1], q[2]); if t: tiles[k] = t; _stage1(t)
 		elif tiles.has(k): _stage2(tiles[k])
 		if not all and Time.get_ticks_usec() - t0 > lim: break
+	if facades: _habille(p, all)
 	if _dirty: _dirty = false; _mask_t.update(_mask)
+## relief des facades : tuiles a moins de 120 m
+var _hx := Vector3.INF
+func _habille(p: Vector3, all: bool) -> void:
+	facades.tick(); if not all and _hx.distance_squared_to(p) < 100.0: return
+	_hx = p
+	for k in facades.lots.keys(): if not tiles.has(k) or _dist(tiles[k].i, tiles[k].j, p) > 200.0: facades.ferme(k)
+	for k in tiles: var d := _dist(tiles[k].i, tiles[k].j, p); if d < 125.0: facades.ouvre(k, tiles[k], all)
 func _dist(i: int, j: int, p: Vector3) -> float:
 	var x := Carte.X0 + i * T; var z := Carte.Z0 + j * T; return Vector2(maxf(maxf(x - p.x, p.x - x - T), 0.0), maxf(maxf(z - p.z, p.z - z - T), 0.0)).length()
 func tile_at(x: float, z: float) -> Tuile: return tiles.get(floori((z - Carte.Z0) / T) * Carte.TX + floori((x - Carte.X0) / T))

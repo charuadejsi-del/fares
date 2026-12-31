@@ -20,7 +20,7 @@ im=Image.open(S+'logan/t0.png').convert('RGB'); d=ImageDraw.Draw(im); blue=(0,60
 for q in [(520,1340,600,1500)]: pass
 a=np.asarray(im).astype(float); r,g,b=a[...,0],a[...,1],a[...,2]
 # petites inscriptions du coffre (nom et logo)
-im2=im.copy(); d=ImageDraw.Draw(im2); d.rectangle([525,1350,600,1490],fill=blue); d.rectangle([1860,140,1905,185],fill=(150,150,152))
+im2=im.copy(); d=ImageDraw.Draw(im2);       # sigles Dacia et nom du modele conserves (0.13)
 im2.paste(plate(130,24,'02814 118 16',False,90),(1960,1146)); im2.paste(plate(136,28,'02814 118 16',True,90),(1494,1638))
 a=np.asarray(im2); f=a.astype(float); m=np.clip((f[...,2]-f[...,0]-45)/40,0,1)*np.clip((f[...,1]-f[...,0]-18)/14,0,1); m0=m; n0=neutral(a,m).astype(float); near=nd.maximum_filter(m,11)>.5; bright=f.mean(2)>90; fix=near&(m<.5)&bright; n0[fix]=204; m=np.where(fix,1.,m); sv(mask(n0.astype('u1'),m),'logan_t0')
 rg=np.asarray(Image.open(S+'logan/t1.png')); mt=np.asarray(Image.open(S+'logan/t2.png')).copy(); rg=rg.copy(); nz=nd.maximum_filter(m0,19)>.5; mt[nz]=0; rg[nz]=np.maximum(rg[nz],100); sv(np.dstack([rg,mt,np.zeros_like(rg)])[::2,::2],'logan_t0_m')
@@ -29,11 +29,10 @@ a=np.asarray(Image.open(S+'logan/t4.png').convert('RGB').resize((1024,1024))); s
 # --- Golf ---
 im=Image.open(S+'golf4/t4.png').convert('RGB'); d=ImageDraw.Draw(im); k=512/768
 def rc(x0,y0,x1,y1,c): d.rectangle([x0*k,y0*k,x1*k,y1*k],fill=c)
-rc(568,224,614,308,(16,16,16)); rc(626,256,642,274,(188,184,186)); rc(258,247,294,284,(40,40,42)); rc(610,505,680,570,(120,120,122)); rc(100,384,240,422,(150,150,150)); rc(2,440,110,478,(150,150,150))
+rc(568,224,614,308,(16,16,16)); 
 im=im.resize((1024,2048),Image.LANCZOS); a=np.asarray(im); f=a.astype(float); mx=f.max(2); mn=f.min(2); m=np.clip((mx-95)/45,0,1)*np.clip((28-(mx-mn))/14,0,1); m[1410:]=0; sv(mask(neutral(a,m),m),'golf4_t4')
 for n in (0,1,2,3,5,8):
     im=Image.open(S+f'golf4/t{n}.png').convert('RGB'); d=ImageDraw.Draw(im)
-    if n==8: d.ellipse([208,2,324,118],fill=(120,122,124)); d.ellipse([222,16,310,104],fill=(70,71,73))
     a=np.asarray(im); sv(mask(a,np.zeros(a.shape[:2])),f'golf4_t{n}')
 a=np.asarray(plate(1024,128,'05317 105 16')); sv(mask(a,np.zeros(a.shape[:2])),'golf4_t6')
 # --- bus : livree conservee, textes d'Alger ---

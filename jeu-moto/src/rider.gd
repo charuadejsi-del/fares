@@ -94,12 +94,46 @@ func pose(hip: Vector3, tilt: float, roll: float, hands: Array, ft: Array, look:
 		# jambes
 		_limb(bi(S + "Thigh"), bi(S + "Calf"), bi(S + "Foot"), _s(ft[k][0]), Vector3(pole.x * sg, pole.y, pole.z))
 		var fr := _rest_global(bi(S + "Foot")).basis; _set_global_basis(bi(S + "Foot"), Basis(Vector3.UP, 0.12 * sg) * Basis(X, ft[k][1]) * fr); _fk(bi(S + "Foot"))
-	sk.set_bone_pose_scale(hd, Vector3.ONE * 0.86)
+	if fondu_k < 1.0: _fondre()
+	_habille()
+## casque et chaussures suivent la tete et les chevilles, quelle que soit la pose
+func _habille() -> void:
+	var hd := bi("Head"); sk.set_bone_pose_scale(hd, Vector3.ONE * 0.86)
 	for k in shoes.size(): var i := bi(["L ", "R "][k] + "Foot"); shoes[k][0].transform = Transform3D(gp[i].basis.orthonormalized(), gp[i].origin) * shoes[k][1]; sk.set_bone_pose_scale(i, Vector3.ONE * 0.62)
-	var hb := gp[hd]; helmet.transform = Transform3D(lb * Basis(Vector3.UP, PI), hb.origin + lb * HELM)
+	var lb := gp[hd].basis.orthonormalized() * _rest_global(hd).basis.orthonormalized().inverse(); helmet.transform = Transform3D(lb * Basis(Vector3.UP, PI), gp[hd].origin + lb * HELM)
 const HELM := Vector3(0, 0.088, 0.024)
 
 var _rg := {}
 func _rest_global(i: int) -> Transform3D:
 	if not _rg.has(i): _rg[i] = sk.get_bone_global_rest(i)
 	return _rg[i]
+
+## --- mouvements reels (captures CMU et Rocketbox) : se relever, marcher, trottiner ---
+static var CLR := {}
+static func clips_pilote() -> void:
+	if not CLR.is_empty(): return
+	var f := FileAccess.open("res://models/rider/chute.bin", FileAccess.READ); var n := f.get_32(); CLR = bytes_to_var(f.get_buffer(f.get_length() - 4).decompress(n, FileAccess.COMPRESSION_ZSTD))
+static func _quat(c: Dictionary, b: String, f: float) -> Quaternion:
+	var r: PackedFloat32Array = c.os[b]; var n: int = c.n; var i := clampi(int(f), 0, n - 1); var j := mini(i + 1, n - 1); var k := clampf(f - i, 0.0, 1.0); var a := Quaternion(r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3]).normalized(); return a.slerp(Quaternion(r[j * 4], r[j * 4 + 1], r[j * 4 + 2], r[j * 4 + 3]).normalized(), k)
+static func bassin(c: Dictionary, f: float) -> Vector3: var i := clampi(int(f), 0, c.n - 1); return (c.pos[i] as Vector3).lerp(c.pos[mini(i + 1, c.n - 1)], clampf(f - i, 0.0, 1.0))
+var _os: Array = []; var instant: Array[Quaternion] = []; var instant_p := Vector3.ZERO; var fondu_k := 1.0
+## garde la pose actuelle : la suivante s'y raccorde (fondu_k de 0 a 1)
+func fige() -> void:
+	instant.clear(); for i in rest.size(): instant.append(sk.get_bone_pose_rotation(i))
+	instant_p = sk.get_bone_pose_position(0)
+func _fondre() -> void:
+	if instant.is_empty(): return
+	for i in rest.size(): sk.set_bone_pose_rotation(i, instant[i].slerp(sk.get_bone_pose_rotation(i), fondu_k))
+	sk.set_bone_pose_position(0, instant_p.lerp(sk.get_bone_pose_position(0), fondu_k)); _fk()
+## A au temps fa (image), melange a B au temps fb selon k ; hp : bassin dans le repere du squelette
+func joue(A: Dictionary, fa: float, hp: Vector3, B := {}, fb := 0.0, k := 0.0) -> void:
+	if _os.is_empty(): for i in rest.size(): _os.append(sk.get_bone_name(i).replace("Bip01 ", "").replace("Bip01", "Racine"))
+	for i in rest.size():
+		var n: String = _os[i]; var q := rest[i].basis.get_rotation_quaternion(); if n.contains("Finger"): q = q * Quaternion(Vector3.BACK, 0.10 if n.contains("Finger0") else 0.34)
+		if A.os.has(n): q = _quat(A, n, fa)
+		if k > 0.0 and B.os.has(n): q = q.slerp(_quat(B, n, fb), k)
+		sk.set_bone_pose_rotation(i, q); sk.set_bone_pose_position(i, rest[i].origin)
+	sk.set_bone_pose_position(0, hp); _fk()
+	if fondu_k < 1.0: _fondre()
+	_habille()
+func pied(k: int) -> Vector3: var o := gp[bi(["L ", "R "][k] + "Foot")].origin; return global_transform * Vector3(-o.x, o.y, -o.z)      # cheville dans le monde

@@ -47,6 +47,31 @@ C.update({
  'p3008':dict(front='-Y',L=4.45,paint=['CarPaint_Flip1'],opq=1,glass=['Material.014'],palm=['Material.011'],bud=B3,mat={'Material.phare.001':((.30,.31,.33),.12,.5),'Material.008':RUB_,'wheel.001':RUB_,'rims_black.001':((.30,.30,.31),.3,.7),'Metal_Bling chrome':CH,'Chrome.001':CH,'Material.020':PN,'Material.012':((.75,)*3,.3,0),'Material.007':PN,'Material.021':((.55,.01,.01),.2,0),'Material.lar':((.45,.01,.01),.2,0),'Material.016':((.35,.01,.01),.2,0)}),
  'p106':dict(front='-Y',L=3.68,trim='^F_Emblem$',paint=['carclr'],glass=['glass','flights'],dropo=r'^(Peugeot_106_Underbody|106_|battery|Kit_Rallye|kit_106|F_Windsh|R_Windsh|Peugeot_106_Mirror)',bud=(40000,14000,4500),mat={'chrome':((.5,)*3,.3,.8),'plastics':NO,'black':NO,'-':RUB_,'Material #130':((.6,.6,.6),.15,.4),'Material #131':((.3,.01,.01),.2,0)}),
 })
+# --- 0.13 : modeles recus le 31/12 ---
+def TX(k,m):      # materiaux portant la texture n -> etiquette (n + 100 : decoupe par la transparence, pour les sigles)
+    try: I=json.load(open(W+k+'/info.json'))['info']
+    except Exception: return {}
+    return {n:m[int(d['tx_c'].split('/t')[-1][:-4])] for n,d in I.items() if d.get('tx_c') and int(d['tx_c'].split('/t')[-1][:-4]) in m}
+def GL(k,rx):
+    try: return [n for n in json.load(open(W+k+'/info.json'))['mats'] if re_.search(rx,n)]
+    except Exception: return []
+import re as re_
+B4=(85000,24000,6000); INT=((.030,.030,.032),.75,0)
+WHI=((.78,.78,.76),.18,0)
+C.update({
+ 'gclass':dict(front='+Y',L=4.87,pick='near',side=1,tex=TX('gclass',{29:29,30:30,31:31}),palm=list(TX('gclass',{4:4,2:2})),bud=(75000,24000,7000),mat={n:(((.014,)*3,.85,0) if 'heel' in n or 'ire' in n else NO) for n in GL('gclass','Tire|Wheel_|tire')}),
+ 'cliors':dict(front='-Y',L=4.09,paint=['body_livery_carbon_damage'],glass=GL('cliors','^glass_|lens_'),tex=TX('cliors',{8:108,15:115,11:11}),bud=B4),
+ 'superb':dict(front='+Y',L=4.86,paint=['primary'],glass=GL('superb','^glass'),tex=TX('superb',{1:1,2:2,6:6}),palm=list(TX('superb',{0:0,3:3})),plate=['bump_front_ok.8'],drop=GL('superb','enginebay'),bud=B4,mat={'chassis.6':NO,'wheel.0':AL,'wheel.3':CH,'lights.6':CH,'lights.7':CH,'boot_ok.12':CH}),
+ 'fabia':dict(front='-Y',L=4.11,paint=['M_Carpaint'],glass=['Windwos','e_glass_Red.008','e_glass.006','e_glass_Signature'],tex=TX('fabia',{11:111}),palm=list(TX('fabia',{1:1})),drop=GL('fabia','^Stitch'),bud=B4,mat={'M_tire':RUB_,'M_Flat_black':NO,'e_plastic_Black_gloss.006':PN,'e_wheel_Black_Met':PN,'E_Chrome.012':CH}),
+ 'symb2':dict(front='-Y',L=4.17,pal=1,paint=['Carro_Pintura'],glass=['Carro_Vidro_R_','PLACK_GLASS'],tex=TX('symb2',{0:0}),bud=B4,mat={'CHASSIS':NO,'Carro_Interno':((.10,)*3,.8,0),'INTERIOR_TELA':((.07,)*3,.85,0),'Carro_Plastico':((.055,)*3,.6,0),'Carro_Roda':((.05,)*3,.5,0),'Carro_Roda_1':AL,'CHROME':CH,'Carro_Cromado':CH,'Carro_Metal_Farol':CH,'Carro_Refletor_Lanterna':((.7,.7,.72),.12,.6),'Carro_Metal_Vermelho':((.45,.01,.01),.12,0),'Carro_Metal_Vermelho_1':((.75,.28,.02),.12,0)}),
+ 'm800':dict(wo='^rim_rf',front='+Y',L=3.335,paint=['primary.001'],glass=['glass.001'],drop=['Material.001'],tex=TX('m800',{22:22,24:24}),palm=[],bud=(70000,22000,6000)),
+ 'p208':dict(front='-Y',L=4.055,opq=1,paint=['body'],glass=['d_glass','vd_glass','glass','lights_glass','r_glass'],bud=B4,mat={'interior':INT,'black':NO,'black_matt':((.016,)*3,.62,0),'black_shiny':PN,'tire_mat1':RUB_,'brakes1':AL,'chrome':CH,'silver':AL,'silver_d':((.22,)*3,.3,.75)}),
+ 'clio5':dict(front='-Y',L=4.05,opq=1,paint=['body'],glass=['d_glass','glass','r_glass'],bud=B4,mat={'interior':INT,'black':NO,'black_matt':((.016,)*3,.62,0),'black_shiny':PN,'tire_mat1':RUB_,'brakes1':AL,'chrome':CH,'silver':AL,'silver_d':((.40,)*3,.25,.8),'d_red':((.30,.01,.01),.2,0),'r_lights':((.5,.01,.01),.2,0),'lights':((.75,)*3,.15,.3),'material':((.10,)*3,.5,0),'copper':((.4,.2,.1),.3,.8),'rs_line':CH}),
+ 'coaster':dict(front='-Y',L=7.1,glass=['Material.033','Material.034'],tex=TX('coaster',{0:0,5:5,6:6,7:7,2:2,3:3,4:4}),bud=(85000,26000,8000)),
+ 'scania':dict(wo='^Object_(40|316)$',nax=3,front='-Y',L=13.7,glass=['GL_Glass_25_transparent_3mm','GL_Glass_30_transparent_3mm','GL_Glass_25_transparent_3mm_1','glas_clear','Glass_Covers'],tex=TX('scania',{38:38,9:9,12:12,17:17}),bud=(90000,28000,9000),mat={'GL_Glass_25_transparent_3mm_withOpacityM':PN,'glass_black':PN,'Main_Body_Colur_RAL9016':((.80,.81,.79),.2,0),'paint_white_uni':((.80,)*3,.2,0)}),
+ 'tract':dict(front='-Y',L=6.35,cour=(2.1,8.12,6.25),dropo=r'^(Cube(\.00[1235679]|\.01[0-5])?|Cylinder(\.0(0[1-9]|10))?|NurbsPath\.001|Text(\.001)?|Object_344)$',wo=r'^Object_5[68]\.00[123]$',tex={'Phare':20},mat={n:WHI for n in('Material.034','Material.015','Material.016','Material.052')},bud=(60000,19000,6000)),
+ 'trailer':dict(dropo='^__mat_[0-9]',wo='^wheel_L_R',nax=3,front='-Y',L=12.4,tex=TX('trailer',{0:0,2:2,1:1,3:3}),bud=(60000,18000,6000)),
+})
 def srgb(c): c=np.clip(np.asarray(c,float),0,1); return np.where(c<=.0031308,c*12.92,1.055*c**(1/2.4)-.055)
 def lin(c): c=np.asarray(c,float); return np.where(c<=.04045,c/12.92,((c+.055)/1.055)**2.4)
 def glb(path,surfs,name):
@@ -113,6 +138,9 @@ def run(k):
         import re as _re; sub(~np.isin(O,[i for i,n in enumerate(inf['objs']) if _re.search(cf['dropo'],n)]))
     if cf.get('trim'):      # sigles : on ne garde que ce qui est pose sur la carrosserie (copies flottantes retirees)
         import re as _re; e=np.isin(O,[i for i,n in enumerate(inf['objs']) if _re.search(cf['trim'],n)]); c=T.mean(1); lo=c[~e].min(0)-.02; hi=c[~e].max(0)+.02; sub(~e|((c>lo)&(c<hi)).all(1))
+    if cf.get('cour'):      # chassis raccourci : les pieces longues sont resserrees, le pont arriere avance d'un bloc
+        a,b,c=cf['cour']; zz=z['V'].astype(float)@G.T; lo=zz.min(0); hi=zz.max(0); e=(hi[2]-lo[2])/9.5; h=(V[:,2]-lo[2])/e; o3=np.repeat(O,3); wr=np.array([bool(re_.search(r'^Object_58',n)) for n in inf['objs']])[o3]; k_=(c-a)/(b-a)
+        ax=6.41; h=np.where(wr,h-(ax-(a+(ax-a)*k_)),np.where(h>a,a+(h-a)*k_,h)); V[:,2]=h*e+lo[2]; T=V.reshape(-1,3,3)
     z0=z['V'].reshape(-1,3,3)      # cube par defaut de Blender oublie dans la scene
     for o in range(len(inf['objs'])):
         q=z0[z['O']==o].reshape(-1,3)
@@ -133,6 +161,13 @@ def run(k):
             mi=[i for i,n in enumerate(mats) if n==cf['wo'][1:]]; os_=[o for o in range(len(inf['objs'])) if (np.isin(M,mi)&(O==o)).any()]
         else: os_=[o for o,n in enumerate(inf['objs']) if re.search(cf['wo'],n)]
         ws=np.where(np.isin(O,os_))[0]; cen=T[ws].mean(1); mz=(cen[:,2].min()+cen[:,2].max())/2; q=(cen[:,0]>0)*1+(cen[:,2]>mz)*2
+        if cf.get('nax'):      # plusieurs essieux
+            n_=cf['nax']; ct=np.quantile(cen[:,2],(np.arange(n_)+.5)/n_)
+            for _ in range(60): l_=np.abs(cen[:,2][:,None]-ct).argmin(1); ct=np.array([(cen[l_==i,2].min()+cen[l_==i,2].max())/2 if (l_==i).any() else ct[i] for i in range(n_)])
+            for i in range(n_):
+                for sd in (0,1):
+                    w=ws[(l_==i)&((cen[:,0]>0)==bool(sd))]; a=T[w].reshape(-1,3); m=(a.min(0)+a.max(0))/2; wh[w]=1; axles.append(((a[:,1].max()-a[:,1].min())/2,m[2],m[0],0.))
+            q=np.full(len(ws),9)
         if cf.get('level'):
             g=[T[ws[q==c]].reshape(-1,3) for c in range(4)]; P=np.array([a[a[:,1].argmin()] for a in g]); A=np.c_[P[:,0],P[:,2],np.ones(4)]; a,b,c0=np.linalg.lstsq(A,P[:,1],rcond=None)[0]; n=np.array([-a,1,-b]); n/=np.linalg.norm(n)
             v=np.cross(n,[0,1,0]); c1=n[1]; K=np.array([[0,-v[2],v[1]],[v[2],0,-v[0]],[-v[1],v[0],0]]); Q=np.eye(3)+K+K@K/(1+c1); V=V@Q.T; N=N@Q.T; V[:,1]-=min(x@Q.T[:,1] for x in P); T=V.reshape(-1,3,3); print('   mis a plat',np.round([a,b],3))
@@ -142,7 +177,7 @@ def run(k):
             if len(w)==0: continue
             a=T[w].reshape(-1,3); m=(a.min(0)+a.max(0))/2; d=a-m; r=np.linalg.norm(d,axis=1); d2=d[r>np.quantile(r,.6)]; ew,ev=np.linalg.eigh(np.cov(d2.T)); ax=ev[:,0]*np.sign(ev[0,0] or 1); an=math.atan2(ax[2],ax[0]); Q=np.array([[math.cos(an),0,math.sin(an)],[0,1,0],[-math.sin(an),0,math.cos(an)]])
             w3=(w[:,None]*3+np.arange(3)).reshape(-1); V[w3]=(V[w3]-m)@Q.T+m; N[w3]=N[w3]@Q.T; a=V[w3]; m=(a.min(0)+a.max(0))/2; R=(a[:,1].max()-a[:,1].min())/2; wh[w]=1; axles.append((R,m[2],m[0],np.degrees(an))); grp_.append(w3)
-        for a,b in ((0,1),(2,3)) if len(axles)==4 else ():      # roues d'un meme essieu alignees
+        for a,b in ((0,1),(2,3)) if len(axles)==4 and not cf.get('nax') else ():      # roues d'un meme essieu alignees
             z_=(axles[a][1]+axles[b][1])/2; x_=(abs(axles[a][2])+abs(axles[b][2]))/2
             for j in (a,b): V[grp_[j],2]+=z_-axles[j][1]; V[grp_[j],0]+=math.copysign(x_,axles[j][2])-axles[j][2]; axles[j]=(axles[j][0],z_,math.copysign(x_,axles[j][2]),axles[j][3])
         T=V.reshape(-1,3,3)

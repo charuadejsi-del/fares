@@ -6,7 +6,7 @@ from meshoptimizer import simplifier as _sm
 _f=_sm.lib.meshopt_simplifyWithAttributes; _u=ct.c_void_p; _z=ct.c_size_t
 _f.argtypes=[_u,_u,_z,_u,_z,_z,_u,_z,_u,_z,_u,_z,ct.c_float,ct.c_uint,_u]; _f.restype=_z
 RUB=(.022,.022,.023)
-BODY={'jet84':[0,4],'pcv1':[22],'pcv5':[29,34],'renc':[3,4,5],'bri':[0],'patrol':[0],'logan':[0],'golf4':[4],'skoda':[5,6,10],'vanhool':[0,1,2],'ambu':[0],'police':[3,7,8,11],'symbol':[0],'toyota':[0]}
+BODY={'tract':[20],'gclass':[29,30,31],'cliors':[108,115],'fabia':[111],'coaster':[0,5,6],'scania':[12,17],'trailer':[0,2],'ifri':[3,4,5,40,42],'superb':[6],'m800':[22],'jet84':[0,4],'pcv1':[22],'pcv5':[29,34],'renc':[3,4,5],'bri':[0],'patrol':[0],'logan':[0],'golf4':[4],'skoda':[5,6,10],'vanhool':[0,1,2],'ambu':[0],'police':[3,7,8,11],'symbol':[0],'toyota':[0]}
 FIX={'bri':{'Wheel':((.014,)*3,.85,0),'M_Rim':((.018,)*3,.35,.5),'Material.052':((.012,)*3,.16,0),'Material.008':((.012,)*3,.7,0)}, # corrections de matiere : couleur lineaire, rugosite, metal
  'skoda':{'tyre':(RUB,.88,0),'plastic':((.012,.012,.013),.5,0),'chair_inner_map':((.03,)*3,.8,0),'inner__map':((.035,)*3,.75,0),'door_inner_map':((.03,)*3,.7,0),'Material.014 doo':((.75,.75,.75),.25,0),'black_rim':((.02,)*3,.35,.3),'BAD_L':((.5,.5,.52),.15,.8),'breaks':((.35,.02,.02),.25,0),'Material.014':((.55,.56,.58),.28,.9)},
  'symbol':{'Material.001':((.8,)*3,.25,0)},
@@ -31,6 +31,9 @@ def flat(k,cf,mats,I,V,U,M):
             if any(q in nm for q in('hrom','lumin','metal','Silver')) or nm in('mirror','disk','Disk'): m=.95; r=.18 if nm=='mirror' else .28
             if nm.lower().startswith(('tire','tyre')): c=np.array(RUB); r=.88
             if nm.startswith(('Leather','leather','LEather','fabric','fapric','Fabric','Carpet','carpet','csrpet','color','Seat','inner','interior','Int')): r=.85
+        if k in('cliors','fabia'):      # Forza : le plastique et le tissu ne sont pas du metal
+            if any(q in nm.lower() for q in('plastic','platic','leather','fabric','textile','carpet','rubber','nuba','belt','paint_satin','fba','grille')): m=0; r=max(r,.45)
+            if 'tyre' in nm or 'tire' in nm: c=np.array(RUB); r=.88; m=0
         if nm in('5','black_wheel') : c=np.array(RUB); r=.88; m=0
         fx=FIX.get(k,{}).get(nm)
         if fx: c=np.array(fx[0]); r,m=fx[1],fx[2]
@@ -45,6 +48,7 @@ def simp(p,idx,attr,wt,err,target):
 EMB={'symbol':(.09,),'sav':(.09,),'rv':(.09,),'police':(.14,),'ambu':(.16,),'skoda':(.07,),'logan':(.07,),'golf4':(.07,)}
 def emblem(k,V,M,mats,wh):
     T=V.reshape(-1,3,3); keep=np.ones(len(T),bool)
+    return keep      # 0.13 : tous les logos d'origine restent
     if k not in EMB: return keep
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
@@ -64,7 +68,7 @@ def plates(k,V):
         c=np.array([[-hw,y-hh,zb],[hw,y-hh,zb],[hw,y+hh,zt],[-hw,y+hh,zt]]); v0=0 if sg<0 else .5; u=np.array([[1,v0+.5],[0,v0+.5],[0,v0],[1,v0]]) if sg<0 else np.array([[0,v0+.5],[1,v0+.5],[1,v0],[0,v0]]); t=[0,1,2,0,2,3] if sg>0 else [0,2,1,0,3,2]
         n=np.cross(c[t[1]]-c[t[0]],c[t[2]]-c[t[0]]); n/=np.linalg.norm(n); o.append((c[t],np.tile(n,(6,1)),u[t]))
     return [np.concatenate([q[i] for q in o]) for i in range(3)]
-AUTO={'pic':((.42,-1),(.40,1)),'sport':(),'rs5':((.42,-1),(.48,1)),'golf2':((.42,-1),(.62,1)),'golfr':((.42,-1),(.45,1)),'jetgli':((.42,-1),(.50,1)),'passat':((.42,-1),(.50,1)),'tig':((.45,-1),(.55,1)),'may':((.30,-1),(.75,1)),'expert':(),'j5':((.45,-1),(.62,1)),'dyna':((.55,-1),),'tipo':(),'p3008':((.42,-1),(.50,1)),'p106':((.42,-1),(.62,1)),'renc':((.55,-1),)}
+AUTO={'gclass':None,'tract':((.50,-1),),'cliors':(),'superb':(),'fabia':(),'symb2':((.42,-1),(.62,1)),'m800':((.42,-1),(.60,1)),'p208':(),'clio5':(),'scania':((.50,-1),(.62,1)),'pic':((.42,-1),(.40,1)),'sport':(),'rs5':((.42,-1),(.48,1)),'golf2':((.42,-1),(.62,1)),'golfr':((.42,-1),(.45,1)),'jetgli':((.42,-1),(.50,1)),'passat':((.42,-1),(.50,1)),'tig':((.45,-1),(.55,1)),'may':((.30,-1),(.75,1)),'expert':(),'j5':((.45,-1),(.62,1)),'dyna':((.55,-1),),'tipo':(),'p3008':((.42,-1),(.50,1)),'p106':((.42,-1),(.62,1)),'renc':((.55,-1),)}
 for _k in ('pic','sport','rs5','golf2','golfr','jetgli','passat','tig','expert','tipo','p3008','p106','j5'): EMB[_k]=(.075,)
 class Part:
     def __init__(s,V,N,U,tri,tex,cid):
@@ -93,8 +97,8 @@ class Part:
 def build(k,only=None):
     cf=C[k]; z=np.load(W+k+'/step.npz'); inf=json.load(open(W+k+'/info.json')); mats=inf['mats']; I=inf['info']; V=z['V'].astype(float);N=z['N'].astype(float);U=z['U'].astype(float);M=z['M'];isg=z['isg'];wh=z['wh'];ax=z['ax'];outer=z['outer']
     T0=V.reshape(-1,3,3)
-    if cf.get('bud') and k in AUTO:      # plaques d'origine : retirees, les notres au meme endroit
-        q=np.isin(M,[i for i,n in enumerate(mats) if 'plate' in n.lower() and 'red' not in n.lower()]); PLT[k]=[]
+    if cf.get('bud') and AUTO.get(k) is not None:      # plaques d'origine : retirees, les notres au meme endroit
+        q=np.isin(M,[i for i,n in enumerate(mats) if n in cf.get('plate',[]) or 'plate' in n.lower() and 'red' not in n.lower()]); PLT[k]=[]
         for sg in (-1,1):
             z_=T0[:,:,2].mean(1); w=q&(z_*sg>V[:,2].max()*.6)
             if w.any(): y=T0[w][:,:,1]; PLT[k].append(((y.min()+y.max())/2,sg))
@@ -141,7 +145,7 @@ def build(k,only=None):
     parts=mk(0); print('##',k,'pieces',len(parts),'groupes',sorted(set(p[0] for p in parts)))
     def ek(gr,w,L):
         return {'pt':.45,'gl':.9,'op':1.}.get(gr,.5 if gr[0]=='t' and int(gr[1:]) in BODY.get(k,[]) else 1.)*(5. if w==2 else 1.)
-    HV=k in('toyota','dyna','renc','pcv1','pcv5')
+    HV=k in('toyota','dyna','renc','pcv1','pcv5','coaster','scania','trailer','ifri','tract')
     def mn(gr,w,L):
         if w==1: return ((0,.07,.22) if not HV else (.03,.10,.26))[L]
         return ((0 if not HV else .015,.05 if not HV else .09,.16 if not HV else .3)[L] if w!=2 else (.06 if not HV else .3,.25 if not HV else .5,9)[L])

@@ -1,6 +1,7 @@
 DZAIR MOTO - version PC de test
 
-1. Extraire tout le dossier, puis ouvrir DzairMoto.exe.
+1. Avec DzairMoto-Setup.exe : ouvrir le fichier, suivre l'installation, puis lancer Dzair Moto depuis le bureau.
+   Avec le fichier zip : extraire tout le dossier, puis ouvrir DzairMoto.exe.
 2. Windows peut afficher "Windows a protege votre ordinateur" car le programme n'est pas signe :
    Informations complementaires, puis Executer quand meme.
 3. Le premier lancement est plus long : la carte graphique prepare les effets.
@@ -13,10 +14,13 @@ R : remettre la moto sur la route si elle est coincee
 L : limite d'images par seconde (60, 90, 120, sans limite)     F : compteur d'images     F11 : plein ecran
 Manette : gachettes pour gaz et frein, stick gauche pour tourner, stick droit pour la camera, A pour la roue arriere.
 
-MOTO ET CHAUSSURES : au menu, choisir TMAX 560 ou BMW S1000RR, chaussures TN ou Blazer.
+GARAGE : au lancement, une animation presente le garage (n'importe quelle touche pour la passer).
+Choisir la moto (TMAX 560, BMW S1000RR, Yamaha VMAX, Yamaha R3, Yamaha R15, CUXi), sa couleur et les chaussures ;
+glisser avec la souris pour tourner autour, molette pour approcher.
 
 VITESSE ET POLICE : 80 km/h sur la rocade, 60 sur les avenues, 40 dans les quartiers (panneau a cote du compteur).
-Radar : amende de 200, 400 ou 800 DA selon l'exces, et la police part a ta poursuite. Rattrape a l'arret : amende double.
+Radar : 6 km/h de tolerance, puis amende de 200, 400 ou 800 DA. La police ne part a ta poursuite qu'au-dela de 15 km/h de trop.
+L'ecran affiche la raison de la poursuite. S'arreter a droite termine le controle ; rattrape, l'amende double.
 Barrage : ralentir, s'arreter si l'agent le demande, repartir quand il fait signe. Forcer le passage lance la poursuite.
 
 CARTE GRAPHIQUE : le jeu est limite a 60 images par seconde au depart. En pause, dans le menu et sur la carte,
@@ -27,4 +31,6 @@ CARTE (touche M) : cliquer sur un quartier pour y aller, la ligne jaune montre l
 QUALITE (menu ou pause) : 4 niveaux. Si le jeu n'est pas fluide, choisir un niveau plus bas.
 Carte graphique conseillee : compatible Vulkan, 4 Go de memoire ou plus.
 
-NOUVEAU : Constantine. Dans le menu, le bouton « المدينة » passe d'Alger a Constantine (premiere etape : conduite, ponts, livraisons ; la circulation arrive ensuite).
+NOUVEAU DANS LA 0.13 : garage, 4 motos et 12 vehicules de plus, logos sur toutes les voitures, vraie pluie avec eclaboussures et orage,
+balcons, stores, enseignes et escaliers en relief, chute et retour a la moto refaits, camera plus stable.
+Constantine est en pause : elle reviendra dans une prochaine version.

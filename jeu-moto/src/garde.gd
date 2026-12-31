@@ -51,13 +51,14 @@ func _tick_radars(dt: float) -> void:
 		r.t = maxf(0.0, r.t - dt); var d: Vector3 = p - r.pos
 		if absf(d.x) + absf(d.z) > 60.0: r.x = 1e9; continue
 		var x: float = d.dot(r.dir) + 5.0; var side: float = absf(d.cross(r.dir).y)      # la photo se prend 5 m avant le boitier
-		if r.x < 0.0 and x >= 0.0 and r.x > -8.0 and side < 17.0 and f.dot(r.dir) > 0.5 and r.t <= 0.0 and kmh > r.lim + 4.0 and bike.fall <= 0.0: r.t = 6.0; _photo(r)
+		if r.x < 0.0 and x >= 0.0 and r.x > -8.0 and side < 17.0 and f.dot(r.dir) > 0.5 and r.t <= 0.0 and kmh > r.lim + 6.0 and bike.fall <= 0.0: r.t = 6.0; _photo(r)
 		r.x = x
 	if flash_t > 0.0: flash_t -= dt; flash.light_energy = 26.0 * clampf(flash_t / 0.16, 0.0, 1.0); flash.visible = flash_t > 0.0
 static func amende(over: float) -> int: return 200 if over <= 20.0 else 400 if over <= 40.0 else 800
 func _photo(r: Dictionary) -> void:
 	var over: float = kmh - r.lim; var f := amende(over); flash.position = r.pos + Vector3.UP * 1.5 - r.dir * 0.6; flash_t = 0.22; game.hud.flash = 1.0; if game.snd.has("flash") and not game.headless: game.snd.flash.play()
-	payer(f); game.hud.say("رادار! %d كم/س والحد %d   غرامة %d دج" % [int(kmh), r.lim, f], Color(1.0, 0.55, 0.45), 4.0); poursuite(1 if over <= 40.0 else 2, f)
+	payer(f); game.hud.say("رادار! %d كم/س والحد %d   غرامة %d دج" % [int(kmh), r.lim, f], Color(1.0, 0.55, 0.45), 4.0)
+	if over > 15.0: motif = "تجاوزت السرعة: %d والحد %d" % [int(kmh), r.lim]; poursuite(1 if over <= 40.0 else 2, f)      # petit depassement : l'amende suffit
 func payer(f: int) -> void: game.money = maxi(0, game.money - f); amendes += 1; total += f; game.hud.pop("-%d دج" % f)
 
 # ---------------------------------------------------------------- agents
@@ -120,7 +121,7 @@ func _posts() -> void:
 		var ty := _ty(kd); var ar := "ak" if kd != "police" and kd != "bri" else "fort"; var ag := []
 		var F := [[px + 2.72, -13.0, true, "", 0.10], [px + 3.3, -5.5, false, ar, 0.35], [(px - 2.9) if roc else bd - 1.6, -2.0 if roc else -16.0, false, ar, -0.3 if roc else 0.4], [(px - 3.4) if roc else px + 3.4, 9.0, false, ar, 2.6]]
 		for w in F: var p: Vector3 = at.call(w[0], w[1]); ag.append({k = ty, g = w[2], arme = w[3], x = Transform3D(Basis.looking_at(-d, Vector3.UP) * Basis(Vector3.UP, w[4]), p), f = rng.randf(), n = null, parti = false, geste = "", vite = 0.8, x0 = p, but = p, tb = 3.0 + rng.randf() * 9.0, act = 0.0}); city.circles.append(Vector3(p.x, p.z, 0.34))
-		var b := {id = i, pos = at.call(px, -12.0), dir = d, r = r, e = e, rev = rev, ln = ln, kind = kd, ag = ag, autos = au, signe = "va", tient = false, t = 0.0, ordre = false, att = 0.0, vu = false, fait = 0.0, lib = 0.0, mg = null, ctl = {}}
+		var b := {id = i, pos = at.call(px, -12.0), dir = d, r = r, e = e, rev = rev, ln = ln, kind = kd, ag = ag, autos = au, signe = "va", tient = false, t = 0.0, ordre = false, att = 0.0, vu = false, fait = 0.0, lib = 0.0, mg = null, ctl = {}, av = 0.0, large = K.half(e) + 3.5}
 		posts.append(b); life.barr.append(b)
 func _cone(g: Geo, o: Vector3) -> void:
 	var or_ := Color(0.95, 0.20, 0.02); var wh := Color(0.85, 0.85, 0.82); var m = city.M.paint
@@ -131,21 +132,22 @@ func _tick_posts(dt: float) -> void:
 	for b in posts:
 		b.fait = maxf(0.0, b.fait - dt); b.lib = maxf(0.0, b.lib - dt); b.signe = "stop" if b.tient or b.ordre else "va"
 		var d: Vector3 = b.pos - p; var f := d.dot(b.dir)
-		if absf(f) > 130.0 or absf(d.cross(b.dir).y) > 18.0 or absf(d.y) > 8.0: b.vu = false; b.ordre = false; b.att = 0.0; continue
+		if absf(f) > 130.0 or absf(d.cross(b.dir).y) > b.large or absf(d.y) > 4.0:      # une rue voisine ou un pont ne compte pas
+			b.vu = false; b.ordre = false; b.att = 0.0; continue
 		if f > 0.0 and f < 95.0 and not b.vu and bike.fwd().dot(b.dir) > 0.5 and b.fait <= 0.0:
-			b.vu = true; b.ordre = chase.is_empty() and rng.randf() < 0.45; b.att = 0.0; game.hud.say("حاجز أمني، خفف السرعة", Color(0.55, 0.78, 1.0), 3.0)
+			b.vu = true; b.av = 0.0; b.ordre = chase.is_empty() and rng.randf() < 0.45; b.att = 0.0; game.hud.say("حاجز أمني، خفف السرعة", Color(0.55, 0.78, 1.0), 3.0)
 		if not b.vu: continue
 		if f > 0.0 and f < 42.0 and v > 12.5 and b.t <= 0.0: b.t = 6.0; b.ordre = true; if not game.headless: game.snd.sifflet.play()
 		b.t = maxf(0.0, b.t - dt)
 		if b.ordre and f < 34.0 and f > -3.0:
-			if game.hud.msg_t <= 0.3 and b.ctl.is_empty(): game.hud.say("قف! مراقبة", Color(1.0, 0.75, 0.35), 1.0)
+			b.av += dt; if game.hud.msg_t <= 0.3 and b.ctl.is_empty(): game.hud.say("قف! مراقبة", Color(1.0, 0.75, 0.35), 1.0)
 			if v < 1.0 and f < 16.0:
 				b.att += dt
 				if _controle_poste(b, dt): b.ordre = false; b.lib = 6.0
 			elif not b.ctl.is_empty() and v > 2.0: b.ctl = {}; b.att = 0.0      # il repart avant la fin
 		if f <= -3.0:      # la ligne est franchie
 			b.vu = false; b.fait = 25.0
-			if (b.ordre and v > 3.0) or v > 13.9: b.ordre = false; game.hud.say("هربت من الحاجز! الشرطة تطاردك", Color(1.0, 0.45, 0.35), 4.0); poursuite(2, 800, b)
+			if (b.ordre and b.av > 0.6 and v > 4.2) or v > 16.7: b.ordre = false; motif = "لم تتوقف عند الحاجز"; game.hud.say("هربت من الحاجز! الشرطة تطاردك", Color(1.0, 0.45, 0.35), 4.0); poursuite(2, 800, b)      # l'ordre a ete donne et vu, ou passage au-dela de 60 km/h
 			b.ordre = false; b.ctl = {}
 ## controle a pied au barrage : l'agent qui fait la circulation vient au pilote, verifie les papiers et rend la voie
 const POSTE := [["salut", "السلام عليكم، مراقبة عادية", 1.9], ["demande", "ورّيني أوراق الموتو من فضلك", 2.4], ["lit", "", 2.6], ["rend", "صحّيت، تقدر تروح. ربي يحفظك", 2.0]]
@@ -247,6 +249,7 @@ func _engage(c, i: int, p = null) -> void:
 	elif Patrouille.possible(c.kind): q.p = Patrouille.new(self, c, q)
 	chase.append(q)
 func fin(ok: bool) -> void:
+	force = false; colle = 0.0; motif = ""
 	for q in chase.duplicate():
 		if q.p != null: repart(q.p); q.p.suite = "repart"; q.p._va("libre")
 		else: life.rejoin(q.c)
@@ -267,7 +270,7 @@ func vide() -> void:
 			if a.n != null and is_instance_valid(a.n) and not a.parti: a.n.queue_free()
 			a.n = null; a.parti = false; a.but = a.x0
 		b.ctl = {}; _remet(b)
-func remise() -> void: vide(); chase.clear(); trail = PackedVector3Array(); faute = 0; arret = 0.0; stop_ag = null; pris_t = 0.0; stop_ok = false; stop_t = 0.0; ctl = {}; for b in posts: b.vu = false; b.ordre = false; b.fait = 0.0
+func remise() -> void: force = false; colle = 0.0; motif = ""; vide(); chase.clear(); trail = PackedVector3Array(); faute = 0; arret = 0.0; stop_ag = null; pris_t = 0.0; stop_ok = false; stop_t = 0.0; ctl = {}; for b in posts: b.vu = false; b.ordre = false; b.fait = 0.0
 
 ## --- le joueur s'est-il vraiment arrete pour la police ? ---
 func en_controle() -> bool:      # le chronometre de la livraison s'arrete pendant un controle
@@ -374,21 +377,27 @@ func _tick_chase(dt: float) -> void:
 		arret -= dt; for q in chase: q.c.v = 0.0
 		if arret <= 0.0: stop_ag = null; fin(false); game.hud.say("انطلق، واحترم السرعة", Color.WHITE, 2.5)
 		return
-	if chase.is_empty(): return
+	if chase.is_empty(): force = false; colle = 0.0; return
 	_detecte(dt); var near := 1e9; var roule := true; var leger := true
 	for q in chase.duplicate():
 		if q.p != null: q.p.tick(dt); leger = false; roule = roule and q.p.et in ["conduite", "gare"]
 		else: conduit(q, dt, 8.5 + 9.0 * q.rang, false)
 		near = minf(near, q.c.pos.distance_to(bike.position))
+	near_ = near
 	if chase.is_empty() or not roule: return
 	ch_t += dt
 	if leger:
 		if near < 13.0 and stop_ok: pris_t += dt
 		if pris_t > 0.3: _pris(); return
 	elif near < 45.0 and not stop_ok and absf(bike.v) > 3.0: dit_t -= dt; if dit_t <= 0.0: dit_t = 7.0; game.hud.dit("مكبر الصوت", "السلام عليكم، حبّس على اليمين من فضلك", 3.0); repliques.append("السلام عليكم، حبّس على اليمين من فضلك")
+	if not leger:
+		if near < 17.0 and not stop_ok and absf(bike.v) > 1.0 and bike.fall <= 0.0: colle += dt * (1.5 if absf(bike.v) < 9.0 else 1.0)
+		else: colle = maxf(0.0, colle - dt * 0.6)
+		if colle >= COLLE and not force: force = true; game.hud.say("الشرطة أوقفتك", Color(1.0, 0.6, 0.4), 3.0)
+		if force and absf(bike.v) < 0.35: force = false; colle = 0.0; stop_ok = true; stop_p = bike.position; bouge_t = 0.0
 	loin_t = loin_t + dt if near > 135.0 else 0.0
 	if loin_t > 7.0 or ch_t > 90.0 and near > 40.0: fin(true)
-var dit_t := 0.0
+var dit_t := 0.0; var motif := ""; var colle := 0.0; var force := false; var near_ := 1e9; const COLLE := 12.0      # colle : temps passe avec la patrouille juste derriere ; au bout, elle le range de force
 func _pris() -> void:
 	var f := faute * 2; payer(f); game.hud.say("أوقفتك الشرطة   غرامة %d دج" % f, Color(1.0, 0.5, 0.4), 4.5); arret = 4.2; pris_t = 0.0; faute = 0; if not game.headless: game.snd.sifflet.play()
 	var c = chase[0].c; var r := Vector3(-bike.fwd().z, 0, bike.fwd().x); var p := bike.position + bike.fwd() * 1.3 - r * 1.25; p.y = city.base_y(p); var l := bike.position - p; l.y = 0.0; stop_ag = {k = _ty(c.kind), x = Transform3D(Basis.looking_at(l.normalized(), Vector3.UP), p)}

@@ -21,7 +21,14 @@ void fragment() {
 	vec3 t = texture(tex, uv * 0.22).rgb; float g = texture(noise, uv * vec2(0.045, 0.03)).r, s = texture(noise, vec2(uv.x * 0.42, uv.y * 0.028)).r;
 	vec3 base = kind < 0.5 ? vec3(0.66, 0.62, 0.54) : kind < 1.5 ? vec3(0.40, 0.365, 0.33) : kind < 2.5 ? vec3(0.72, 0.69, 0.63) : vec3(0.43, 0.41, 0.375);   // pignon, toit, corniche, soubassement
 	vec3 c = base * mix(0.78, 1.16, t.g) * mix(0.78, 1.08, g) * (1.0 - 0.17 * smoothstep(0.50, 0.75, s) * float(abs(wn.y) < 0.6));
-	if (kind > 2.5) { vec2 q = vec2(uv.x / 0.9 + floor(uv.y / 0.42) * 0.5, uv.y / 0.42); vec2 f = abs(fract(q) - 0.5); c *= 1.0 - 0.35 * smoothstep(0.47, 0.5, max(f.x * 0.98, f.y)); }
+	if (kind > 2.5) {      // soubassement en pierre de taille : bossages, bandeau, soupiraux grilles
+		c = vec3(0.52, 0.485, 0.42) * mix(0.80, 1.14, t.g) * mix(0.74, 1.06, g); vec2 q = vec2(uv.x / 1.15 + floor(-ph / 0.46) * 0.5, -ph / 0.46); vec2 f = (0.5 - abs(fract(q) - 0.5)) * vec2(1.15, 0.46); float jt = min(f.x, f.y); float px = max(fwidth(uv.x), fwidth(ph));
+		c *= mix(1.0, 0.42 + 0.58 * smoothstep(0.008, 0.026 + px, jt), clamp(1.6 - px * 28.0, 0.0, 1.0)) * mix(0.90, 1.08, h1(floor(q)));
+		if (ph > -0.17) c *= ph > -0.145 ? 1.16 : 0.55;
+		vec2 e = vec2(abs(fract(uv.x / 3.45) - 0.5) * 3.45, abs(ph + 0.66)); float d = max(e.x - 0.42, e.y - 0.20);
+		if (d < 0.11) { c = mix(c, vec3(0.60, 0.57, 0.50) * mix(0.85, 1.1, t.g), 1.0 - smoothstep(0.09, 0.10 + px, d)); float b = smoothstep(0.014 + px, 0.010, abs(fract(uv.x / 0.11) - 0.5) * 0.11); c = mix(c, mix(vec3(0.012), vec3(0.055, 0.052, 0.05), max(b, smoothstep(0.02 + px, 0.012, e.y))), 1.0 - smoothstep(0.0, 0.006 + px, d)); }
+		c *= mix(0.70, 1.0, smoothstep(0.35, 0.65, texture(noise, vec2(uv.x * 0.10, ph * 0.06)).r + 0.25));
+	}
 	float ro = mix(0.92, 0.5, wet), sp = 0.25; vec3 em = vec3(0.0); c *= COLOR.rgb;
 	if (kind < 0.5) {
 		float top = GR + bs.y * FL;

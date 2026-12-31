@@ -1,10 +1,8 @@
 class_name Releve
 extends RefCounted
-## Apres une chute, sans quitter l'endroit : le pilote glisse, s'assoit, se releve, rejoint la moto, la redresse et remonte en selle.
+## Apres une chute, sans quitter l'endroit : le pilote roule au sol, se releve, rejoint la moto, la redresse et remonte en selle.
+## Se relever, marcher et trottiner viennent de captures de mouvement reelles ; saisir, relever et enfourcher la moto sont calcules sur sa position exacte.
 ## Une pose = bassin, inclinaison du buste, mains [centre, doigts, paume, serrage], chevilles [point, angle], regard ; tout se melange d'une pose a l'autre.
-const COUCHE := {hip = Vector3(0, 0.15, 0), tilt = -1.52, h = [[Vector3(-0.46, 0.09, 0.05), Vector3(-0.35, -0.1, -0.9), Vector3(0, -1, 0), 0.25], [Vector3(0.44, 0.09, 0.16), Vector3(0.45, -0.1, -0.9), Vector3(0, -1, 0), 0.25]], f = [[Vector3(-0.17, 0.12, -0.80), -1.15], [Vector3(0.15, 0.12, -0.72), -1.15]], reg = 1.1}
-const ASSIS := {hip = Vector3(0, 0.17, 0), tilt = -0.05, h = [[Vector3(-0.36, 0.08, 0.26), Vector3(-0.35, -0.15, 0.9), Vector3(0, -1, 0), 0.1], [Vector3(0.20, 0.52, -0.38), Vector3(0.0, -0.35, -0.9), Vector3(0, -1, 0), 0.2]], f = [[Vector3(-0.15, 0.10, -0.66), -0.2], [Vector3(0.15, 0.10, -0.46), 0.0]], reg = 0.0}
-const ACCROUPI := {hip = Vector3(0, 0.44, 0.10), tilt = 0.80, h = [[Vector3(-0.17, 0.50, -0.32), Vector3(0, -0.4, -0.9), Vector3(0, -1, 0), 0.2], [Vector3(0.17, 0.50, -0.30), Vector3(0, -0.4, -0.9), Vector3(0, -1, 0), 0.2]], f = [[Vector3(-0.13, 0.10, 0.16), 0.35], [Vector3(0.13, 0.10, -0.16), 0.0]], reg = 0.0}
 const DEBOUT := {hip = Vector3(0, 0.915, 0), tilt = -0.12, h = [[Vector3(-0.27, 0.80, -0.03), Vector3(0.05, -1, -0.12), Vector3(1, 0, 0), 0.45], [Vector3(0.27, 0.80, -0.03), Vector3(-0.05, -1, -0.12), Vector3(-1, 0, 0), 0.45]], f = [[Vector3(-0.10, 0.10, 0.03), 0.0], [Vector3(0.10, 0.10, -0.03), 0.0]], reg = 0.0}
 const FREIN := 7.5      # m/s2, moto couchee sur l'enrobe
 var b: Bike; var et := "glisse"; var te := 0.0; var P := {}; var P0 := {}; var yw := 0.0; var pos := Vector3.ZERO; var fl := Vector3.ZERO; var ch: Array = []; var k := 0; var ph := 0.0; var al := 0.0; var k_moto := 0.0
@@ -37,10 +35,30 @@ func _prises() -> Dictionary:
 	var fx := Vector3(0, -0.45, -0.9); var py := Vector3(0, -0.9, 0.45); var m := [[se, fx, py, 0.8], [gu, fx, py, 0.95]]; if s < 0.0: m = [m[1], m[0]]
 	return {hip = Vector3(0, lerpf(0.88, 0.60, k_moto), lerpf(0.06, 0.16, k_moto)), tilt = lerpf(0.30, 0.92, k_moto), h = m, f = [[Vector3(-0.17, 0.10, 0.14), 0.12], [Vector3(0.17, 0.10, -0.16), 0.0]], reg = -0.2}
 
+## --- pose : le noeud du pilote est au sol, a l'aplomb de l'endroit ou il finira debout ---
+var clip := {}; var tours := 0.0; var duree := 0.6; var cote := 1.0; var pl := []; var pt := [0.0, 0.0]; var v_marche := 0.0; var fond := 0.3
+func _raccord(d: float) -> void: b.rider.fige(); fond = d; b.rider.fondu_k = 0.0
+func _choisit() -> void:      # projete vite vers l'avant : a plat ventre ; sinon sur le dos
+	Rider.clips_pilote(); clip = Rider.CLR.ventre if Vector2(fl.x, fl.z).length() > 13.0 else Rider.CLR.dos
+	var L := Vector2(fl.x, fl.z).length(); tours = float(clampi(roundi((L - 6.0) / 7.5), 0, 3)); duree = 0.55 + 0.42 * tours; cote = b.fall_dir
+func _sol(p: Vector3) -> Vector3: return Vector3(p.x, b.city.ground_y(p + Vector3.UP * 0.6), p.z)
+## ancre : du bassin (pos pendant la glissade) vers le point ou il sera debout
+func _ancre() -> Vector3: var h: Vector3 = clip.pos[0]; return Basis(Vector3.UP, yw) * Vector3(h.x, 0, h.z)
+## appuis : chaque pied reste plante dans le monde et ne bouge que par un vrai pas
+func _appuis(dt: float) -> void:
+	var I := Transform3D(Basis(Vector3.UP, yw), pos)
+	if pl.is_empty(): for s in 2: pl.append({p = b.rider.pied(s), a = b.rider.pied(s), c = b.rider.pied(s), t = 1.0})
+	for s in 2:
+		var q: Dictionary = pl[s]; var veut: Vector3 = I * (P.f[s][0] as Vector3); var autre: Dictionary = pl[1 - s]
+		if q.t >= 1.0 and autre.t >= 0.75 and Vector2(q.p.x - veut.x, q.p.z - veut.z).length() > 0.17: q.a = q.p; q.t = 0.0
+		if q.t < 1.0:
+			q.t = minf(1.0, q.t + dt / 0.30); var x := smoothstep(0.0, 1.0, q.t); q.c = veut; q.p = (q.a as Vector3).lerp(q.c, x) + Vector3.UP * 0.09 * sin(x * PI)
+		P.f[s] = [I.affine_inverse() * (q.p as Vector3), P.f[s][1] + 0.45 * sin(clampf(q.t, 0.0, 1.0) * PI)]
 func tick(dt: float) -> void:
-	te += dt; var p0 := pos
+	te += dt; var p0 := pos; var r: Rider = b.rider; r.fondu_k = minf(1.0, r.fondu_k + dt / fond)
 	match et:
 		"glisse":      # moto et pilote glissent chacun de leur cote et s'arretent a peu pres ensemble
+			if clip.is_empty(): _choisit(); _raccord(0.42)
 			var d := FREIN * lerpf(1.0, 0.72, minf(b.wet, 1.0)); b.v = move_toward(b.v, 0.0, dt * d); b.position += cap * b.v * dt; b.yaw += b.v * 0.012 * dt;      # elle pivote en glissant, sans devier
 			b.rotation.y = b.yaw; b.gy = b.city.ground_y(b.position); b.position.y = b.gy; b._wall_only()
 			var dc := Basis(Vector3.UP, b.yaw) * Vector3(b.fall_dir, 0, 0); var gene: bool = b.city.blocked(Vector2(b.position.x, b.position.z), Vector2(b.position.x + dc.x * 1.6, b.position.z + dc.z * 1.6))
@@ -50,32 +68,53 @@ func tick(dt: float) -> void:
 			fl.y -= 9.8 * dt; var g := pos + fl * dt; if b.city.blocked(Vector2(pos.x, pos.z), Vector2(g.x, g.z)): g.x = pos.x; g.z = pos.z; fl.x *= -0.2; fl.z *= -0.2
 			var so := b.city.ground_y(Vector3(g.x, maxf(g.y, b.gy) + 0.6, g.z)); var H := Vector2(fl.x, fl.z); var L := H.length()
 			if g.y <= so: g.y = so; fl.y = absf(fl.y) * 0.18 if fl.y < -1.2 else 0.0; H = H.normalized() * maxf(0.0, L - dt * clampf(L * L / (2.0 * maxf(0.6, b.v * b.v / (2.0 * d))), 3.5, 15.0)); fl.x = H.x; fl.z = H.y
-			pos = g; P = mix(P0, COUCHE, smoothstep(0.0, 0.55, te)); _pose(Transform3D(B0.slerp(Basis(Vector3.UP, yw), smoothstep(0.0, 0.45, te)), pos))
-			if te > 0.9 and (not gene or te > 4.0) and L < 0.35 and absf(b.v) < 0.25 and pos.y <= so + 0.05: b.v = 0.0; _va("assis")
+			pos = g; var h: Vector3 = clip.pos[0]; r.joue(clip, 0.0, Vector3(0, h.y, 0))
+			# il roule sur lui-meme : vite au contact du sol, puis le corps se cale
+			var u := clampf((te - 0.16) / duree, 0.0, 1.0); var ro := cote * tours * TAU * (1.0 - pow(1.0 - u, 1.9)); var ce := Vector3(0, h.y, 0); var ax := Vector3(-sin(clip.tete), 0, -cos(clip.tete)); var B := Basis(ax.normalized(), ro); var T := Transform3D(Basis(Vector3.UP, yw), pos) * Transform3D(B, ce - B * ce + Vector3.UP * 0.13 * absf(sin(ro)))
+			var w := smoothstep(0.0, 0.40, te); r.global_transform = Transform3D(B0.slerp(T.basis.orthonormalized(), w) if te < 0.40 else T.basis, T.origin)
+			if te > 0.9 and u >= 1.0 and (not gene or te > 4.0) and L < 0.35 and absf(b.v) < 0.25 and pos.y <= so + 0.05: b.v = 0.0; pos -= Basis(Vector3.UP, yw) * Vector3(-h.x, 0, -h.z); p0 = pos; _va("leve")
 			return
-		"assis": P = mix(P0, ASSIS, smoothstep(0.08, 0.58, te)); _pied(); if te > 0.64: _va("debout")
-		"debout":
-			P = mix(P0, ACCROUPI, smoothstep(0.0, 0.4, te)) if te < 0.4 else mix(ACCROUPI, DEBOUT, smoothstep(0.4, 0.84, te))
-			if te > 0.35 and ch.is_empty(): _chemin()
-			if not ch.is_empty(): _tourne(ch[k], dt, 5.0)
-			_pied(); if te > 0.86: _va("marche")
+		"leve":      # capture reelle : appui sur les mains, un genou, debout
+			var f := minf(te * 1.42 * float(clip.fps), clip.n - 1.0); var q := _sol(pos); pos = Vector3(pos.x, q.y, pos.z); r.global_transform = Transform3D(Basis(Vector3.UP, yw), pos); r.joue(clip, f, Rider.bassin(clip, f))
+			if te > 0.35 and ch.is_empty() and not echec: _chemin()
+			if f >= clip.n - 7.0: _raccord(0.45); _va("marche"); ph = 0.0; al = 0.0; loin0 = _reste(0.0)
 		"marche":
-			var c: Vector3 = ch[k]; var z := Vector2(c.x - pos.x, c.z - pos.z); var L := z.length(); var loin := L; for i in range(k + 1, ch.size()): loin += ch[i - 1].distance_to(ch[i])
-			var ec := _tourne(c, dt, 7.0); al = move_toward(al, 0.0 if ec > 0.9 else 1.75 if loin < 3.0 else 3.1, dt * 6.0); var pa := minf(L, al * dt); if L > 0.001: pos.x += z.x / L * pa; pos.z += z.y / L * pa
-			P = mix(P0, _marche(dt), smoothstep(0.0, 0.25, te)); _pied()
-			if L < 0.06: k += 1; if k >= ch.size(): al = 0.0; _va("saisit")
+			var c: Vector3 = ch[k]; var z := Vector2(c.x - pos.x, c.z - pos.z); var L := z.length(); var loin := _reste(L); var fin_ := k >= ch.size() - 1
+			var ec := absf(wrapf(atan2(-z.x, -z.y) - yw, -PI, PI)) if L > 0.05 else 0.0; yw += clampf(wrapf(atan2(-z.x, -z.y) - yw, -PI, PI), -dt * 4.2, dt * 4.2) if L > 0.30 else 0.0
+			var but := (2.35 if loin0 > 4.5 and loin > 1.6 else 1.18) * clampf(1.25 - ec, 0.18, 1.0) * clampf(loin / 0.45, 0.45, 1.0); al = move_toward(al, but, dt * 4.0)
+			var di := Vector2(-sin(yw), -cos(yw)); if L > 0.001: di = di.lerp(z / L, clampf(1.5 - L * 1.4, 0.35, 1.0)).normalized()      # il avance dans le sens ou il regarde
+			var pa := minf(L, al * dt); pos.x += di.x * pa; pos.z += di.y * pa; pos = _sol(pos); r.global_transform = Transform3D(Basis(Vector3.UP, yw), pos)
+			var M: Dictionary = Rider.CLR.marche if loin0 > 4.5 else Rider.CLR.boite; var C: Dictionary = Rider.CLR.court; var lm: float = absf(M.pos[-1].z - M.pos[0].z); var lc: float = absf(C.pos[-1].z - C.pos[0].z); var kc := smoothstep(1.35, 2.0, al) if loin0 > 4.5 else 0.0
+			ph = fposmod(ph + pa / lerpf(lm, lc, kc), 1.0); var fm: float = ph * (M.n - 1.0); var fc: float = fposmod(ph + float(C.get("ph", 0.0)) - float(M.get("ph", 0.0)), 1.0) * (C.n - 1.0); var hm := Rider.bassin(M, fm); var hc := Rider.bassin(C, fc)
+			r.joue(M, fm, Vector3(lerpf(hm.x, hc.x, kc), lerpf(hm.y, hc.y, kc), 0.0), C, fc, kc)
+			if L < (0.05 if fin_ else 0.40): k += 1
+			if k >= ch.size(): al = 0.0; _raccord(0.42); pl.clear(); _va("saisit")
 			if te > 15.0: echec = true
-		"saisit":
-			var ec := _tourne(_monde(Vector3(0, 0, -0.05)), dt, 6.0); P = mix(P0, _prises(), smoothstep(0.05, 0.45, te)); _pied(); if te > 0.5 and ec < 0.12: _va("redresse")
-		"redresse":      # l'effort est lent au depart, puis la moto passe le point d'equilibre
-			var x := smoothstep(0.0, 1.0, clampf(te / 1.15, 0.0, 1.0)); _couche(1.0 - x * x * (1.6 - 0.6 * x)); var c := _monde(Vector3(b.fall_dir * lerpf(0.60, 1.30, k_moto), 0, -0.05)); pos.x = c.x; pos.z = c.z; yw = b.yaw + b.fall_dir * PI * 0.5; P = _prises() if te > 0.12 else mix(P0, _prises(), te / 0.12); _pied()
-			if te >= 1.18: _couche(0.0); T0 = b.rider.global_transform; _va("enfourche")
-		"enfourche":
-			var x := smoothstep(0.0, 1.0, clampf(te / 0.8, 0.0, 1.0)); P = mix(P0, selle(), x); var s := 0 if b.fall_dir > 0.0 else 1; P.f[s][0] += Vector3(0, 0.62 * sin(x * PI), 0.30 * sin(x * PI))      # la jambe passe par-dessus la selle
-			var T1 := b.chassis.global_transform.orthonormalized(); var T := Transform3D(T0.basis.orthonormalized().slerp(T1.basis, x), T0.origin.lerp(T1.origin, x) + Vector3.UP * 0.10 * sin(x * PI)); _pose(T); pos = T.origin
-			if te >= 0.82: fini = true
+		"saisit":      # il se tourne vers la moto a petits pas, se baisse et prend le guidon et la selle
+			var ec := _tourne(_monde(Vector3(0, 0, -0.05)), dt, 3.6); var x := smoothstep(0.15, 0.85, te); P = _prises(); var haut := Vector3(0, 0.90, 0.02); P.hip = haut.lerp(P.hip, x); P.tilt = lerpf(0.10, P.tilt, x); _appuis(dt); _pied(); if te > 0.95 and ec < 0.10: _va("redresse")
+		"redresse":      # l'effort est lent au depart, puis la moto passe le point d'equilibre ; il pousse sur les jambes et avance d'un pas
+			var x := clampf(te / 1.55, 0.0, 1.0); x = x * x * (3.0 - 2.0 * x); var y := x * x * (1.55 - 0.55 * x); _couche(1.0 - y); var c := _monde(Vector3(b.fall_dir * lerpf(0.60, 1.30, k_moto), 0, -0.05)); pos.x = lerpf(pos.x, c.x, minf(1.0, dt * 14.0)); pos.z = lerpf(pos.z, c.z, minf(1.0, dt * 14.0)); yw = lerp_angle(yw, b.yaw + b.fall_dir * PI * 0.5, minf(1.0, dt * 10.0))
+			P = _prises(); var ef := sin(clampf(te / 1.3, 0.0, 1.0) * PI); P.tilt += 0.10 * ef; P.reg += 0.12 * ef; _appuis(dt); _pied()
+			if te >= 1.62: _couche(0.0); T0 = b.rider.global_transform; _raccord(0.30); Pa = _dans_moto(); _va("enfourche")
+		"enfourche":      # les mains restent au guidon ; une jambe passe par l'arriere, au-dessus de la selle
+			var x := clampf(te / 1.15, 0.0, 1.0); var S := selle(); var s := 0 if b.fall_dir > 0.0 else 1; var o := 1 - s; var sg := b.fall_dir; var T1 := b.chassis.global_transform.orthonormalized(); var kb := smoothstep(0.10, 0.90, x); var kt := smoothstep(0.0, 0.55, x)
+			P = mix(Pa, S, kb); P.hip = (Pa.hip as Vector3).lerp(S.hip, kb) + Vector3(sg * 0.10 * sin(kb * PI), 0.10 * sin(kb * PI), 0.03 * sin(kb * PI)); P.tilt = lerpf(Pa.tilt, S.tilt, kb) + 0.42 * sin(kb * PI); P.reg = 0.12 * sin(kb * PI)
+			for i in 2: P.h[i] = mix(Pa, S, kt).h[i]
+			var a: Vector3 = Pa.f[s][0]; var e: Vector3 = S.f[s][0]; var c1 := Vector3(sg * 0.30, 0.80, 0.95); var c2 := Vector3(-sg * 0.22, 1.12, 0.80); var u := smoothstep(0.08, 0.92, x); var v1 := a.lerp(c1, u); var v2 := c1.lerp(c2, u); var v3 := c2.lerp(e, u); P.f[s] = [v1.lerp(v2, u).lerp(v2.lerp(v3, u), u), lerpf(0.5 * sin(u * PI), S.f[s][1], u)]
+			var appui: Vector3 = S.f[o][0]; appui = Vector3(sg * 0.36, 0.105, 0.05); P.f[o] = [(Pa.f[o][0] as Vector3).lerp(appui, smoothstep(0.0, 0.22, x)).lerp(S.f[o][0], smoothstep(0.80, 1.0, x)), lerpf(0.0, S.f[o][1], smoothstep(0.80, 1.0, x))]
+			_pose(T1); pos = _sol(T1 * P.hip)
+			if te >= 1.18 and r.fondu_k >= 1.0: fini = true
 			return
 	saut = maxf(saut, Vector2(pos.x - p0.x, pos.z - p0.z).length())
+var loin0 := 0.0; var Pa := {}
+func _reste(L: float) -> float:
+	var s := L if L > 0.0 else (pos.distance_to(ch[k]) if k < ch.size() else 0.0); for i in range(k + 1, ch.size()): s += ch[i - 1].distance_to(ch[i])
+	return s
+## la pose courante, exprimee dans le repere de la moto redressee
+func _dans_moto() -> Dictionary:
+	var X := b.chassis.global_transform.orthonormalized().affine_inverse() * T0; var Q := X.basis; var h := []; var f := []
+	for s in 2: h.append([X * (P.h[s][0] as Vector3), Q * (P.h[s][1] as Vector3), Q * (P.h[s][2] as Vector3), P.h[s][3]]); f.append([X * (P.f[s][0] as Vector3), P.f[s][1]])
+	return {hip = X * (P.hip as Vector3), tilt = P.tilt, h = h, f = f, reg = P.reg, pole = P.get("pole", Vector3(0.42, 0.75, 0.55))}
 func _tourne(c: Vector3, dt: float, vit: float) -> float:
 	var d := c - pos; if Vector2(d.x, d.z).length() < 0.05: return 0.0
 	var e := wrapf(atan2(-d.x, -d.z) - yw, -PI, PI); yw += clampf(e, -vit * dt, vit * dt); return absf(e)
@@ -90,11 +129,3 @@ func _chemin() -> void:
 		for c in ch: libre = libre and not b.city.blocked(Vector2(a.x, a.z), Vector2(c.x, c.z)); a = c
 		if libre: echec = false; return
 	if OS.get_environment("DZ_LOG") == "1": print("CHUTE chemin bloque : pilote ", l, " cote ", s, " moto ", b.position)
-func _marche(dt: float) -> Dictionary:
-	var pas := lerpf(0.95, 1.75, clampf((al - 1.4) / 1.8, 0.0, 1.0)); ph = fposmod(ph + al * dt / pas, 1.0); var f := []; var am := pas * 0.30; var h := []
-	for s in 2:
-		var q := fposmod(ph + 0.5 * s, 1.0); var sg := -1.0 if s == 0 else 1.0; var z: float; var y := 0.10; var an := 0.0
-		if q < 0.6: z = lerpf(-am, am, q / 0.6); an = 0.55 * smoothstep(0.42, 0.6, q)
-		else: var u := (q - 0.6) / 0.4; z = lerpf(am, -am, u * u * (3.0 - 2.0 * u)); y += (0.10 + 0.08 * clampf(al - 1.5, 0.0, 1.5)) * sin(u * PI); an = lerpf(0.55, -0.25, u)
-		f.append([Vector3(0.09 * sg, y, z), an]); var w := sin((ph + 0.5 * s) * TAU) * (0.16 + 0.07 * clampf(al - 1.5, 0.0, 1.5)); h.append([Vector3(0.27 * sg, 0.82 + absf(w) * 0.25, -0.05 + w), Vector3(-0.05 * sg, -1.0, -0.25 - w), Vector3(-sg, 0, 0), 0.5])
-	return {hip = Vector3(0, 0.895 - 0.02 * cos(ph * TAU * 2.0), 0), tilt = 0.02 + 0.06 * clampf(al - 1.5, 0.0, 1.5), h = h, f = f, reg = 0.0}

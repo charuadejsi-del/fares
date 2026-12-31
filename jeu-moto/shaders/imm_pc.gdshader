@@ -4,17 +4,25 @@ shader_type spatial;
 #include "res://shaders/imm.gdshaderinc"
 varying float shade;
 void fragment() {
-	float nf = cu.y, st = mod(cu.x, 8.0), gs = floor(cu.x / 8.0), sd = mod(cu.z, 1000.0), top = GR + nf * FL; float y = m.y; vec2 uv; float lay = st, cell = -1.0;
+	float nf = cu.y, st = mod(cu.x, 8.0), gs = floor(cu.x / 8.0), sd = mod(cu.z, 1000.0), top = GR + nf * FL; float y = m.y; vec2 uv; float lay = st, cell = -1.0, mir = 1.0;
 	vec2 dmx = dFdx(m), dmy = dFdy(m); float kv = 384.0 / 2048.0 / FL;
 	if (y < GR) { lay = gs; kv = 384.0 / 2048.0 / GR; uv = vec2(m.x, (1664.0 + (1.0 - y / GR) * 384.0) / 2048.0); }
-	else if (y < top) { float q = (y - GR) / FL, k = min(floor(q), nf - 1.0); cell = k; float src = k > nf - 1.5 ? 0.0 : 1.0 + floor(h1(vec2(sd + floor(m.x) * 7.0, k)) * 2.999); uv = vec2(m.x, (128.0 + (src + 1.0 - (q - k)) * 384.0) / 2048.0); }
+	else if (y < top) { float q = (y - GR) / FL, k = min(floor(q), nf - 1.0); cell = k; float src = k > nf - 1.5 ? 0.0 : 1.0 + tirage(sd, floor(m.x), k); float vv = 1.0 - (q - k);
+#ifdef RELIEF
+		vec2 mil = org.xy + org.zw * (floor(m.x) + 0.5) / cu.w;
+		if (cu.z < 999.5 && distance(mil, oeil) < 88.0) {
+			int ix = int(st + 0.5) * 4 + int(src + 0.5); vec2 r = BR[ix]; mat3 bx = BX[ix]; float fx = fract(m.x);
+			if (vv > r.x && ((fx > bx[0].x - 0.008 && fx < bx[0].y + 0.008) || (fx > bx[1].x - 0.008 && fx < bx[1].y + 0.008) || (fx > bx[2].x - 0.008 && fx < bx[2].y + 0.008))) { vv = 2.0 * r.x - min(vv, r.y); mir = -1.0; }
+		}
+#endif
+		uv = vec2(m.x, (128.0 + (src + vv) * 384.0) / 2048.0); }
 	else { kv = 128.0 / 2048.0 / CO; uv = vec2(m.x, clamp(1.0 - (y - top) / CO, 0.02, 0.98) * 128.0 / 2048.0); }
 	vec2 dx = vec2(dmx.x, -dmx.y * kv), dy = vec2(dmy.x, -dmy.y * kv); float dist = -VERTEX.z; float side = 0.0, d = 0.66; vec2 u0 = uv;
 #ifdef RELIEF
 	shade = 1.0;
 	if (dist < 110.0) {
 		vec3 v = vec3(dot(VIEW, TANGENT), dot(VIEW, BINORMAL), max(dot(VIEW, NORMAL), 0.10));
-		vec2 sc = vec2(1.0 / LW, kv) * DMAX; vec2 s1 = vec2(-v.x, v.y) / v.z * sc;
+		vec2 sc = vec2(1.0 / LW, kv) * DMAX; vec2 s1 = vec2(-v.x, v.y * mir) / v.z * sc;
 		float n = mix(34.0, 10.0, smoothstep(14.0, 110.0, dist)); float s = 1.0 / n, z = 0.0, hv = textureLod(hgt, vec3(u0, lay), 0.0).r;
 		for (int i = 0; i < 34 && z < hv; i++) { z += s; hv = textureLod(hgt, vec3(u0 + s1 * z, lay), 0.0).r; if (float(i) > n) break; }
 		float a = max(z - s, 0.0), b = z;
@@ -22,7 +30,7 @@ void fragment() {
 		d = min(a, 1.0); uv = u0 + s1 * d; side = z > 0.0 ? smoothstep(0.03, 0.06, b - textureLod(hgt, vec3(u0 + s1 * b, lay), 0.0).r) : 0.0;
 		if (d > 0.02 && dist < 80.0) {
 			vec3 L = (VIEW_MATRIX * vec4(sun_dir, 0.0)).xyz; vec3 l = vec3(dot(L, TANGENT), dot(L, BINORMAL), dot(L, NORMAL));
-			if (l.z > 0.02) { vec2 ls = vec2(l.x, -l.y) / l.z * sc; for (int i = 1; i <= 9; i++) { float k = d * (1.0 - float(i) / 9.5); if (textureLod(hgt, vec3(uv + ls * (d - k), lay), 0.0).r < k - 0.03) { shade = 0.0; break; } } }
+			if (l.z > 0.02) { vec2 ls = vec2(l.x, -l.y * mir) / l.z * sc; for (int i = 1; i <= 9; i++) { float k = d * (1.0 - float(i) / 9.5); if (textureLod(hgt, vec3(uv + ls * (d - k), lay), 0.0).r < k - 0.03) { shade = 0.0; break; } } }
 		}
 	}
 #endif
@@ -36,7 +44,7 @@ void fragment() {
 	float g1 = texture(noise, vec2(wp.x + wp.z, wp.y * 0.35) * 0.045).r, g2 = texture(noise, vec2((wp.x + wp.z) * 0.42, wp.y * 0.03)).r;
 	c *= mix(0.80, 1.06, g1) * (1.0 - 0.24 * smoothstep(0.55, 0.78, g2)) * mix(0.72, 1.0, smoothstep(0.0, 1.1, y));
 	ALBEDO = c * COLOR.rgb * mix(1.0, 0.82, wet * (1.0 - glass));
-	vec3 n3 = textureGrad(nrm, vec3(uv, lay), dx, dy).rgb; NORMAL_MAP = n3; NORMAL_MAP_DEPTH = 1.0;
+	vec3 n3 = textureGrad(nrm, vec3(uv, lay), dx, dy).rgb; if (mir < 0.0) n3.y = 1.0 - n3.y; NORMAL_MAP = n3; NORMAL_MAP_DEPTH = 1.0;
 	ROUGHNESS = mix(mix(0.9, 0.6, wet), 0.10, glass); SPECULAR = mix(0.25, 0.75, glass);
 	AO = 1.0 - 0.42 * smoothstep(0.55, 1.0, d) * float(dist < 110.0); AO_LIGHT_AFFECT = 0.0;
 	// fenetres eclairees : par logement ; vitrines allumees

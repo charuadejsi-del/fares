@@ -38,7 +38,11 @@ void fragment() {
 	if (fel > 0.0 && dot(normalize(ln), fel_n) > 0.35) { float f = felure(lp); c = mix(c, vec3(0.75), f); r = mix(r, 0.6, f); m *= 1.0 - f; }
 	float y = lp.y + y0; float d = smoothstep(0.40, 0.05, y) * 0.08; float k = fold(NORMAL);
 	ALBEDO = mix(c, vec3(0.10, 0.09, 0.075), d); METALLIC = m * (1.0 - d); SPECULAR = mix(0.5, 0.12, smoothstep(0.45, 0.85, r)) * (1.0 - 0.5 * u.x); AO = mix(1.0, 0.30, smoothstep(0.75, 0.05, y)); AO_LIGHT_AFFECT = 0.25;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 	ROUGHNESS = soft(r * mix(1.0, 0.7, wet), k); float ct = co * (1.0 - smoothstep(0.05, 0.5, k)); CLEARCOAT = ct; CLEARCOAT_ROUGHNESS = soft(0.05, k);
+#else
+	ROUGHNESS = soft(mix(r * mix(1.0, 0.7, wet), 0.04, co), k); METALLIC *= 1.0 - co; SPECULAR = mix(SPECULAR, 0.58, co); CLEARCOAT = 0.6 * co; CLEARCOAT_ROUGHNESS = 0.40;      // vernis en premier : il renvoie la rue
+#endif
 	if (use_n > 0.5) NORMAL_MAP = texture(nrm, UV).xyz;
 	if (!FRONT_FACING) NORMAL = -NORMAL;
 	if (mk_n > 0) { float h = u.x * 0.00045; vec3 px = dFdx(VERTEX); vec3 py = dFdy(VERTEX); vec3 r1 = cross(py, NORMAL); vec3 r2 = cross(NORMAL, px); float de = dot(px, r1); vec3 g = sign(de) * (dFdx(h) * r1 + dFdy(h) * r2); NORMAL = normalize(abs(de) * NORMAL + g); }      // creux des rayures

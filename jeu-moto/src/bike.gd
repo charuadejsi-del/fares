@@ -79,11 +79,24 @@ var bars: Node3D
 ## motos au choix : geometrie relevee sur les modeles (tools/pc/moto.py), reperes du pilote et caracteristiques
 const MOTOS := {
 	tmax = {nom = "TMAX 560", vmax = 45.0, m = 300.0, h = 0.60, emp = 1.576, f = 2450.0, p = 43000.0, inc = 43.0, fz = -0.788, rz = 0.788, fr = 0.275, rr = 0.286, rake = Vector3(0, 0.8988, 0.4384), ra = Vector3(0, 0.0, -0.886),
-		grip = Vector3(0.322, 1.030, -0.325), gax = Vector3(0.119, 0.0, 0.012), hip = Vector3(0, 0.880, 0.31), tilt = 0.10, tiltv = 0.20, foot = Vector3(0.235, 0.492, -0.085), fa = 0.10, sol = Vector3(-0.36, 0.11, 0.02), pole = Vector3(0.42, 0.75, 0.55), light = Vector3(0, 0.82, -1.00), tail = Vector3(0, 0.86, 1.10), box = Vector3(0, 1.165, 0.76), plate = null,
+		grip = Vector3(0.322, 1.030, -0.325), gax = Vector3(0.119, 0.0, 0.012), hip = Vector3(0, 0.880, 0.31), tilt = 0.10, tiltv = 0.20, foot = Vector3(0.235, 0.492, -0.085), fa = 0.10, sol = Vector3(-0.36, 0.11, 0.02), pole = Vector3(0.42, 0.75, 0.55), light = Vector3(0, 0.82, -1.00), tail = Vector3(0, 0.86, 1.10), box = Vector3(0, 1.165, 0.76), plate = [Vector3(0, 0.632, 1.108), -0.10],
 		paints = [Color(0.055, 0.072, 0.10), Color(0.42, 0.012, 0.016), Color(0.62, 0.63, 0.64), Color(0.012, 0.012, 0.014)]},
 	s1000 = {nom = "BMW S1000RR", vmax = 64.0, m = 285.0, h = 0.60, emp = 1.434, f = 3150.0, p = 104000.0, inc = 51.0, fz = -0.734, rz = 0.700, fr = 0.296, rr = 0.317, rake = Vector3(0, 0.9135, 0.4067), ra = Vector3(0, 0.0, -0.880),
-		grip = Vector3(0.262, 0.872, -0.398), gax = Vector3(0.095, -0.050, 0.055), hip = Vector3(0, 0.955, 0.31), tilt = 0.56, tiltv = 0.18, foot = Vector3(0.272, 0.482, 0.345), fa = 0.42, sol = Vector3(-0.33, 0.11, 0.12), pole = Vector3(0.62, 0.55, -0.75), light = Vector3(0, 0.82, -0.90), tail = Vector3(0, 0.90, 0.93), box = Vector3(0, 1.235, 0.74), plate = null,
-		paints = [Color(1, 1, 1)]}}
+		grip = Vector3(0.262, 0.872, -0.398), gax = Vector3(0.095, -0.050, 0.055), hip = Vector3(0, 0.955, 0.31), tilt = 0.56, tiltv = 0.18, foot = Vector3(0.272, 0.482, 0.345), fa = 0.42, sol = Vector3(-0.33, 0.11, 0.12), pole = Vector3(0.62, 0.55, -0.75), light = Vector3(0, 0.82, -0.90), tail = Vector3(0, 0.90, 0.93), box = Vector3(0, 1.235, 0.74), plate = [Vector3(0, 0.727, 0.993), -0.49],
+		paints = [Color(1, 1, 1)]},
+	r15 = {nom = "YAMAHA R15", vmax = 37.8, m = 220.0, h = 0.60, emp = 1.295, f = 1250.0, p = 11800.0, inc = 51.0, fz = -0.707, rz = 0.588, fr = 0.288, rr = 0.306, rake = Vector3(0, 0.9026, 0.4305), ra = Vector3(0, 0.0, -0.844),
+		grip = Vector3(0.295, 0.848, -0.372), gax = Vector3(0.100, -0.045, 0.062), hip = Vector3(0, 0.905, 0.30), tilt = 0.50, tiltv = 0.18, foot = Vector3(0.250, 0.430, 0.270), fa = 0.40, sol = Vector3(-0.33, 0.11, 0.12), pole = Vector3(0.62, 0.55, -0.75), light = Vector3(0, 0.76, -0.86), tail = Vector3(0, 0.90, 0.90), box = Vector3(0, 1.150, 0.70), plate = [Vector3(0, 0.632, 0.972), -0.46], son = 1.12,
+		paints = [Color(0.80, 0.10, 0.09), Color(0.02, 0.16, 0.62), Color(0.05, 0.05, 0.055), Color(0.86, 0.86, 0.85)]},
+	r3 = {nom = "YAMAHA R3", vmax = 50.0, m = 247.0, h = 0.60, emp = 1.380, f = 1900.0, p = 27000.0, inc = 50.0, fz = -0.751, rz = 0.629, fr = 0.295, rr = 0.313, rake = Vector3(0, 0.9063, 0.4226), ra = Vector3(0, 0.0, -0.888),
+		grip = Vector3(0.280, 0.940, -0.360), gax = Vector3(0.110, -0.026, 0.055), hip = Vector3(0, 0.870, 0.31), tilt = 0.40, tiltv = 0.20, foot = Vector3(0.255, 0.440, 0.230), fa = 0.36, sol = Vector3(-0.33, 0.11, 0.12), pole = Vector3(0.62, 0.55, -0.75), light = Vector3(0, 0.80, -0.92), tail = Vector3(0, 0.90, 0.96), box = Vector3(0, 1.180, 0.72), plate = [Vector3(0, 0.560, 1.000), -0.38], son = 1.04,
+		paints = [Color(0.02, 0.20, 0.78), Color(0.74, 0.05, 0.05), Color(0.05, 0.05, 0.055), Color(0.86, 0.86, 0.85)]},
+	vmax = {nom = "YAMAHA VMAX 1700", vmax = 61.0, m = 388.0, h = 0.58, emp = 1.700, f = 3700.0, p = 122000.0, inc = 40.0, fz = -0.850, rz = 0.850, fr = 0.300, rr = 0.336, rake = Vector3(0, 0.9365, 0.3508), ra = Vector3(0, 0.0, -0.962),
+		grip = Vector3(0.324, 1.010, -0.434), gax = Vector3(0.119, 0.0, 0.013), hip = Vector3(0, 0.810, 0.28), tilt = 0.26, tiltv = 0.18, foot = Vector3(0.300, 0.420, 0.120), fa = 0.16, sol = Vector3(-0.38, 0.11, 0.06), pole = Vector3(0.62, 0.70, -0.40), light = Vector3(0, 0.84, -0.76), tail = Vector3(0, 0.74, 1.08), box = Vector3(0, 1.110, 0.78), plate = [Vector3(0, 0.580, 1.140), -0.06], son = 0.72,
+		paints = [Color(0.62, 0.03, 0.08), Color(0.05, 0.05, 0.055), Color(0.30, 0.31, 0.33), Color(0.03, 0.10, 0.34)]},
+	cuxi = {nom = "YAMAHA CUXi 100", vmax = 23.6, m = 165.0, h = 0.55, emp = 1.190, f = 760.0, p = 5400.0, inc = 38.0, fz = -0.595, rz = 0.595, fr = 0.210, rr = 0.210, rake = Vector3(0, 0.9709, 0.2393), ra = Vector3(0, 0.0, -0.647),
+		grip = Vector3(0.253, 0.977, -0.346), gax = Vector3(0.119, 0.0, 0.013), hip = Vector3(0, 0.885, 0.27), tilt = 0.06, tiltv = 0.14, foot = Vector3(0.130, 0.380, -0.110), fa = 0.0, sol = Vector3(-0.32, 0.11, 0.00), pole = Vector3(0.40, 0.75, 0.55), light = Vector3(0, 0.62, -0.72), tail = Vector3(0, 0.585, 0.88), box = Vector3(0, 1.010, 0.66), plate = [Vector3(0, 0.372, 0.910), -0.06], son = 1.30,
+		paints = [Color(1.0, 0.93, 0.80), Color(0.62, 0.05, 0.06), Color(0.42, 0.66, 0.66), Color(0.10, 0.10, 0.11)]}}
+const ORDRE := ["tmax", "s1000", "vmax", "r3", "r15", "cuxi"]
 static func dispo(k: String) -> bool: return MOTOS.has(k) and (ResourceLoader.exists("res://models/m_%s_1.glb" % k) or ResourceLoader.exists("res://models/m_%s_0.glb" % k))
 var modele := "tmax"; var D: Dictionary = MOTOS.tmax
 ## livree : rugosite, metal, vernis, options (n : relief, f : feux, c : percee)
@@ -91,10 +104,10 @@ const TEXS := {livree = [0.30, 0.0, 1.0, ""], mech = [0.42, 0.75, 0.0, "n"], mec
 var feux: Array = []      # matieres des feux
 var noeuds := {}      # piece -> maillages
 var mats_n := {}      # piece -> matieres (chaque piece a les siennes : une marque ne deborde jamais sur la voisine)
-var deg: Degats; var sans_fx := false
+var deg: Degats; var sans_fx := false; var nu := false      # nu : moto exposee, sans pilote ni eclairage
 func _mat(n: String) -> Material:
 	if n == "gl":
-		var g := ShaderMaterial.new(); g.shader = load("res://shaders/verre.gdshader"); g.set_shader_parameter("teinte", Color(0.05, 0.058, 0.07, 0.50 if modele == "tmax" else 0.30)); return g
+		var g := ShaderMaterial.new(); g.shader = load("res://shaders/verre.gdshader"); g.set_shader_parameter("teinte", Color(0.05, 0.058, 0.07, {tmax = 0.50, r3 = 0.42, r15 = 0.38}.get(modele, 0.30))); return g
 	var m := ShaderMaterial.new(); m.shader = load("res://shaders/moto.gdshader")
 	if n.begins_with("t_"):
 		var k := n.substr(2); var q: Array = TEXS[k]; var p := "res://models/tex/%s_%s" % [modele, k]; m.set_shader_parameter("tex", load(p + ".png")); m.set_shader_parameter("use_tex", 1.0); m.set_shader_parameter("rough", q[0]); m.set_shader_parameter("metal", q[1]); m.set_shader_parameter("coat", q[2])
@@ -132,14 +145,14 @@ func build(k := "tmax") -> void:
 	root = Node3D.new(); add_child(root); chassis = Node3D.new(); root.add_child(chassis); bars = Node3D.new(); chassis.add_child(bars); fork = Node3D.new(); root.add_child(fork)
 	fwheel = Node3D.new(); fwheel.position = Vector3(0, FR, FZ); fork.add_child(fwheel); rwheel = Node3D.new(); rwheel.position = Vector3(0, RR, RZ); root.add_child(rwheel)
 	var f := "res://models/m_%s_0.glb" % k; if not Gfx.PC or not ResourceLoader.exists(f): f = "res://models/m_%s_1.glb" % k
-	var sc: Node = (load(f) as PackedScene).instantiate(); var mats := {}
-	for q in [["corps", chassis], ["fourche", fork], ["guidon", bars], ["roue_av", fwheel], ["roue_ar", rwheel], ["retro_g", chassis], ["retro_d", chassis], ["bulle", chassis], ["opt_g", chassis], ["opt_d", chassis], ["gb", fork], ["clig_g", chassis], ["clig_d", chassis], ["clig_ag", chassis], ["clig_ad", chassis]]: _piece(sc, q[0], q[1], mats)
+	var sc: Node = (load(f) as PackedScene).instantiate(); var mats := {}; var av: Node3D = bars if k in ["cuxi", "vmax"] else chassis; var ph: Node3D = bars if k == "vmax" else chassis      # retroviseurs et phare fixes au guidon
+	for q in [["corps", chassis], ["fourche", fork], ["guidon", bars], ["roue_av", fwheel], ["roue_ar", rwheel], ["retro_g", av], ["retro_d", av], ["bulle", chassis], ["opt_g", ph], ["opt_d", ph], ["gb", fork], ["clig_g", ph], ["clig_d", ph], ["clig_ag", chassis], ["clig_ad", chassis]]: _piece(sc, q[0], q[1], mats)
 	sc.free(); var blk := mat(Color(0.018, 0.018, 0.02), 0.5)
 	# plaque algerienne, sur le support d'origine
-	if k == "s1000": _plaque(Vector3(0, 0.727, 0.993), -0.49, blk)
-	else: _plaque(Vector3(0, 0.632, 1.108), -0.10, blk)
+	_plaque(D.plate[0], D.plate[1], blk)
 	glow_mat = StandardMaterial3D.new(); glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; glow_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; glow_mat.albedo_texture = City.tx("glow"); glow_mat.albedo_color = Color(1, 0.08, 0.04, 0.03)
 	var t: Vector3 = D.tail; var gg := Geo.new(); gg.quad(glow_mat, t + Vector3(-0.30, -0.22, 0.05), t + Vector3(0.30, -0.22, 0.05), t + Vector3(0.30, 0.22, 0.05), t + Vector3(-0.30, 0.22, 0.05)); gg.node(chassis, false)
+	if nu: _couche(); return
 	head_light = SpotLight3D.new(); head_light.position = D.light + Vector3(0, 0, -0.10); head_light.rotation.x = -0.13; head_light.spot_range = 60.0; head_light.spot_angle = 34.0; head_light.light_energy = 0.0; head_light.light_color = Color(1, 0.95, 0.86); head_light.shadow_enabled = Gfx.PC; chassis.add_child(head_light)
 	if not Gfx.PC: var sh := Geo.new(); sh.quad(Life.blob(), Vector3(-0.55, 0.025, 1.25), Vector3(0.55, 0.025, 1.25), Vector3(0.55, 0.025, -1.25), Vector3(-0.55, 0.025, -1.25)); sh.node(self, false)
 	# --- caisse de livraison ---
@@ -148,7 +161,10 @@ func build(k := "tmax") -> void:
 	var l := Label3D.new(); l.text = "DZAIR"; l.font = load("res://assets/Tajawal-Bold.ttf"); l.font_size = 60; l.pixel_size = 0.0014; l.outline_size = 0; l.position = Vector3(0, 0.03, 0.204); l.shaded = true; box_case.add_child(l); box_case.visible = box_on
 	_rider()
 	if deg == null: deg = Degats.new(); deg.bike = self; add_child(deg)
-	deg.charge(); deg.applique()
+	deg.charge(); deg.applique(); _couche()
+## les vehicules ont leur propre couche : ils recoivent les reflets de la rue sans y figurer
+func _couche() -> void:
+	for n in find_children("*", "GeometryInstance3D", true, false): n.layers = Reflets.COUCHE
 var nuit := 0.0
 func _plaque(at: Vector3, tilt: float, blk: Material) -> void:
 	var ph := Node3D.new(); ph.transform = Transform3D(Basis(Vector3.RIGHT, tilt), at); chassis.add_child(ph)

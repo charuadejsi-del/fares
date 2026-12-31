@@ -27,8 +27,20 @@ MODELES 3D (Sketchfab, modifies : alleges, decoupes, logos et plaques remplaces)
   Fiat Tipo, Mercedes Classe G de la Protection civile (deux versions)
 - Les marques citees appartiennent a leurs proprietaires : accord a obtenir avant toute publication commerciale
 
+- Ajouts 0.13 (Sketchfab, fichiers modifies pour le jeu : allegement, textures, reglages) :
+  Mercedes Classe G de la Gendarmerie et autocar Toyota Coaster : Belmihoub, CC BY 4.0
+  Skoda Superb et Maruti 800 : BHP3D, CC BY 4.0
+  Peugeot 208, Renault Clio RS Line et Yamaha R15 : Nieve5677, CC BY 4.0
+  Yamaha R3 : e-restrepo1114, CC BY 4.0
+  Skoda Fabia et Renault Clio RS 200 : Ddiaz Design, CC BY-NC-SA 4.0 (usage non commercial)
+  Autocar Scania : geyges, licence standard Sketchfab
+  Yamaha VMAX, CUXi, Renault Symbol, tracteur et remorque : fichiers fournis par l'auteur du jeu, auteurs a confirmer avant publication commerciale
+  Garage : d'apres la scene Garage_3D fournie par l'auteur du jeu
+
 PERSONNAGES (passants, conducteurs, agents, pilote)
 - Microsoft Rocketbox Avatar Library, Copyright (c) 2020 Microsoft Corporation, licence MIT
+- Chute et relevage du pilote : The data used in this project was obtained from mocap.cs.cmu.edu.
+  The database was created with funding from NSF EIA-0196217.
 
 ARBRES
 - ez-tree, Copyright (c) 2024 Daniel Greenheck, licence MIT
@@ -45,4 +57,4 @@ LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE A
 NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
 WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-- Constantine : rues, relief et emprises d'apres Overture Maps et OpenStreetMap (ODbL 1.0, CDLA-Permissive 2.0) ; monuments et ponts : modele 3D fourni par l'auteur du jeu
+- Constantine (en pause, absente de cette version) : rues, relief et emprises d'apres Overture Maps et OpenStreetMap (ODbL 1.0, CDLA-Permissive 2.0) ; monuments et ponts : modele 3D fourni par l'auteur du jeu

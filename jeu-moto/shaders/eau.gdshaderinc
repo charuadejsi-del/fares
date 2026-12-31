@@ -20,7 +20,7 @@ vec3 eau(vec3 p, float n, float n2, float plat, float bord) {
 	if (wet + flaque < 0.004) return vec3(0.0, 0.0, 1.0);
 	float c = ciel(p, 1); float l = mix(ciel(p, 3), c, 0.35);      // l'humidite entre de quelques metres sous l'abri
 	float w = smoothstep(0.0, 1.0, wet * 1.55 - 0.30 * (1.0 - n2) - 0.25 * (1.0 - bord) * (1.0 - n)) * l;
-	float s = mix(0.86, 0.50, flaque) - 0.07 * bord; float q = smoothstep(s, s + mix(0.05, 0.14, flaque), n * 0.75 + n2 * 0.25) * step(0.02, flaque) * plat * smoothstep(0.25, 0.8, l);
+	float s = mix(0.86, 0.455, flaque) - 0.10 * bord; float q = smoothstep(s, s + mix(0.05, 0.14, flaque), n * 0.75 + n2 * 0.25) * step(0.02, flaque) * plat * smoothstep(0.25, 0.8, l);
 	return vec3(max(w, q), q, c);
 }
 float hs(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -46,3 +46,12 @@ vec3 reflets(vec3 p, vec3 n, vec3 v, float rug) {
 	}
 	return min(o, vec3(6.0));
 }
+
+// rides de l'eau : le vent sur les flaques, le courant dans le caniveau (pente de la surface)
+vec2 vagues(vec2 p, sampler2D no, float bord, float net) {
+	vec2 a = textureLod(no, p * 0.55 + vec2(horloge * 0.050, horloge * 0.031), 0.0).rg - textureLod(no, p * 0.55 + vec2(0.012, 0.0) + vec2(horloge * 0.050, horloge * 0.031), 0.0).rg;
+	vec2 b = textureLod(no, p.yx * 1.3 - vec2(horloge * 0.071, -horloge * 0.043), 0.0).rg - textureLod(no, p.yx * 1.3 + vec2(0.0, 0.012) - vec2(horloge * 0.071, -horloge * 0.043), 0.0).rg;
+	return (vec2(a.x, b.x) * mix(1.2, 2.6, pluie) + vec2(b.x, a.x) * bord * 3.0) * net;
+}
+// crepitement de l'averse sur l'eau, la ou les ronds ne se distinguent plus
+float crepite(vec2 p, float loin) { if (pluie * loin < 0.02) return 0.0; vec2 c = floor(p * 7.0); return step(1.0 - 0.075 * pluie, hs(c + mod(floor(horloge * 15.0), 611.0) * 1.7)) * loin; }

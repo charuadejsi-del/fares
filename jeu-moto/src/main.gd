@@ -43,6 +43,9 @@ func _ready() -> void:
 		var acc := {}; _audit(self, acc); var ks := acc.keys(); ks.sort_custom(func(a, b): return acc[a].x > acc[b].x)
 		for k in ks.slice(0, 45): print("AUDIT ", acc[k], " ", k)
 		get_tree().quit(); return
+	var cas := false; for v in ["DZ_STAT", "DZ_SMOKE", "DZ_SHOT", "DZ_AUDIT"]: cas = cas or OS.get_environment(v) != ""
+	if Gfx.PC and not headless: reflets = Reflets.new(); add_child(reflets); reflets.regle(QUAL_PC[quality].refl)
+	if Gfx.HQ and not headless and not cas: hangar = Hangar.new(); add_child(hangar); hangar.setup(self)
 	if Dev.permis() and (not headless or OS.get_environment("DZ_STAT") == "8"): dev = Dev.new(); add_child(dev); dev.init(self)
 	if OS.get_environment("DZ_STAT") == "8": set_process(false); _dev_ok(); get_tree().quit(); return
 	if OS.has_feature("web"): web_q = str(JavaScriptBridge.eval("location.search"))
@@ -58,6 +61,7 @@ func _ready() -> void:
 	if OS.get_environment("DZ_SMOKE") != "": _smoke()
 	elif OS.get_environment("DZ_SHOT") != "": quality = int(OS.get_environment("DZ_Q")) if OS.get_environment("DZ_Q") != "" else 2; apply_quality(true); _shots()
 
+var hangar: Hangar = null; var reflets: Reflets = null; var film := true
 var web_q := ""
 ## pose la moto quelque part et charge tout de suite la ville autour
 func place_bike(p: Vector3, yaw: float) -> void:
@@ -83,14 +87,15 @@ func _env_pc() -> void:
 func _in_car(q: Vector3) -> bool:
 	for c in life.cars:
 		var d: Vector3 = q - c.pos
-		if absf(d.x) > 8.0 or absf(d.z) > 8.0 or d.y > (3.6 if c.big else 1.9) or d.y < -1.0: continue
+		if absf(d.x) > c.hl + 3.0 or absf(d.z) > c.hl + 3.0 or d.y > (4.3 if c.big or c.tire != null else 1.9) or d.y < -1.0: continue
 		if absf(d.dot(c.dir)) < c.hl + 0.45 and absf(d.dot(c.dir.cross(Vector3.UP))) < c.hw + 0.45: return true
 	return false
 
 func time_name() -> String: return ["نهار", "غروب", "ليل"][time_i]
 
 ## heure et ciel. La couverture nuageuse (meteo.C) melange les deux ciels sans coupure
-func apply_time() -> void: _ciel(true)
+func apply_time() -> void:
+	_ciel(true); if reflets != null: reflets.refais()
 func ciel_maj() -> void: _ciel(false)
 func _ciel(neuf: bool) -> void:
 	var nu: float = meteo.C
@@ -130,6 +135,7 @@ func _suite_pc(nu: float) -> void:
 func _rain() -> void:
 	rain_mesh = MeshInstance3D.new(); var c := CylinderMesh.new(); c.top_radius = 4.5; c.bottom_radius = 4.5; c.height = 11.0; c.cap_top = false; c.cap_bottom = false; rain_mesh.mesh = c
 	var m := ShaderMaterial.new(); m.shader = load("res://shaders/rain.gdshader"); m.set_shader_parameter("amount", 1.0); rain_mesh.material_override = m; rain_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(rain_mesh)
+	if Gfx.HQ: c.top_radius = 17.0; c.bottom_radius = 17.0; c.height = 26.0; m.set_shader_parameter("amount", 0.40)      # les vraies gouttes occupent les abords ; ce rideau ne fait que le fond
 	var r2 := rain_mesh.duplicate(); r2.scale = Vector3(2.2, 1.3, 2.2); rain_mesh.add_child(r2)
 
 func _coins() -> void:
@@ -163,9 +169,9 @@ func _markers() -> void:
 	g.node(beacon, false); beacon.visible = false
 
 func _sounds() -> void:
-	for n in ["engine", "moteur_charge", "wind", "sea", "rain", "city", "skid", "horn", "coin", "crash", "win", "fail", "pick", "choc", "sifflet", "flash"]:
+	for n in ["engine", "moteur_charge", "wind", "sea", "rain", "city", "skid", "horn", "coin", "crash", "win", "fail", "pick", "choc", "sifflet", "flash", "neon", "porte", "demarre", "tonnerre", "eclab", "pneu_eau"]:
 		var p := AudioStreamPlayer.new(); var s: AudioStreamWAV = load("res://sounds/" + n + ".wav").duplicate()
-		if n in ["engine", "moteur_charge", "wind", "sea", "rain", "city", "skid"]: s.loop_mode = AudioStreamWAV.LOOP_FORWARD; s.loop_begin = 0; s.loop_end = int(s.get_length() * s.mix_rate) - 1
+		if n in ["engine", "moteur_charge", "wind", "sea", "rain", "city", "skid", "pneu_eau"]: s.loop_mode = AudioStreamWAV.LOOP_FORWARD; s.loop_begin = 0; s.loop_end = int(s.get_length() * s.mix_rate) - 1
 		p.stream = s; add_child(p); snd[n] = p
 		if s.loop_mode != AudioStreamWAV.LOOP_DISABLED: p.volume_db = -80; p.play()
 	life.klaxon.connect(_klaxon)
@@ -183,10 +189,13 @@ func _klaxon(p: Vector3) -> void:      # avertisseur d'une voiture, place dans l
 
 func _on_button(id: String) -> void:
 	if hud.mode == "garage": atelier.action(id); return
+	if id.begins_with("m_"): _moto(0, id.substr(2)); return
+	if id.begins_with("c_"): bike.repeindre(int(id.substr(2))); _save(); return
 	match id:
 		"garage": atelier.entre()
 		"tow": hud.mode = "play"; atelier.remorque()
 		"start":
+			if hangar != null and hangar.visible: hangar.part(); return
 			start_game()
 			if web_q.contains("virage"): to_bend()
 		"time": time_i = (time_i + 1) % 3; apply_time()
@@ -196,18 +205,30 @@ func _on_button(id: String) -> void:
 		"resume": hud.mode = "play"
 		"qual": quality = (quality + 1) % QUAL.size(); soft = 0; apply_quality(true); _save()
 		"fps": show_fps = not show_fps; _save()
-		"menu": _save(); hud.mode = "menu"; warm = 0; target = null; gps = null; beacon.visible = false; route = PackedVector3Array(); route_node.mesh = null; place_bike(dep, dep_yaw)
+		"menu": _save(); hud.mode = "menu"; warm = 0 if hangar == null else 24; target = null; gps = null; beacon.visible = false; route = PackedVector3Array(); route_node.mesh = null; place_bike(dep, dep_yaw)
 		"map": hud.mode = "map" if hud.mode == "play" else "play"
 		"cam": cam_mode = (cam_mode + 1) % 3 if hud.desk else (cam_mode + 1) % 4; orb = 0.0; orp = 0.0; zoom = 1.0
 		"show": cam_mode = 0 if cam_mode == 3 else 3; orb = 0.0; orp = 0.0; zoom = 1.0; show_a = 0.0
 		"cap": cap_i = (cap_i + 1) % CAPS.size(); _save()
 		"horn": snd.horn.play()
 		"ville": _save(1 - Carte.VILLE); get_tree().reload_current_scene()
-		"moto": bike.build("s1000" if bike.modele == "tmax" else "tmax"); _save()
+		"moto": _moto(1)
+		"rot": hangar.auto = not hangar.auto; hangar.libre = 9.0
+		"zp": hangar.zoome(1.0)
+		"zm": hangar.zoome(-1.0)
+		"rc": hangar.recentre()
 		"shoe": bike.chaussure = "nike" if bike.chaussure == "tn" else "tn"; bike.build(bike.modele); _save()
 		"cred": hud.cred = not hud.cred
 
+## autre moto : d sens dans la liste, ou modele demande
+func _moto(d: int, k := "") -> void:
+	var L := Bike.ORDRE.filter(func(q): return Bike.dispo(q)); if L.size() < 2 and k == "": return
+	var m: String = k if k != "" else L[posmod(L.find(bike.modele) + d, L.size())]; if m == bike.modele: return
+	bike.build(m); _save()
+	if hangar != null and hangar.visible: hangar.entre(false); hangar.voile = 0.35
 func start_game() -> void:
+	if hangar != null and hangar.visible: hangar.quitte()
+	if hangar != null: _show_world(true); film = false
 	cam_mode = 0; orb = 0.0; orp = 0.0; zoom = 1.0
 	money = 0; done = 0; from_i = -1; gps = null; target = null; coin_off.clear(); hud.mode = "play"; place_bike(dep, dep_yaw); new_pickup(true)
 
@@ -317,10 +338,10 @@ const QUAL := [
 	{name = "عالية", scale = 1.0, msaa = 1, sh = 70.0, split = true, atlas = 2048, lod = 1.0, far = 1.0, vue = 380.0, pres = 190.0},
 	{name = "قصوى", scale = 1.0, msaa = 1, sh = 110.0, split = true, atlas = 4096, lod = 0.7, far = 1.45, vue = 520.0, pres = 230.0}]
 const QUAL_PC := [
-	{name = "منخفضة", scale = 0.66, msaa = 0, sh = 90.0, atlas = 2048, lod = 2.0, far = 0.8, ssr = false, vol = false, ssil = false, soft = 1, vue = 560.0, pres = 210.0},
-	{name = "متوسطة", scale = 0.74, msaa = 0, sh = 100.0, atlas = 2048, lod = 1.0, far = 1.0, ssr = false, vol = false, ssil = false, soft = 2, vue = 760.0, pres = 240.0},
-	{name = "عالية", scale = 0.82, msaa = 0, sh = 120.0, atlas = 4096, lod = 1.0, far = 1.1, ssr = true, vol = false, ssil = false, soft = 2, vue = 860.0, pres = 250.0},
-	{name = "قصوى", scale = 1.0, msaa = 2, sh = 230.0, atlas = 8192, lod = 0.5, far = 1.7, ssr = true, vol = true, ssil = true, soft = 4, vue = 1300.0, pres = 300.0}]
+	{name = "منخفضة", scale = 0.66, msaa = 0, sh = 90.0, atlas = 2048, lod = 2.0, far = 0.8, ssr = false, refl = false, vol = false, ssil = false, soft = 1, vue = 560.0, pres = 210.0},
+	{name = "متوسطة", scale = 0.74, msaa = 0, sh = 100.0, atlas = 2048, lod = 1.0, far = 1.0, ssr = false, refl = true, vol = false, ssil = false, soft = 2, vue = 760.0, pres = 240.0},
+	{name = "عالية", scale = 0.82, msaa = 0, sh = 120.0, atlas = 4096, lod = 1.0, far = 1.1, ssr = true, refl = true, vol = false, ssil = false, soft = 2, vue = 860.0, pres = 250.0},
+	{name = "قصوى", scale = 1.0, msaa = 2, sh = 230.0, atlas = 8192, lod = 0.5, far = 1.7, ssr = true, refl = true, vol = true, ssil = true, soft = 4, vue = 1300.0, pres = 300.0}]
 var quality := 2; var soft := 0; var show_fps := false; var base_scale := 1.0
 var q_t := 0.0; var q_n := 0; var fps_now := 0.0; var fps_low := 0.0; var worst := 0.0
 func quality_name() -> String: return QUAL[quality].name
@@ -328,6 +349,7 @@ func _quality_pc(buffers: bool) -> void:
 	var Q: Dictionary = QUAL_PC[quality]; var S: Dictionary = QUAL_PC[maxi(0, quality - soft)]; var vp := get_viewport()
 	if buffers: vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][Q.msaa]; vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA; RenderingServer.directional_shadow_atlas_set_size(Q.atlas, false)
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if S.scale < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR; vp.scaling_3d_scale = S.scale; vp.use_debanding = true; vp.texture_mipmap_bias = -0.45 if S.scale >= 1.0 else -0.8; vp.fsr_sharpness = 0.35
+	if reflets != null and reflets.actif != S.refl: reflets.regle(S.refl)
 	env.ssr_enabled = S.ssr; env.volumetric_fog_enabled = S.vol; env.ssil_enabled = S.ssil; env.ssao_enabled = true
 	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][S.soft])
 	sun.directional_shadow_max_distance = S.sh; sun.light_angular_distance = 0.5 if S.soft >= 4 else 0.0; vp.mesh_lod_threshold = S.lod; _ranges(S)
@@ -372,13 +394,18 @@ func pause_game() -> void:
 
 var warm := 0
 func _show_world(on: bool) -> void:
-	for n in [city, life, bike]: if n.visible != on: n.visible = on
+	for n in [city, life, bike, garde, atelier]: if n.visible != on: n.visible = on
+	if not on: rain_mesh.visible = false; if meteo.pl != null: meteo.pl.arrete()
 	coins_node.visible = on
 
 func _process(dt: float) -> void:
 	_quality(dt)
 	dt = minf(dt, 0.05)
 	if hud.mode == "menu":      # le menu couvre tout l'ecran : la ville est calculee une fois (chargement des shaders) puis masquee
+		if hangar != null:
+			if warm < 24: warm += 1; _rest(false); _camera(dt); city.stream(bike.position); return      # sous le voile : la ville prepare ses matieres
+			if not hangar.visible: _show_world(false); hangar.entre(film); film = false
+			_rest(false); hangar.tick(dt); _calme(dt); return
 		warm += 1; if warm == 24: _show_world(false)
 		if not headless: _rest(warm > 24)
 		if warm > 24: return
@@ -389,8 +416,8 @@ func _process(dt: float) -> void:
 	if hud.mode == "garage":      # a l'atelier : tout est fige, on tourne autour de la moto
 		bike.deg.tick(dt); _camera(dt); return
 	t += dt; city.update_signals(t); city.stream(bike.position); city.tick_trees(cam.position)
-	if hud.mode == "play" and garde.arret <= 0.0: _controls()
-	elif garde.arret > 0.0: bike.in_gas = 0.0; bike.in_steer = 0.0; bike.in_brake = 1.0 if absf(bike.v) > 0.3 else 0.0      # controle de police : moto a l'arret
+	if hud.mode == "play" and garde.arret <= 0.0 and not garde.force: _controls()
+	elif garde.arret > 0.0 or garde.force: bike.in_gas = 0.0; bike.in_steer = 0.0; bike.in_brake = 1.0 if absf(bike.v) > 0.3 else 0.0      # controle de police : moto a l'arret
 	else: bike.in_gas = 0.0; bike.in_brake = 0.0; bike.in_steer = 0.0
 	if auto: _autopilot(dt); if bike.deg.mort: bike.deg.secours()
 	var n := ceili(dt / 0.0167)
@@ -404,6 +431,7 @@ func _process(dt: float) -> void:
 	life.alerte = ""
 	if hud.mode == "play": _mission(dt); _coin(dt); _bonus(dt); garde.tick(dt); _zone(dt); atelier.tick(); _panne(dt)
 	_camera(dt); _tel(dt); meteo.tick(dt)
+	if reflets != null: reflets.mouille = meteo.H > 0.08; reflets.tick(bike.position, bike.vel_dir() * bike.v, dt)
 	if not headless: _audio(dt)      # sans sortie son, les reglages de volume s'accumulent et bloquent le test
 
 func _respawn() -> void:
@@ -442,10 +470,16 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		KEY_T: if hud.mode == "play": atelier.remorque()
 		KEY_L: _on_button("cap")
 		KEY_H: if hud.mode == "play": _on_button("horn")
+		KEY_LEFT, KEY_RIGHT, KEY_SPACE:
+			if hud.mode == "menu" and hangar != null and hangar.visible:
+				if hangar.etat != "choix": hangar.saute()
+				elif (e as InputEventKey).physical_keycode != KEY_SPACE: _moto(1 if (e as InputEventKey).physical_keycode == KEY_RIGHT else -1)
 		KEY_M, KEY_TAB: if hud.mode in ["play", "map"]: _on_button("map")
 		KEY_F: _on_button("fps")
 		KEY_ENTER, KEY_KP_ENTER:
-			if hud.mode == "menu": _on_button("start")
+			if hud.mode == "menu":
+				if hangar != null and hangar.visible and hangar.etat != "choix": hangar.saute()
+				else: _on_button("start")
 			elif hud.mode == "pause": hud.mode = "play"
 		KEY_F11: if not OS.has_feature("web"): DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode() >= DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
 ## souris prise par le jeu pendant la conduite (regard libre), rendue dans les menus
@@ -460,6 +494,12 @@ func _mouse() -> void:
 	elif got: grab = true; grab_t += get_process_delta_time()
 func take_mouse() -> void: if hud.desk and hud.mode == "play" and not headless and not auto: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 func _unhandled_input(e: InputEvent) -> void:
+	if hud != null and hud.mode == "menu" and hangar != null and hangar.visible:
+		if hangar.etat != "choix":
+			if (e is InputEventMouseButton or e is InputEventJoypadButton) and e.pressed: hangar.saute()
+		elif e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT and hud.touches.values().all(func(i): return i == ""): hangar.orbite(e.relative)
+		elif e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]: hangar.zoome(1.0 if e.button_index == MOUSE_BUTTON_WHEEL_UP else -1.0)
+		return
 	if hud == null or hud.mode != "play" or not hud.desk: return
 	if e is InputEventMouseMotion and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or e.button_mask != 0): orbit(e.relative)
 	elif e is InputEventMouseButton and e.pressed:
@@ -529,6 +569,7 @@ func orbit(d: Vector2, k := 1.0) -> void:
 	orb = wrapf(orb - d.x * 0.0042 * k, -PI, PI); orp = clampf(orp + d.y * 0.0032 * k, -0.42, 1.05); orb_t = 0.0
 func wheel(d: float) -> void: zoom = clampf(zoom * (1.0 - d * 0.10), 0.42, 2.4); orb_t = minf(orb_t, 0.6)
 
+var cam_k := 1.0; var cam_l := 0.0; var cam_h := 0.0      # recul permis par les obstacles, delai avant de reculer, hauteur gagnee au-dessus d'une voiture
 func _camera(dt: float) -> void:
 	rain_mesh.position = cam.position
 	if hud.mode == "menu":
@@ -539,7 +580,7 @@ func _camera(dt: float) -> void:
 		var bk := 1.0 - exp(-dt * lerpf(0.8, 2.6, clampf(orb_t - 1.4, 0.0, 1.0)) * clampf(absf(bike.v) / 9.0, 0.35, 1.3)); orb = lerp_angle(orb, 0.0, bk); orp = lerpf(orp, 0.0, bk)
 	cam_yaw = lerp_angle(cam_yaw, bike.yaw + bike.slip * 0.45, 1.0 - exp(-dt * lerpf(4.6, 6.6, sp)))
 	var foc := bike.position; var road := (bike.zf + bike.zr) * 0.10
-	if bike.rel != null: foc = foc.lerp(bike.rel.pos, 0.35 * smoothstep(0.0, 0.6, bike.fall)); foc.y = bike.position.y; cam_rel = foc
+	if bike.rel != null: foc = foc.lerp(bike.rel.pos, 0.35 * smoothstep(0.0, 0.6, bike.fall)); foc.y = bike.position.y; cam_rel = foc if cam_rel == Vector3.INF else cam_rel.lerp(foc, 1.0 - exp(-dt * (30.0 if bike.rel.et == "glisse" else 5.0))); foc = cam_rel
 	elif cam_rel != Vector3.INF: cam_rel = cam_rel.lerp(foc, 1.0 - exp(-dt * 5.0)); foc = cam_rel if cam_rel.distance_to(foc) > 0.03 and cam_rel.distance_to(foc) < 12.0 else foc; if foc == bike.position: cam_rel = Vector3.INF
 	if cam_mode == 2 and bike.fall <= 0.0 and hud.mode != "garage":
 		var hb := Basis(Vector3.UP, bike.yaw); var hv := hb * Vector3(bike.lean * 0.62, 1.56 + bike.wheelie * 0.4 - bike.bump * 0.7, -0.16 + cam_acc * 0.006)
@@ -552,25 +593,45 @@ func _camera(dt: float) -> void:
 		var away := clampf(absf(orb) * 0.9, 0.0, 1.0); look = lerpf(look, 0.85, away); ah = lerpf(ah, 0.0, away)      # de cote ou de face, on vise la moto
 		dist *= zoom_v; hh = look + (hh - look) * minf(zoom_v, 1.5); var el := clampf(atan2(hh - look, dist) + orp, -0.24, 1.25); var R := sqrt(dist * dist + (hh - look) * (hh - look)); hh = look + sin(el) * R; dist = cos(el) * R
 		var want := foc + B * Vector3(0, hh, dist)
-		var k := 1.0
-		for i in 7:      # evite de traverser les murs
-			var q := foc.lerp(want, 0.3 + 0.7 * i / 6.0); if city.blocked(Vector2(foc.x, foc.z), Vector2(q.x, q.z)) or _in_car(q): k = maxf(0.25, 0.3 + 0.7 * (i - 1) / 6.0); break
-		var p := foc.lerp(want, k); p.y = maxf(foc.y + hh, city.base_y(p) + 0.32)
+		# obstacles entre la moto et la camera. Un mur rapproche la camera tout de suite ; une voiture qui suit la fait monter en douceur ; le recul revient lentement
+		var km := 1.0; var kv := 1.0; var saute := false; var N_ := 14
+		for i in N_:
+			var f := 0.14 + 0.86 * float(i + 1) / N_; var q := foc.lerp(want, f)
+			if city.blocked(Vector2(foc.x, foc.z), Vector2(q.x, q.z)): km = maxf(0.14, f - 0.13); break
+		for i in range(4, N_ + 1):
+			var f := 0.14 + 0.86 * float(i) / N_; if f > km + 0.02: break
+			var q := foc.lerp(want, f)
+			if _in_car(q):
+				if _in_car(q + Vector3.UP * 1.05): kv = maxf(0.30, f - 0.12)
+				else: saute = true
+				break
+		var kk := minf(km, kv)
+		if kk < cam_k: cam_k = minf(km, lerpf(cam_k, kk, 1.0 - exp(-dt * 9.0))); cam_l = 0.5
+		else:
+			cam_l -= dt; if cam_l <= 0.0: cam_k = lerpf(cam_k, kk, 1.0 - exp(-dt * 2.2))
+		cam_h = lerpf(cam_h, 1.05 if saute else 0.0, 1.0 - exp(-dt * (4.5 if saute else 1.4)))
+		if cam_pos == Vector3.ZERO: cam_k = kk; cam_h = 0.0
+		var p := foc.lerp(want, cam_k); p.y = maxf(foc.y + hh + (1.0 - cam_k) * 1.25 + cam_h, city.base_y(p) + 0.32)      # de tout pres, elle passe au-dessus du pilote au lieu d'entrer dedans
 		cam_pos = p if cam_pos == Vector3.ZERO else Vector3(p.x, lerpf(cam_pos.y, p.y, 1.0 - exp(-dt * (8.0 if orb_t > 0.4 else 22.0))), p.z); cam.position = cam_pos - Vector3(0, road, 0)
 		cam.look_at(foc + B * Vector3(0, look, -ah)); cam.rotate_object_local(Vector3.BACK, -bike.lean * 0.16 * (1.0 - away)); cam.fov = lerpf(cam.fov, fov, 1.0 - exp(-dt * 6.0)) if cam.fov > 10.0 else fov
 	if hud.mode == "garage": cam.h_offset = 0.75; cam.v_offset = 0; return
 	if shake > 0.0: cam.h_offset = randf_range(-0.05, 0.05) * shake; cam.v_offset = randf_range(-0.05, 0.05) * shake
 	else: cam.h_offset = 0; cam.v_offset = 0
 
+func _calme(dt: float) -> void:      # au garage : la ville se tait, le moteur ronronne quand le phare est allume
+	for n in ["wind", "sea", "city", "rain", "skid", "pneu_eau"]: _vol(n, 0.0, dt)
+	var d: bool = hangar.etat == "sortie"; var r: float = 0.55 + 0.75 * clampf(hangar.t - 0.7, 0.0, 1.2) if d else 0.52
+	for n in ["engine", "moteur_charge"]: snd[n].pitch_scale = r * float(bike.D.get("son", 1.0))
+	_vol("engine", 0.16 if d or hangar.etat == "intro" and hangar.t > 6.0 and hangar.t < 8.2 else 0.0, dt); _vol("moteur_charge", 0.22 if d and hangar.t > 1.0 else 0.0, dt)
 func _vol(n: String, x: float, dt: float) -> void:
 	var p: AudioStreamPlayer = snd[n]; p.volume_db = linear_to_db(maxf(0.0001, lerpf(db_to_linear(p.volume_db), x, 1.0 - exp(-dt * 8.0))))
 func _audio(dt: float) -> void:
 	var sp := absf(bike.v); var on := hud.mode == "play" and bike.fall <= 0.0
 	# moteur : le regime vient du variateur ; un son au ralenti, un son en charge, meles selon la poignee
 	var pit := 0.52 + bike.rpm * 1.30; var ld := clampf(bike.load_e, 0.0, 1.0); var inside := 1.25 if cam_mode == 2 else 1.0
-	for n in ["engine", "moteur_charge"]: snd[n].pitch_scale = clampf(pit * (1.0 if n == "engine" else 0.94), 0.3, 2.4)
+	for n in ["engine", "moteur_charge"]: snd[n].pitch_scale = clampf(pit * float(bike.D.get("son", 1.0)) * (1.0 if n == "engine" else 0.94), 0.3, 2.6)
 	_vol("engine", (0.24 + 0.10 * bike.rpm) * lerpf(1.0, 0.45, ld) * inside if on else 0.0, dt); _vol("moteur_charge", (0.10 + 0.34 * bike.rpm) * ld * inside if on else 0.0, dt)
-	_vol("wind", pow(clampf(sp / 36.0, 0, 1), 1.8) * 0.5, dt); _vol("sea", 0.22 * clampf(1.15 - sea_d / 260.0, 0.0, 1.0), dt); _vol("city", 0.16, dt); _vol("rain", 0.42 * sqrt(meteo.I) * lerpf(0.25, 1.0, meteo.ciel(cam.position)), dt)
+	_vol("wind", pow(clampf(sp / 36.0, 0, 1), 1.8) * 0.5, dt); _vol("sea", 0.22 * clampf(1.15 - sea_d / 260.0, 0.0, 1.0), dt); _vol("city", 0.16, dt); _vol("pneu_eau", 0.26 * minf(1.0, meteo.local.x) * clampf(sp / 22.0, 0.0, 1.0) if on else 0.0, dt); _vol("rain", 0.55 * sqrt(meteo.I) * lerpf(0.25, 1.0, meteo.ciel(cam.position)), dt)
 	var sk := clampf(maxf(maxf(bike.skid_r * 0.9, bike.skid_f), (absf(bike.slip) - 0.10) * 3.0), 0.0, 1.0) * clampf(sp / 6.0, 0.0, 1.0); _vol("skid", 0.34 * sk * lerpf(1.0, 0.5, minf(1.0, meteo.local.x)) if on else 0.0, dt); snd.skid.pitch_scale = lerpf(0.85, 1.15, clampf(sp / 25.0, 0.0, 1.0))
 	if bike.hit_force > 1.5 and bike.fall <= 0.0 and not snd.choc.playing: snd.choc.volume_db = lerpf(-14.0, -2.0, clampf(bike.hit_force / 9.0, 0.0, 1.0)); snd.choc.pitch_scale = randf_range(0.9, 1.1); snd.choc.play()
 
@@ -742,7 +803,7 @@ func _chute_ok() -> bool:
 		place_bike(q[1], q[2]); bike.v = q[3]; bike.lean = 0.3 * q[5]; var p0 := bike.position; bike.crash(-Vector2(bike.fwd().x, bike.fwd().z) * (0.4 if q[4] else 1.0), q[4]); var n := 0; var r := bike.rel; var gl := 0.0; var hm := 0.0; var pilote := 0.0
 		while bike.fall > 0.0 and not r.echec and n < 2400:
 			var b0 := bike.position; bike.in_gas = 0.0; bike.tick(d); n += 1; hm = maxf(hm, absf(bike.position.y - city.ground_y(bike.position))); pilote = maxf(pilote, absf(r.pos.y - city.ground_y(r.pos)) if r.et != "glisse" and r.et != "enfourche" else 0.0); if r.et == "glisse": gl += b0.distance_to(bike.position)
-		var arr := bike.position; var ok1: bool = bike.fall <= 0.0 and r.journal == ["glisse", "assis", "debout", "marche", "saisit", "redresse", "enfourche"] and r.saut < 0.11 and hm < 0.05 and pilote < 0.05 and bike.rider.get_parent() == bike.chassis and bike.root.rotation.length() < 0.01
+		var arr := bike.position; var ok1: bool = bike.fall <= 0.0 and r.journal == ["glisse", "leve", "marche", "saisit", "redresse", "enfourche"] and r.saut < 0.11 and hm < 0.05 and pilote < 0.05 and bike.rider.get_parent() == bike.chassis and bike.root.rotation.length() < 0.01
 		for i in 90: bike.in_gas = 1.0; bike.in_steer = 0.0; bike.tick(d)
 		print("SMOKE   ", q[0], " : glisse ", snappedf(gl, 0.1), " m, ", snappedf(n * d, 0.1), " s, pas max ", snappedf(r.saut, 0.01), ", etapes ", r.journal, " echec ", r.echec, " repart a ", snappedf(bike.v * 3.6, 0.1), " km/h apres ", snappedf(arr.distance_to(bike.position), 0.1), " m"); R["M02 " + q[0]] = ok1 and bike.v > 3.0
 	place_bike(plat, ya); bike.v = 12.0; bike.crash(Vector2(1, 0)); for i in 100: bike.tick(d)

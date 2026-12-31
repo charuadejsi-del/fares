@@ -42,6 +42,23 @@ float soft(float r, float k) { float a = r * r; return sqrt(sqrt(a * a + min(k *
 // poussiere et salete pres du sol
 float dirt(vec3 wn) { return smoothstep(0.62, 0.10, ly) * 0.30 * (1.0 - 0.55 * wet); }
 #if ETAT
+global uniform float pluie;
+global uniform float horloge;
+float ph2(vec2 p) { vec3 a = fract(vec3(p.xyx) * 0.1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); }
+// relief de l'eau posee sur la tole : gouttes bombees sur le dessus, filets qui descendent sur les flancs
+float perles(vec3 p, vec3 n, out float eauv) {
+	eauv = 0.0; float w = max(wet * 0.9, pluie); if (w < 0.05) return 0.0; vec2 u = abs(n.y) > 0.55 ? p.xz : abs(n.x) > abs(n.z) ? p.zy : p.xy; float haut = smoothstep(0.35, 0.75, n.y); float o = 0.0;
+	for (int k = 0; k < 2; k++) {
+		float d = k == 0 ? 46.0 : 82.0; vec2 q = u * d; if (haut < 0.5) q.y += floor(horloge * (2.0 + float(k)) + ph2(vec2(floor(q.x), 3.0)) * 9.0) * 0.0 + horloge * 0.9 * step(0.72, ph2(vec2(floor(q.x), 7.0 + float(k)))) * pluie;
+		vec2 id = floor(q); float h = ph2(id + float(k) * 17.0); if (h > 0.62 * w) continue; vec2 c = fract(q) - 0.5 - (vec2(ph2(id + 3.3), ph2(id + 6.1)) - 0.5) * 0.45; if (haut < 0.5) c.y *= 0.62; float r = 0.16 + 0.24 * ph2(id + 9.7); o = max(o, sqrt(max(0.0, 1.0 - dot(c, c) / (r * r))) * r);
+	}
+	eauv = o; return o * 0.010;
+}
+#define PERLES(cc, rr) if (-VERTEX.z < 13.0) { float ev_; float he_ = perles(vp, vn, ev_); if (ev_ > 0.0 || wet > 0.05) { float fa_ = smoothstep(13.0, 6.0, -VERTEX.z); vec3 px_ = dFdx(VERTEX); vec3 py_ = dFdy(VERTEX); vec3 r1_ = cross(py_, NORMAL); vec3 r2_ = cross(NORMAL, px_); float de_ = dot(px_, r1_); vec3 g_ = sign(de_) * (dFdx(he_) * r1_ + dFdy(he_) * r2_); NORMAL = normalize(abs(de_) * NORMAL - g_ * fa_ * 0.55); rr = mix(rr, 0.03, clamp(ev_ * 4.0, 0.0, 1.0) * fa_); cc *= 1.0 - 0.14 * clamp(ev_ * 3.0, 0.0, 1.0) * fa_; } }
+#else
+#define PERLES(cc, rr)
+#endif
+#if ETAT
 #define DECODE(roue) float br_ = (floor(INSTANCE_CUSTOM.y) - 32.0) / 32.0 * 0.62; paint = fract(INSTANCE_CUSTOM.yzw); vd = int(INSTANCE_CUSTOM.x / 6.2831853 + 0.0001); vl = max(floor(INSTANCE_CUSTOM.w) * 0.1, 1.5); vp = VERTEX; vn = NORMAL; if (roue && UV2.x > 0.01) vd = 0; if (vd > 0) froisse(VERTEX, NORMAL); if (roue) wheel(VERTEX, NORMAL, UV2, INSTANCE_CUSTOM.x, br_)
 #define RAPE(c, r, ct, nu) if (vd > 0) { vec2 u_ = rape(); c = mix(c, mix(vec3(0.30), nu, u_.y), u_.x * 0.9); r = mix(r, 0.75, u_.x); ct *= 1.0 - u_.x; }
 #else

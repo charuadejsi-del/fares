@@ -18,6 +18,9 @@ for o in bpy.context.scene.objects:
         sl.append(mats.index(nm))
     V.append(p);N.append(n);U.append(u);M.append(np.array(sl or [0])[np.clip(mi,0,max(0,len(sl)-1))]);O.append(np.full(nt,len(objs)));objs.append(o.name)
 V=np.concatenate(V);N=np.concatenate(N);U=np.concatenate(U);M=np.concatenate(M);O=np.concatenate(O)
+ORI={'r3':('+Y',2.09),'r15':('-Y',1.99)}      # avant du modele et longueur reelle
+if k in ORI:
+    fr,Lg=ORI[k]; sg=1 if fr=='+Y' else -1; V=np.stack([V[:,1]*sg,-V[:,0]*sg,V[:,2]],-1); N=np.stack([N[:,1]*sg,-N[:,0]*sg,N[:,2]],-1); e=Lg/np.ptp(V[:,0]); V=(V-[(V[:,0].min()+V[:,0].max())/2,(V[:,1].min()+V[:,1].max())/2,V[:,2].min()])*e
 f=lambda a: np.stack([a[:,1],a[:,2],-a[:,0]],-1)      # blender (x avant, y gauche) -> godot
 g=lambda a: np.stack([-a[:,1],a[:,2],-a[:,0]],-1)
 V=g(V);N=g(N)

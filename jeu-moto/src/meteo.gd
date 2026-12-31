@@ -11,7 +11,7 @@ var c_mis := -1.0              # couverture nuageuse deja envoyee au ciel
 var img_c: Image; var img_n: Image; var couv := Vector4.ZERO; var mats: Array = []
 var sources: Array = []; var n_src := 0; var visiere := 0; var vis_q := 0.0; var vis_t := 0.0
 var gerbes: Array = []; var tr_mm: MultiMesh; var tr_i := 0; var tr_p := [Vector3.INF, Vector3.INF]; var porte := [0.0, 0.0]
-var voile: ColorRect
+var voile: ColorRect; var pl: Pluie = null      # pl : la pluie visible, sur ordinateur
 var local := Vector3(0, 0, 1)      # sous la moto : film d'eau, flaque, ciel libre
 
 func setup(g: Node) -> void:
@@ -26,7 +26,8 @@ func setup(g: Node) -> void:
 	tr_mm = MultiMesh.new(); tr_mm.transform_format = MultiMesh.TRANSFORM_3D; tr_mm.use_custom_data = true; var q := PlaneMesh.new(); q.size = Vector2(1, 1); tr_mm.mesh = q; tr_mm.instance_count = 200; var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/sillage.gdshader"); q.material = sm
 	for i in 200: tr_mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(0, -500, 0))); tr_mm.set_instance_custom_data(i, Color(-99, 0, 0, 0))
 	var mi := MultiMeshInstance3D.new(); mi.multimesh = tr_mm; mi.custom_aabb = AABB(Vector3(-6000, -300, -4000), Vector3(12500, 700, 8000)); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)
-	for i in (7 if Gfx.PC else 4 if Gfx.HQ else 1): gerbes.append(_gerbe(1.0 if i == 0 else 1.7))
+	if Gfx.HQ and not g.headless: pl = Pluie.new(); add_child(pl); pl.setup(self)
+	else: for i in (1 if not Gfx.HQ else 4): gerbes.append(_gerbe(1.0 if i == 0 else 1.7))
 	var cl := CanvasLayer.new(); cl.layer = 0; add_child(cl); voile = ColorRect.new(); voile.set_anchors_preset(Control.PRESET_FULL_RECT); voile.mouse_filter = Control.MOUSE_FILTER_IGNORE; var vm := ShaderMaterial.new(); vm.shader = load("res://shaders/visiere.gdshader"); voile.material = vm; voile.visible = false; cl.add_child(voile)
 func _gerbe(k: float) -> GPUParticles3D:
 	var p := GPUParticles3D.new(); p.amount = 60 if Gfx.PC else 26; p.lifetime = 0.55; p.local_coords = false; p.emitting = false; p.fixed_fps = 0; p.visibility_aabb = AABB(Vector3(-9, -2, -9), Vector3(18, 6, 18)); p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -70,7 +71,7 @@ func _bruit(u: Vector2) -> float:
 func eau(p: Vector3, pente := 0.0) -> Vector3:
 	if H + F < 0.004: return Vector3(0, 0, 1)
 	var n := _bruit(Vector2(p.x, p.z) * 0.021); var n2 := _bruit(Vector2(p.z, p.x) * 0.11 + Vector2(0.3, 0.3)); var c := ciel(p); var l := lerpf(ciel(p, 3), c, 0.35)
-	var w := smoothstep(0.0, 1.0, H * 1.55 - 0.30 * (1.0 - n2) - 0.25 * (1.0 - n)) * l; var s := lerpf(0.86, 0.50, F); var pl := smoothstep(0.975, 0.997, 1.0 / sqrt(1.0 + pente * pente))
+	var w := smoothstep(0.0, 1.0, H * 1.55 - 0.30 * (1.0 - n2) - 0.25 * (1.0 - n)) * l; var s := lerpf(0.86, 0.455, F); var pl := smoothstep(0.975, 0.997, 1.0 / sqrt(1.0 + pente * pente))
 	var q := smoothstep(s, s + lerpf(0.05, 0.14, F), n * 0.75 + n2 * 0.25) * pl * smoothstep(0.25, 0.8, l) if F > 0.02 else 0.0
 	return Vector3(maxf(w, q), q, c)
 
@@ -80,11 +81,12 @@ func tick(dt: float) -> void:
 	game.rain_mesh.visible = I > 0.01
 	if absf(C - c_mis) > 0.08 or (C != c_mis and (C == 0.0 or C == 1.0)): c_mis = C; game.ciel_maj()
 	if game.headless: return
-	_visiere(dt); _reflets(); _projections(dt)
+	_visiere(dt); _reflets(); if pl != null: pl.tick(dt)
+	_projections(dt)
 func _visiere(dt: float) -> void:
-	var on: bool = game.cam_mode == 2 and game.hud.mode == "play" and visiere < 2; var ex := ciel(game.cam.position) * I; vis_q = move_toward(vis_q, ex if ex > 0.02 else 0.0, dt * (0.12 if ex > vis_q else 0.05 + 0.012 * absf(game.bike.v))); vis_t += dt * (0.05 + absf(game.bike.v) * 0.05)
-	voile.visible = on and vis_q > 0.02
-	if voile.visible: var m: ShaderMaterial = voile.material; m.set_shader_parameter("q", vis_q); m.set_shader_parameter("t", vis_t); m.set_shader_parameter("forte", [1.0, 0.45, 0.0][visiere]); m.set_shader_parameter("asp", voile.size.aspect())
+	var dehors_: bool = game.cam_mode != 2; var on: bool = (not dehors_ or Gfx.HQ) and game.hud.mode == "play" and visiere < 2; var ex := ciel(game.cam.position) * I; vis_q = move_toward(vis_q, ex if ex > 0.02 else 0.0, dt * (0.12 if ex > vis_q else 0.05 + 0.012 * absf(game.bike.v))); vis_t += dt * (0.05 + absf(game.bike.v) * 0.05)
+	voile.visible = on and vis_q > 0.02; if dehors_: vis_q = minf(vis_q, 0.42 * I + 0.02)      # quelques gouttes sur l'objectif en vue exterieure
+	if voile.visible: var m: ShaderMaterial = voile.material; m.set_shader_parameter("q", vis_q); m.set_shader_parameter("t", vis_t); m.set_shader_parameter("forte", [1.0, 0.45, 0.0][visiere] * (0.55 if dehors_ else 1.0)); m.set_shader_parameter("asp", voile.size.aspect())
 
 ## sources lumineuses qui se refletent : meme horloge et memes conditions que les feux eux-memes
 func _reflets() -> void:
@@ -117,7 +119,8 @@ func _reflets() -> void:
 
 ## projections des roues et traces mouillees sur le sec
 func _projections(dt: float) -> void:
-	var b: Bike = game.bike; var f := b.fwd(); var sp := absf(b.v); _pose_gerbe(gerbes[0], b.position - f * (-b.RZ) * -1.0 + Vector3(0, 0.10, 0), f, sp, local.x if b.fall <= 0.0 else 0.0)
+	var b: Bike = game.bike; var f := b.fwd(); var sp := absf(b.v)
+	if not gerbes.is_empty(): _pose_gerbe(gerbes[0], b.position - f * (-b.RZ) * -1.0 + Vector3(0, 0.10, 0), f, sp, local.x if b.fall <= 0.0 else 0.0)
 	if gerbes.size() > 1:
 		var L := []
 		if H > 0.05: for c in game.life.cars: if c.e >= 0 and c.v > 3.0: var d: float = c.pos.distance_squared_to(game.cam.position); if d < 3600.0: L.append([d, c])
