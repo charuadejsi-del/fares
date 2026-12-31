@@ -13,7 +13,7 @@ var d := {}
 static func neuf() -> Dictionary:
 	return {v = VERSION, jour = 1, heure = 0, cash = 1200, banque = 0, dette = 0, xp = 0, moto = "cuxi", motos = ["cuxi"], essence = {cuxi = 2.6}, usure = {cuxi = 0.35}, sale = {cuxi = 0.3}, deg = {}, teinte = {cuxi = 0},
 		casque = "noir", casques = ["noir"], chaussure = "tn", logement = "parents", loyer = 0, local = "", equip = [], perso = [], clients = 0, sante = 70, assure = {}, amendes = [], fourriere = [], fatigue = 0.0, faim = 0.0, vie = false,
-		rel = {}, axe = {ent = 0, cond = 0, quart = 0}, choix = {}, fait = {}, refus = {}, defis = {}, evts = {}, objets = {}, cours = {}, msgs = [], releve = [], photos = [], suivis = 34, temps = 0.0, prev = [0, 0, 1, 0], pret = 0, param = {fr = true, amende = 2, vie = false}, appels = [], posts = [], annonces = [], fin = "", pos = [], livr = 0, km = 0.0, chutes = 0, prop = 0, stats = {}}
+		rel = {}, axe = {ent = 0.0, cond = 0.0, quart = 0.0}, choix = {}, fait = {}, refus = {}, defis = {}, evts = {}, objets = {}, cours = {}, msgs = [], releve = [], photos = [], suivis = 34, temps = 0.0, prev = [0, 0, 1, 0], pret = 0, param = {fr = true, amende = 2, vie = false}, appels = [], posts = [], annonces = [], fin = "", pos = [], livr = 0, km = 0.0, chutes = 0, prop = 0, stats = {}}
 func _init() -> void: d = neuf()
 static func existe() -> bool: return FileAccess.file_exists(F) or FileAccess.file_exists(F2)
 static func _lis(f: String) -> Dictionary:
@@ -69,8 +69,8 @@ func depense(n: int, ar: String, fr: String) -> bool:      # poche d'abord, puis
 ## --- fins : la plus haute des trois notes ; a egalite, la derniere grande decision tranche, puis quartier, entreprise, conduite ---
 const FINS := {ent = ["رجل أعمال معروف", "Entrepreneur reconnu"], cond = ["بطل السياقة", "Champion de conduite"], quart = ["عماد الحومة", "Pilier du quartier"]}
 func fin_calculee() -> String:
-	var A: Dictionary = d.axe; var m := maxi(int(A.ent), maxi(int(A.cond), int(A.quart))); var L := []
-	for k in ["quart", "ent", "cond"]: if int(A[k]) == m: L.append(k)
+	var A: Dictionary = d.axe; var m := maxf(float(A.ent), maxf(float(A.cond), float(A.quart))); var L := []
+	for k in ["quart", "ent", "cond"]: if absf(float(A[k]) - m) < 0.01: L.append(k)
 	var der: String = str(d.choix.get("derniere", "")); return der if der in L else L[0]
 
 ## --- ancienne partie (avant Alger-Centre) : copie conservee, moto, degats, teintes et meilleur gain repris une seule fois ---

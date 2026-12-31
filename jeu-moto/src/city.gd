@@ -96,7 +96,7 @@ func build(_sd := 5) -> void:
 	if Gfx.PC and Carte.VILLE == 0: facades = Facades.new(); add_child(facades); facades.setup(self)
 	hillroad = Hill.new(); add_child(hillroad); hillroad.setup(self); hillroad.build()
 	if Carte.VILLE == 0: _pools(); _sea(); _far(); _monuments(); _port(); _signals(); _station(); _superette(); _people(); _extra_plants()
-	if Centre.en_cours(): Centre.adresses(self); var ce := Centre.new(); add_child(ce); ce.setup(self)
+	if Centre.en_cours(): Centre.adresses(self); centre = Centre.new(); add_child(centre); centre.setup(self)
 	else: _pools(); _far(); _cirta(); _signals(); _galeries()
 static var Carte_I: Carte
 
@@ -739,13 +739,13 @@ func update_signals(t: float) -> void:
 
 var _night := 0.0
 func set_time(night: float, wet: float) -> void:
-	_night = night; RenderingServer.global_shader_parameter_set("night", night); RenderingServer.global_shader_parameter_set("wet", wet)
+	_night = night; var nuit := night; night *= courant; RenderingServer.global_shader_parameter_set("night", night); RenderingServer.global_shader_parameter_set("wet", wet)
 	M.lamp.emission_energy_multiplier = night * 3.0; M.halo.set_shader_parameter("force", 0.8 * night)
 	for n in get_tree().get_nodes_in_group("halo") if is_inside_tree() else []: n.visible = night > 0.05
 	for l in st_lights: l.visible = night > 0.05; l.light_energy = float(l.get_meta("e", 2.6)) * night
 	for m in mon_win: m.emission_energy_multiplier = night * 1.1
 	for k in ["plaster", "paint", "mark", "ground"]: M[k].roughness = lerpf(0.88, 0.45, wet)
-	if M.has("sea"): M.sea.set_shader_parameter("deep", (Color(0.018, 0.17, 0.30) if Gfx.PC else Color(0.02, 0.13, 0.2)).lerp(Color(0.004, 0.012, 0.03), night).lerp(Color(0.07, 0.11, 0.13), wet * (1.0 - night)))
+	if M.has("sea"): M.sea.set_shader_parameter("deep", (Color(0.018, 0.17, 0.30) if Gfx.PC else Color(0.02, 0.13, 0.2)).lerp(Color(0.004, 0.012, 0.03), nuit).lerp(Color(0.07, 0.11, 0.13), wet * (1.0 - nuit)))
 
 ## nuit, version PC : de vraies lampes suivent les lampadaires les plus proches
 var spots: Array = []; var lampes: Array = []      # lampadaires proches (reflets sur la chaussee mouillee)
@@ -771,6 +771,14 @@ func _more_add(a: Vector2, b: Vector2, k: int, o) -> void:
 		for z in range(floori((minf(a.y, b.y) - 3.0) / CELL), floori((maxf(a.y, b.y) + 3.0) / CELL) + 1):
 			var q := Vector2i(x, z); if not _more.has(q): _more[q] = [[], []]
 			_more[q][k].append(o)
+## murs provisoires (travaux, deviations) : les cellules deja calculees autour sont refaites
+func mur_ajoute(a: Vector2, b: Vector2) -> Array: var w := [a, b]; _more_add(a, b, 0, w); _oublie(a); _oublie(b); return w
+func mur_retire(w: Array) -> void:
+	for q in _more: _more[q][0].erase(w)
+	_oublie(w[0]); _oublie(w[1])
+func _oublie(p: Vector2) -> void:
+	for t in tiles.values(): if t.stage >= 2 and _dist(t.i, t.j, Vector3(p.x, 0, p.y)) < 40.0: t.cells.clear()
+var centre: Centre = null; var courant := 1.0      # 0 : coupure d'electricite, lampadaires et vitrines eteints
 ## contenu d'une cellule : [murs [a, b, largeur, genre], ronds, polygones sureleves]
 func cell(p: Vector2) -> Array:
 	var t := tile_at(p.x, p.y); if t == null or t.stage < 2: return [[], [], []]

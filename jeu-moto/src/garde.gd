@@ -105,7 +105,7 @@ func _place(pp: Vector3) -> void:
 
 # ---------------------------------------------------------------- barrages dans la rue
 func _posts() -> void:
-	var a := FileAccess.get_file_as_bytes(Carte.DIR + "barrages.bin").to_float32_array(); a.append_array(Centre.postes(K)); var per := {}; var kinds := ["gend", "gend", "patrol", "bri", "police"]
+	var a := FileAccess.get_file_as_bytes(Carte.DIR + "barrages.bin").to_float32_array(); var per := {}; var kinds := ["gend", "gend", "patrol", "bri", "police"]
 	for i in a.size() / 8:
 		var q := a.slice(i * 8, i * 8 + 8); if not Centre.dans(Vector2(q[3], q[4])): continue
 		var e := int(q[0]); var rev := q[1] > 0.5; var d := Vector3(q[5], 0, q[6]).normalized(); var r := Vector3(-d.z, 0, d.x); var roc := K.etype(e) == 1; var ln := 1 if roc else 0; var px := K.lane(e, rev, ln); var bd := q[7]; var kd: String = kinds[i % kinds.size()]
@@ -140,7 +140,9 @@ func _tick_posts(dt: float) -> void:
 		b.fait = maxf(0.0, b.fait - dt); b.lib = maxf(0.0, b.lib - dt); b.signe = "stop" if b.tient or b.ordre else "va"
 		var d: Vector3 = b.pos - p; var f := d.dot(b.dir)
 		if absf(f) > 130.0 or absf(d.cross(b.dir).y) > b.large or absf(d.y) > 4.0:      # une rue voisine ou un pont ne compte pas
-			b.vu = false; b.ordre = false; b.att = 0.0; continue
+			b.vu = false; b.ordre = false; b.att = 0.0
+			if not b.ctl.is_empty() and absf(f) > 130.0: b.ctl = {}; b.ag[0].but = b.ag[0].x0; b.ag[0].geste = ""      # le joueur n'est plus la : le controle est clos
+			continue
 		if f > 0.0 and f < 95.0 and not b.vu and bike.fwd().dot(b.dir) > 0.5 and b.fait <= 0.0:
 			b.vu = true; b.av = 0.0; b.ordre = chase.is_empty() and (rng.randf() < 0.45 or b.oblige); b.att = 0.0; game.hud.say("حاجز أمني، خفف السرعة", Color(0.55, 0.78, 1.0), 3.0)
 		if not b.vu: continue

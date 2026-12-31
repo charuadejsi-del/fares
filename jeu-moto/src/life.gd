@@ -210,6 +210,7 @@ func _at(P: PackedVector2Array, d: float, from: bool) -> Vector2:
 		d -= L
 	return P[-1] if from else P[0]
 var cst := Carte.VILLE == 1
+var zone := Centre.en_cours()
 const GENRE := {1: "virage", 2: "feu", 3: "priorite", 4: "vehicule devant", 5: "moto", 6: "barrage", 7: "choc", 8: "urgence", 0: "libre"}
 ## allure d'une rue : vitesse permise des donnees (Constantine), sinon selon le type
 func _cr(e: int) -> float: return K.vit[e] / 3.6 * 0.86 if cst else CRUISE[K.etype(e)]
@@ -223,6 +224,7 @@ func _next(c) -> void:      # rue suivante et raccord
 		var w: float = {0: 0.5, 1: 6.0, 2: 2.0, 3: 0.0, 4: 0.5, 5: 0.12, 6: 0.7, 7: 3.0, 8: 0.6}[ty] * (0.35 + rng.randf()) * (1.0 + maxf(0.0, al) * (2.5 if ty == K.etype(c.e) else 0.8))
 		if cst: w *= pow(K.vit[e] / 45.0, 1.5)
 		if K.elen[e] < 9.0 and not cst: w *= 0.3
+		if zone and ty == 1: w *= 0.22      # la voie rapide du front de mer finit en deviation aux deux bouts : la circulation reste surtout en ville
 		if K.wide(e) < 4.4: w *= 0.2
 		if bad: w *= 0.0001
 		if cst and K.rond(c.e, c.rev): w = (0.35 + rng.randf()) * (0.8 if K.rond(e, rev) else 1.5 if ty in [1, 2, 7] else 0.9)      # giratoire : on sort, on ne tourne pas en rond
@@ -296,8 +298,8 @@ func _set_on(c, e: int, rev: bool, s: float, ln: int, pp: Vector3, dmin: float) 
 		if not K.permis(e, rev): rev = not rev; s = K.elen[e] - s
 		if not K.permis(e, rev): c.e = -1; return false
 		c.perdu = false; c.pos.y = K.prof(e, K.elen[e] - s if rev else s)
-	if cst:      # une voie par sens : au-dela d'une voiture tous les 24 m, le carrefour suivant sature
-		var nb := 0; var mx := 1.0 + K.elen[e] * K.nlanes(e) / 24.0
+	if cst or zone:      # une voie par sens : au-dela d'une voiture tous les 24 m, le carrefour suivant sature
+		var nb := 0; var mx := 1.0 + K.elen[e] * K.nlanes(e) / (55.0 if zone and K.etype(e) == 1 else 24.0)
 		for o in cars: if o.e == e and o.rev == rev and not is_same(o, c): nb += 1
 		if nb >= mx: c.e = -1; return false
 	var dr := K.drapeau(e, rev); if dr & 1 or (c.big and not dr & 2): c.e = -1; return false
@@ -343,7 +345,11 @@ func _spawn(c, pp: Vector3, r0: float, r1: float) -> bool:
 			continue
 		var a := rng.randf() * TAU; var R := lerpf(r0, r1, sqrt(rng.randf())); var p := Vector2(pp.x + cos(a) * R, pp.z + sin(a) * R); var L: PackedInt32Array = K.grid.get(floori(p.x / 64.0) * 100000 + floori(p.y / 64.0), PackedInt32Array()); if L.is_empty(): continue
 		var e := -1; var bw := -1.0
-		for x in L: var w: float = {0: 0.8, 1: 5.0, 2: 3.5, 3: 0.0, 4: 1.2, 5: 0.15, 6: 0.3, 7: 1.5, 8: 0.0}[K.etype(x)] * rng.randf(); if cst: w *= pow(K.vit[x] / 45.0, 1.5); if w > bw: bw = w; e = x
+		for x in L:
+			var w: float = {0: 0.8, 1: 5.0, 2: 3.5, 3: 0.0, 4: 1.2, 5: 0.15, 6: 0.3, 7: 1.5, 8: 0.0}[K.etype(x)] * rng.randf()
+			if cst: w *= pow(K.vit[x] / 45.0, 1.5)
+			if zone and (K.etype(x) == 1 or Centre.libre[x] == 0): w *= 0.3 if Centre.libre[x] == 1 else 0.0
+			if w > bw: bw = w; e = x
 		if e < 0 or bw <= 0.0 or K.elen[e] < 24.0: continue
 		if not _set_on(c, e, rng.randf() < 0.5, rng.randf() * K.elen[e] * 0.85, rng.randi() % 3, pp, r0 * 0.7): continue
 		var dd := Vector2(c.pos.x - pp.x, c.pos.z - pp.z).length()

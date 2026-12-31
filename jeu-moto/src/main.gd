@@ -423,7 +423,7 @@ func _chauffe() -> void:
 		for i in n: _camera(0.016); city.stream(bike.position); boot.avance(k, t); await get_tree().process_frame
 	hud.visible = false; Engine.max_fps = 0; bike.set_light(1.0); await im.call(10, 0.84, "شوارع العاصمة")
 	var ti := time_i; var ra := rain; time_i = 2; rain = true; meteo.niveau = 2; meteo.I = 1.0; meteo.H = 1.0; meteo.F = 0.9; meteo.C = 1.0; apply_time(); rain_mesh.visible = true; rain_mesh.position = cam.position
-	for i in 8: meteo.tick(0.02); city.tick_lamps(cam.position, -cam.global_transform.basis.z, night); await im.call(1, 0.90, "المطر والليل")
+	for i in 8: meteo.tick(0.02); city.tick_lamps(cam.position, -cam.global_transform.basis.z, night * city.courant); await im.call(1, 0.90, "المطر والليل")
 	time_i = ti; rain = ra; meteo.choisit(0, true); apply_time(); bike.set_light(0.35); await im.call(3, 0.93, "المطر والليل"); _show_world(false); warm = 24; hangar.entre(false)
 	var bon := 0; var t0 := Time.get_ticks_msec()
 	for i in 400:
@@ -462,7 +462,7 @@ func _process(dt: float) -> void:
 	for i in n: bike.tick(dt / n)
 	if bike.hit_force > 1.5 and bike.fall <= 0.0: shake = maxf(shake, bike.hit_force * 0.05)
 	bike.update_tail(night)
-	if Gfx.PC and night > 0.05 and Engine.get_process_frames() % 8 == 0: city.tick_lamps(cam.position, -cam.global_transform.basis.z, night)
+	if Gfx.PC and night > 0.05 and Engine.get_process_frames() % 8 == 0: city.tick_lamps(cam.position, -cam.global_transform.basis.z, night * city.courant)
 	if bike.rel != null and bike.rel.echec: _respawn()
 	life.view = -cam.global_transform.basis.z if cam.is_inside_tree() else Vector3.ZERO; life.pfw = bike.fwd(); life.tick(dt, t, bike.position, absf(bike.v))
 	if life.alerte != "": if hud.mode == "play": hud.say(life.alerte, Color(0.55, 0.78, 1.0), 3.0)
@@ -786,6 +786,7 @@ func _smoke() -> void:
 	for tst in 2:
 		if tst == 0: place_bike(dep, dep_yaw)
 		else: place_bike(fw[0], fw[1])
+		life.clear_near(bike.position, 90.0)      # la mesure porte sur la moto, pas sur un choc avec la circulation
 		var acc := 0.0; var real := 0.0; var p2 := bike.position
 		for k in 240:
 			bike.in_gas = 1.0; bike.in_brake = 0.0; bike.in_steer = 0.0; bike.in_wheelie = false; bike.tick(dt * 0.5)
@@ -1116,7 +1117,7 @@ func _shots() -> void:
 	var want := func(k: String) -> bool: return only == "" or k in only.split(",")
 	var shot := func(n: String):
 		_coin(0.0); hud._process(0.0); city.stream(cam.position, true); city.tick_trees(cam.position, true); life._place_parks(cam.position)
-		if Gfx.PC: city.tick_lamps(cam.position, -cam.global_transform.basis.z, night)
+		if Gfx.PC: city.tick_lamps(cam.position, -cam.global_transform.basis.z, night * city.courant)
 		for i in (13 if Gfx.PC else 4): await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_jpg(dir + "/" + n + ".jpg", 0.9); var vp := get_viewport()
@@ -1166,7 +1167,7 @@ func _shots() -> void:
 				pas.call({descend = 34, referme = 22, approche = 40, controle = 95, rouvre = 12}[e], 0.0); var a: Vector3 = pt.ag.global_position; var f := bike.fwd(); var r := f.cross(Vector3.UP)
 				if e == "controle": hud.visible = true; vue.call(bike.position - r * 3.3 + f * 2.6 + Vector3.UP * 1.7, (a + bike.position) * 0.5 + Vector3.UP * 1.0, 50.0)
 				else: hud.visible = false; vue.call(a - r * 4.2 + f * 3.4 + Vector3.UP * 1.6, a + Vector3.UP * 0.9 + r * 0.8, 52.0)
-				if nuit: for i in 3: city.tick_lamps(cam.position, -cam.global_transform.basis.z, night)
+				if nuit: for i in 3: city.tick_lamps(cam.position, -cam.global_transform.basis.z, night * city.courant)
 				await shot.call("p%d_%d_%s" % [nuit + 1, k, e]); k += 1
 		for nuit in 2:
 			if not want.call("p_barn" if nuit else "p_bar"): continue
@@ -1174,7 +1175,7 @@ func _shots() -> void:
 			for g in ["stop", "va"]:
 				var n := 0
 				while n < 1200 and b.ag[0].n.geste != g: pas.call(1, 0.0); n += 1
-				pas.call(18, 0.0); var a: Vector3 = b.ag[0].n.global_position; vue.call(a + b.dir * 5.5 - b.r * 1.0 + Vector3.UP * 1.75, a - b.dir * 6.0 + Vector3.UP * 0.9, 58.0); if nuit: for i in 3: city.tick_lamps(cam.position, -cam.global_transform.basis.z, night)
+				pas.call(18, 0.0); var a: Vector3 = b.ag[0].n.global_position; vue.call(a + b.dir * 5.5 - b.r * 1.0 + Vector3.UP * 1.75, a - b.dir * 6.0 + Vector3.UP * 0.9, 58.0); if nuit: for i in 3: city.tick_lamps(cam.position, -cam.global_transform.basis.z, night * city.courant)
 				await shot.call("p%d_%d_%s" % [3 + nuit, k, g]); k += 1
 			var c1: Vector3 = b.ag[1].n.global_position; vue.call(c1 - b.dir * 4.5 + b.r * -2.4 + Vector3.UP * 1.6, c1 + Vector3.UP * 0.95, 55.0); await shot.call("p%d_2_gardes" % (3 + nuit))
 		get_tree().quit(); return
@@ -1188,7 +1189,7 @@ func _shots() -> void:
 		var pos0 := func():
 			if Carte.VILLE == 1: place.call(dep, dep_yaw, 5.0)
 			else: var q := places_at("ساحة أول ماي"); var A := K.nearest(Vector2(q.x, q.z), [2]); var d: Vector2 = A[6]; var p: Vector2 = A[3] + Vector2(-d.y, d.x) * 1.6; place.call(Vector3(p.x, 0, p.y), atan2(-d.x, -d.y), 5.0)
-		var lampes := func(): for i in 3: city.tick_lamps(cam.position, -cam.global_transform.basis.z, night)
+		var lampes := func(): for i in 3: city.tick_lamps(cam.position, -cam.global_transform.basis.z, night * city.courant)
 		if want.call("r_jour"):
 			time_i = 0; pos0.call(); cam.position = bike.position + Vector3(-1.6, 1.5, 4.2).rotated(Vector3.UP, bike.yaw); cam.look_at(bike.position + Vector3(0.6, 0.2, -6).rotated(Vector3.UP, bike.yaw)); cam.fov = 60
 			var k := 0
@@ -1358,7 +1359,7 @@ func _trafic() -> void:
 		var pr := func(x: float, z: float, y := INF) -> Vector3: var a := K.nearest(Vector2(x, z), [], y); var n := Vector2(-a[6].y, a[6].x) * (K.half(a[0]) + 5.0); return Vector3(a[3].x + n.x, K.prof(a[0], 0.0), a[3].y + n.y)
 		Q = [["barrage", garde.posts[0].pos - garde.posts[0].dir * 50.0 + garde.posts[0].r * 9.0, 0.0, 0.0], ["centre", pr.call(-150.0, 20.0), 0.0, 0.0], ["giratoire ouest", pr.call(-440.0, 521.0), 0.0, 0.0], ["giratoire sud", pr.call(90.0, 1231.0), 0.0, 0.0], ["pont El Kantara", pr.call(553.0, -441.0), 0.0, 0.0], ["sous Salah Bey", pr.call(230.0, 800.0), 0.0, 0.0], ["route du nord", pr.call(300.0, -885.0), 0.0, 0.0], ["trajet roulant", dep, dep_yaw, 11.0]]
 	else:
-		var rc := K.rocade(1500.0, 7.7); Q = [["barrage", garde.posts[0].pos - garde.posts[0].dir * 60.0 + garde.posts[0].r * 12.0, 0.0, 0.0], ["barrage 3", garde.posts[2].pos - garde.posts[2].dir * 40.0 + garde.posts[2].r * 12.0, 0.0, 0.0], ["ville", dep, dep_yaw, 0.0], ["rocade", Vector3(rc[0].x, 0, rc[0].y), atan2(-rc[1].x, -rc[1].y), 0.0], ["horloge", places_at("حديقة الساعة"), 0.0, 0.0], ["avenue roulant", dep, dep_yaw, 13.0], ["rocade roulant", Vector3(rc[0].x, 0, rc[0].y), atan2(-rc[1].x, -rc[1].y), 20.0]]
+		var rc := K.rocade(1500.0, 7.7); Q = [["barrage", garde.posts[0].pos - garde.posts[0].dir * 60.0 + garde.posts[0].r * 12.0, 0.0, 0.0], ["barrage 3", garde.posts[-1].pos - garde.posts[-1].dir * 40.0 + garde.posts[-1].r * 12.0, 0.0, 0.0], ["ville", dep, dep_yaw, 0.0], ["rocade", Vector3(rc[0].x, 0, rc[0].y), atan2(-rc[1].x, -rc[1].y), 0.0], ["horloge", places_at("حديقة الساعة"), 0.0, 0.0], ["avenue roulant", dep, dep_yaw, 13.0], ["rocade roulant", Vector3(rc[0].x, 0, rc[0].y), atan2(-rc[1].x, -rc[1].y), 20.0]]
 	var dpo := OS.get_environment("DZ_POS").split_floats(",", false); if dpo.size() == 2 and Carte.VILLE == 1: var za := K.nearest(Vector2(dpo[0], dpo[1]), []); var zn := Vector2(-za[6].y, za[6].x) * (K.half(za[0]) + 4.0); Q = [["point", Vector3(za[3].x + zn.x, K.prof(za[0], 0.0), za[3].y + zn.y), 0.0, 0.0]]
 	var duree := float(OS.get_environment("DZ_DUREE")) if OS.get_environment("DZ_DUREE") != "" else 75.0
 	var lieu := OS.get_environment("DZ_LIEU"); if lieu != "": Q = Q.filter(func(q): return q[0] == lieu)

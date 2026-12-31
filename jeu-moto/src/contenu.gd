@@ -1,6 +1,6 @@
 class_name Contenu
 ## Registre des missions : p.. principales, s.. secondaires, r.. humoristiques, d.. defis. Les textes et les etapes sont dans src/contenu.
-const FICHIERS := ["ch1"]
+const FICHIERS := ["ch1", "ch2", "ch3", "ch4", "ch5", "sec", "rire", "defis"]
 const CHAP := [["ولد الحومة", "Enfant du quartier"], ["ليفرور العاصمة", "Livreur de la capitale"], ["أسرار وسط العاصمة", "Secrets du centre"], ["حلم الـ TMAX", "Le rêve TMAX"], ["مول المشروع", "Le patron"]]
 static var _t := {}; static var ordre: Array = []
 static func tout() -> Dictionary:

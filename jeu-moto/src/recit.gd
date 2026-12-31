@@ -4,6 +4,7 @@ extends Dessin
 var h: Node      # Hawma
 var qui := ""; var ar := ""; var fr := ""; var t := 0.0; var dur := 0.0; var appel := false; var file: Array = []
 var choix: Array = []; var ch_ar := ""; var ch_fr := ""; var ch_qui := ""; var ch_t := 0.0; signal choisi(i: int)
+var noir_t := 0.0; var generique: Array = []; var gen_t := 0.0; var img := {}
 var bilan := {}; var voile := 0.0; var voile_but := 0.0; var voile_v := 2.0; var voile_txt := ""
 var fr_on := true
 func _ready() -> void: mouse_filter = MOUSE_FILTER_IGNORE
@@ -21,7 +22,9 @@ func fondu(a: float, v := 2.0, txt := "") -> void: voile_but = a; voile_v = v; i
 func _process(dt: float) -> void:
 	size = get_viewport_rect().size; visible = h != null and h.actif and h.game.hud.mode == "play" or voile > 0.0
 	if h == null or not visible: return
+	noir_t = noir_t + dt if voile >= 1.0 else 0.0; if noir_t > 4.0: voile_but = 0.0      # jamais bloque dans le noir
 	t += dt; ch_t += dt; voile = move_toward(voile, voile_but, dt * voile_v)
+	gen_t += dt
 	if not bilan.is_empty(): bilan.t += dt; if bilan.t > bilan.d: bilan = {}
 	queue_redraw()
 func _input(e: InputEvent) -> void:
@@ -35,9 +38,18 @@ func _input(e: InputEvent) -> void:
 		var id := touche(e.position); if id.begins_with("ch"): repond(int(id.substr(2))); get_viewport().set_input_as_handled()
 func _draw() -> void:
 	zones.clear()
-	if h != null and h.actif and h.game.hud.mode == "play": _objectif(); _dialogue(); _bilan()
+	if h != null and h.actif and h.game.hud.mode == "play": _objectif(); _indice(); _dialogue(); _bilan(); _generique()
 	if voile > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.012, 0.02, voile)); if voile_txt != "": texte(size / 2, voile_txt, 40, Color(1, 1, 1, voile))
+func _indice() -> void:      # la vieille photo qui sert d'indice
+	if h.M.is_empty() or h.S.size() < 2 or not h.S[1] is Dictionary or not h.S[1].has("image"): return
+	var f: String = h.S[1].image; if not img.has(f): img[f] = load(f) if ResourceLoader.exists(f) else null
+	if img[f] == null: return
+	draw_set_transform(Vector2(190, 372), -0.04); draw_rect(Rect2(-166, -108, 332, 232), Color(0.93, 0.90, 0.82)); draw_texture_rect(img[f], Rect2(-156, -98, 312, 194), false); texte(Vector2(0, 112), h.S[1].get("legende", ""), 16, Color(0.2, 0.15, 0.1)); draw_set_transform(Vector2.ZERO, 0.0)
+func _generique() -> void:
+	if generique.is_empty(): return
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.012, 0.02, clampf(gen_t, 0.0, 0.72))); var k := int(gen_t / 2.4); if k >= generique.size(): return
+	var a := sin(clampf(fposmod(gen_t, 2.4) / 2.4, 0.0, 1.0) * PI); texte(size / 2 - Vector2(0, 20), generique[k][0], 54 if k == 0 else 38, Color(OR if k == 0 else Color.WHITE, a)); texte(size / 2 + Vector2(0, 32), generique[k][1], 22, Color(1, 1, 1, 0.75 * a))
 func _objectif() -> void:
 	var O: Dictionary = h.objectif(); if O.is_empty(): return
 	var w := 560.0; var B: Array = O.get("barres", []); var hh := 78.0 + (22.0 if not B.is_empty() else 0.0); var r := Rect2(size.x / 2 - w / 2, 14, w, hh); pan(r, Color(ENCRE, 0.76), 14)

@@ -27,6 +27,7 @@
 | Pluie | Gouttes, impacts, gerbes et embruns des roues, gouttes sur les carrosseries, orage | `src/pluie.gd`, `shaders/goutte.gdshader`, `shaders/impact.gdshader` |
 | Rues | Balcons, ferronneries, stores, enseignes, linge, jardinières, perrons, terrasses et soubassements en relief (PC, Alger) | `src/facades.gd`, `shaders/balcon.gdshader`, `shaders/ferron.gdshader`, `shaders/store.gdshader` |
 | Installateur | `DzairMoto-Setup.exe` (Inno Setup, sans droits administrateur, non signé) | `tools/setup/dzair-moto.iss` |
+| Circulation (0.14) | Les voitures n'apparaissaient que dans la rue du joueur : une condition avalait le choix de la rue. Corrigé, et la voie du front de mer, fermée aux deux bouts, est moins chargée | `src/life.gd` |
 | Constantine | En pause : cachée et absente des téléchargements, sources conservées | `src/carte.gd` (`PAUSE`), `export_presets.cfg` |
 
 ## Campagne « ولد الحومة » — Alger-Centre (0.14)
@@ -37,15 +38,17 @@
 
 ### Contenu
 
-| Bloc | Prévu | Codé | Testé (robot) | Bloqué ou manquant |
+| Bloc | Prévu | Codé | Joué par le robot | Bloqué ou manquant |
 |---|---|---|---|---|
-| Missions principales | 40 | 8 (chapitre 1) | 8, deux séries de choix | voix |
-| Missions secondaires | 60 | 0 | 0 | |
-| Missions humoristiques | 30 | 0 | 0 | |
-| Défis à médailles | 30 | 7 épreuves codées, défis à venir | slalom, freinage | |
-| Événements spontanés | 50 | 0 | 0 | |
+| Missions principales | 40 | 40 (5 chapitres, 3 fins, générique) | 40, deux séries de choix | voix ; pas encore jouées par un humain |
+| Missions secondaires | 60 | 60 (10 par famille) | 60 | voix |
+| Missions humoristiques | 30 | 30 | 30 | voix |
+| Défis à médailles | 30 | 30 (slalom, équilibre, stationnement, freinage, côte, autonomie, tour) | 30, résultat simulé | seuils or, argent, bronze à régler en jeu |
+| Événements spontanés | 50 | 50 | 50, retour à la normale vérifié | |
 | Personnages récurrents | 20 | 20 (routine, avis, souvenirs) | présence et appels | voix |
 | Applications du téléphone | 17 | 17 | 17, 125 actions | |
+
+« Joué par le robot » : chaque étape est lancée, le trajet est vérifié dans le secteur, la partie est sauvée et rechargée à chaque point de reprise, le paiement est contrôlé. La moto est posée au but : le robot ne prouve ni la difficulté, ni le plaisir de conduite. Seules les missions 01 à 03 ont été conduites de bout en bout par le pilote automatique.
 
 ### Règles
 
@@ -65,7 +68,10 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | Essai | Résultat |
 |---|---|
 | `parcours` : nouvelle partie, CUXi, deux missions et pizza sous la pluie conduites par le pilote automatique, contrôle au barrage, chute à droite, réparation d'une pièce, panne sèche, sauvegarde et reprise | 12 contrôles réussis |
-| `campagne` (`CH=p`, `OPT=0` ou `1`) : chaque mission, trajet dans le secteur, sauvegarde et reprise à chaque étape, paiement unique | 8 sur 8 |
+| `campagne` (`CH=p`, `s`, `r` ou `d`, `OPT=0` ou `1`) : chaque mission, trajet dans le secteur, sauvegarde et reprise à chaque étape, paiement unique | 160 sur 160 |
+| `fins` : à chaque choix, la réponse qui favorise la fin visée | trois fins accessibles |
+| `evenements` : cinquante événements, réponse, puis voitures, rues, lumière et habitants remis en place | 50 sur 50 |
+| `DZ_STAT=3 DZ_LIEU=ville DZ_DUREE=600` : dix minutes de circulation autour de la Grande Poste, 116 véhicules | moyenne 31 km/h ; 11 km/h avant correction. 29 arrêts de plus de 25 s, une paire encore imbriquée |
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
@@ -104,4 +110,4 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 
 ## Prochaine action
 
-Chapitres 2 à 5, puis missions secondaires, humoristiques, défis et événements. Essai de la 0.14 par l'auteur du jeu.
+Essai de la 0.14 par l'auteur du jeu, réglage des seuils des défis, identité graphique du centre, comparaison visuelle jour, coucher et nuit de pluie au même endroit.

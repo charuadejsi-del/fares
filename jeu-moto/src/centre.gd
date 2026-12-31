@@ -45,11 +45,8 @@ static func regle(K: Carte) -> void:
 				if not ok: K.voies[e * 8 + 6 + r] = float(int(K.voies[e * 8 + 6 + r]) | 1); change = true
 
 const POMPE := Vector3(-2896, 0, -1607)      # entre les deux ilots de la station du quai
-## barrages et radars supplementaires : [rue, sens inverse, abscisse, limite]
-static func postes(K: Carte) -> PackedFloat32Array:
-	var o := PackedFloat32Array(); if not en_cours(): return o
-	for q in [[12614, true, 190.0], [12616, false, 170.0]]: var z := _pt(K, q[0], q[1], q[2]); o.append_array([q[0], 1.0 if q[1] else 0.0, q[2], z[0].x, z[0].y, z[1].x, z[1].y, K.half(q[0]) + 1.5])
-	return o
+## radars supplementaires : [rue, sens inverse, abscisse, limite]. Un second barrage a ete essaye puis retire :
+## la voie du front de mer, fermee aux deux bouts, tombait de 15 a 11 km/h de moyenne en dix minutes.
 static func radars(K: Carte) -> PackedFloat32Array:
 	var o := PackedFloat32Array(); if not en_cours(): return o
 	for q in [[12617, true, 150.0, 80.0]]: var z := _pt(K, q[0], q[1], q[2]); var a := _pt(K, q[0], q[1], q[2] - 110.0); var r := Vector2(-z[1].y, z[1].x) * (K.half(q[0]) + 1.4); var ra := Vector2(-a[1].y, a[1].x) * (K.half(q[0]) + 1.2); o.append_array([q[0], 1.0, q[3], z[0].x + r.x, z[0].y + r.y, a[0].x + ra.x, a[0].y + ra.y, z[1].x, z[1].y])
@@ -87,17 +84,8 @@ func setup(c: City) -> void:
 	city = c; K = c.K; var gba := PackedFloat32Array(); var vau := PackedFloat32Array(); var gri := PackedFloat32Array(); var gros := []
 	feux = StandardMaterial3D.new(); feux.albedo_color = Color(0.9, 0.45, 0.02); feux.emission_enabled = true; feux.emission = Color(1.0, 0.5, 0.05); feux.emission_energy_multiplier = 2.0
 	for q in coupees:
-		var e: int = q[0]; var n: int = q[1]; var P := K.edge_pts(e, K.en[e * 2] != n); var ray := 0.0
-		for x in K.adj[n]: if x != e: ray = maxf(ray, K.half(x))
-		var s := minf(ray + 4.5, K.elen[e] * 0.5); var A := P[0]; var d := (P[1] - P[0]).normalized()
-		for i in P.size() - 1:
-			var L := P[i].distance_to(P[i + 1]); if s <= L: A = P[i].lerp(P[i + 1], s / maxf(L, 0.01)); d = (P[i + 1] - P[i]).normalized(); break
-			s -= L; A = P[i + 1]
-		var w: float = maxf(K.ea[e * 4], K.half(e) * 2.0 + 3.0) * 0.5 + 0.8; var r := Vector2(-d.y, d.x); city.walls.append([A - r * w, A + r * w]); var big := K.etype(e) in [1, 2, 4, 6, 7]
-		var pas := 2.05 if big else 2.3; var nb := ceili(w * 2.0 / pas)
-		for i in nb: var z := A + r * (-w + (i + 0.5) * w * 2.0 / nb); _tf(gba if big else vau, z, r, -d)
-		_panneau(A - d * 0.7, d, big, w)
-		if big: gros.append([n, e, d])
+		var z := _barre(self, q[0], q[1], gba, vau); city.walls.append([z[0], z[1]])
+		if z[2]: gros.append([q[1], q[0], z[3]])
 	for L in GRILLES:
 		for i in L.size() - 1:
 			var a: Vector2 = L[i]; var b: Vector2 = L[i + 1]; city.walls.append([a, b]); var m := ceili(a.distance_to(b) / 2.5); var r := (b - a).normalized()
@@ -105,6 +93,32 @@ func setup(c: City) -> void:
 	_mm(_gba(), gba, 260.0); _mm(_vauban(), vau, 190.0); _mm(_grille(), gri, 230.0)
 	for q in gros: _annonce(q)
 	_cour()
+## barriere a l'entree de la rue e, cote carrefour n : [bout, bout, grande rue, sens]
+func _barre(o: Node3D, e: int, n: int, gba: PackedFloat32Array, vau: PackedFloat32Array) -> Array:
+	var P := K.edge_pts(e, K.en[e * 2] != n); var ray := 0.0
+	for x in K.adj[n]: if x != e: ray = maxf(ray, K.half(x))
+	var s := minf(ray + 4.5, K.elen[e] * 0.5); var A := P[0]; var d := (P[1] - P[0]).normalized()
+	for i in P.size() - 1:
+		var L := P[i].distance_to(P[i + 1]); if s <= L: A = P[i].lerp(P[i + 1], s / maxf(L, 0.01)); d = (P[i + 1] - P[i]).normalized(); break
+		s -= L; A = P[i + 1]
+	var w: float = maxf(K.ea[e * 4], K.half(e) * 2.0 + 3.0) * 0.5 + 0.8; var r := Vector2(-d.y, d.x); var big := K.etype(e) in [1, 2, 4, 6, 7]
+	var pas := 2.05 if big else 2.3; var nb := ceili(w * 2.0 / pas)
+	for i in nb: var z := A + r * (-w + (i + 0.5) * w * 2.0 / nb); _tf(gba if big else vau, z, r, -d)
+	_panneau(o, A - d * 0.7, d, big, w); return [A - r * w, A + r * w, big, d]
+## travaux : la rue est fermee aux deux bouts, retiree du GPS et du trafic ; rouvre() remet tout en place
+func ferme_rue(e: int, life: Life) -> Dictionary:
+	var a := K.en[e * 2]; var b := K.en[e * 2 + 1]; var o := {e = e, murs = [], v = [K.voies[e * 8 + 6], K.voies[e * 8 + 7]], n = Node3D.new()}; add_child(o.n); K.nav.disconnect_points(a, b); libre[e] = 0
+	for r in 2: K.voies[e * 8 + 6 + r] = float(int(K.voies[e * 8 + 6 + r]) | 9)
+	for n in [a, b]:
+		var gba := PackedFloat32Array(); var vau := PackedFloat32Array(); var z := _barre(o.n, e, n, gba, vau); o.murs.append(city.mur_ajoute(z[0], z[1])); var bb := AABB(Vector3(z[0].x, K.height(z[0].x, z[0].y), z[0].y), Vector3.ZERO).expand(Vector3(z[1].x, K.height(z[1].x, z[1].y) + 3.0, z[1].y)).grow(2.0)
+		if not gba.is_empty(): city.mm_node(o.n, _gba(), gba, false, false, bb, true, 260.0)
+		if not vau.is_empty(): city.mm_node(o.n, _vauban(), vau, false, false, bb, true, 190.0)
+	for c in life.cars: if c.e == e or c.e >= 0 and c.ne == e: life._out(c)
+	return o
+func rouvre(o: Dictionary) -> void:
+	var e: int = o.e; K.nav.connect_points(K.en[e * 2], K.en[e * 2 + 1]); libre[e] = 1; K.voies[e * 8 + 6] = o.v[0]; K.voies[e * 8 + 7] = o.v[1]
+	for w in o.murs: city.mur_retire(w)
+	o.n.queue_free()
 func _mm(m: ArrayMesh, a: PackedFloat32Array, vue: float) -> void:      # par paves de 64 m : la distance d'affichage se mesure depuis le centre du groupe
 	var C := {}
 	for i in a.size() / 12:
@@ -130,8 +144,8 @@ func _grille() -> ArrayMesh:      # cloture verte du port sur muret
 	return g.mesh()
 func _lettre(p: Node3D, s: String, at: Vector3, fs: int, px: float, c := Color.WHITE) -> void:
 	var l := Label3D.new(); l.text = s; l.font = load("res://assets/Tajawal-Bold.ttf"); l.font_size = fs; l.pixel_size = px; l.outline_size = 0; l.position = at; l.shaded = true; l.double_sided = false; l.modulate = c; l.visibility_range_end = 120.0; p.add_child(l)
-func _panneau(p: Vector2, d: Vector2, big: bool, w: float) -> void:      # regarde celui qui arrive de l'interieur
-	var n := Node3D.new(); add_child(n); n.transform = Transform3D(Basis.looking_at(Vector3(d.x, 0, d.y), Vector3.UP), Vector3(p.x, K.height(p.x, p.y), p.y)); var g := Geo.new(); var M: Dictionary = city.M
+func _panneau(o: Node3D, p: Vector2, d: Vector2, big: bool, w: float) -> void:      # regarde celui qui arrive de l'interieur
+	var n := Node3D.new(); o.add_child(n); n.transform = Transform3D(Basis.looking_at(Vector3(d.x, 0, d.y), Vector3.UP), Vector3(p.x, K.height(p.x, p.y), p.y)); var g := Geo.new(); var M: Dictionary = city.M
 	for q in ([-minf(w - 1.0, 3.4), minf(w - 1.0, 3.4)] if big else [0.0]):
 		g.tube(M.metal, Vector3(q, 0, 0), Vector3(q, 2.1, 0), 0.03, 0.03, 6, Color(0.4, 0.4, 0.42)); g.tube(M.paint, Vector3(q, 1.95, 0.03), Vector3(q, 1.95, 0.05), 0.36, 0.36, 24, Color(0.72, 0.02, 0.02)); g.box(M.paint, Vector3(q, 1.95, 0.06), Vector3(0.50, 0.12, 0.012), Color(0.92, 0.92, 0.9))
 	if big:

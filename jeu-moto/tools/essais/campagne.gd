@@ -22,25 +22,32 @@ func joue(id: String, ch := 0) -> bool:
 	var n := 0; var vu := {}; var der := -1; var lent := 0
 	while h.M.has("id") and n < 9000:
 		n += 1; lent += 1; if h.i != der: der = h.i; lent = 0
-		if lent > 2400: echec("%s bloque a l'etape %d %s ph=%s" % [id, h.i, str(h.S).left(120), h.st.get("ph", h.st.get("phase", ""))]); return false
+		if lent > 2400: echec("%s bloque a l'etape %d %s ph=%s ctl=%s poursuite=%d loin=%.1f v=%.1f chute=%.1f fige=%s" % [id, h.i, str(h.S).left(120), h.st.get("ph", h.st.get("phase", "")), g.garde.en_controle(), g.garde.chase.size(), h.loin(g.target.pos) if g.target != null else -1.0, g.bike.v, g.bike.fall, h.fige]); return false
 		if not R.choix.is_empty():
 			if R.ch_t > 0.3:
 				if h.echec: echec("%s rate a l'etape %d : %s" % [id, h.i, R.ch_ar]); return false
 				var k: int = mini(ch, R.choix.size() - 1); if h.S[0] == "diag" and h.st.phase == "verdict": k = int(h.S[1].bon)
 				if h.S[0] == "achat": k = 0
+				if h.S[0] == "ordre": for z in h.st.R.size(): if int(h.st.R[z]) == int(h.st.k): k = z
 				R.repond(k)
 			pas(); continue
 		if R.parle(): R.t = maxf(R.t, 0.3); R.passe()
 		if h.S.is_empty(): pas(); continue
 		var t: String = h.S[0]
-		if t in h.REPRISE and not vu.has(h.i): vu[h.i] = true; if not t in ["choix", "diag", "achat"]: reprise(id); pas(); continue
+		if t in h.REPRISE and not vu.has(h.i): vu[h.i] = true; if not t in ["choix", "diag", "achat", "ordre", "finance"]: reprise(id); pas(); continue
 		match t:
-			"va", "controle", "cherche", "sonnerie", "photo", "course", "defi", "atelier":
+			"va", "travaux", "poursuite", "controle", "cherche", "sonnerie", "photo", "course", "defi", "atelier":
 				if t == "atelier": for z in g.bike.deg.liste(): g.bike.deg.repare(z)
 				if t == "atelier": g.bike.deg.repeint()
-				if t == "controle" and h.st.get("vu", false) == false and lent == 3: va(g.target.pos)
+				if t == "defi" and h.S[1].has("moto") and g.bike.modele != h.S[1].moto: h.P.d.motos.append(h.S[1].moto); h.monte(h.S[1].moto)
+				if t == "controle" and lent in [4, 40]:
+					var b: Dictionary = h._barrage(); var q: Vector3 = b.pos - b.dir * (70.0 if lent == 4 else 9.0); g.bike.reset_to(Vector3(q.x, g.city.base_y(q + Vector3.UP), q.z), atan2(-b.dir.x, -b.dir.z)); g.city.stream(g.bike.position, true); g.life.clear_near(g.bike.position, 9.0)
+				elif t == "controle": pass
 				elif t == "photo" and h.photo: h.S[2] = h.S[2].duplicate(); h.S[2].tol = 400.0; h.declenche()
 				elif t == "course" and h.st.phase == "course" and lent > 200: h.st.k = int(h.S[1].get("tours", 2)) * Centre.trace().size()
+				elif t == "poursuite":
+					if lent % 30 == 9: g.bike.reset_to(h.fuyard.position + Vector3(0, 0.2, 5), g.bike.yaw); g.city.stream(g.bike.position, true)
+					h.fuyard.allure = 25.0
 				elif t == "defi" and h.st.get("ph", "") == "pret": Defis._resultat(h, h.S[1].seuils[0])
 				elif t == "cherche" and g.target == null and lent % 60 == 59: va(h.st.bon.pos)
 				elif t == "sonnerie" and g.target == null and lent % 20 == 19: va(h.st.but)
