@@ -3,7 +3,7 @@ extends Node3D
 ## Circulation et passants, renouveles autour du joueur.
 ## nombre de vehicules : programme PC, site sur ordinateur, telephone
 var N_CARS := 116 if Gfx.PC else 88 if Gfx.HQ else 46
-var N_PEDS := 96 if Gfx.PC else 60 if Gfx.HQ else 40
+var N_PEDS := 108 if Gfx.PC else 60 if Gfx.HQ else 40
 var city: City
 var K: Carte
 var cars: Array = []
@@ -105,13 +105,15 @@ func _fleet(kind: String, n: int) -> Array:
 	if Gfx.HQ: o[4] = _mm(low, n, true, true); (get_child(get_child_count() - 1) as MultiMeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY      # ombre des voitures proches : silhouette, invisible a l'ecran
 	return o
 
+var chau: Chaussee
 func _new_car(kind: String) -> Dictionary:
 	var d: Dictionary = Veh.INFO[_base(kind)]; var big: bool = d.L > 6.5 or kind == "tract"
-	return {rem = null, tire = null, v = 6.0, pt = 0.0, sep = false, muet = false, dg = 0, sa = 0.0, fre = 0.0, cl = 0, clt = 0.0, tsg = 0.0, perdu = false, bou = false, ep = -1, mot = 0, tv = 0.0, arr = 0.0, moto = false, node = -1, ne = -1, id = cars.size(), pos = Vector3(0, -500, 0), dir = Vector3.FORWARD, wait = 0.0, vmax = rng.randf_range(0.72, 0.85) if big else rng.randf_range(0.85, 1.15), kind = kind, hl = d.L * 0.5, hw = d.hw, r = d.r, spin = 0.0, nm = 0.0, side = 0.0, col = paint(kind), big = big,
+	var lo: float = d.L * 0.5
+	return {masse = lo * float(d.L) * 0.5 * (270.0 if not big else 330.0), pw = rng.randf_range(0.82, 1.14), rem = null, tire = null, v = 6.0, pt = 0.0, sep = false, muet = false, dg = 0, sa = 0.0, fre = 0.0, cl = 0, clt = 0.0, tsg = 0.0, perdu = false, bou = false, ep = -1, mot = 0, tv = 0.0, arr = 0.0, moto = false, node = -1, ne = -1, id = cars.size(), pos = Vector3(0, -500, 0), dir = Vector3.FORWARD, wait = 0.0, vmax = rng.randf_range(0.72, 0.85) if big else rng.randf_range(0.85, 1.15), kind = kind, hl = d.L * 0.5, hw = d.hw, r = d.r, spin = 0.0, nm = 0.0, side = 0.0, col = paint(kind), big = big,
 		zf = -float(d.zf), za = float(d.zr), fp = Vector2.ZERO, rp = Vector2.INF, len = d.L, hn = -1, h2 = -1, jx = 0, jw = 0.0, chase = false, e = -1, rev = false, ln = 0, path = PackedVector2Array(), arc = PackedFloat32Array(), i = 0, s = 0.0, stop = 0.0, nrev = false, why = null, bq = -1, bw = 0.0, mw = 0.0, drv = rng.randi() % 997, db = Vector2.RIGHT, tr = 0, jp = PackedVector2Array(), je = -1, jr = false, jl = 0, td = Vector2.RIGHT, gap = 99.0, gv = 0.0, tilt = Basis.IDENTITY, a0 = 0.0,
 		urg = kind in URGENCE, sir = false, fix = false, lat = 0.0, yo = 0.0, yl = 0.0, lt = rng.randf() * 8.0, dive = 0.0, dv = 0.0, rl = 0.0, rv = 0.0, av = 0.0, yp = INF, kick = Vector3.ZERO, kv = Vector3.ZERO, ky = 0.0, stun = 0.0, hon = 0.0, gho = 0.0, fr = rng.randf()}
 func setup(c: City) -> void:
-	city = c; K = c.K; rng.seed = 11; _lights(); var per := {}
+	city = c; K = c.K; rng.seed = 11; _lights(); var per := {}; chau = Chaussee.new(); add_child(chau); chau.setup(c)
 	for q in URGENCE:      # un vehicule de chaque service circule normalement ; il sert aussi aux poursuites
 		if q.begins_with("pcv") and not Gfx.HQ: continue
 		for k in (2 if q == "ambu" and Gfx.HQ else 1): cars.append(_new_car(q)); per[q] = per.get(q, 0) + 1
@@ -210,8 +212,8 @@ func _at(P: PackedVector2Array, d: float, from: bool) -> Vector2:
 		d -= L
 	return P[-1] if from else P[0]
 var cst := Carte.VILLE == 1
-var zone := Centre.en_cours()
-const GENRE := {1: "virage", 2: "feu", 3: "priorite", 4: "vehicule devant", 5: "moto", 6: "barrage", 7: "choc", 8: "urgence", 0: "libre"}
+var zone := Centre.borne()
+const GENRE := {9: "pieton", 1: "virage", 2: "feu", 3: "priorite", 4: "vehicule devant", 5: "moto", 6: "barrage", 7: "choc", 8: "urgence", 0: "libre"}
 ## allure d'une rue : vitesse permise des donnees (Constantine), sinon selon le type
 func _cr(e: int) -> float: return K.vit[e] / 3.6 * 0.86 if cst else CRUISE[K.etype(e)]
 func _next(c) -> void:      # rue suivante et raccord
@@ -267,7 +269,7 @@ func _on_path(c, jump := false) -> void:
 	c.rp = F - f * wb; c.sa = lerpf(c.sa, clampf(f.angle_to(t), -0.6, 0.6), 0.25); _pose(c, F, f)
 ## pose le vehicule sur ses deux essieux : pente et devers exacts, meme pour un bus de 12 m
 func _pose(c, F: Vector2, f: Vector2) -> void:
-	var wb: float = c.zf + c.za; var R: Vector2 = c.rp; var hy: float = c.pos.y; var ru := [c.e, c.ne, c.ep] if c.e >= 0 else []; var y0 := _gy(F, c.e, hy, ru); var y1 := _gy(R, c.e, hy, ru); var u: float = c.za / wb; var p := R.lerp(F, u); var w := Vector2(-f.y, f.x); var m := R.lerp(F, 0.5)
+	var wb: float = c.zf + c.za; var R: Vector2 = c.rp; var hy: float = c.pos.y; var ru := [c.e, c.ne, c.ep] if c.e >= 0 else []; var y0 := _gy(F, c.e, hy, ru) + chau.releve(F.x, F.y); var y1 := _gy(R, c.e, hy, ru) + chau.releve(R.x, R.y); var u: float = c.za / wb; var p := R.lerp(F, u); var w := Vector2(-f.y, f.x); var m := R.lerp(F, 0.5)
 	var ro := clampf((_gy(m + w * 0.7, c.e, hy, ru) - _gy(m - w * 0.7, c.e, hy, ru)) / 1.4, -0.12, 0.12); var fw := Vector3(f.x, (y0 - y1) / wb, f.y).normalized().rotated(Vector3.UP, -c.ky); c.pos = Vector3(p.x, lerpf(y1, y0, u), p.y) + c.kick
 	c.tilt = Basis.looking_at(fw, Vector3.UP) * Basis(Vector3.BACK, ro + c.rl) * Basis(Vector3.RIGHT, c.dive); c.dir = Vector3(f.x, 0, f.y).rotated(Vector3.UP, -c.ky); c.pt = (y0 - y1) / wb
 func _gy(p: Vector2, e: int, y := 0.0, rues := []) -> float:
@@ -363,7 +365,7 @@ func graine(n: int) -> void:
 	for i in cars.size():
 		var c = cars[i]; if c.fix: continue
 		var o := _new_car(c.kind); o.id = i; for k in o: if not k in ["kind", "col", "rem", "tire", "fix"] and not (k == "len" and c.rem != null): c[k] = o[k]
-	for p in peds: p.dodge = 0.0
+	for p in peds: p.esq = Vector2.ZERO; p.ec = 0.0
 	rng.seed = n + 1
 ## repeuple tout de suite autour d'un point (depart, teleportation)
 func populate(pp: Vector3) -> void:
@@ -567,8 +569,26 @@ func bump(c, n: Vector3, vn: float, at := Vector3.INF) -> void:
 	if vn < 1.2: return
 	var sec := minf(vn, 14.0) * (0.010 if c.big else 0.026); c.rv += n.dot(c.dir.cross(Vector3.UP)) * sec; c.dv += n.dot(c.dir) * sec      # le choc secoue la caisse sur ses ressorts
 	if at != Vector3.INF and vn > 2.8: _cogne(c, at, 1 if vn < 6.5 else 2 if vn < 12.0 else 3)
-	var k := minf(vn, 22.0) * (0.05 if c.big else 0.13); c.kv -= n * k; var r := Vector3(-c.dir.z, 0, c.dir.x); c.ky += clampf(-n.dot(r) * k * 0.035, -0.12, 0.12); c.v = maxf(0.0, c.v - vn * 0.10); c.stun = maxf(c.stun, clampf(vn * 0.35, 0.8, 4.0)); c.hon = 0.35
+	var k := minf(vn, 22.0) * 0.74 * 250.0 / (250.0 + float(c.masse)); c.kv -= n * k; var r := Vector3(-c.dir.z, 0, c.dir.x); c.ky += clampf(-n.dot(r) * k * 0.035, -0.12, 0.12); c.v = maxf(0.0, c.v - vn * 0.10); c.stun = maxf(c.stun, clampf(vn * 0.35, 0.8, 4.0)); c.hon = 0.35
 
+## une voiture projetee en heurte une autre : l'elan se partage selon les masses, les deux caisses se separent et gardent la trace
+func _heurte(c) -> void:
+	for o in _near(c.pos):
+		if is_same(o, c) or is_same(o, c.rem) or is_same(o, c.tire) or absf(o.pos.y - c.pos.y) > 2.0: continue
+		var d := Vector2(o.pos.x - c.pos.x, o.pos.z - c.pos.z); if d.length() > c.hl + o.hl: continue
+		var A := [Vector2(c.dir.x, c.dir.z), Vector2(-c.dir.z, c.dir.x), Vector2(o.dir.x, o.dir.z), Vector2(-o.dir.z, o.dir.x)]; var pr := 1e9; var n := Vector2.ZERO
+		for a: Vector2 in A:      # axes separateurs des deux caisses
+			var rc: float = c.hl * absf(A[0].dot(a)) + c.hw * absf(A[1].dot(a)); var ro: float = o.hl * absf(A[2].dot(a)) + o.hw * absf(A[3].dot(a)); var g := rc + ro - absf(d.dot(a)); if g <= 0.0: pr = -1.0; break
+			if g < pr: pr = g; n = a * signf(d.dot(a))
+		if pr <= 0.0: continue
+		var n3 := Vector3(n.x, 0, n.y); var u: float = float(o.masse) / (float(o.masse) + float(c.masse)); c.kick -= n3 * pr * u; o.kick += n3 * pr * (1.0 - u)
+		var vr: float = (c.kv + c.dir * c.v - o.kv - o.dir * o.v).dot(n3); if vr <= 0.2: continue
+		c.kv -= n3 * vr * 1.15 * u; o.kv += n3 * vr * 1.15 * (1.0 - u); o.v = maxf(0.0, o.v - vr * 0.4); o.stun = maxf(o.stun, clampf(vr * 0.8, 0.8, 4.0)); o.hon = 0.35
+		var p: Vector3 = c.pos + n3 * minf(c.hl, d.length() * 0.5); if vr > 1.6: var k := 1 if vr < 4.0 else 2 if vr < 8.0 else 3; _cogne(c, p, k); _cogne(o, p, k)
+		o.rv += n3.dot(o.dir.cross(Vector3.UP)) * minf(vr, 8.0) * 0.03; o.dv += n3.dot(o.dir) * minf(vr, 8.0) * 0.03; choc_v.emit(p, vr)
+	var q := Vector2(c.pos.x, c.pos.z); var b := q - Vector2(c.kick.x, c.kick.z)      # un mur ou un poteau arrete la glissade
+	for w in city.cell(q)[0]: if w[3] != 5 and Geometry2D.segment_intersects_segment(b, q + (q - b).normalized() * c.hw, w[0], w[1]) != null: c.kv *= -0.25; c.kick *= 0.82; break
+signal choc_v(p: Vector3, force: float)
 ## la zone touchee garde la trace du choc le plus fort (2 bits par zone)
 func _cogne(c, at: Vector3, k: int) -> void:
 	var d: Vector3 = at - c.pos; var f := d.dot(c.dir); var s := d.dot(c.dir.cross(Vector3.UP)); var z := (0 if s < 0.0 else 1) if f > c.hl - 0.7 else (2 if s < 0.0 else 3) if f < -c.hl + 0.7 else (4 if s < 0.0 else 5)
@@ -595,7 +615,7 @@ func _journal(c, t: float) -> void:
 	if journal.size() > 80: journal.pop_front()
 signal klaxon(p: Vector3)
 func tick(dt: float, time: float, pp: Vector3, pv: float) -> void:
-	_fr += 1; hor += dt; var spawned := 0; if _fr % 20 == 1: _player_edge(pp)
+	_fr += 1; hor += dt; chau.tick(dt, pp); var spawned := 0; if _fr % 20 == 1: _player_edge(pp)
 	if dt > 0.0: urg_t -= dt; if urg_t <= 0.0 and not pe.is_empty(): urg_t = rng.randf_range(170.0, 260.0) if _urgence(pp) else 4.0
 	cells.clear(); ronds.clear()
 	for c in cars:
@@ -696,13 +716,28 @@ func tick(dt: float, time: float, pp: Vector3, pv: float) -> void:
 				tv = minf(tv, sqrt(maxf(0.0, f - 0.8) * 5.0)); if f < 1.8 and c.v < 0.5: c.bw += dt; b.tient = true
 				if c.bw > 0.5 + 0.9 * c.fr and not b.ordre: c.bq = b.id; c.bw = 0.0; b.tient = false
 		if tv < tq - 0.05: mo = 6; tq = tv
+		var bo = chau.bosses.get(c.e); var av: float = c.s + c.a0 + c.hl - c.zf      # abscisse du pare-chocs dans la rue
+		if bo != null and not c.sir:
+			for sb in bo:
+				var db: float = (K.elen[c.e] - sb if c.rev else sb) - av; if db > -c.len - 0.6 and db < 34.0: tv = minf(tv, sqrt((9.0 if c.big else 17.0) + 5.0 * maxf(0.0, db - 1.0)))
+		if not chau.pris.is_empty() and not c.sir:      # quelqu'un traverse : on s'arrete avant le passage, dans cette rue ou a l'entree de la suivante
+			for z in 2:
+				var pa = chau.passages.get(c.e if z == 0 else c.ne); if pa == null: continue
+				for w in pa:
+					if _fr - int(chau.pris.get(w[5], -99)) > 3: continue
+					var ds: float = ((K.elen[c.e] - w[3] if c.rev else w[3]) - av) if z == 0 else (c.arc[-1] - c.s - (c.hl - c.zf) + (K.elen[c.ne] - w[3] if c.nrev else w[3]) - c.na0); if ds > -1.2 and ds < 34.0: tv = minf(tv, sqrt(maxf(0.0, ds - 3.3) * 5.4)); mo = 9
 		if c.gho > 0.0: c.gho -= dt; tv = minf(tv, 2.5); c.yl = 1.7 if c.yl >= 0.0 else -1.7      # apres une longue attente, passe a cote sans heurter
 		if c.stun > 0.0: c.stun -= dt; tv = 0.0; mo = 7
 		c.mot = mo; c.tv = tv; c.arr = c.arr + dt if c.v < 0.25 else 0.0
 		if c.arr > 25.0 and c.arr - dt <= 25.0 and mo != 2 and mo != 6: _journal(c, time)      # attente anormale : on garde la trace et sa cause
 		# moteur : la reprise monte progressivement et faiblit avec la vitesse ; un poids lourd est plus lent
-		c.av = move_toward(c.av, (4.4 if c.sir else 3.2 if not c.big else 1.9) * lerpf(1.0, 0.45, clampf(c.v / 24.0, 0.0, 1.0)), dt * 5.0) if tv > c.v + 0.02 else 0.0
-		var v0: float = c.v; c.v = move_toward(c.v, tv, (8.0 - 1.8 * humide if tv < c.v else c.av) * dt); _caisse(c, (c.v - v0) / maxf(dt, 0.004), dt)
+		# frein : le conducteur dose, d'autant plus fort que l'ecart presse ; la pleine force ne sert qu'en urgence, et le mouille l'allonge
+		var v0: float = c.v
+		if tv > c.v + 0.02: c.av = move_toward(maxf(c.av, 0.0), (4.4 if c.sir else 3.2 * c.pw if not c.big else 1.9) * lerpf(1.0, 0.45, clampf(c.v / 24.0, 0.0, 1.0)) * clampf(1.0 - 3.2 * c.pt, 0.45, 1.25), dt * 5.0); c.v = minf(tv, c.v + c.av * dt)
+		else:
+			var pire: float = maxf(0.0, c.v * c.v - c.gv * c.gv) / (2.0 * maxf(0.5, c.gap - 1.4)) if c.gap < 60.0 else 0.0; var lim: float = (5.8 if c.big else 8.2) - 2.2 * humide; var fr: float = minf(lim, maxf((c.v - tv) * 5.5 + (1.6 if tv < c.v - 0.05 else 0.0), pire * 1.15 if pire > 2.2 else 0.0)); var urge: bool = pire > 3.6 or c.stun > 0.0 or c.v < 1.2
+			c.av = -fr if urge else move_toward(minf(c.av, 0.0), -fr, dt * 14.0); c.v = maxf(minf(tv, c.v), c.v + c.av * dt)
+		_caisse(c, (c.v - v0) / maxf(dt, 0.004), dt)
 		if c.v < 0.3 and c.gap < 2.0:
 			c.wait += dt
 			if c.wait > 24.0 and not c.sir and (far2 > 8000.0 or (view != Vector3.ZERO and far2 > 700.0 and (c.pos - pp).dot(view) < 0.0)): _out(c); c.wait = 0.0; continue      # bouchon sans issue, hors de vue
@@ -710,6 +745,7 @@ func tick(dt: float, time: float, pp: Vector3, pv: float) -> void:
 		if c.hon > 0.0:
 			var h0: float = c.hon; c.hon -= dt; if h0 > 0.2 and c.hon <= 0.2 and c.stun > 0.0: klaxon.emit(c.pos)
 		var l0: float = c.lat + c.yo; c.lat = move_toward(c.lat, 0.0, dt * clampf(c.v / 2.5, 0.0, 1.0) * lerpf(0.5, 1.9, clampf(absf(c.lat) * 0.7, 0.0, 1.0)) * (1.5 if c.sir else 1.0)); c.yo = move_toward(c.yo, c.yl, dt * 1.6); c.lv = lerpf(c.get("lv", 0.0), (c.lat + c.yo - l0) / maxf(dt, 0.004), minf(1.0, dt * 5.0))
+		if c.kv.length_squared() > 0.25 and far2 < 40000.0: _heurte(c)
 		if c.kv != Vector3.ZERO or c.kick != Vector3.ZERO:      # apres un choc : glisse, puis reprend sa place
 			c.kick += c.kv * dt; c.kv *= exp(-dt * 3.6); c.kick = c.kick.limit_length(3.0); if c.kv.length() < 0.05: c.kv = Vector3.ZERO; if c.stun <= 0.0: c.kick = c.kick.move_toward(Vector3.ZERO, dt * 0.8); c.ky = move_toward(c.ky, 0.0, dt * 0.1)
 		c.fre = 0.28 if c.v < v0 - 0.55 * dt or c.v < 0.25 and tv < 0.4 else maxf(0.0, c.fre - dt)      # feux stop : freinage reel ou arret tenu
@@ -783,11 +819,22 @@ func _loop(q: Array) -> Array:
 func _new_ped(i: int) -> Dictionary:
 	var w := rng.randf() < 0.42; var L: Array = (WOMEN if w else MEN) if Gfx.HQ and ResourceLoader.exists("res://models/peds/m20.res") else (WOMEN_S if w else MEN_S); var k: String = L[rng.randi() % L.size()]
 	if not mm_ped.has(k): mm_ped[k] = _ped_type(k)
-	return {k = k, ph = rng.randf(), idle = i % 6 == 0, vr = rng.randf(), dodge = 0.0, pos = Vector3(0, -500, 0), sc = rng.randf_range(0.95, 1.04), d = 1.0 if rng.randf() < 0.5 else -1.0, v = rng.randf_range(1.02, 1.42) * (0.92 if w else 1.0), b = 0, lp = [], s = 0.0, off = 1.0, face = rng.randf_range(-1.2, 1.2), yaw = 0.0, i = 0}
+	return {k = k, n = i, ph = rng.randf(), idle = i % 6 == 0, vr = rng.randf(), pos = Vector3(0, -500, 0), sc = rng.randf_range(0.95, 1.04), d = 1.0 if rng.randf() < 0.5 else -1.0, v = rng.randf_range(1.02, 1.42) * (0.92 if w else 1.0), b = 0, lp = [], s = 0.0, off = 1.0, yaw = 0.0, i = 0,
+		et = 0, tp = rng.randf_range(4.0, 40.0), vit = 0.0, m = 0.0, ec = 0.0, ecb = 0.0, esq = Vector2.ZERO, w = 2.0, cap = 0.0, tx = rng.randf_range(0.0, 20.0), x = {}, ami = -1}
 func _setup_peds() -> void:
 	for i in N_PEDS: peds.append(_new_ped(i))
+## point du parcours a l'abscisse s, decale de o vers l'interieur du trottoir
+func _sur_loop(p: Dictionary, s: float, o: float) -> Vector2:
+	var l: Array = p.lp; var P: PackedVector2Array = l[0]; var S: PackedFloat32Array = l[2]; var n := P.size()
+	while S[p.i] > s: p.i = (p.i - 1 + n) % n
+	while p.i < n - 1 and S[p.i + 1] <= s: p.i += 1
+	if p.i == n - 1 and s < S[n - 1]: p.i = 0
+	var a: Vector2 = P[p.i]; var b: Vector2 = P[(p.i + 1) % n]; var u: float = (s - S[p.i]) / maxf(0.01, a.distance_to(b)); return (a + l[1][p.i] * o).lerp(b + l[1][(p.i + 1) % n] * o, u)
+func _voie_ped(p: Dictionary) -> void:      # chacun tient sa droite : les deux sens ne se rentrent pas dedans
+	var a := minf(0.75, p.w * 0.45); var b := maxf(a, minf(p.w - 0.38, 3.0)); p.off = rng.randf_range(a, lerpf(a, b, 0.42)) if p.d > 0.0 else rng.randf_range(lerpf(a, b, 0.58), b)
+	if p.idle: p.off = maxf(0.7, p.w - 0.45)
 func _spawn_ped(p: Dictionary, pp: Vector3, r0: float, r1: float) -> bool:
-	p.lp = []; p.b = 0; p.pos = Vector3(0, -500, 0); var h := city.hillroad
+	p.lp = []; p.b = 0; p.pos = Vector3(0, -500, 0); p.x = {}; p.et = 1 if p.idle else 0; p.m = 1.0 if p.idle else 0.0; p.vit = 0.0 if p.idle else p.v; p.esq = Vector2.ZERO; p.ec = 0.0; p.ecb = 0.0; p.ami = -1; var h := city.hillroad
 	if not h.vide and h.bb.grow(60.0).has_point(Vector2(pp.x, pp.z)) and rng.randf() < 0.35 and not p.idle:
 		var s := rng.randf_range(32.0, h.arc[h.exit_i] - 8.0); var A := h.at(s); var d := Vector2(A[0].x - pp.x, A[0].z - pp.z).length()
 		if d > r0 and d < r1: p.b = -1; p.s = s; p.sd = 1.0 if rng.randf() < 0.5 else -1.0; p.pos = A[0]; return true
@@ -799,19 +846,62 @@ func _spawn_ped(p: Dictionary, pp: Vector3, r0: float, r1: float) -> bool:
 		var s: float = rng.randf() * l[3]; var i: int = maxi(0, l[2].bsearch(s) - 1); var c: Vector2 = l[0][i].lerp(l[0][(i + 1) % l[0].size()], 0.5); var d := Vector2(c.x - pp.x, c.y - pp.z).length()
 		if d < r0 or d > r1: continue
 		if r0 > 30.0 and d < 70.0 and view != Vector3.ZERO and (Vector3(c.x, pp.y, c.y) - pp).dot(view) > 0.4 * d: continue
-		var w: float = l[4] if l[4] > 0.5 else 1.6; p.lp = l; p.s = s; p.i = i; p.w = w; p.off = rng.randf_range(minf(1.12, w * 0.6), maxf(minf(1.12, w * 0.6), minf(w - 0.38, 2.6))); if p.idle: p.off = maxf(0.7, w - 0.45)
-		p.pos = Vector3(c.x, pp.y, c.y); return true
+		_place_ped(p, l, s, i)
+		if p.n % 6 in [0, 2] and p.n + 1 < peds.size():      # deux amis : ils bavardent face a face, ou marchent cote a cote
+			var a: Dictionary = peds[p.n + 1]; if a.pos.y < -400.0 or Vector2(a.pos.x - pp.x, a.pos.z - pp.z).length() > r1:
+				_place_ped(a, l, fposmod(p.s + (0.95 if p.idle else 0.0), l[3]), p.i); a.b = 0; a.x = {}; a.et = p.et; a.m = p.m; a.d = p.d; a.vit = p.vit; a.esq = Vector2.ZERO; a.ec = 0.0; a.ecb = 0.0; a.ami = p.n; p.ami = a.n
+				if p.idle: a.off = p.off; a.cap = 1.0; p.cap = -1.0
+				else: p.off = clampf(p.off, 0.75, maxf(0.75, p.w - 0.9)); a.off = minf(p.off + 0.62, p.w - 0.3)
+				_pose_ped(a)
+		_pose_ped(p); return true
 	return false
-var _pn := {}
+func _place_ped(p: Dictionary, l: Array, s: float, i: int) -> void: p.lp = l; p.s = s; p.i = i; p.w = l[4] if l[4] > 0.5 else 1.6; p.cap = 0.0; p.tp = rng.randf_range(6.0, 45.0); _voie_ped(p)
+func _pose_ped(p: Dictionary) -> void:
+	var q := _sur_loop(p, p.s, p.off); var q2 := _sur_loop(p, fposmod(p.s + p.d * 0.5, p.lp[3]), p.off); p.pos = Vector3(q.x, maxf(K.height(q.x, q.y), -1.0) + City.CURB, q.y); var e := q2 - q; p.yaw = atan2(-e.x, -e.y)
+	if p.et == 1: p.yaw += (0.0 if p.cap > 0.0 else PI) if p.ami >= 0 and p.cap != 0.0 and p.d < 0.0 else (PI if p.cap > 0.0 else 0.0) if p.ami >= 0 and p.cap != 0.0 else rng.randf_range(1.0, 2.1)
+	p.s = fposmod(p.s + (0.0 if p.et == 1 else p.d * 0.9), p.lp[3])
+var _pn := {}; var _pcell := {}
 func _put_ped(p: Dictionary, dt: float, near: float, pp: Vector3) -> void:
-	p.ph = fposmod(p.ph + dt * (0.083 if p.idle else p.v / STRIDE / p.sc), 1.0)
+	p.ph = fposmod(p.ph + dt * p.vit / STRIDE / p.sc, 1.0); p.m = move_toward(p.m, 1.0 if p.vit < 0.18 else 0.0, dt * 3.4)      # le pas suit la vitesse reelle : aucun pied ne glisse
 	if near > (170.0 if Gfx.PC else 80.0) or not _seen(p.pos, pp, near): return
 	if not _pn.has(p.k): _pn[p.k] = [0, 0]
-	var l := 0 if near < (24.0 if Gfx.PC else 12.0) and _pn[p.k][0] < 40 else 1; var mm: MultiMesh = mm_ped[p.k][l]; var i: int = _pn[p.k][l]; _pn[p.k][l] = i + 1
-	mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, p.yaw).scaled(Vector3.ONE * p.sc), p.pos)); mm.set_instance_custom_data(i, Color(p.ph, 1.0 if p.idle else 0.0, p.vr, 0.0))
-
+	var l := 0 if near < (32.0 if Gfx.PC else 12.0) and _pn[p.k][0] < 40 else 1; var mm: MultiMesh = mm_ped[p.k][l]; var i: int = _pn[p.k][l]; _pn[p.k][l] = i + 1
+	mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, p.yaw).scaled(Vector3.ONE * p.sc), p.pos)); mm.set_instance_custom_data(i, Color(p.ph, p.m, p.vr, fposmod(hor * 0.083 + p.vr * 7.0, 1.0)))
+## passage pieton a portee de pas : l'autre rive doit avoir un trottoir ou continuer
+func _cherche_passage(p: Dictionary, near: Array) -> void:
+	var z := Vector2(p.pos.x, p.pos.z)
+	for w in near:
+		if w[0].distance_squared_to(z) > 196.0: continue
+		var r: Vector2 = Vector2(-w[1].y, w[1].x) * (float(w[2]) + 0.55)
+		for sg in [1.0, -1.0]:
+			var A: Vector2 = w[0] + r * sg; if A.distance_to(z) > 2.7: continue
+			var B: Vector2 = w[0] - r * sg; var best := []; var bd := 2.6
+			for T in city.near_tiles(Vector3(B.x, 0, B.y), 6.0):
+				for o in T.polys:
+					if int(o[0]) % 10 == 1: continue
+					var Q: PackedVector2Array = o[1]; if Q.size() < 3 or absf(Q[0].x - B.x) + absf(Q[0].y - B.y) > 420.0: continue
+					for i in Q.size(): var c := Geometry2D.get_closest_point_to_segment(B, Q[i], Q[(i + 1) % Q.size()]); var d := c.distance_to(B); if d < bd: bd = d; best = [o, i, c]
+			p.tx = 25.0; if best.is_empty(): return
+			var l := _loop(best[0]); if l[3] < 24.0: return
+			var arm: int = city.sig_arm.get(w[5], -1) if K.feux.has(w[4]) else -1
+			p.x = {a = A, b = B, k = w[5], n = w[4], g = arm, c = w[0], d = w[1], h = w[2], l = l, i = best[1], s = l[2][best[1]] + l[0][best[1]].distance_to(best[2]), t = 0.0}; p.et = 2; return
+func _peut_traverser(p: Dictionary, pp: Vector3, pv: float) -> bool:
+	var x: Dictionary = p.x
+	if x.g >= 0 and not (City.phase(x.n, x.g, hor) == 2 and City.phase(x.n, x.g, hor - 2.2) != 2): return false      # au feu : on part au debut du rouge des voitures
+	var c := Vector3(x.c.x, p.pos.y, x.c.y)
+	for o in _near(c):
+		if o.e < 0: continue
+		var v: Vector3 = c - o.pos; var f: float = v.dot(o.dir); if absf(v.cross(o.dir).y) < x.h + 1.0 and f > -o.hl - 1.5 and f < o.hl + 2.2 + (o.v * 3.2 if x.g < 0 else o.v * 1.0): return false
+	var m := c - pp; return pv < 1.0 or m.dot(pfw) < 0.0 or m.length() > 6.0 + pv * 3.5
 func _tick_peds(dt: float, pp: Vector3, pv: float) -> void:
-	_pn.clear(); var sp := 0; var lim := 150.0 if Gfx.PC else 95.0
+	_pn.clear(); var sp := 0; var lim := 125.0 if Gfx.PC else 95.0; var pas: Array = []; if _fr % 4 == 0: pas = chau.voisins(pp, 110.0)
+	_pcell.clear()
+	for p in peds:
+		if p.pos.y < -400.0: continue
+		var k := Vector2i(floori(p.pos.x / 3.0), floori(p.pos.z / 3.0))
+		if _pcell.has(k): _pcell[k].append(p)
+		else: _pcell[k] = [p]
+	var mf := Vector2(pfw.x, pfw.z)
 	for j in peds.size():
 		var p = peds[j]; var near: float = Vector2(p.pos.x - pp.x, p.pos.z - pp.z).length()
 		if near > lim or (p.b == 0 and p.lp.is_empty()):
@@ -819,20 +909,51 @@ func _tick_peds(dt: float, pp: Vector3, pv: float) -> void:
 			sp += 1
 			if not _spawn_ped(p, pp, 45.0, lim - 5.0): continue
 		if p.b < 0:
-			var h := city.hillroad; p.s += p.v * p.d * dt
+			var h := city.hillroad; p.vit = p.v; p.s += p.v * p.d * dt
 			if p.s < 30.0 or p.s > h.arc[h.exit_i] - 6.0: p.d = -p.d; p.s = clampf(p.s, 30.0, h.arc[h.exit_i] - 6.0)
 			var A := h.at(p.s); p.pos = A[0] + A[1] * p.sd * (h.width(A[3]) + 0.95) + Vector3.UP * City.CURB; var y2 := atan2(-A[2].x * p.d, -A[2].z * p.d); p.yaw = lerp_angle(p.yaw, y2, minf(1.0, dt * 6.0) if dt > 0.0 else 1.0)
 			_put_ped(p, dt, near, pp); continue
-		var want := 1.0 if near < 3.0 + pv * 0.35 and pv > 1.5 else 0.0
-		p.dodge = move_toward(p.dodge, want, dt * (6.0 if want > 0.0 else 1.0)); var l: Array = p.lp; var P: PackedVector2Array = l[0]; var S: PackedFloat32Array = l[2]; var n := P.size()
-		p.s = fposmod(p.s + (0.0 if p.idle else p.v * p.d * dt), l[3])
-		while S[p.i] > p.s: p.i = (p.i - 1 + n) % n
-		while p.i < n - 1 and S[p.i + 1] <= p.s: p.i += 1
-		if p.i == n - 1 and p.s < S[n - 1]: p.i = 0
-		var a: Vector2 = P[p.i]; var b: Vector2 = P[(p.i + 1) % n]; var u: float = (p.s - S[p.i]) / maxf(0.01, a.distance_to(b)); var o: float = lerpf(p.off, maxf(0.7, p.w - 0.3), p.dodge)
-		var q: Vector2 = (a + l[1][p.i] * o).lerp(b + l[1][(p.i + 1) % n] * o, u); var dir: Vector2 = (b - a).normalized() * p.d; p.pos = Vector3(q.x, maxf(K.height(q.x, q.y), -1.0) + City.CURB, q.y)
-		var yaw := atan2(-dir.x, -dir.y); p.yaw = lerp_angle(p.yaw, yaw, minf(1.0, dt * 6.0) if dt > 0.0 else 1.0)
-		if p.idle: p.yaw = atan2(-dir.y, dir.x) + p.face
-		_put_ped(p, dt, near, pp)
+		var z: Vector2 = Vector2(p.pos.x, p.pos.z) - p.esq; var va := 0.0; var cible := z; var cap := INF; var haut := City.CURB
+		# --- ce qu'il fait : marcher, s'arreter un moment, attendre au passage, traverser
+		p.tp -= dt; p.tx -= dt
+		if p.et == 1 and not p.idle and p.tp <= 0.0: p.et = 0; p.tp = rng.randf_range(14.0, 70.0)
+		elif p.et == 0 and p.tp <= 0.0:
+			p.tp = rng.randf_range(14.0, 70.0); if p.ami < 0 and rng.randf() < 0.4: p.et = 1; p.tp = rng.randf_range(3.0, 11.0); p.cap = p.yaw + rng.randf_range(-1.7, 1.7)
+		if p.et == 0 and p.tx <= 0.0 and not pas.is_empty() and near < 100.0: p.tx = 0.6; if rng.randf() < 0.5: _cherche_passage(p, pas)
+		match p.et:
+			0:
+				va = p.v; var o: float = clampf(p.off + p.ec, 0.35, maxf(0.35, p.w - 0.25)); cible = _sur_loop(p, p.s, o)
+			2:
+				p.x.t += dt; cap = atan2(-(p.x.b.x - z.x), -(p.x.b.y - z.y)); cible = p.x.a; va = 0.8 if z.distance_to(cible) > 0.35 else 0.0
+				if p.x.g < 0 and p.x.t > 3.5: chau.pris[p.x.k] = _fr      # il s'avance au bord : les voitures le laissent passer
+				if (_fr + j) % 5 == 0 and _peut_traverser(p, pp, pv): p.et = 3
+				elif p.x.t > 26.0: p.et = 0; p.x = {}; p.tx = 30.0
+			3:
+				chau.pris[p.x.k] = _fr; va = p.v * 1.22; cible = p.x.b; var lt: float = absf((z - p.x.c).cross(p.x.d)); haut = City.CURB * smoothstep(p.x.h - 0.1, p.x.h + 0.35, lt)
+				if z.distance_to(cible) < 0.6: p.lp = p.x.l; p.i = p.x.i; p.s = fposmod(p.x.s, p.lp[3]); p.w = p.lp[4] if p.lp[4] > 0.5 else 1.6; p.et = 0; p.x = {}; p.d = 1.0 if rng.randf() < 0.5 else -1.0; p.tx = 40.0; p.ami = -1; _voie_ped(p)
+		# --- les autres : on ralentit derriere, on s'ecarte devant quelqu'un d'arrete ou qui vient en face
+		if p.et in [0, 3] and near < 90.0 and (_fr + j) % 3 == 0:
+			var f2 := Vector2(-sin(p.yaw), -cos(p.yaw)); var r2 := Vector2(-f2.y, f2.x); p.ecb = 0.0; p.frein = 1.0; var kc := Vector2i(floori(p.pos.x / 3.0), floori(p.pos.z / 3.0))
+			for a in range(-1, 2):
+				for b in range(-1, 2):
+					for q in _pcell.get(kc + Vector2i(a, b), []):
+						if q.n == p.n or q.n == p.ami: continue
+						var v := Vector2(q.pos.x - p.pos.x, q.pos.z - p.pos.z); var f := v.dot(f2); var s := v.dot(r2); if f < 0.05 or f > 2.4 or absf(s) > 0.62: continue
+						if q.vit > 0.3 and cos(q.yaw - p.yaw) > 0.5: p.frein = minf(p.frein, clampf((f - 0.5) * 0.9, 0.1, 1.0) if q.vit < p.v else 1.0)
+						else: p.ecb = -signf(s if s != 0.0 else 1.0) * (0.70 - absf(s)) * p.d * signf(p.lp[1][p.i].dot(r2) * p.d if p.lp.size() > 1 else 1.0)
+		p.ec = move_toward(p.ec, p.ecb, dt * 0.8); va *= float(p.get("frein", 1.0)) if p.et in [0, 3] else 1.0
+		# --- la moto arrive droit sur lui : il saute de cote
+		var m: Vector2 = z + p.esq - Vector2(pp.x, pp.z); var mfw := m.dot(mf); var ms := m.dot(Vector2(-mf.y, mf.x)); var peur := pv > 2.0 and mfw > -0.8 and mfw < 2.5 + pv * 0.75 and absf(ms) < 1.35
+		if peur: p.esq += Vector2(-mf.y, mf.x) * (1.0 if ms >= 0.0 else -1.0) * dt * 3.6; p.esq = p.esq.limit_length(1.7)
+		else: p.esq = p.esq.move_toward(Vector2.ZERO, dt * 0.55)
+		if near < 0.75 and absf(p.pos.y - pp.y) < 1.5 and pv > 0.6: touche_p.emit(p, m)
+		# --- le pas : il va vers le point vise, le corps tourne avant de changer de direction
+		var to := cible - z; var L := to.length(); p.vit = move_toward(p.vit, va if L > 0.03 else 0.0, dt * 2.6); var pas_ := minf(p.vit * dt, L)
+		if p.et == 0: p.s = fposmod(p.s + p.d * p.vit * dt * (1.35 if L < 0.75 else 1.0 if L < 1.1 else 0.45), p.lp[3])
+		if L > 0.001: z += to / L * pas_
+		var y1: float = cap if cap != INF and va < 0.1 else p.cap if p.et == 1 and not p.idle else p.yaw if p.et == 1 or L < 0.05 else atan2(-to.x, -to.y)
+		p.yaw += clampf(wrapf(y1 - p.yaw, -PI, PI) * 7.0, -3.4, 3.4) * dt; z += p.esq
+		p.pos = Vector3(z.x, maxf(K.height(z.x, z.y), -1.0) + haut, z.y); _put_ped(p, dt, near, pp)
 	for k in mm_ped:
 		for l in 2: mm_ped[k][l].visible_instance_count = _pn[k][l] if _pn.has(k) else 0
+signal touche_p(p: Dictionary, m: Vector2)

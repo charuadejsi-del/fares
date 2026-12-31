@@ -89,7 +89,11 @@ func mm_node(p: Node, mesh: Mesh, buf: PackedFloat32Array, col: bool, cust: bool
 func build(_sd := 5) -> void:
 	rng.seed = 5; K = Carte.new(); Carte_I = K
 	_materials(); _materials2(); _units()
-	for q in K.J.places: if Centre.dans(Vector2(q.x, q.z)): places.append({name = q.n, pos = Vector3(q.x, K.height(q.x, q.z), q.z), main = q.m > 0.5, quarter = q.get("d", q.n), fr = q.f, c = Vector2(q.get("cx", q.x), q.get("cz", q.z))})
+	var vus := {}
+	for q in K.J.places:
+		if not Centre.dans(Vector2(q.x, q.z)): continue
+		if vus.has(q.n): q.n = "%s %s" % [q.n, q.get("d", "")]      # meme enseigne dans un autre quartier : le nom du quartier la distingue
+		vus[q.n] = true; places.append({name = q.n, pos = Vector3(q.x, K.height(q.x, q.z), q.z), main = q.m > 0.5, quarter = q.get("d", q.n), fr = q.f, c = Vector2(q.get("cx", q.x), q.get("cz", q.z))})
 	_f = FileAccess.open(Carte.DIR + "ville.bin", FileAccess.READ); _f.seek(16); _idx = _f.get_buffer(Carte.TX * Carte.TZ * 12).to_int32_array()
 	_mask = Image.create(Carte.TX, Carte.TZ, false, Image.FORMAT_RG8); _mask.fill(Color.BLACK); _mask_t = ImageTexture.create_from_image(_mask); M.loin.set_shader_parameter("charge", _mask_t); M.terre.set_shader_parameter("charge", _mask_t)
 	for q in K.J.get("trous", []): trous[int(q[1]) * 100000 + int(q[0])] = true

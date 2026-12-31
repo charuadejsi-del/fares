@@ -187,7 +187,7 @@ func _sounds() -> void:
 		if n in ["wind", "sea", "rain", "city", "skid", "pneu_eau", "frein", "horn", "horn2"]: s.loop_mode = AudioStreamWAV.LOOP_FORWARD; s.loop_begin = 0; s.loop_end = int(s.get_length() * s.mix_rate) - 1
 		p.stream = s; add_child(p); snd[n] = p
 		if s.loop_mode != AudioStreamWAV.LOOP_DISABLED: p.volume_db = -80; if not n.begins_with("horn"): p.play()
-	life.klaxon.connect(_klaxon)
+	life.klaxon.connect(_klaxon); life.choc_v.connect(_choc_voiture); life.touche_p.connect(_touche_pieton)
 	snd.coin.volume_db = -8; snd.choc.volume_db = -6; snd.sifflet.volume_db = -10; snd.win.volume_db = -5; snd.pick.volume_db = -6; snd.fail.volume_db = -5
 
 ## avertisseur : il sonne tant que la touche est tenue
@@ -209,6 +209,15 @@ func _klaxon(p: Vector3) -> void:      # avertisseur d'une voiture, place dans l
 		if hons.size() >= 3: return
 		a = AudioStreamPlayer3D.new(); a.unit_size = 9.0; a.max_distance = 120.0; a.volume_db = -5.0; add_child(a); hons.append(a)
 	a.stream = load("res://sounds/klaxon%d.wav" % (2 + randi() % 3)); a.pitch_scale = randf_range(0.92, 1.10); a.position = p; a.play()
+
+var sec_son := 0.0; var pieton_t := 0.0
+func _choc_voiture(p: Vector3, f: float) -> void:      # deux voitures qui se heurtent
+	if headless or p.distance_to(bike.position) > 80.0 or snd.choc.playing: return
+	snd.choc.volume_db = lerpf(-20.0, -4.0, clampf(f / 9.0, 0.0, 1.0)); snd.choc.pitch_scale = randf_range(0.72, 0.85); snd.choc.play()
+func _touche_pieton(p: Dictionary, m: Vector2) -> void:      # contact avec un passant : il recule, la moto s'arrete presque
+	var n := m.normalized() if m.length() > 0.05 else Vector2.RIGHT; p.esq = (p.esq + n * 0.35).limit_length(1.9)
+	if pieton_t > 0.0 or bike.fall > 0.0: return
+	pieton_t = 1.2; bike.v *= 0.45; bike.zfv += 0.4; hud.say(["رد بالك على الناس!", "بالعقل يا خو!", "الرصيف للناس!"][randi() % 3], Color(1, 0.6, 0.4), 1.6)
 
 func _on_button(id: String) -> void:
 	if hud.mode == "garage": atelier.action(id); return
@@ -234,7 +243,9 @@ func _on_button(id: String) -> void:
 		"qual": quality = (quality + 1) % QUAL.size(); soft = 0; apply_quality(true); _save()
 		"fps": show_fps = not show_fps; _save()
 		"menu": _save(); hawma.ferme(); hud.mode = "menu"; warm = 0 if hangar == null else 24; target = null; gps = null; beacon.visible = false; route = PackedVector3Array(); route_node.mesh = null; place_bike(dep, dep_yaw)
-		"map": hud.mode = "map" if hud.mode == "play" else "play"
+		"map": hud.mode = "map" if hud.mode == "play" else "play"; if hud.mode == "map": hud.ouvre_carte()
+		"zcp": hud.zoom_carte(1.35, hud.size * 0.5)
+		"zcm": hud.zoom_carte(1.0 / 1.35, hud.size * 0.5)
 		"cam": cam_mode = (cam_mode + 1) % 3 if hud.desk else (cam_mode + 1) % 4; orb = 0.0; orp = 0.0; zoom = 1.0
 		"show": cam_mode = 0 if cam_mode == 3 else 3; orb = 0.0; orp = 0.0; zoom = 1.0; show_a = 0.0
 		"cap": cap_i = (cap_i + 1) % CAPS.size(); _save()
@@ -475,6 +486,8 @@ func _process(dt: float) -> void:
 	if auto: _autopilot(dt); if bike.deg.mort: bike.deg.secours()
 	var n := ceili(dt / 0.0167)
 	for i in n: bike.tick(dt / n)
+	if bike.secousse > 0.45 and bike.fall <= 0.0: shake = maxf(shake, bike.secousse * 0.22); if sec_son <= 0.0 and not headless: sec_son = 0.5; snd.choc.volume_db = lerpf(-24.0, -13.0, bike.secousse); snd.choc.pitch_scale = randf_range(0.52, 0.62); snd.choc.play()
+	sec_son -= dt; if pieton_t > 0.0: pieton_t -= dt
 	if bike.hit_force > 1.5 and bike.fall <= 0.0: shake = maxf(shake, bike.hit_force * 0.05)
 	bike.update_tail(night)
 	if Gfx.PC and night > 0.05 and Engine.get_process_frames() % 8 == 0: city.tick_lamps(cam.position, -cam.global_transform.basis.z, night * city.courant)
@@ -513,6 +526,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	if not e.pressed or e.echo: return
 	if dev != null and dev.touche((e as InputEventKey).physical_keycode): return
 	if hawma.actif and hawma.touche((e as InputEventKey).physical_keycode): return
+	var kc := (e as InputEventKey).physical_keycode; if hud.mode == "map" and kc in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]: hud.pan_carte({KEY_LEFT: Vector2(130, 0), KEY_RIGHT: Vector2(-130, 0), KEY_UP: Vector2(0, 130), KEY_DOWN: Vector2(0, -130)}[kc]); return
 	match (e as InputEventKey).physical_keycode:
 		KEY_ESCAPE, KEY_P:
 			if hud.mode == "play": pause_game()

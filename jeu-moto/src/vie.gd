@@ -52,9 +52,14 @@ func message(q: String, a: String, f: String) -> void:
 func publie(q: String, a: String, f: String) -> void: P.d.posts.push_front({q = q, a = a, f = f, j = int(P.d.jour), n = rng.randi_range(8, 60) + int(P.d.suivis) / 6}); if P.d.posts.size() > 30: P.d.posts.resize(30)
 ## commandes du jour : prix selon la distance reelle par la route
 const MARCH := [["بيتزا", "Pizza", true, true], ["قاطو", "Gâteau", false, true], ["دوا", "Médicaments", false, false], ["خبز", "Pain", true, false], ["لبسة", "Vêtements", false, false], ["تيليفون مصلّح", "Téléphone réparé", false, true], ["ورد", "Fleurs", false, true], ["كتب", "Livres", false, false], ["قطع غيار", "Pièces", false, false], ["كسكسي سخون", "Couscous chaud", true, false]]
+## les retraits sont pres du joueur ; la longueur des trajets grandit avec l'experience, jusqu'a traverser la ville
+var _bords: Array = []
 func offres() -> Array:
-	while commandes.size() < 5:
-		var L: Array = h.city.places.filter(func(q): return not q.main or q.has("genre")); var a: Dictionary = L[rng.randi() % L.size()]; var b: Dictionary = L[rng.randi() % L.size()]; var d: float = a.pos.distance_to(b.pos); if d < 260.0 or a.name == b.name: continue
+	if _bords.is_empty(): _bords = h.city.places.filter(func(q): return (not q.main or q.has("genre")) and h.accessible(q.pos))
+	commandes = commandes.filter(func(o): return h.loin(o.a.pos) < 1900.0); var L: Array = _bords.duplicate(); L.sort_custom(func(x, y): return h.loin(x.pos) < h.loin(y.pos)); var pres := 6; while pres < L.size() and h.loin(L[pres].pos) < 900.0: pres += 1
+	var mx := minf(800.0 + 130.0 * int(P.d.livr), 6500.0); var garde := 0
+	while commandes.size() < 5 and garde < 400:
+		garde += 1; var a: Dictionary = L[rng.randi() % pres]; var b: Dictionary = L[rng.randi() % L.size()]; var d: float = a.pos.distance_to(b.pos); if d < 260.0 or d > maxf(mx, 800.0 + garde * 12.0) or a.name == b.name: continue
 		var m: Array = MARCH[rng.randi() % MARCH.size()]; commandes.append({a = a, b = b, n = m[0], f = m[1], chaud = m[2], fragile = m[3], prix = int((190 + d * 0.42 + (60 if m[3] else 0)) / 10.0) * 10 + 12 * P.niveau(), d = int(d)})
 	return commandes
 ## annonces du jour : une moto d'occasion vaut selon son etat ; le vendeur a son prix plancher

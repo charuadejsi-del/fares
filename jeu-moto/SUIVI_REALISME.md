@@ -82,6 +82,17 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
 
+## Version 0.17
+
+- **Ville entière ouverte** : plus de périmètre (`Centre.ferme` le remet). 718 km de rues, 166 adresses toutes reliées par le GPS, 36 radars, 5 barrages, 12 ateliers, 9 points d'essence. Les adresses des missions n'ont pas bougé.
+- **Jeu libre** : aucune mission imposée. Repères « ! » dans la rue, sur la mini-carte et la carte (touche N) ; service de livraison continu (touche J) dont les trajets s'allongent avec l'expérience. Carte à zoom et déplacement.
+- **Difficulté par chapitre** (`src/dosage.gd`) : aucun chronomètre ni marchandise détruite au chapitre 1, large au 2, normale au 3, entière aux 4 et 5. Après deux échecs au même endroit, l'étape peut être passée.
+- **Échecs sans fin corrigés** : après une chute ou un passager fâché, la reprise échouait aussitôt ; compteur de chutes et confort repartent maintenant.
+- **Chaussée** (`src/chaussee.gd`) : ralentisseurs, nids-de-poule, gravier, plaques, rustines. Le même relief sert à la moto, aux voitures et au décor.
+- **Voitures** : masse par modèle, frein dosé, chocs entre voitures, ralentissement aux dos d'âne, arrêt devant un piéton.
+- **Passants** : pas accordé à la vitesse réelle, pauses, duos, traversée aux passages, écart devant la moto, vêtements variés.
+- Mesures : campagne 40/40 sans problème, joueur au hasard 500 s sans erreur, circulation 33,6 km/h (31,4 avant les freins). Images de la 0.17 et fluidité sur le PC du joueur : **non vérifiées**.
+
 ## Version 0.16
 
 - **Mise en scène** (`src/cine.gd`), pour toutes les missions : l'habitant vient jusqu'à la moto en contournant les voitures garées, la caméra alterne plan à deux, visage et contrechamp, bandes cinéma, titre du chapitre au départ.

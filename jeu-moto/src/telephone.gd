@@ -156,6 +156,7 @@ func plafond() -> int: return int((8000 + P.niveau() * 2600 + int(P.d.sante) * 1
 func _livraison() -> void:
 	if not h.libre.is_empty(): rang("عندك طلبية في الطريق", h.libre.n + " ← " + h.libre.b.name, "حبّس", "libre:stop", CARTE, ROUGE)
 	elif not h.M.is_empty(): txt("كمّل المهمة تاعك قبل ما تاخذ طلبية أخرى"); return
+	rang("الخدمة المتواصلة", "Les courses s’enchaînent toutes seules (touche J)", "حبّس" if h.service else "ابدا", "service", CARTE, ROUGE if h.service else VERT)
 	rang("وصّلت %d طلبية" % int(P.d.livr), "Livraisons libres terminées", "", ""); var L: Array = h.vie.offres()
 	for i in L.size(): var o: Dictionary = L[i]; rang("%s: %s ← %s" % [o.n, o.a.name, o.b.name], "%s · %d m%s%s" % [o.f, o.d, " · chaud" if o.chaud else "", " · fragile" if o.fragile else ""], da(o.prix), "cmd:%d" % i)
 func _marche() -> void:
@@ -249,7 +250,7 @@ func fais(id: String) -> void:
 		"gpsn": _gps_vers(h.lieu(a))
 		"gps":
 			if a == "-1": h.game.gps = null; h.refait_route()
-			else: _gps_vers(h.lieu("station") if a == "st" else h.lieu("cour") if a == "co" else {name = "ورشة الدراجات", pos = h._proche(h.game.atelier.lieux)} if a == "at" else h.lieu(a) if a == "lv" else h.city.places[int(a)])
+			else: _gps_vers({name = "محطة البنزين", pos = h.game.atelier.pompe_pres(h.bike.position)} if a == "st" else h.lieu("cour") if a == "co" else {name = "ورشة الدراجات", pos = h._proche(h.game.atelier.lieux)} if a == "at" else h.lieu(a) if a == "lv" else h.city.places[int(a)])
 		"dep": var n := P.cash() if a == "0" else mini(int(a), P.cash()); h.game.money -= n; P.d.banque = int(P.d.banque) + n; dis("حطّيت " + da(n))
 		"ret": var n := int(P.d.banque) if a == "0" else mini(int(a), int(P.d.banque)); h.game.money += n; P.d.banque = int(P.d.banque) - n; dis("خرّجت " + da(n))
 		"pret": var n := plafond(); P.d.pret = int(n * 1.12); P.gagne(n, "قرض من البنكة", "Prêt bancaire", true); dis("القرض وصل للبنكة")
@@ -274,6 +275,7 @@ func fais(id: String) -> void:
 		"pub": var f: Dictionary = P.d.photos[int(a)]; f.pub = true; var n := 6 + int(20.0 * float(f.get("k", 0.5))); P.d.suivis = int(P.d.suivis) + n; h.vie.publie("moi", f.t, "Photo publiée"); dis("+%d متابع" % n)
 		"monte": _monte(a)
 		"mis": ferme(); h.lance(a)
+		"service": ferme(); h.bascule_service()
 		"aban": h.abandonne(); ferme()
 		"dort": ferme(); h.vie.dort()
 		"logis":

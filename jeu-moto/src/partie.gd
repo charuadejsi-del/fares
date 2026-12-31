@@ -6,14 +6,14 @@ const F := "user://hawma.json"; const F2 := "user://hawma.bak.json"; const VERSI
 const TITRES := [[1, "ولد الحومة", "Enfant du quartier"], [5, "مول CUXi", "Maître de la CUXi"], [10, "ليفرور محترف", "Livreur professionnel"], [15, "مول الموتو", "Le motard"], [20, "ملك الطريق", "Roi de la route"], [30, "محترف وسط العاصمة", "Pro du centre-ville"], [40, "أسطورة الحومة", "Légende du quartier"], [50, "أسطورة الدراجات الجزائرية", "Légende de la moto algérienne"]]
 const RESERVOIR := {cuxi = 4.5, r15 = 11.0, r3 = 14.0, tmax = 15.0, s1000 = 16.5, vmax = 15.0}      # litres
 const CONSO := {cuxi = 2.4, r15 = 2.5, r3 = 3.8, tmax = 5.0, s1000 = 6.4, vmax = 8.8}               # litres aux 100 km
-const ACCELERE := 9.0        # le centre fait moins de 2 km : la consommation est multipliee pour que le plein compte
+const ACCELERE := 4.5        # la ville fait 10 km : la consommation reste multipliee pour que le plein compte
 const PRIX_L := 48           # DZD le litre, prix de jeu
 const PRIX := {cuxi = 28000, r15 = 65000, r3 = 110000, tmax = 180000, s1000 = 260000, vmax = 240000}      # occasions, prix de jeu
 var d := {}
 static func neuf() -> Dictionary:
 	return {v = VERSION, jour = 1, heure = 0, cash = 1200, banque = 0, dette = 0, xp = 0, moto = "cuxi", motos = ["cuxi"], essence = {cuxi = 2.6}, usure = {cuxi = 0.35}, sale = {cuxi = 0.3}, deg = {}, teinte = {cuxi = 0},
 		casque = "noir", casques = ["noir"], chaussure = "tn", logement = "parents", loyer = 0, local = "", equip = [], perso = [], clients = 0, sante = 70, assure = {}, amendes = [], papiers = {}, fourriere = [], fatigue = 0.0, faim = 0.0, vie = false,
-		rel = {}, axe = {ent = 0.0, cond = 0.0, quart = 0.0}, choix = {}, fait = {}, refus = {}, defis = {}, evts = {}, objets = {}, cours = {}, msgs = [], releve = [], photos = [], suivis = 34, temps = 0.0, prev = [0, 0, 1, 0], pret = 0, param = {fr = true, amende = 2, vie = false}, appels = [], posts = [], annonces = [], fin = "", pos = [], livr = 0, km = 0.0, chutes = 0, prop = 0, stats = {}}
+		rel = {}, axe = {ent = 0.0, cond = 0.0, quart = 0.0}, choix = {}, fait = {}, refus = {}, defis = {}, evts = {}, objets = {}, cours = {}, msgs = [], releve = [], photos = [], suivis = 34, temps = 0.0, prev = [0, 0, 1, 0], pret = 0, param = {fr = true, amende = 2, vie = false}, appels = [], posts = [], annonces = [], fin = "", pos = [], livr = 0, km = 0.0, chutes = 0, prop = 0, stats = {}, annonce = ""}
 func _init() -> void: d = neuf()
 static func existe() -> bool: return FileAccess.file_exists(F) or FileAccess.file_exists(F2)
 static func _lis(f: String) -> Dictionary:

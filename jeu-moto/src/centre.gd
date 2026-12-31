@@ -1,19 +1,22 @@
 class_name Centre
 extends Node3D
-## Alger-Centre : seul secteur jouable. Un perimetre partage par le moteur, le GPS, le trafic et les missions.
+## Alger-Centre : le secteur des missions (adresses, cour, station). La ville entiere est ouverte ; « ferme » remet l'ancien perimetre.
 ## Secteurs confirmes : Grande Poste, Larbi Ben M'Hidi, Emir Abdelkader, Khemisti, jardin de l'Horloge, Didouche, Audin, Agha, quai de Tafourah.
 ## La carte est stylisee : les noms de rues suivent le trace general, a verifier sur place avant toute publication (SUIVI_REALISME.md).
-static var actif := true
+static var actif := true; static var ferme := false
 const PERIM := [Vector2(-3865, -2600), Vector2(-3500, -2596), Vector2(-3200, -2592), Vector2(-2690, -2592), Vector2(-2690, -2300), Vector2(-2778, -2112), Vector2(-2778, -1985), Vector2(-2835, -1840), Vector2(-2890, -1838), Vector2(-2908, -1760), Vector2(-2908, -1726), Vector2(-2796, -1726), Vector2(-2796, -1632), Vector2(-2822, -1632), Vector2(-2822, -1584), Vector2(-2942, -1584), Vector2(-2940, -1500), Vector2(-2958, -1447), Vector2(-2914, -1440), Vector2(-2900, -1235), Vector2(-3715, -1235), Vector2(-3705, -1400), Vector2(-3690, -1600), Vector2(-3675, -1800), Vector2(-3725, -2000), Vector2(-3775, -2200), Vector2(-3830, -2400)]
 const COUR := Rect2(-2905, -1722, 106, 88)      # cour fermee du quai : courses, figures, evenements
 ## clotures la ou aucune facade ne ferme le secteur
 const GRILLES := [[Vector2(-2782, -2116), Vector2(-2774, -1980)], [Vector2(-2836, -1842), Vector2(-2890, -1839), Vector2(-2908, -1760), Vector2(-2908, -1726), Vector2(-2796, -1726), Vector2(-2796, -1632), Vector2(-2822, -1632), Vector2(-2822, -1584), Vector2(-2943, -1584), Vector2(-2941, -1500), Vector2(-2960, -1447), Vector2(-2912, -1441)], [Vector2(-2975, -1235), Vector2(-2898, -1235)], [Vector2(-2835, -2592), Vector2(-2688, -2592)]]
+const COUR_L := [Vector2(-2890, -1839), Vector2(-2908, -1760), Vector2(-2908, -1726), Vector2(-2796, -1726), Vector2(-2796, -1632), Vector2(-2822, -1632), Vector2(-2822, -1586)]      # ville ouverte : seule la cour garde sa cloture
 static var _z := PackedVector2Array()
 static func zone() -> PackedVector2Array:
 	if _z.is_empty(): _z = PackedVector2Array(PERIM)
 	return _z
 static func en_cours() -> bool: return actif and Carte.VILLE == 0
-static func dans(p: Vector2) -> bool: return not en_cours() or Geometry2D.is_point_in_polygon(p, zone())
+static func borne() -> bool: return ferme and en_cours()      # perimetre ferme par des barrieres
+static func interieur(p: Vector2) -> bool: return not en_cours() or Geometry2D.is_point_in_polygon(p, zone())
+static func dans(p: Vector2) -> bool: return not borne() or interieur(p)
 static func dans3(p: Vector3) -> bool: return dans(Vector2(p.x, p.z))
 
 ## --- rues : ce qui est ouvert, ce qui mene a une barriere ---
@@ -21,7 +24,7 @@ static var libre := PackedByteArray()      # rue -> 1 : ses deux carrefours sont
 static var coupees: Array = []             # [rue, carrefour interieur]
 static func regle(K: Carte) -> void:
 	libre = PackedByteArray(); libre.resize(K.en.size() / 2); libre.fill(1); coupees = []
-	if not en_cours(): return
+	if not borne(): return
 	var N := PackedByteArray(); N.resize(K.nodes.size())
 	for i in K.nodes.size(): N[i] = 1 if Geometry2D.is_point_in_polygon(K.nodes[i], zone()) else 0; if N[i] == 0: K.nav.set_point_disabled(i, true)
 	for e in libre.size():
@@ -86,7 +89,7 @@ func setup(c: City) -> void:
 	for q in coupees:
 		var z := _barre(self, q[0], q[1], gba, vau); city.walls.append([z[0], z[1]])
 		if z[2]: gros.append([q[1], q[0], z[3]])
-	for L in GRILLES:
+	for L in (GRILLES if borne() else [COUR_L]):
 		for i in L.size() - 1:
 			var a: Vector2 = L[i]; var b: Vector2 = L[i + 1]; city.walls.append([a, b]); var m := ceili(a.distance_to(b) / 2.5); var r := (b - a).normalized()
 			for j in m: _tf(gri, a.lerp(b, (j + 0.5) / m), r, Vector2(-r.y, r.x))
@@ -206,7 +209,20 @@ func _process(dt: float) -> void: t += dt; feux.emission_energy_multiplier = 3.0
 
 ## --- adresses du centre : une devanture tous les 90 m environ, toujours au bord d'une rue ouverte ---
 const NOMS := [["حانوت عمي صالح", "Épicerie Ammi Salah", "ep"], ["بيتزيريا النخيل", "Pizzeria Les Palmiers", "pz"], ["خبازة لالة الزهرة", "Boulangerie Lalla Zohra", "bl"], ["قهوة الرايس", "Café Raïs", "cf"], ["صيدلية الشفاء", "Pharmacie Ech-Chifa", "ph"], ["زهور البهجة", "Fleurs El Bahdja", "fl"], ["ستوديو وليد للتصوير", "Studio photo Walid", "st"], ["قطع غيار مهدي", "Pièces moto Mehdi", "pm"], ["بيتزيريا فيزوف", "Pizzeria Vésuve", "pz"], ["مكتبة الجيل", "Librairie El Djil", "li"], ["ملابس سارة", "Mode Sarah", "vt"], ["عمارة 14", "Immeuble 14", "im"], ["عمارة الورود", "Résidence des Roses", "im"], ["عمارة 27", "Immeuble 27", "im"], ["خضار بلال", "Primeur Bilal", "fr"], ["مطعم القعدة", "Restaurant El Gaâda", "rs"], ["حلويات سيليا", "Pâtisserie Célia", "pt"], ["مغسلة النظافة", "Station de lavage", "lv"], ["وكالة الأمان", "Assurance El Amane", "as"], ["بنك البهجة", "Banque El Bahdja", "bq"], ["وكالة دار", "Agence immobilière Dar", "ag"], ["قاعة الحفلات اللؤلؤة", "Salle des fêtes La Perle", "sf"], ["جزارة الأصيل", "Boucherie El Assil", "bc"], ["هاتف نبيل", "Téléphonie Nabil", "tl"], ["نظارات النور", "Optique Ennour", "op"], ["عيادة الدكتور فريد", "Cabinet du Dr Farid", "cl"], ["مجوهرات القصبة", "Bijouterie de la Casbah", "bj"], ["خياطة خالتي زهرة", "Couture Khalti Zohra", "ct"], ["عمارة البريد", "Immeuble de la Poste", "im"], ["عمارة 8", "Immeuble 8", "im"], ["مدرسة السياقة", "Auto-école", "ae"], ["مخزن الجملة", "Dépôt de gros", "dp"], ["نادي الموتو", "Club moto", "cb"], ["محل للكراء", "Local à louer", "lc"], ["محل زاوية أودان", "Local d’angle Audin", "lc"], ["كراج قديم", "Ancien atelier", "ga"], ["عمارة الوالدين", "Chez les parents", "im"], ["استوديو للكراء", "Studio à louer", "im"], ["شقة التيليملي", "Appartement Télemly", "im"], ["فورْيان البلدية", "Fourrière communale", "fo"]]
+static func _adresse(c: City, k: int, e: int) -> void:
+	var K := c.K; var P := K.edge_pts(e); var s := K.elen[e] * 0.5; var A := P[0]; var d := Vector2.RIGHT
+	for i in P.size() - 1:
+		var l := P[i].distance_to(P[i + 1]); if s <= l: A = P[i].lerp(P[i + 1], s / maxf(l, 0.01)); d = (P[i + 1] - P[i]).normalized(); break
+		s -= l
+	var q := A + Vector2(-d.y, d.x) * maxf(0.9, K.half(e) - 1.3); var b = null; var bd := 1e9
+	for z in c.places: if z.main: var g: float = Vector2(z.pos.x, z.pos.z).distance_to(q); if g < bd: bd = g; b = z
+	var ru := rue(q); c.places.append({name = NOMS[k][0], fr = NOMS[k][1], genre = NOMS[k][2], pos = Vector3(q.x, K.height(q.x, q.y), q.y), main = false, quarter = ru.n if not ru.is_empty() else b.name, c = q, r = Vector2(-d.y, d.x), trot = K.half(e), rue = e})
+## ville ouverte : les adresses des missions gardent exactement leur place (rue de chaque devanture de NOMS)
+const RUES_NOMS := [847, 1034, 685, 772, 1104, 691, 1283, 1223, 1151, 1400, 662, 2096, 660, 825, 2089, 1090, 2120, 1470, 671, 1356, 971, 1385, 1186, 1841, 1819, 1759, 1504, 2098, 909, 1953, 888, 1678, 647, 803, 1585, 1671, 959, 754, 797, 1969]
 static func adresses(c: City) -> void:
+	if not borne():
+		for k in NOMS.size(): _adresse(c, k, RUES_NOMS[k])
+		return
 	var K := c.K; var L := []; var pris: Array = c.places.map(func(q): return Vector2(q.pos.x, q.pos.z)); var rg := RandomNumberGenerator.new(); rg.seed = 1962
 	for e in libre.size(): if libre[e] == 1 and K.etype(e) in [0, 2, 7] and K.elen[e] > 34.0 and K.drapeau(e, false) & 1 == 0: L.append(e)
 	for i in range(L.size() - 1, 0, -1): var j := rg.randi() % (i + 1); var x = L[i]; L[i] = L[j]; L[j] = x

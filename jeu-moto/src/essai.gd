@@ -72,7 +72,7 @@ func _singe() -> void:
 
 ## DZ_CAMP=3 : a chaque point de reprise de chaque mission, l'etape est ratee puis recommencee (« نعاود من آخر نقطة »)
 func _reessaie() -> void:
-	await get_tree().process_frame; g.set_process(false); var H = g.hawma; H.recit.set_process(false); g._on_button("neuve"); g.campagne(true); var D := 1.0 / 30.0; H.P.gagne(900000, "essai", "essai"); H.evts.t = 1e9; var n := 0; var bouge := 0
+	await get_tree().process_frame; g.set_process(false); var H = g.hawma; H.recit.set_process(false); g._on_button("neuve"); g.campagne(true); var D := 1.0 / 30.0; H.P.gagne(900000, "essai", "essai"); H.evts.t = 1e9; var passes := 0; var n := 0; var bouge := 0
 	for id in Contenu.liste("p") + Contenu.liste("s") + Contenu.liste("r") + Contenu.liste("d"):
 		for q in Contenu.mission(id).E.size():
 			H._nettoie(); H.M = {}; H.lance(id); if q >= H.M.E.size() or not H.M.E[q][0] in Hawma.REPRISE: continue
@@ -85,5 +85,14 @@ func _reessaie() -> void:
 				if H.M.is_empty(): break
 				if not H.echec: H.rate("essai", "essai")
 				H.recit.ch_t = 1.0; H.recit.repond(0); n += 1
+			if H.M.is_empty() or id[0] == "d": continue
+			if not H.echec: H.rate("essai", "essai")
+			if H.recit.nb != 3: print("REPRISE SANS PASSAGE ", id, " ", q); continue
+			var i0: int = H.i; H.recit.ch_t = 1.0; H.recit.repond(1); passes += 1; var tt := 0.0
+			while not H.M.is_empty() and H.i == i0 and tt < 40.0:
+				tt += D; if H.recit.parle(): H.recit.t += D
+				if not H.recit.choix.is_empty(): H.recit.ch_t = 1.0; H.recit.repond(0)
+				g._process(D); H.recit._process(D)
+			if not H.M.is_empty() and H.i == i0: print("REPRISE BLOQUEE ", id, " ", q, " ", H.S[0], " d=", H.loin(H.game.target.pos) if H.game.target != null else -1.0)
 		if n % 50 < 3: await get_tree().process_frame
-	print("REPRISE fin : ", n, " reprises, ", bouge, " epreuves roulees"); get_tree().quit()
+	print("REPRISE fin : ", n, " reprises, ", bouge, " epreuves roulees, ", passes, " etapes passees"); get_tree().quit()

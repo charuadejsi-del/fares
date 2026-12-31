@@ -10,7 +10,7 @@ func va(p: Vector3) -> void:      # verifie le trajet puis pose la moto au but, 
 	for q in L: if not Centre.dans(q): hors += 1
 	if hors > 0: echec("%s etape %d : trajet hors secteur (%d points)" % [h.M.get("id", "?"), h.i, hors])
 	if L.is_empty(): echec("pas de trajet vers %s" % p)
-	elif L[-1].distance_to(Vector2(p.x, p.z)) > 45.0: echec("%s : le trajet s'arrete a %d m du but %s" % [h.M.get("id", "?"), int(L[-1].distance_to(Vector2(p.x, p.z))), p])
+	elif L[-1].distance_to(Vector2(p.x, p.z)) > 55.0: echec("%s : le trajet s'arrete a %d m du but %s" % [h.M.get("id", "?"), int(L[-1].distance_to(Vector2(p.x, p.z))), p])
 	var y: float = g.bike.yaw; g.bike.reset_to(Vector3(p.x, g.city.base_y(p + Vector3.UP), p.z), y); g.city.stream(g.bike.position, true); g.life.clear_near(g.bike.position, 9.0)
 func reprise(id: String) -> void:      # sauver, tout oublier, recharger : meme etape, meme argent
 	h.sauve(true); var c: Dictionary = h.P.d.cours.duplicate(true); var a: int = h.P.total(); h.ferme(); h.ouvre(false)

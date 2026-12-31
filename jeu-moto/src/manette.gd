@@ -2,7 +2,7 @@ class_name Manette
 extends Node
 ## Manette (DualShock 4, DualSense, Xbox) : conduite progressive, tous les menus au curseur ou a la croix, vibrations.
 ## Conduite : R2 gaz, L2 frein, stick gauche guidon, stick droit camera, R1 roue arriere, L1 klaxon,
-## croix parler / valider, rond service, carre camera, triangle telephone, haut indication, Share carte, Options pause, R3 camera derriere, L3 retour sur la route.
+## croix parler / valider, rond service, carre camera, triangle telephone, haut indication, gauche service de livraison, Share carte, Options pause, R3 camera derriere, L3 retour sur la route.
 var g: Node; var cur := Vector2.INF; var vib := 0.0; var utilisee := false; var montre := false; var axe := {}; var _h0 := 0.0
 func setup(m: Node) -> void: g = m; Input.joy_connection_changed.connect(func(_i, on): montre = false; if not on: utilisee = false)
 static func la() -> int: var L := Input.get_connected_joypads(); return L[0] if not L.is_empty() else -1
@@ -30,7 +30,7 @@ func _input(e: InputEvent) -> void:
 			if _choix(): g.hawma.recit.repond(maxi(0, g.hawma.recit.sel))
 			elif mode == "tel": _touche(KEY_ENTER)
 			elif mode == "play": _touche(KEY_E)
-		JOY_BUTTON_B: _touche(KEY_B if mode == "play" else KEY_ESCAPE)
+		JOY_BUTTON_B: _touche((KEY_N if not g.hawma.marques.ici.is_empty() else KEY_B) if mode == "play" else KEY_ESCAPE)
 		JOY_BUTTON_X: if mode == "play": _touche(KEY_C)
 		JOY_BUTTON_Y: if mode in ["play", "tel"]: _touche(KEY_TAB)
 		JOY_BUTTON_LEFT_STICK: if mode == "play": _touche(KEY_R)
@@ -42,6 +42,7 @@ func _input(e: InputEvent) -> void:
 			elif b == JOY_BUTTON_DPAD_UP: _touche(KEY_I)
 			elif b == JOY_BUTTON_DPAD_DOWN: _touche(KEY_T)
 			elif b == JOY_BUTTON_DPAD_RIGHT: _touche(KEY_G)
+			elif b == JOY_BUTTON_DPAD_LEFT: _touche(KEY_J)
 	get_viewport().set_input_as_handled()
 func _active() -> void:
 	utilisee = true

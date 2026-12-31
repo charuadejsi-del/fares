@@ -219,7 +219,8 @@ func _tick(dt: float) -> void:
 	thr = move_toward(thr, in_gas, dt * (5.0 if in_gas > thr else 9.0)); brk = move_toward(brk, in_brake, dt * (5.5 if in_brake > brk else 10.0))
 	# --- charge sur chaque roue : le freinage charge l'avant, l'acceleration charge l'arriere ---
 	var tr := clampf(-acc / G * H / EMP, -0.42, 0.42); nf = lerpf(nf, 0.49 + tr, 1.0 - exp(-dt * 12.0)); nr = 1.0 - nf
-	mu_vu = lerpf(1.30, 0.86, minf(wet, 1.0)) - 0.24 * smoothstep(0.55, 1.15, wet) * smoothstep(4.0, 16.0, sp) * (0.86 if curb > 0.05 else 1.0); var mu := mu_vu; var W := M * G * cos(atan(slope))
+	surf = move_toward(surf, 0.62 if life.chau.gravier(position.x, position.z) else lerpf(0.94, 0.80, wet) if curb > 0.05 else 1.0, dt * 8.0)      # gravier, carrelage du trottoir, enrobe
+	mu_vu = surf * (lerpf(1.30, 0.86, minf(wet, 1.0)) - 0.24 * smoothstep(0.55, 1.15, wet) * smoothstep(4.0, 16.0, sp)); var mu := mu_vu; var W := M * G * cos(atan(slope))
 	# --- effort lateral demande par l'inclinaison ---
 	var low := steer * 1.15 * v / 1.55 * lerpf(0.95, 0.28, smoothstep(1.0, 12.0, sp))
 	var high := G * tan(lean) / maxf(sp, 5.0) * lerpf(1.85, 1.28, smoothstep(9.0, 24.0, sp)) * signf(v)      # guidage vif en ville, plus pose sur la rocade
@@ -272,7 +273,13 @@ func _tick(dt: float) -> void:
 	if deg.voile_av > 0.0 and sp > 1.0: zfv += sin(spin_f) * deg.voile_av * 0.05 * minf(1.0, sp / 12.0)      # jante voilee : la direction bat
 	if absf(nc - curb) > 0.01: var hit := (nc - curb) * 8.0 * clampf(sp / 6.0, 0.3, 1.8); zfv += hit; zrv += hit * 0.7
 	curb = lerpf(curb, nc, 1.0 - exp(-dt * 26.0)); gy = ng + curb
-	position.y = gy
+	# --- relief de la chaussee : chaque roue passe a son tour sur le dos d'ane ou dans le trou
+	var ha: float = life.chau.releve(position.x + f.x * 0.66, position.z + f.z * 0.66); var hb: float = life.chau.releve(position.x - f.x * 0.66, position.z - f.z * 0.66); var kh := clampf(sp / 7.0, 0.35, 2.4)
+	if ha != rel_a: zfv += clampf(ha - rel_a, -0.05, 0.05) * 11.0 * kh; if ha < -0.02 and rel_a >= -0.02 and sp > 9.0: lean_v += randf_range(-0.5, 0.5) * minf(1.0, sp / 22.0); secousse = maxf(secousse, minf(1.0, sp / 20.0))
+	if hb != rel_b: zrv += clampf(hb - rel_b, -0.05, 0.05) * 10.0 * kh
+	if ha > 0.03 and sp > 9.0: secousse = maxf(secousse, minf(1.0, (sp - 6.0) / 14.0)); v -= signf(v) * minf(absf(v), (sp - 9.0) * 0.45 * dt * 4.0)      # un dos d'ane pris vite casse l'elan
+	rel_a = ha; rel_b = hb; rel_m = lerpf(rel_m, (ha + hb) * 0.5, 1.0 - exp(-dt * 30.0)); secousse = maxf(0.0, secousse - dt * 1.8)
+	position.y = gy + rel_m
 	# --- suspensions : ressort et amortisseur sur chaque roue ; la route n'est jamais parfaitement lisse ---
 	way += sp * dt; var ru := (sin(way * 1.9) + 0.7 * sin(way * 4.3 + 1.0) + 0.5 * sin(way * 9.7)) * 0.0020 * minf(1.0, sp / 9.0); var ru2 := (sin((way - EMP) * 1.9) + 0.7 * sin((way - EMP) * 4.3 + 1.0) + 0.5 * sin((way - EMP) * 9.7)) * 0.0020 * minf(1.0, sp / 9.0)
 	if sp > 5.0 and randf() < dt * 0.9: var h0 := randf_range(0.10, 0.42) * minf(1.0, sp / 18.0); zfv += h0; zrv += h0 * 0.8      # plaques, raccords, nids-de-poule
@@ -298,6 +305,7 @@ func _visual(dt: float) -> void:
 func _sortie(p: Vector2) -> bool:
 	var q := city.K.nearest(p, [], position.y); return not q.is_empty() and q[4] < city.K.half(q[0]) + 0.6
 var pas := 0.016
+var surf := 1.0; var rel_a := 0.0; var rel_b := 0.0; var rel_m := 0.0; var secousse := 0.0      # adherence du sol, relief sous chaque roue, secousse ressentie
 func _push(n: Vector2, pen: float, soft := false, cv := Vector2.ZERO, mr := 1.0, h0 := 0.0, h1 := 1.4) -> float:
 	position.x += n.x * pen; position.z += n.y * pen
 	var d := vel_dir(); var V := Vector2(d.x, d.z) * v; var vn := -(V - cv).dot(n)

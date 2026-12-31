@@ -13,7 +13,8 @@ func dit(q: String, a: String, f: String, tel := false, d := 0.0) -> void: qui =
 func parle() -> bool: return ar != "" and t < dur
 func tais() -> void: ar = ""; fr = ""; dur = 0.0
 func passe() -> void: if parle() and t > 0.25: t = dur
-func demande(q: String, a: String, f: String, L: Array) -> void: ch_qui = q; ch_ar = a; ch_fr = f; choix = L; ch_t = 0.0; sel = -1; tais()
+var nb := 0      # nombre de reponses de la derniere question
+func demande(q: String, a: String, f: String, L: Array) -> void: nb = L.size(); ch_qui = q; ch_ar = a; ch_fr = f; choix = L; ch_t = 0.0; sel = -1; tais()
 func retire() -> void: choix = []
 var carton := {}      # titre de la mission, au depart
 func annonce(M: Dictionary, id: String) -> void:

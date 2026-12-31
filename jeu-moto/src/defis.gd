@@ -43,7 +43,8 @@ static func _decor(h: Node, o: Dictionary) -> void:
 			if o.k == "frein": _ligne(h, A + d * (L - float(o.zone)) - r * 1.6, A + d * (L - float(o.zone)) + r * 1.6, j)
 static func fin(h: Node) -> void: if h.st.has("ph"): h.st.erase("ph")
 static func _resultat(h: Node, s: float) -> void:
-	var o: Dictionary = h.S[1]; var m := medaille(o, s); h.V().medaille = m; h.V().score = snappedf(s, 0.01); h.st.ph = "fini"
+	var o: Dictionary = h.S[1]; var m := medaille(o, s); var kx: float = Dosage.SEUIL[h.rang()]; if m == 0 and kx > 1.0 and (s >= float(o.seuils[2]) / kx if o.k == "equilibre" else s <= float(o.seuils[2]) * kx): m = 1      # campagne : le bronze est plus accessible au debut
+	h.V().medaille = m; h.V().score = snappedf(s, 0.01); h.st.ph = "fini"
 	if m < int(o.get("mini", 1)): h.rate("ما كفاش: %s. عاود جرّب" % valeur(o, s), "Pas suffisant : %s. Réessaie" % valeur(o, s)); return
 	h.game.hud.say(["", "برونز", "فضة", "ذهب"][m] + "   " + valeur(o, s), [Color.WHITE, Color(0.85, 0.55, 0.3), Color(0.85, 0.87, 0.92), Hud.GOLD][m], 3.0); h._suite()
 static func valeur(o: Dictionary, s: float) -> String:
@@ -99,8 +100,9 @@ static func tick(h: Node, dt: float) -> void:
 					_resultat(h, st.t)
 			else: st.pied = 0.0
 		"frein":
-			if st.v * 3.6 < float(o.vmin) and x > float(o.dist) - float(o.zone): h.rate("لازم توصل %d كم/س قبل الخط الأصفر" % int(o.vmin), "Il faut atteindre %d km/h avant la ligne jaune" % int(o.vmin)); return
-			if B.in_brake > 0.0 and x < float(o.dist) - float(o.zone): st.tot = true
+			var facile: bool = h.rang() == 0
+			if st.v * 3.6 < float(o.vmin) * (0.8 if facile else 1.0) and x > float(o.dist) - float(o.zone): h.rate("لازم توصل %d كم/س قبل الخط الأصفر" % int(o.vmin), "Il faut atteindre %d km/h avant la ligne jaune" % int(o.vmin)); return
+			if B.in_brake > 0.0 and x < float(o.dist) - float(o.zone) - (6.0 if facile else 0.0): st.tot = true
 			if st.get("tot", false): h.rate("فرانيت قبل الخط الأصفر", "Freinage avant la ligne jaune"); return
 			if h.arrete() and x > 5.0: _resultat(h, absf((p - st.fin).dot(d) - B.FZ))
 		"pente":

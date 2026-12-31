@@ -4,20 +4,23 @@ extends Node3D
 const REMORQUE := 150; const PEINTURE := 200
 var game: Node
 var lieux: Array = []      # {pos : chaussee devant l'atelier, yaw}
+var pompes: Array[Vector3] = []      # la station du quai et une pompe a cote de chaque atelier hors du centre
 var ici := -1              # atelier devant lequel la moto est arretee
 var page := 0
 func setup(g: Node) -> void:
 	game = g; var K: Carte = g.city.K; var P: Array = g.city.places; var dep: Vector3 = g.dep; var pris: Array = []
-	# un atelier pres du depart, puis trois autres bien repartis
-	for k in 4:
+	pompes.clear(); if Centre.en_cours(): pompes.append(Centre.POMPE)
+	# un atelier pres du depart, puis trois autres bien repartis ; ville ouverte : huit de plus dans les autres quartiers
+	for k in (12 if Centre.en_cours() and not Centre.borne() else 4):
 		var b = null; var bd := -1e9
 		for q in P:
+			if (k < 4) != Centre.interieur(Vector2(q.pos.x, q.pos.z)) and Centre.en_cours(): continue
 			var A := K.nearest(Vector2(q.pos.x, q.pos.z), [0, 2, 4, 6, 7]); if A.is_empty() or A[4] > 25.0 or K.elen[A[0]] < 45.0: continue
 			var d: float = q.pos.distance_to(dep); var s := -absf(d - 160.0) if k == 0 else 0.0
-			if k > 0: s = minf(1e9, 2600.0 - d * 0.35); for z in pris: s = minf(s, z.distance_to(q.pos))
+			if k > 0: s = minf(1e9, 2600.0 - d * 0.35) if k < 4 else 1e9; for z in pris: s = minf(s, z.distance_to(q.pos))
 			if s > bd and not pris.has(q.pos): bd = s; b = q
-		if b != null: pris.append(b.pos); _pose(K, b.pos)
-func _pose(K: Carte, p: Vector3) -> void:
+		if b != null: pris.append(b.pos); _pose(K, b.pos, k >= 4)
+func _pose(K: Carte, p: Vector3, pompe := false) -> void:
 	var A := K.nearest(Vector2(p.x, p.z), [0, 2, 4, 6, 7]); var d: Vector2 = A[6].normalized(); var c: Vector2 = A[3]; var s := signf((Vector2(p.x, p.z) - c).dot(Vector2(-d.y, d.x))); if s == 0.0: s = 1.0
 	var r := Vector2(-d.y, d.x) * s; var h: float = K.half(A[0]); var q := c + r * (h + 1.1) + d * 9.0; var ch := c + r * maxf(1.2, h - 2.3) + d * 9.0; var yh := K.height(ch.x, ch.y); var fw := d * s; lieux.append({pos = Vector3(ch.x, yh, ch.y), yaw = atan2(-fw.x, -fw.y)})
 	var n := Node3D.new(); add_child(n); n.position = Vector3(q.x, K.height(q.x, q.y) + 0.12, q.y); n.rotation.y = atan2(-r.x, -r.y) + PI; var g := Geo.new(); var bleu := _m(Color(0.012, 0.075, 0.22), 0.4); var gris := _m(Color(0.30, 0.31, 0.32), 0.45)
@@ -26,6 +29,22 @@ func _pose(K: Carte, p: Vector3) -> void:
 		for l in [["ورشة الدراجات", 1.99, 78], ["REPARATION MOTO", 1.72, 40]]:
 			var t := Label3D.new(); t.text = l[0]; t.font = load("res://assets/Tajawal-Bold.ttf"); t.font_size = l[2]; t.pixel_size = 0.0032; t.outline_size = 0; t.position = Vector3(0, l[1], 0.034 if f == 0 else -0.034); t.rotation.y = 0.0 if f == 0 else PI; t.double_sided = false; t.shaded = false; t.modulate = Color(0.92, 0.92, 0.9); t.visibility_range_end = 70.0; n.add_child(t)
 	for x in [-0.8, 0.8]: var w := n.transform * Vector3(x, 0, 0); game.city.circles.append(Vector3(w.x, w.z, 0.06))
+	if pompe: _pompe(K, c, d, r, h)
+## pompe de trottoir : deux distributeurs et un totem jaune et bleu, a quelques metres du panneau de l'atelier
+func _pompe(K: Carte, c: Vector2, d: Vector2, r: Vector2, h: float) -> void:
+	var q := c + r * (h + 1.0) - d * 5.0; var n := Node3D.new(); add_child(n); n.position = Vector3(q.x, K.height(q.x, q.y) + 0.12, q.y); n.rotation.y = atan2(-r.x, -r.y) + PI; pompes.append(n.position)
+	var g := Geo.new(); var j := _m(Color(0.80, 0.52, 0.02), 0.4); var bl := _m(Color(0.02, 0.05, 0.22), 0.4); var gr := _m(Color(0.62, 0.62, 0.60), 0.6); var nr := _m(Color(0.02, 0.02, 0.022), 0.5)
+	g.box(gr, Vector3(0, 0.03, 0), Vector3(3.0, 0.14, 0.95))
+	for x in [-0.75, 0.75]:
+		g.box(bl, Vector3(x, 0.80, 0), Vector3(0.62, 1.42, 0.46), Color.WHITE, 1.0, 0.0, true); g.box(j, Vector3(x, 1.60, 0), Vector3(0.66, 0.20, 0.50), Color.WHITE, 1.0, 0.0, true); g.box(nr, Vector3(x, 1.22, 0.235), Vector3(0.44, 0.30, 0.012)); g.box(gr, Vector3(x, 0.72, 0.235), Vector3(0.40, 0.34, 0.012)); g.box(nr, Vector3(x + 0.34, 0.95, 0.06), Vector3(0.07, 0.24, 0.12)); g.tube(nr, Vector3(x + 0.36, 0.85, 0.06), Vector3(x + 0.38, 0.28, 0.14), 0.018, 0.018, 6)
+	g.box(gr, Vector3(1.75, 1.45, 0), Vector3(0.09, 2.9, 0.09)); g.box(j, Vector3(1.75, 2.75, 0), Vector3(1.05, 0.62, 0.08), Color.WHITE, 1.0, 0.0, true); g.box(bl, Vector3(1.75, 2.38, 0), Vector3(1.05, 0.12, 0.084)); g.node(n)
+	for f in 2:
+		var t := Label3D.new(); t.text = "بنزين"; t.font = load("res://assets/Tajawal-Bold.ttf"); t.font_size = 96; t.pixel_size = 0.0040; t.outline_size = 0; t.position = Vector3(1.75, 2.78, 0.045 if f == 0 else -0.045); t.rotation.y = 0.0 if f == 0 else PI; t.double_sided = false; t.shaded = false; t.modulate = Color(0.02, 0.05, 0.22); t.visibility_range_end = 90.0; n.add_child(t)
+	for x in [-0.75, 0.0, 0.75]: var w := n.transform * Vector3(x, 0, 0); game.city.circles.append(Vector3(w.x, w.z, 0.42))
+func pompe_pres(p: Vector3) -> Vector3:
+	var b := Vector3.INF; var bd := 1e18
+	for q in pompes: var e := p.distance_squared_to(q); if e < bd: bd = e; b = q
+	return b
 func _m(c: Color, r: float) -> StandardMaterial3D: var m := StandardMaterial3D.new(); m.albedo_color = c; m.roughness = r; m.vertex_color_use_as_albedo = true; return m
 func tick() -> void:
 	ici = -1; var b: Bike = game.bike; if absf(b.v) > 1.2 or b.fall > 0.0: return

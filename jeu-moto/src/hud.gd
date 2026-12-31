@@ -17,7 +17,7 @@ var btn := {}
 var desk: bool = Gfx.PC or OS.has_feature("windows") or (OS.has_feature("web") and str(JavaScriptBridge.eval("matchMedia('(pointer: coarse)').matches ? 'doigt' : 'souris'")) != "doigt")
 var hint := 14.0
 const KEYS := "الأسهم: القيادة    الفأرة: الكاميرا    العجلة: تقريب    V: عرض الدراجة    R: إعادة للطريق    T: القاطرة    C: زاوية    مسافة: ويلي    M: الخريطة    H: المنبه    Esc: استراحة"
-const KEYS_H := "الأسهم: القيادة    E: اهدر    B: خدمة    I: إشارة    Tab: التيليفون    M: الخريطة    R: للطريق    T: القاطرة    C: الكاميرا    مسافة: ويلي    Esc: استراحة"
+const KEYS_H := "الأسهم: القيادة    J: خدمة توصيل    N: مهمة    E: اهدر    B: خدمة    I: إشارة    Tab: التيليفون    M: الخريطة    R: للطريق    T: القاطرة    C: الكاميرا    مسافة: ويلي    Esc: استراحة"
 var fond: Texture2D = null      # image figee derriere la pause
 const CREDITS := ["المصادر", "TMAX وBMW والسيارات الجديدة والأحذية: ملفات قدمها صاحب اللعبة", "Golf IV: Fratzica (CC BY 4.0)   —   حافلة تويوتا: Belmihoub (Sketchfab)", "BRI وسيارات الشرطة والدرك: ملفات قدمها صاحب اللعبة، المؤلف للتأكيد", "208, Clio, R15: Nieve5677 — Superb, 800: BHP3D — G, Coaster: Belmihoub — R3: e-restrepo1114 (CC BY)", "Fabia, Clio RS: Ddiaz Design (CC BY-NC-SA) — Scania: geyges — حركة السقوط: mocap.cs.cmu.edu", "الشخصيات: Microsoft Rocketbox (MIT)   —   الأشجار: ez-tree, Daniel Greenheck (MIT)", "الخريطة: © المساهمون في OpenStreetMap (ODbL)   —   خريطة Alger Libre   —   Real-ESRGAN", "المحرك: Godot Engine (MIT)   —   القائمة الكاملة في ملف CREDITS.txt"]
 var cred := false; var sur_t := 0.0
@@ -50,7 +50,7 @@ func layout() -> void:
 			btn.erase("time"); btn.erase("rain")
 			if not game.hawma.M.is_empty(): btn.abandon = [s / 2 + Vector2(0, 22), Vector2(340, 58)]
 	else:
-		if mode == "map": btn.map = [Vector2(s.x - 54, 54), 32.0]; return
+		if mode == "map": btn.map = [Vector2(s.x - 54, 54), 32.0]; btn.zcp = [Vector2(s.x - 54, s.y * 0.5 - 38), 28.0]; btn.zcm = [Vector2(s.x - 54, s.y * 0.5 + 38), 28.0]; return
 		btn.map = [Vector2(112, 112), 88.0]; if game != null and game.atelier != null and game.atelier.ici >= 0: btn.garage = [Vector2(s.x / 2, s.y * 0.62), Vector2(360, 62)]
 		if desk: btn.cam = [Vector2(s.x - 132, 54), 32.0]; btn.pause = [Vector2(s.x - 54, 54), 32.0]; return
 		btn.left = [Vector2(118, s.y - 128), 78.0]; btn.right = [Vector2(296, s.y - 128), 78.0]
@@ -72,11 +72,17 @@ func _input(e: InputEvent) -> void:
 		var p: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * e.position
 		if e.pressed:
 			var id := _hit(p); touches[e.index] = id
-			if mode == "map" and id == "": _tap_map(p); game.take_mouse()
+			if mode == "map" and id == "": glisse = 0.0      # on ne choisit qu'au relachement : tirer deplace la carte
 			if id == "neuve" and sur_t <= 0.0: sur_t = 3.5; return      # une nouvelle partie efface la campagne : deux appuis
 			if id != "" and not (id in ["left", "right", "gas", "brake", "wheelie"]): pressed.emit(id); if desk: game.take_mouse()
-		else: touches.erase(e.index)
+		else:
+			if mode == "map" and touches.get(e.index, "-") == "" and glisse >= 0.0 and glisse < 9.0: _tap_map(p)
+			glisse = -1.0; touches.erase(e.index)
+	elif e is InputEventMouseButton and mode == "map" and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]: zoom_carte(1.22 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.22, get_local_mouse_position()); get_viewport().set_input_as_handled()
 	elif e is InputEventScreenDrag:
+		if mode == "map":
+			if glisse >= 0.0 and touches.size() == 1: glisse += e.relative.length(); pan_carte(e.relative)
+			return
 		var id := _hit(e.position)
 		if touches.get(e.index, "") in ["left", "right", ""] and id in ["left", "right"]: touches[e.index] = id
 		elif not desk and mode == "play" and touches.get(e.index, "-") == "": game.orbit(e.relative, 1.5)
@@ -303,6 +309,11 @@ func _garde(mc: Vector2, mr: float, sc: float, R: Transform2D, o: Vector2) -> vo
 	var G: Garde = game.garde
 	for l in game.atelier.lieux:      # ateliers : pastille bleue
 		var q: Vector2 = R * ((Vector2(l.pos.x, l.pos.z) - o) * sc); if q.length() < mr - 8: draw_circle(mc + q, 8.0, INK); draw_circle(mc + q, 6.5, Color(0.10, 0.42, 0.95)); draw_rect(Rect2(mc + q - Vector2(1.4, 4.2), Vector2(2.8, 8.4)), Color.WHITE); draw_rect(Rect2(mc + q - Vector2(3.4, 4.2), Vector2(6.8, 2.6)), Color.WHITE)
+	if game.hawma.marques.libre():      # missions proposees : la suite de l'histoire reste visible au bord, les autres seulement de pres
+		for z in game.hawma.marques.L:
+			var q: Vector2 = R * ((Vector2(z.l.pos.x, z.l.pos.z) - o) * sc); if z.g != "p" and q.length() > mr - 9: continue
+			_pastille(mc + q.limit_length(mr - 9), Marques.COUL[z.g], 7.0, "!")
+	for z in game.atelier.pompes: var q: Vector2 = R * ((Vector2(z.x, z.z) - o) * sc); if q.length() < mr - 8: _pastille(mc + q, Color(1.0, 0.80, 0.05), 4.5)
 	for r in G.radars:
 		var q: Vector2 = R * ((Vector2(r.pos.x, r.pos.z) - o) * sc); if q.length() < mr - 8: draw_circle(mc + q, 7.5, INK); draw_circle(mc + q, 6.0, Color(0.95, 0.95, 0.93)); draw_arc(mc + q, 5.2, 0, TAU, 18, Color(0.85, 0.05, 0.05), 2.4, true)
 	if G.chase.is_empty(): return
@@ -316,60 +327,79 @@ func _garde(mc: Vector2, mr: float, sc: float, R: Transform2D, o: Vector2) -> vo
 ## ---- grande carte : le plan complet, un appui sur un quartier y conduit
 var zm := 0.4
 func _uvp(w: Vector2) -> Vector2: return Vector2((w.x - Carte.X0) / (Carte.X1 - Carte.X0), (w.y - Carte.Z0) / (Carte.Z1 - Carte.Z0))
-func _vue() -> Rect2: return Rect2(-3900, -2640, 1250, 1440) if Centre.en_cours() else Rect2(Carte.X0, Carte.Z0, Carte.X1 - Carte.X0, Carte.Z1 - Carte.Z0)
-func _map_rect() -> Rect2:
-	var ext := _vue().size; var k := minf((size.x - 24.0) / ext.x, (size.y - 24.0) / ext.y); var d := ext * k; return Rect2((size - d) * 0.5, d)
-func _on_map(p: Vector3) -> Vector2: var r := _map_rect(); var v := _vue(); return r.position + (Vector2(p.x, p.z) - v.position) / v.size * r.size
+## vue : toute la ville au zoom 1, une rue lisible au zoom 9 ; la molette, les fleches ou deux doigts la deplacent
+var mz := 3.0; var mc_ := Vector2.ZERO; var glisse := -1.0
+func ouvre_carte() -> void: mz = 3.2; mc_ = Vector2(game.bike.position.x, game.bike.position.z)
+func _km() -> float: return minf(size.x / (Carte.X1 - Carte.X0), size.y / (Carte.Z1 - Carte.Z0)) * mz
+func _vue() -> Rect2:
+	var e := size / maxf(_km(), 0.0001); var a := Vector2(Carte.X0, Carte.Z0); var b := Vector2(Carte.X1, Carte.Z1); var c := mc_
+	for i in 2: c[i] = (a[i] + b[i]) * 0.5 if e[i] >= b[i] - a[i] else clampf(c[i], a[i] + e[i] * 0.5, b[i] - e[i] * 0.5)
+	mc_ = c; return Rect2(c - e * 0.5, e)
+func _map_rect() -> Rect2: return Rect2(Vector2.ZERO, size)
+func _on_map(p: Vector3) -> Vector2: return (Vector2(p.x, p.z) - _vue().position) * _km()
+func zoom_carte(f: float, p: Vector2) -> void:
+	var w := _vue().position + p / _km(); mz = clampf(mz * f, 1.0, 11.0); mc_ = w - (p - size * 0.5) / _km(); _vue()
+func pan_carte(d: Vector2) -> void: mc_ -= d / _km(); _vue()
 func _tap_map(p: Vector2) -> void:
-	var b = null; var bd := 44.0
-	for q in game.city.places:
-		if q.main or Centre.en_cours(): var d := _on_map(q.pos).distance_to(p); if d < bd: bd = d; b = q
-	if b != null: game.gps = b; game._reroute(); mode = "play"; say("الطريق إلى: " + b.name, GOLD)
-## plan du centre : rues ouvertes en clair, fermetures en rouge, noms des grandes rues, adresses au survol
-func _plan_centre(r: Rect2) -> void:
-	var v := _vue(); var u := _uvp(v.position) * plan.get_size(); draw_texture_rect_region(plan, r, Rect2(u, _uvp(v.end) * plan.get_size() - u), Color(0.42, 0.44, 0.48)); var K: Carte = game.K; var k := r.size.x / v.size.x
-	for e in Centre.libre.size():
-		if Centre.libre[e] == 0: continue
-		var P := K.edge_pts(e); for i in P.size(): P[i] = r.position + (P[i] - v.position) * k
-		draw_polyline(P, Color(0.93, 0.80, 0.52) if K.etype(e) in [1, 2] else Color(0.86, 0.87, 0.89), maxf(1.6, K.half(e) * 2.0 * k), true)
-	for q in Centre.coupees: var n: Vector2 = K.nodes[q[1]]; draw_circle(r.position + (n - v.position) * k, 2.6, Color(0.90, 0.15, 0.12))
-	var Z := Centre.zone(); var zz := PackedVector2Array(); for p in Z: zz.append(r.position + (p - v.position) * k)
-	zz.append(zz[0]); draw_polyline(zz, Color(GOLD, 0.55), 2.0, true); var su = null; var sd := 14.0; var ms := get_local_mouse_position()
+	var b = null; var bd := 26.0
+	if game.hawma.marques.libre(): for q in game.hawma.marques.L: var d := _on_map(q.l.pos).distance_to(p); if d < bd: bd = d; b = q.l
+	if b == null:
+		bd = 30.0
+		for q in game.city.places: var d := _on_map(q.pos).distance_to(p) * (0.7 if q.main else 1.0); if d < bd and (q.main or _km() > 0.26): bd = d; b = q
+		for z in game.atelier.pompes: var d := _on_map(z).distance_to(p); if d < bd: bd = d; b = {name = "محطة البنزين", pos = z, quarter = ""}
+		for l in game.atelier.lieux: var d := _on_map(l.pos).distance_to(p); if d < bd: bd = d; b = {name = "ورشة الدراجات", pos = l.pos, quarter = ""}
+	if b != null: game.gps = b; game._reroute(); mode = "play"; game.take_mouse(); say("الطريق إلى: " + b.name, GOLD)
+func _fond(v: Rect2) -> void:
+	var c := Rect2(Carte.X0, Carte.Z0, Carte.X1 - Carte.X0, Carte.Z1 - Carte.Z0); var i := v.intersection(c); var u := plan.get_size() / c.size
+	draw_texture_rect_region(plan, Rect2((i.position - v.position) * _km(), i.size * _km()), Rect2((i.position - c.position) * u, i.size * u))
+func _noms_rues(v: Rect2) -> void:
 	for q in Centre.RUES:
-		var m: int = q.p.size() / 2; var a: Vector2 = q.p[m - 1]; var b: Vector2 = q.p[m]; var c := r.position + ((a + b) * 0.5 - v.position) * k; var an := (b - a).angle()
+		var m: int = q.p.size() / 2; var a: Vector2 = q.p[m - 1]; var b: Vector2 = q.p[m]; var c := ((a + b) * 0.5 - v.position) * _km(); var an := (b - a).angle()
 		if absf(an) > PI / 2.0: an -= PI * signf(an)
 		draw_set_transform(c, an); text(Vector2(0, -9), q.n, 13, Color(1, 1, 1, 0.92)); draw_set_transform(Vector2.ZERO, 0.0)
+func _adresses(v: Rect2) -> void:
+	var su = null; var sd := 16.0; var ms := get_local_mouse_position(); var g := v.grow(20.0)
 	for q in game.city.places:
-		if q.main: continue
-		var p := _on_map(q.pos); draw_circle(p, 3.0, INK); draw_circle(p, 2.0, Color(0.55, 0.80, 1.0)); var d := p.distance_to(ms); if d < sd: sd = d; su = q
-	for l in game.atelier.lieux: var p := _on_map(l.pos); draw_circle(p, 6.0, INK); draw_circle(p, 4.6, Color(0.10, 0.42, 0.95))
-	var po := _on_map(Centre.POMPE); draw_circle(po, 6.5, INK); draw_circle(po, 5.0, Color(1.0, 0.80, 0.05)); text(po + Vector2(12, 0), "بنزين", 14, Color.WHITE, 0)
-	if su != null: var w := font.get_string_size(su.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 22.0; var p := _on_map(su.pos); panel(Rect2(p.x - w / 2, p.y - 36, w, 28), Color(INK, 0.94), 8); text(Vector2(p.x, p.y - 22), su.name, 18, Color.WHITE)
+		if q.main or not g.has_point(Vector2(q.pos.x, q.pos.z)): continue
+		var p := _on_map(q.pos); draw_circle(p, 4.0, INK); draw_circle(p, 2.8, Color(0.55, 0.80, 1.0)); var d := p.distance_to(ms); if d < sd: sd = d; su = q
+		if _km() > 0.95: text(p + Vector2(0, -12), q.name, 13, Color(0.80, 0.91, 1.0), 1)
+	if su != null and _km() <= 0.95: var w := font.get_string_size(su.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 22.0; var p := _on_map(su.pos); panel(Rect2(p.x - w / 2, p.y - 36, w, 28), Color(INK, 0.94), 8); text(Vector2(p.x, p.y - 22), su.name, 18, Color.WHITE)
+func _pastille(p: Vector2, c: Color, r: float, t := "") -> void: draw_circle(p, r + 2.0, INK); draw_circle(p, r, c); if t != "": text(p + Vector2(0, 1), t, int(r * 1.9), INK, 1, false)
 ## campagne : niveau, titre, jauge de carburant, raccourcis
 func _vie() -> void:
 	var W: Hawma = game.hawma; var Q: Partie = W.P; var n := Q.niveau(); var x := size.x - 344.0; panel(Rect2(x, 84, 166, 34), Color(INK, 0.66), 10); text(Vector2(x + 156, 97), Q.titre(n)[1], 15, Color.WHITE, 2, false); text(Vector2(x + 10, 97), "م%d" % n, 15, GOLD, 0, false)
 	var a := Partie.palier(n); var b := Partie.palier(n + 1); panel(Rect2(x + 10, 109, 146, 4), Color(1, 1, 1, 0.18), 2); panel(Rect2(x + 10, 109, maxf(4.0, 146.0 * clampf((int(Q.d.xp) - a) / float(maxi(1, b - a)), 0.0, 1.0)), 4), GOLD, 2)
 	var f: float = float(Q.d.essence.get(game.bike.modele, 0.0)) / Partie.RESERVOIR[game.bike.modele]; var c := Vector2(size.x - 128.0, size.y - 22.0) if desk else Vector2(size.x * 0.5 - 168.0, size.y - 14); panel(Rect2(c.x - 60, c.y - 5, 120, 9), Color(INK, 0.7), 4); panel(Rect2(c.x - 58, c.y - 3, maxf(5.0, 116.0 * f), 5), Color(1, 0.35, 0.25) if f < 0.15 else Color(0.55, 0.85, 1.0), 2); text(c + Vector2(-78, 0), "⛽" if false else "F", 14, Color(1, 1, 1, 0.8))
 	if W.tel != null and int(W.tel.neufs) > 0: var p := Vector2(x - 26, 54); draw_circle(p, 17.0, Color(INK, 0.8)); draw_rect(Rect2(p - Vector2(6, 10), Vector2(12, 20)), Color.WHITE, false, 2.0); draw_circle(p + Vector2(10, -10), 8.0, Color(0.92, 0.18, 0.14)); text(p + Vector2(10, -10), str(W.tel.neufs), 12, Color.WHITE, 1, false)
-	if desk and hint <= 0.0 and W.tel != null: text(Vector2(size.x - 24, 136), "Tab: التيليفون", 13, Color(1, 1, 1, 0.55), 2)
+	if desk and hint <= 0.0 and W.tel != null: text(Vector2(size.x - 24, 136), ("J: حبّس الخدمة" if W.service else "J: خدمة توصيل") + "    M: الخريطة    Tab: التيليفون", 14, Color(GOLD, 0.85) if W.service else Color(1, 1, 1, 0.62), 2)
 func _map() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.05, 0.08, 1.0)); var r := _map_rect(); if Centre.en_cours(): _plan_centre(r)
-	else: draw_texture_rect(plan, r, false)
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.05, 0.08, 1.0)); var v := _vue(); var km := _km(); _fond(v); var W: Hawma = game.hawma
+	if Centre.en_cours() and km > 0.42: _noms_rues(v)
+	if km > 0.26: _adresses(v)
 	var rt: PackedVector3Array = game.route; var L := PackedVector2Array()
 	for i in range(game.r_i, rt.size()): L.append(_on_map(rt[i]))
-	if L.size() > 1: draw_polyline(L, INK, 7, true); draw_polyline(L, GOLD, 4, true)
+	if L.size() > 1: draw_polyline(L, INK, 8, true); draw_polyline(L, GOLD, 5, true)
 	var used: Array = []; var M := []
-	for q in game.city.places: if q.main: M.append(q); used.append(Rect2(_on_map(q.pos) - Vector2(5, 5), Vector2(10, 10)))
+	for q in game.city.places: if q.main and v.grow(30.0).has_point(Vector2(q.pos.x, q.pos.z)): M.append(q); used.append(Rect2(_on_map(q.pos) - Vector2(5, 5), Vector2(10, 10)))
 	for q in M:      # nom place la ou il ne recouvre rien
-		var p := _on_map(q.pos); draw_circle(p, 5, INK); draw_circle(p, 3.4, Color.WHITE); var w := font.get_string_size(q.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+		var p := _on_map(q.pos); draw_circle(p, 5, INK); draw_circle(p, 3.4, Color.WHITE); var w := font.get_string_size(q.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 		for o in [Vector2(-w - 9, -9), Vector2(9, -9), Vector2(-w / 2, -26), Vector2(-w / 2, 8), Vector2(-w - 9, -20), Vector2(9, -20), Vector2(-w - 9, 3), Vector2(9, 3)]:
 			var box := Rect2(p + o, Vector2(w, 17)); if used.any(func(u): return u.intersects(box)): continue
-			used.append(box); text(box.position + Vector2(w / 2, 9), q.name, 15, Color.WHITE); break
+			used.append(box); text(box.position + Vector2(w / 2, 9), q.name, 16, Color.WHITE); break
+	for z in game.atelier.pompes: _pastille(_on_map(z), Color(1.0, 0.80, 0.05), 6.5)
 	for l in game.atelier.lieux: var g := _on_map(l.pos); draw_circle(g, 9, INK); draw_circle(g, 7, Color(0.10, 0.42, 0.95)); draw_rect(Rect2(g - Vector2(1.4, 4.2), Vector2(2.8, 8.4)), Color.WHITE); draw_rect(Rect2(g - Vector2(3.4, 4.2), Vector2(6.8, 2.6)), Color.WHITE)
+	var ms := get_local_mouse_position(); var su = null
+	if W.marques.libre():
+		for g in ["d", "r", "s", "p"]: for q in W.marques.L: if q.g == g: var p := _on_map(q.l.pos); _pastille(p, Marques.COUL[g], 11.0 if g == "p" else 8.5, "!"); if p.distance_to(ms) < 14.0: su = q
 	if game.target: var g := _on_map(game.dest()); draw_circle(g, 10, INK); draw_circle(g, 7, GOLD)
-	var b: Bike = game.bike; var m := _on_map(b.position); var T2 := Transform2D(-b.yaw, m); draw_colored_polygon(T2 * PackedVector2Array([Vector2(0, -15), Vector2(10, 11), Vector2(0, 5), Vector2(-10, 11)]), INK); draw_colored_polygon(T2 * PackedVector2Array([Vector2(0, -11), Vector2(7, 8), Vector2(0, 3), Vector2(-7, 8)]), Color(1, 0.3, 0.22))
-	panel(Rect2(size.x / 2 - 260, 14, 520, 46), Color(INK, 0.85)); text(Vector2(size.x / 2, 37), "اختر حيا لتذهب إليه", 24, Color.WHITE, 1, false); text(Vector2(size.x - 14, size.y - 16), "© OpenStreetMap", 15, Color(1, 1, 1, 0.8), 2)
+	var b: Bike = game.bike; var m := _on_map(b.position); var T2 := Transform2D(-b.yaw, m); draw_colored_polygon(T2 * PackedVector2Array([Vector2(0, -17), Vector2(12, 13), Vector2(0, 6), Vector2(-12, 13)]), INK); draw_colored_polygon(T2 * PackedVector2Array([Vector2(0, -13), Vector2(9, 10), Vector2(0, 4), Vector2(-9, 10)]), Color(1, 0.3, 0.22))
+	if su != null: var tx: String = "تحديات الساحة" if su.g == "d" else Contenu.mission(su.ids[0]).t; var w := font.get_string_size(tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 26.0; var p := _on_map(su.l.pos); panel(Rect2(p.x - w / 2, p.y - 50, w, 32), Color(INK, 0.95), 8); text(Vector2(p.x, p.y - 34), tx, 20, Marques.COUL[su.g])
+	panel(Rect2(size.x / 2 - 330, 14, 660, 44), Color(INK, 0.86)); text(Vector2(size.x / 2, 36), "العجلة: تقريب    اسحب: تحريك    اضغط على بلاصة: الطريق ليها", 20, Color.WHITE, 1, false); text(Vector2(size.x - 14, size.y - 16), "© OpenStreetMap", 15, Color(1, 1, 1, 0.8), 2)
+	var N := [["ورشة", Color(0.10, 0.42, 0.95)], ["بنزين", Color(1.0, 0.80, 0.05)]]; if W.actif: for g in ["d", "r", "s", "p"]: N.push_front(["مهمة: " + Marques.NOM[g], Marques.COUL[g]])
+	var y0 := size.y - 20.0 - N.size() * 26.0; panel(Rect2(14, y0 - 8, 168, N.size() * 26.0 + 14.0), Color(INK, 0.84), 12)
+	for i in N.size(): draw_circle(Vector2(162, y0 + 13 + i * 26), 6.5, N[i][1]); text(Vector2(146, y0 + 14 + i * 26), N[i][0], 16, Color.WHITE, 2, false)
 	var ps = btn.get("map", [Vector2(size.x - 54, 54), 32.0]); _ring(ps[0], 32.0, held("map")); for s in [-1.0, 1.0]: draw_line(ps[0] + Vector2(-10 * s, -10), ps[0] + Vector2(10 * s, 10), Color.WHITE, 5, true)
+	for k in ["zcp", "zcm"]: if btn.has(k): var q = btn[k]; _ring(q[0], q[1], held(k)); draw_line(q[0] - Vector2(11, 0), q[0] + Vector2(11, 0), Color.WHITE, 5, true); if k == "zcp": draw_line(q[0] - Vector2(0, 11), q[0] + Vector2(0, 11), Color.WHITE, 5, true)
 
 ## bandeau d'entree dans un quartier
 var ban = null; var ban_t := 0.0
