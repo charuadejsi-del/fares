@@ -48,16 +48,12 @@ jobs:
           if (-not (Select-String -Path setup.log -Pattern "Dzair Moto pret" -Quiet) -or (Select-String -Path setup.log -Pattern "SCRIPT ERROR" -Quiet)) { exit 1 }
           Start-Process "$dst\unins000.exe" -ArgumentList "/VERYSILENT","/NORESTART" -Wait
           Write-Host "::notice title=Setup::installe, ouvert et desinstalle"
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: dzair-moto-test
-          name: Dzair Moto, version de test
-          prerelease: true
-          make_latest: false
-          body: "Version de test 0.13, pas encore validée. PC : DzairMoto-Setup.exe (installateur) ou dzair-moto-pc.zip (sans installation). L'APK validé reste dans dzair-moto-latest."
-          files: |
-            livrables/DzairMoto-Setup.exe
-            livrables/dzair-moto-pc.zip
-            livrables/dzair-moto-site.zip
-            livrables/dzair-moto.apk
-          fail_on_unmatched_files: true
+      - name: Mise en ligne dans la version de test
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release upload dzair-moto-test livrables\DzairMoto-Setup.exe livrables\dzair-moto-pc.zip livrables\dzair-moto-site.zip livrables\dzair-moto.apk --clobber
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          gh release view dzair-moto-test --json assets --jq '.assets[]|.name+" "+(.size|tostring)'
