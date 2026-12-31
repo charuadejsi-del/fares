@@ -36,6 +36,33 @@ $GODOT_HEAD_INCLUDE
   <p id="err" role="alert"></p>
 </div>
 <div id="turn">أدر الهاتف إلى الوضع الأفقي للعب</div>
+<script>
+// Appareils Apple : WebKit fige l'image (ecran noir, le son continue) quand une texture de rendu est allouee avec texImage2D puis lue.
+// Au moment ou le moteur l'attache comme cible, on la realloue en stockage fixe (texStorage2D) ; la cible de page d'Emscripten (format sans taille, redimensionnee sur place) est laissee telle quelle. Voir godotengine/godot#126426.
+(() => {
+  const q = location.search, apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && /Safari/.test(navigator.userAgent) && !/Chrome|Chromium/.test(navigator.userAgent));
+  if (!window.WebGL2RenderingContext || (!apple && !q.includes('fixe'))) return;
+  const P = WebGL2RenderingContext.prototype, I = P.texImage2D, F = P.framebufferTexture2D;
+  const T = 0x0DE1, vides = new WeakMap(), compte = window.dzFixe = { fixe: 0, refus: 0, deja: 0 };
+  P.texImage2D = function (cible, niv, fmt, l, h, b, f, t, d) {
+    if (cible === T && arguments.length >= 9) {
+      const x = this.getParameter(0x8069), v = x && vides.get(x);
+      if (v && v.fixe) { compte.deja++; if (niv === 0 && d === null && v.l === l && v.h === h && v.fmt === fmt) return; }
+      else if (x) { if (niv === 0 && d === null && fmt > 0x8000 && fmt !== 0x84F9) vides.set(x, { l, h, fmt, fixe: false }); else vides.delete(x); }
+    }
+    return I.apply(this, arguments);
+  };
+  P.framebufferTexture2D = function (cible, att, tt, x, niv) {
+    const v = x && tt === T && niv === 0 && vides.get(x);
+    if (v && !v.fixe && v.l > 0 && v.h > 0) {
+      const avant = this.getParameter(0x8069); this.bindTexture(T, x);
+      this.texStorage2D(T, 1, v.fmt, v.l, v.h); v.fixe = !!this.getTexParameter(T, 0x912F); compte[v.fixe ? 'fixe' : 'refus']++;
+      this.bindTexture(T, avant);
+    }
+    return F.apply(this, arguments);
+  };
+})();
+</script>
 <script src="version.js"></script>
 <script src="$GODOT_URL"></script>
 <script>
@@ -46,7 +73,15 @@ const fail = (m) => { $('info').style.display = 'none'; $('bar').style.display =
 const phone = matchMedia('(pointer: coarse)').matches;
 const orient = () => { $('turn').style.display = phone && innerHeight > innerWidth ? 'flex' : 'none'; };
 addEventListener('resize', orient); orient();
-// densite d'ecran : le jeu calcule en resolution reelle, plafonnee pour rester fluide
+// densite d'ecran : un iPhone (x3) calculerait 3 millions de points par image ; on plafonne a 1 million sur telephone, 2 sur ordinateur
+let leger = location.search.includes('leger'); try { leger = leger || localStorage.getItem('dzLeger') === '1'; } catch (e) {}
+const VRAI = devicePixelRatio || 1, MAXI = (phone ? 1.0e6 : 2.1e6) * (leger ? 0.55 : 1);
+Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: () => Math.min(VRAI, Math.max(0.6, Math.sqrt(MAXI / Math.max(1, innerWidth * innerHeight)))) });
+// la carte graphique a lache (memoire) : au lieu d'un ecran noir, un message, puis reprise en mode leger
+$('canvas').addEventListener('webglcontextlost', (e) => {
+  e.preventDefault(); e.stopImmediatePropagation(); try { localStorage.setItem('dzLeger', '1'); } catch (x) {}
+  fail('ذاكرة الرسوم في الهاتف امتلأت. اضغط باش يرجع اللعب بالوضع الخفيف.'); const b = $('go'); b.disabled = false; b.textContent = 'كمّل بالوضع الخفيف'; b.style.display = 'block'; b.onclick = () => { location.search = '?leger'; };
+});
 const miss = Engine.getMissingFeatures({ threads: false });
 if (miss.length) fail('هذا المتصفح لا يدعم WebGL 2. جرّب Chrome محدّثاً.');
 else {
@@ -104,7 +139,7 @@ else {
     const start = async () => {
       $('go').disabled = true; $('info').textContent = 'جاري بناء المدينة…';
       if (phone) { try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch (e) {} }
-      setTimeout(() => engine.start({ args: ['--main-pack', 'game.pck'], canvas: $('canvas') }).then(() => { $('cover').style.display = 'none'; $('canvas').focus(); window.dzReady = true; }, (e) => fail('خطأ: ' + (e.message || e))), 60);
+      setTimeout(() => engine.start({ args: ['--main-pack', 'game.pck'].concat(leger ? ['--', '--leger'] : []), canvas: $('canvas') }).then(() => { $('cover').style.display = 'none'; $('canvas').focus(); window.dzReady = true; }, (e) => fail('خطأ: ' + (e.message || e))), 60);
     };
     $('go').onclick = start;
     if (location.search.includes('auto')) start();
