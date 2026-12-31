@@ -683,6 +683,7 @@ func _camera(dt: float) -> void:
 	if hud.mode == "garage": cam.h_offset = 0.75; cam.v_offset = 0; return
 	if shake > 0.0: cam.h_offset = randf_range(-0.05, 0.05) * shake; cam.v_offset = randf_range(-0.05, 0.05) * shake
 	else: cam.h_offset = 0; cam.v_offset = 0
+	if hawma != null and hawma.actif and hawma.cine != null and hud.mode == "play": hawma.cine.filme(cam)
 
 func _calme(dt: float) -> void:      # au garage : la ville se tait, le moteur ronronne quand le phare est allume
 	for n in ["wind", "sea", "city", "rain", "skid", "pneu_eau"]: _vol(n, 0.0, dt)

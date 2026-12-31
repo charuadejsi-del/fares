@@ -15,6 +15,13 @@ func tais() -> void: ar = ""; fr = ""; dur = 0.0
 func passe() -> void: if parle() and t > 0.25: t = dur
 func demande(q: String, a: String, f: String, L: Array) -> void: ch_qui = q; ch_ar = a; ch_fr = f; choix = L; ch_t = 0.0; sel = -1; tais()
 func retire() -> void: choix = []
+var carton := {}      # titre de la mission, au depart
+func annonce(M: Dictionary, id: String) -> void:
+	var n := int(id.substr(1)); var c: Array = {"p": ["الفصل %d" % ((n - 1) / 8 + 1), "Chapitre %d" % ((n - 1) / 8 + 1)], "s": ["مهمة جانبية", "Mission secondaire"], "r": ["من حكايات الحومة", "Histoire du quartier"], "d": ["تحدي", "Défi"]}.get(id.left(1), ["", ""]); carton = {a = M.t, f = M.f, ca = c[0], cf = c[1], t = 0.0}
+func _carton() -> void:
+	if carton.is_empty(): return
+	var a := smoothstep(0.0, 0.5, carton.t) * (1.0 - smoothstep(2.9, 3.5, carton.t)); var y := size.y * 0.36; draw_rect(Rect2(0, y - 78, size.x, 168), Color(0.02, 0.025, 0.035, 0.55 * a)); var g := lerpf(0.0, size.x * 0.17, smoothstep(0.1, 1.1, carton.t)); draw_rect(Rect2(size.x / 2 - g, y + 30, g * 2.0, 2), Color(OR, a))
+	texte(Vector2(size.x / 2, y - 48), carton.ca + ("   ·   " + carton.cf if fr_on else ""), 20, Color(OR, a)); texte(Vector2(size.x / 2, y - 2), carton.a, 52, Color(1, 1, 1, a)); if fr_on: texte(Vector2(size.x / 2, y + 58), carton.f, 22, Color(1, 1, 1, 0.8 * a))
 func repond(i: int) -> void:
 	if i < 0 or i >= choix.size() or ch_t < 0.25: return
 	choix = []; choisi.emit(i)
@@ -24,7 +31,7 @@ func _process(dt: float) -> void:
 	if h == null or not visible: return
 	noir_t = noir_t + dt if voile >= 1.0 else 0.0; if noir_t > 4.0: voile_but = 0.0      # jamais bloque dans le noir
 	t += dt; ch_t += dt; voile = move_toward(voile, voile_but, dt * voile_v)
-	gen_t += dt
+	gen_t += dt; if not carton.is_empty(): carton.t += dt; if carton.t > 3.5: carton = {}
 	if not bilan.is_empty(): bilan.t += dt; if bilan.t > bilan.d: bilan = {}
 	queue_redraw()
 func _input(e: InputEvent) -> void:
@@ -38,11 +45,14 @@ func _input(e: InputEvent) -> void:
 		var id := touche(e.position); if id.begins_with("ch"): repond(int(id.substr(2))); get_viewport().set_input_as_handled()
 func _draw() -> void:
 	zones.clear()
-	if h != null and h.actif and h.game.hud.mode == "play": _objectif(); _indice(); _dialogue(); _bilan(); _generique()
+	if h != null and h.actif and h.game.hud.mode == "play": _bandes(); _objectif(); _indice(); _carton(); _dialogue(); _bilan(); _generique()
 	if h != null and h.actif and bool(h.P.d.param.vie) and float(h.P.d.fatigue) > 0.6:      # fatigue : les bords de l'image s'assombrissent
 		var a := (float(h.P.d.fatigue) - 0.6) * 1.6; var w := size.x * 0.22; var n := Color(0, 0, 0, a); var z := Color(0, 0, 0, 0); draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(w, 0), Vector2(w, size.y), Vector2(0, size.y)]), PackedColorArray([n, z, z, n])); draw_polygon(PackedVector2Array([Vector2(size.x, 0), Vector2(size.x - w, 0), Vector2(size.x - w, size.y), size]), PackedColorArray([n, z, z, n]))
 	if voile > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.012, 0.02, voile)); if voile_txt != "": texte(size / 2, voile_txt, 40, Color(1, 1, 1, voile))
+func _bandes() -> void:      # format cinema pendant les scenes
+	var k: float = h.cine.k if h.cine != null else 0.0; if k <= 0.0: return
+	var e := size.y * 0.085 * smoothstep(0.0, 1.0, k); draw_rect(Rect2(0, 0, size.x, e), Color.BLACK); draw_rect(Rect2(0, size.y - e, size.x, e), Color.BLACK)
 func _indice() -> void:      # la vieille photo qui sert d'indice
 	if h.M.is_empty() or h.S.size() < 2 or not h.S[1] is Dictionary or not h.S[1].has("image"): return
 	var f: String = h.S[1].image; if not img.has(f): img[f] = load(f) if ResourceLoader.exists(f) else null
@@ -53,7 +63,7 @@ func _generique() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.012, 0.02, clampf(gen_t, 0.0, 0.72))); var k := int(gen_t / 2.4); if k >= generique.size(): return
 	var a := sin(clampf(fposmod(gen_t, 2.4) / 2.4, 0.0, 1.0) * PI); texte(size / 2 - Vector2(0, 20), generique[k][0], 54 if k == 0 else 38, Color(OR if k == 0 else Color.WHITE, a)); texte(size / 2 + Vector2(0, 32), generique[k][1], 22, Color(1, 1, 1, 0.75 * a))
 func _objectif() -> void:
-	var O: Dictionary = h.objectif(); if O.is_empty(): return
+	var O: Dictionary = h.objectif(); if O.is_empty() or h.cine != null and h.cine.k > 0.4: return
 	var w := 560.0; var B: Array = O.get("barres", []); var hh := 78.0 + (22.0 if not B.is_empty() else 0.0); var r := Rect2(size.x / 2 - w / 2, 14, w, hh); pan(r, Color(ENCRE, 0.76), 14)
 	texte(Vector2(r.end.x - 18, r.position.y + 17), O.titre, 17, Color(OR, 0.95), 2); if O.has("chrono"): var c: float = O.chrono; texte(Vector2(r.position.x + 18, r.position.y + 36), "%d:%02d" % [int(maxf(0.0, c)) / 60, int(maxf(0.0, c)) % 60], 36, ROUGE if c < 12.0 else Color.WHITE, 0)
 	texte(Vector2(r.end.x - 18, r.position.y + 40), coupe(O.ar, 24, w - (150.0 if O.has("chrono") else 36.0)), 24, Color.WHITE, 2)

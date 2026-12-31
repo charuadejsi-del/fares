@@ -82,6 +82,14 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
 
+## Version 0.16
+
+- **Mise en scène** (`src/cine.gd`), pour toutes les missions : l'habitant vient jusqu'à la moto en contournant les voitures garées, la caméra alterne plan à deux, visage et contrechamp, bandes cinéma, titre du chapitre au départ.
+- **Colis de la main à la main** : l'habitant le tend, le pilote le range dans le coffre ; à l'arrivée il le sort, le remet et reçoit son argent.
+- **Chapitre 1 enrichi** : appels pendant le trajet, une cliente qui change d'adresse en route (mission 7). Les chapitres 2 à 5 attendent l'avis du joueur.
+- **Arrivée** : s'arrêter sur la chaussée devant un lieu suffit toujours. Onze lieux sur 69 étaient trop en retrait, dont la boulangerie de la mission 2.
+- **Voitures** : suspension à ressort (plongée 2,6°, roulis 2,8°, rebond), reprise progressive, caisse secouée par un choc. Trafic inchangé : 31 km/h de moyenne.
+
 ## Version 0.15
 
 - **Fermeture brutale corrigée.** Recommencer une épreuve (slalom de la première mission) perdait les repères de la piste ; la version compilée lisait alors un tableau absent et se fermait (0xc0000005, `Array::is_empty`). La piste est refaite à chaque essai.

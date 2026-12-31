@@ -3,7 +3,7 @@ extends Node3D
 ## Moteur de la campagne « ولد الحومة » : missions a etapes, habitants, chargement, passager, carburant, reprise et paiement unique.
 ## Une mission est une liste d'etapes (src/contenu). L'etape en cours, le chargement et les choix sont ecrits dans la partie a chaque point de reprise.
 var game: Node; var city: City; var K: Carte; var bike: Bike; var P: Partie; var recit: Recit; var tel: Node = null
-var actif := false
+var actif := false; var cine: Cine
 var M := {}; var i := -1; var S: Array = []; var st := {}      # mission, etape, etat de l'etape
 var pnjs := {}; var passager: Passager = null; var rival: Rival = null; var decor: Node3D = null; var fuyard: Fuyard = null
 var attente := 8.0; var offre := ""; var libre := {}      # delai avant la prochaine proposition, mission proposee, commande libre
@@ -13,6 +13,7 @@ const REPRISE := ["va", "cherche", "photo", "sonnerie", "course", "defi", "ateli
 func setup(g: Node) -> void:
 	game = g; city = g.city; K = city.K; bike = g.bike; P = Partie.new(); recit = Recit.new(); recit.h = self; g.hud.get_parent().add_child(recit); recit.set_anchors_preset(Control.PRESET_TOP_LEFT); recit.choisi.connect(_choisi)
 	vie = Vie.new(self); evts = Evts.new(self); Gens.ville = city; tel = Telephone.new(); tel.h = self; tel.P = P; g.hud.get_parent().add_child(tel)
+	cine = Cine.new(); add_child(cine); cine.setup(self)
 	bike.crashed.connect(func(): if actif: P.d.chutes = int(P.d.chutes) + 1; _choc(38.0))
 
 ## ---------------------------------------------------------------- partie
@@ -62,7 +63,7 @@ static func _aplatit(E: Array) -> Array:      # « si » devient un saut : l'ind
 func V() -> Dictionary: return P.d.cours.get("v", {})
 func lance(id: String) -> bool:
 	if not Contenu.existe(id): return false
-	_nettoie(); _charge_mission(id); libre = {}; offre = ""; echec = false; P.d.refus.erase(id); P.d.cours = {id = id, i = 0, v = {}, charge = {}, t0 = P.d.km, chutes = P.d.chutes}; _pas(0); sauve(); return true
+	_nettoie(); _charge_mission(id); libre = {}; offre = ""; echec = false; P.d.refus.erase(id); recit.annonce(M, id); P.d.cours = {id = id, i = 0, v = {}, charge = {}, t0 = P.d.km, chutes = P.d.chutes}; _pas(0); sauve(); return true
 func abandonne() -> void:
 	if M.is_empty(): return
 	var id: String = M.id; _nettoie(); M = {}; P.d.cours = {}; P.d.refus[id] = int(P.d.refus.get(id, 0)) + 1; attente = 40.0; echec = false; game.hud.say("حبّست المهمة، تقدر تعاودها من التيليفون", Color.WHITE, 3.0); sauve()
@@ -146,8 +147,10 @@ func _pas(n: int, reprise := false) -> void:
 			if o.has("temps"): st.max = delai(o); st.reste = st.max
 		"cherche": _cherche_debut()
 		"prend":
-			var q: Dictionary = S[1]; c.charge = {n = q.n, f = q.f, chaud = q.get("chaud", false), fragile = q.get("fragile", false), temp = 82.0, choc = 0.0, lourd = q.get("lourd", 0.0)}; c.charge0 = c.charge.duplicate(true); bike.box_case.visible = true; if not game.headless: game.snd.pick.play()
-			_retire_colis(); _suite()
+			var q: Dictionary = S[1]; c.charge = {n = q.n, f = q.f, chaud = q.get("chaud", false), fragile = q.get("fragile", false), temp = 82.0, choc = 0.0, lourd = q.get("lourd", 0.0)}; c.charge0 = c.charge.duplicate(true); bike.box_case.visible = true; _retire_colis(); var d: Pnj = _pnj(cine.qui); if d == null: for z in pnjs: if cine.pres(pnjs[z]): d = pnjs[z]
+			if not reprise and cine.echange(d, "prend"): fige = true; return
+			if not game.headless: game.snd.pick.play()
+			_suite()
 		"remet": _remet()
 		"passager":
 			var p := _pnj(S[1]); if p == null: _embarque(S[1]); _suite()
@@ -223,6 +226,7 @@ func _fin() -> void:
 	if not deja and tag != "d": P.d.suivis = int(P.d.suivis) + 4 + randi() % 9; vie.publie(str(Contenu.mission(id).appel[0]), "ولد الحومة كمّل «%s». صحّيت!" % t, "Mission « %s » accomplie. Bravo !" % f)
 	sauve(); if tel != null: tel.nouvelle(id)
 func _nettoie() -> void:
+	cine.arrete()
 	if not guichet.is_empty(): game.garde.pap.ferme(); guichet = {}
 	evts.arrete()
 	for k in pnjs.keys(): if k != voisin or not M.is_empty(): _enleve(k)
@@ -275,7 +279,7 @@ func amene(q: String, p: Vector3, y := INF) -> Pnj:
 	if q == voisin and pnjs.has(q) and pnjs[q].position.distance_to(p) > 12.0: _enleve(q); voisin = ""      # il est attendu ailleurs : jamais deux fois le meme personnage
 	if q == voisin: voisin = ""
 	if pnjs.has(q): return pnjs[q]
-	var T := trottoir(p); var n := Pnj.new(); add_child(n); n.pose(city, q, T[0], atan2(-T[1].x, -T[1].z) if y == INF else y); pnjs[q] = n; return n
+	var T := trottoir(p); var n := Pnj.new(); add_child(n); n.pose(city, q, T[0], atan2(-T[1].x, -T[1].z) if y == INF else y); n.maison = T[0]; pnjs[q] = n; return n
 func _enleve(q: String) -> void: if pnjs.has(q): pnjs[q].queue_free(); pnjs.erase(q)
 func _retire_colis() -> void: for q in pnjs: pnjs[q].pose_colis()
 func _embarque(q: String) -> void:
@@ -303,7 +307,7 @@ static func note_charge(c: Dictionary) -> float:      # 0 a 1 : ce que le client
 func _remet() -> void:
 	var c := charge(); var q: String = S[1]; var n := _pnj(q); if c.is_empty(): _suite(); return
 	var k := note_charge(c); V().note = k; var tip := int(roundf(float(S[2] if S.size() > 2 else 300) * k / 10.0)) * 10; V().tip = int(V().get("tip", 0)) + tip; P.d.cours.charge = {}; bike.box_case.visible = false; if not game.headless: game.snd.pick.play()
-	if n != null: n.porte(); n.geste = "donne"; n.regard = bike.position
+	if n != null: n.regard = bike.position; if not cine.echange(n, "remet", tip > 0): n.porte(); n.geste = "donne"
 	var L := [["يعطيك الصحة، كلش مليح!", "Que Dieu te donne la santé, tout est parfait !"], ["صحّيت خويا، شوية متخبّط بصح معليش", "Merci mon frère, un peu secoué mais ça va"], ["واش هذا؟ راه تخبّط كامل...", "C’est quoi ça ? Tout a pris des coups…"]]
 	if c.chaud: L = [["سخونة كيما خرجت من الفور! يعطيك الصحة", "Chaude comme à la sortie du four ! Merci"], ["بردت شوية، بصح معليش", "Un peu refroidie, mais ça va"], ["باردة ومتخبطة... خسارة", "Froide et secouée… dommage"]]
 	var z: Array = L[0 if k > 0.72 else 1 if k > 0.38 else 2]; fige = true; recit.dit(q, z[0], z[1]); st.rep = true
@@ -316,6 +320,7 @@ func tick(dt: float) -> void:
 	_essence(dt); _limite(dt); vie.tick(dt); _rencontres(dt); _services(dt)
 	if evts != null: evts.tick(dt)
 	for q in pnjs: pnjs[q].tick(dt, loin(pnjs[q].position))
+	cine.tick(dt)
 	if passager != null: passager.tick(dt)
 	if rival != null: rival.tick(dt)
 	sauve_t += dt; if sauve_t > 45.0 and bike.fall <= 0.0 and arrete(): sauve_t = 0.0; sauve()
@@ -339,7 +344,8 @@ func tick(dt: float) -> void:
 			if not recit.parle():
 				if p != null: p.geste = ""
 				_suite()
-		"remet": if st.get("rep", false) and not recit.parle(): var p := _pnj(S[1]); if p != null: p.pose_colis(); _suite()
+		"prend": if cine.X.is_empty(): fige = false; _suite()
+		"remet": if st.get("rep", false) and not recit.parle() and cine.X.is_empty(): _retire_colis(); _suite()
 		"choix": if st.get("rep", false) and not recit.parle(): _suite()
 		"va", "travaux": _va(dt)
 		"poursuite": _poursuite(dt)
@@ -366,7 +372,21 @@ func tick(dt: float) -> void:
 func verbalise(f: int, m: String) -> void: P.d.amendes.append({n = f * (1 if vie.assuree(bike.modele) else 2), m = m if m != "" else "مخالفة مرورية", j = int(P.d.jour)}); if tel != null: tel.nouvelle("amende")
 func heure(n: int) -> void: game.time_i = n; P.d.heure = n; game.apply_time()
 
+## pendant le trajet : appels, et parfois un client qui change d'adresse
+func _en_route(o: Dictionary, d: float) -> void:
+	if not st.has("d0"): st.d0 = maxf(60.0, d); st.ra = 0
+	var u: float = 1.0 - d / st.d0; if recit.parle() or not recit.choix.is_empty() or game.garde.chase.size() > 0: return
+	var A: Array = o.get("radio", []); if int(st.ra) < A.size() and u > float(A[st.ra][0]): var z: Array = A[st.ra]; st.ra += 1; _sonne(); recit.dit(z[1], z[2], z[3], true); return
+	if o.has("change") and not st.has("chg") and u > float(o.change.a):
+		var c: Dictionary = o.change; st.chg = true; _sonne(); recit.dit(c.qui, c.ar, c.fr, true); if st.has("pnj") and pnjs.has(st.pnj): _enleve(st.pnj)
+		_cible(lieu(c.l)); st.pnj = c.get("pnj", st.get("pnj", c.qui)); st.ray = rayon(game.target.pos); st.d0 = maxf(60.0, loin(game.target.pos)); if o.has("temps"): st.max = delai(o); st.reste = st.max
+func rayon(p: Vector3) -> float:      # certains lieux sont en retrait : s'arreter sur la chaussee, juste devant, doit suffire
+	var z: Vector3 = devant(p)[0]; return clampf(Vector2(z.x - p.x, z.z - p.z).length() + 4.5, 7.0, 15.0)
 func _va(dt: float) -> void:
+	if st.has("vient"):      # il vient jusqu'a la moto
+		st.va_t += dt; var v := _pnj(st.vient)
+		if v == null or v.arrive or st.va_t > 14.0 or not arrete(): fige = false; st.erase("vient"); _suite()
+		return
 	var l: Dictionary = game.target if game.target != null else lieu(S[1]); var o: Dictionary = S[2] if S.size() > 2 else {}; var d := loin(l.pos)
 	if st.has("pnj") and d < 160.0 and not pnjs.has(st.pnj): var n := amene(st.pnj, l.pos); if o.get("porte", false): n.porte()
 	if st.has("pnj") and pnjs.has(st.pnj): var n: Pnj = pnjs[st.pnj]; n.regard = bike.position if d < 40.0 else Vector3.INF; if not o.get("porte", false): n.geste = "signe" if d < 45.0 and d > 7.0 else ""
@@ -375,11 +395,15 @@ func _va(dt: float) -> void:
 	if o.has("vmax") and absf(bike.v) * 3.6 > float(o.vmax) + 6.0: st.trop = float(st.get("trop", 0.0)) + dt; if game.hud.msg_t <= 0.0: game.hud.say("خفّف! ما تفوتش %d" % int(o.vmax), Color(1, 0.6, 0.4), 1.0)
 	if st.get("trop", 0.0) > 5.0: rate("سقت بزاف السرعة", "Tu as roulé trop vite"); return
 	if o.has("chutes") and int(P.d.chutes) - int(P.d.cours.chutes) > int(o.chutes): rate("طحت! الاتفاق كان بلا حادث", "Chute ! Le contrat était sans incident"); return
-	if o.get("passe", false) and d < float(o.get("r", 11.0)): _suite(); return      # point de passage : inutile de s'arreter
-	if d < float(o.get("r", 7.0)) and bike.fall <= 0.0:
+	if not st.has("ray"): st.ray = rayon(l.pos)
+	if o.has("radio") or o.has("change"): _en_route(o, d); if game.target != null and not is_same(game.target, l): return      # nouvelle adresse
+	if o.get("passe", false) and d < maxf(float(o.get("r", 11.0)), st.ray): _suite(); return      # point de passage : inutile de s'arreter
+	if d < maxf(float(o.get("r", 7.0)), st.ray) and bike.fall <= 0.0:
 		if arrete():
 			if st.has("pnj") and pnjs.has(st.pnj): var n: Pnj = pnjs[st.pnj]; n.geste = "salut" if not o.get("porte", false) else "donne"
-			game.beacon.visible = false; game.target = null; game.route = PackedVector3Array(); game.route_node.mesh = null; _suite()
+			game.beacon.visible = false; game.target = null; game.route = PackedVector3Array(); game.route_node.mesh = null
+			if st.has("pnj") and not o.get("porte", false) and cine.approche(_pnj(st.pnj)): st.vient = st.pnj; st.va_t = 0.0; fige = true; return
+			_suite()
 		elif game.hud.msg_t <= 0.0: game.hud.say("احبس هنا", Color.WHITE, 0.6)
 
 ## ---- retrouver un client avec une indication orale : deux endroits se ressemblent, l'indication depend de la position reelle
@@ -584,7 +608,7 @@ func _livraison(dt: float) -> void:
 			if not game.headless: game.snd.fail.play()
 	if libre.is_empty(): game.hud.say("فات الوقت، ضاعت الطلبية", Color(1, 0.45, 0.35), 3.0); return
 	if game.target == null: _cible(libre.a if libre.et == 0 else libre.b)
-	if loin(game.target.pos) > 6.5 or not arrete(): return
+	if loin(game.target.pos) > 14.0 or not arrete() or loin(game.target.pos) > rayon(game.target.pos): return
 	if libre.et == 0:
 		libre.et = 1; libre.charge = {n = libre.n, f = libre.f, chaud = libre.chaud, fragile = libre.fragile, temp = 82.0, choc = 0.0, lourd = 0.0}; bike.box_case.visible = true; _cible(libre.b); libre.reste = maxf(30.0, game.path_len() / 7.0 * 1.15 + 20.0); if not game.headless: game.snd.pick.play()
 		amene("client", libre.b.pos); return

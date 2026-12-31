@@ -374,7 +374,7 @@ func conduit(q: Dictionary, dt: float, keep: float, gare: bool) -> void:
 		var f := d.dot(fw); var s := d.dot(r); if f < 0.0 or f > 10.0 + c.v * 1.1 or absf(s) > 2.2: continue
 		off = -2.5 if s >= 0.0 else 2.5; if f < c.hl + o.hl + 2.5 and absf(s) < c.hw + o.hw + 0.1: want = minf(want, maxf(2.5, o.v)) if want > 0.0 else want
 	if gare: off *= clampf((gap - keep) / 9.0, 0.0, 1.0)
-	q.o = move_toward(q.o, off, dt * 3.2); var v0: float = c.v; c.v = move_toward(c.v, want, (6.5 if want > c.v else 10.0) * dt * (0.55 if gare else 1.0)); c.fre = 0.25 if c.v < v0 - 0.02 or gare and absf(c.v) < 0.1 else maxf(0.0, c.fre - dt); c.dive = lerpf(c.dive, clampf((c.v - v0) / maxf(dt, 0.004) * 0.0042, -0.034, 0.016), minf(1.0, dt * 6.0))
+	q.o = move_toward(q.o, off, dt * 3.2); var v0: float = c.v; c.v = move_toward(c.v, want, (6.5 if want > c.v else 10.0) * dt * (0.55 if gare else 1.0)); c.fre = 0.25 if c.v < v0 - 0.02 or gare and absf(c.v) < 0.1 else maxf(0.0, c.fre - dt); life._caisse(c, (c.v - v0) / maxf(dt, 0.004), dt)
 	var ds: float = c.v * dt; q.u += ds; c.spin = fposmod(c.spin - ds / c.r, TAU)
 	while q.i < n - 2 and q.u > trail[q.i].distance_to(trail[q.i + 1]): q.u -= trail[q.i].distance_to(trail[q.i + 1]); q.i += 1
 	while q.u < 0.0 and q.i > 0: q.i -= 1; q.u += trail[q.i].distance_to(trail[q.i + 1])

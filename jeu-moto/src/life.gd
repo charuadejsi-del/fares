@@ -109,7 +109,7 @@ func _new_car(kind: String) -> Dictionary:
 	var d: Dictionary = Veh.INFO[_base(kind)]; var big: bool = d.L > 6.5 or kind == "tract"
 	return {rem = null, tire = null, v = 6.0, pt = 0.0, sep = false, muet = false, dg = 0, sa = 0.0, fre = 0.0, cl = 0, clt = 0.0, tsg = 0.0, perdu = false, bou = false, ep = -1, mot = 0, tv = 0.0, arr = 0.0, moto = false, node = -1, ne = -1, id = cars.size(), pos = Vector3(0, -500, 0), dir = Vector3.FORWARD, wait = 0.0, vmax = rng.randf_range(0.72, 0.85) if big else rng.randf_range(0.85, 1.15), kind = kind, hl = d.L * 0.5, hw = d.hw, r = d.r, spin = 0.0, nm = 0.0, side = 0.0, col = paint(kind), big = big,
 		zf = -float(d.zf), za = float(d.zr), fp = Vector2.ZERO, rp = Vector2.INF, len = d.L, hn = -1, h2 = -1, jx = 0, jw = 0.0, chase = false, e = -1, rev = false, ln = 0, path = PackedVector2Array(), arc = PackedFloat32Array(), i = 0, s = 0.0, stop = 0.0, nrev = false, why = null, bq = -1, bw = 0.0, mw = 0.0, drv = rng.randi() % 997, db = Vector2.RIGHT, tr = 0, jp = PackedVector2Array(), je = -1, jr = false, jl = 0, td = Vector2.RIGHT, gap = 99.0, gv = 0.0, tilt = Basis.IDENTITY, a0 = 0.0,
-		urg = kind in URGENCE, sir = false, fix = false, lat = 0.0, yo = 0.0, yl = 0.0, lt = rng.randf() * 8.0, dive = 0.0, kick = Vector3.ZERO, kv = Vector3.ZERO, ky = 0.0, stun = 0.0, hon = 0.0, gho = 0.0, fr = rng.randf()}
+		urg = kind in URGENCE, sir = false, fix = false, lat = 0.0, yo = 0.0, yl = 0.0, lt = rng.randf() * 8.0, dive = 0.0, dv = 0.0, rl = 0.0, rv = 0.0, av = 0.0, yp = INF, kick = Vector3.ZERO, kv = Vector3.ZERO, ky = 0.0, stun = 0.0, hon = 0.0, gho = 0.0, fr = rng.randf()}
 func setup(c: City) -> void:
 	city = c; K = c.K; rng.seed = 11; _lights(); var per := {}
 	for q in URGENCE:      # un vehicule de chaque service circule normalement ; il sert aussi aux poursuites
@@ -269,7 +269,7 @@ func _on_path(c, jump := false) -> void:
 func _pose(c, F: Vector2, f: Vector2) -> void:
 	var wb: float = c.zf + c.za; var R: Vector2 = c.rp; var hy: float = c.pos.y; var ru := [c.e, c.ne, c.ep] if c.e >= 0 else []; var y0 := _gy(F, c.e, hy, ru); var y1 := _gy(R, c.e, hy, ru); var u: float = c.za / wb; var p := R.lerp(F, u); var w := Vector2(-f.y, f.x); var m := R.lerp(F, 0.5)
 	var ro := clampf((_gy(m + w * 0.7, c.e, hy, ru) - _gy(m - w * 0.7, c.e, hy, ru)) / 1.4, -0.12, 0.12); var fw := Vector3(f.x, (y0 - y1) / wb, f.y).normalized().rotated(Vector3.UP, -c.ky); c.pos = Vector3(p.x, lerpf(y1, y0, u), p.y) + c.kick
-	c.tilt = Basis.looking_at(fw, Vector3.UP) * Basis(Vector3.BACK, ro) * Basis(Vector3.RIGHT, c.dive); c.dir = Vector3(f.x, 0, f.y).rotated(Vector3.UP, -c.ky); c.pt = (y0 - y1) / wb
+	c.tilt = Basis.looking_at(fw, Vector3.UP) * Basis(Vector3.BACK, ro + c.rl) * Basis(Vector3.RIGHT, c.dive); c.dir = Vector3(f.x, 0, f.y).rotated(Vector3.UP, -c.ky); c.pt = (y0 - y1) / wb
 func _gy(p: Vector2, e: int, y := 0.0, rues := []) -> float:
 	if not K.tab.is_empty(): var d := K.tablier(p.x, y, p.y, 3.5, rues); return d[0] if not d.is_empty() else K.height(p.x, p.y)
 	return city.hillroad.proj(p, false)[3] if K.etype(e) == 4 and city.hillroad.owns(p) else maxf(K.height(p.x, p.y), -1.0)
@@ -333,7 +333,7 @@ func rejoin(c) -> void:
 	s += P[A[1]].distance_to(A[3]); if rev: s = K.elen[e] - s
 	if K.drapeau(e, rev) & 1: _out(c); return
 	var v: float = c.v; var rp: Vector2 = c.rp; var fp: Vector2 = c.fp; c.e = e; c.rev = rev; c.ln = 0; _calm(c); _plan(c, 4.0); c.s = clampf(s - 4.0 + c.zf, 0.0, c.stop * 0.98); c.v = v; _on_path(c, true); var t: Vector2 = c.td; c.lat = clampf((fp - c.fp).dot(Vector2(-t.y, t.x)), -5.0, 5.0); c.rp = rp; _on_path(c)
-func _calm(c) -> void: c.sir = false; c.lat = 0.0; c.yo = 0.0; c.yl = 0.0; c.kick = Vector3.ZERO; c.kv = Vector3.ZERO; c.ky = 0.0; c.stun = 0.0; c.wait = 0.0; c.gho = 0.0; c.gap = 99.0; c.dive = 0.0; c.lv = 0.0; c.rp = Vector2.INF; c.jw = 0.0; c.bq = -1; c.bw = 0.0; _leave(c)
+func _calm(c) -> void: c.sir = false; c.lat = 0.0; c.yo = 0.0; c.yl = 0.0; c.kick = Vector3.ZERO; c.kv = Vector3.ZERO; c.ky = 0.0; c.stun = 0.0; c.wait = 0.0; c.gho = 0.0; c.gap = 99.0; c.dive = 0.0; c.dv = 0.0; c.rl = 0.0; c.rv = 0.0; c.av = 0.0; c.yp = INF; c.lv = 0.0; c.rp = Vector2.INF; c.jw = 0.0; c.bq = -1; c.bw = 0.0; _leave(c)
 func _spawn(c, pp: Vector3, r0: float, r1: float) -> bool:
 	c.dg = 0      # autre voiture : carrosserie saine
 	for t in 8:
@@ -558,8 +558,14 @@ var barr: Array = []      # barrages (garde.gd)
 var garde: Node = null
 
 ## choc avec la moto : la voiture est poussee, freine et klaxonne
+## suspension : la caisse plonge au freinage, se cabre a la reprise, prend du roulis en virage, puis revient avec un leger rebond
+func _caisse(c, a: float, dt: float) -> void:
+	var h := minf(dt, 0.034); var ang := atan2(-c.dir.x, -c.dir.z); var yr := 0.0 if c.yp == INF else clampf(wrapf(ang - c.yp, -PI, PI) / maxf(dt, 0.004), -1.6, 1.6); c.yp = ang; var m := 0.6 if c.big else 1.0
+	var tp := clampf(a * 0.0046, -0.030, 0.017) * m; var tr := clampf(c.v * yr * 0.0058, -0.036, 0.036) * (1.25 if c.big else 1.0); var k := 46.0 if c.big else 74.0; var z := 0.62 * sqrt(k)
+	c.dv += ((tp - c.dive) * k - c.dv * z) * h; c.dive = clampf(c.dive + c.dv * h, -0.05, 0.045); c.rv += ((tr - c.rl) * k - c.rv * z) * h; c.rl = clampf(c.rl + c.rv * h, -0.06, 0.06)
 func bump(c, n: Vector3, vn: float, at := Vector3.INF) -> void:
 	if vn < 1.2: return
+	var sec := minf(vn, 14.0) * (0.010 if c.big else 0.026); c.rv += n.dot(c.dir.cross(Vector3.UP)) * sec; c.dv += n.dot(c.dir) * sec      # le choc secoue la caisse sur ses ressorts
 	if at != Vector3.INF and vn > 2.8: _cogne(c, at, 1 if vn < 6.5 else 2 if vn < 12.0 else 3)
 	var k := minf(vn, 22.0) * (0.05 if c.big else 0.13); c.kv -= n * k; var r := Vector3(-c.dir.z, 0, c.dir.x); c.ky += clampf(-n.dot(r) * k * 0.035, -0.12, 0.12); c.v = maxf(0.0, c.v - vn * 0.10); c.stun = maxf(c.stun, clampf(vn * 0.35, 0.8, 4.0)); c.hon = 0.35
 
@@ -694,7 +700,9 @@ func tick(dt: float, time: float, pp: Vector3, pv: float) -> void:
 		if c.stun > 0.0: c.stun -= dt; tv = 0.0; mo = 7
 		c.mot = mo; c.tv = tv; c.arr = c.arr + dt if c.v < 0.25 else 0.0
 		if c.arr > 25.0 and c.arr - dt <= 25.0 and mo != 2 and mo != 6: _journal(c, time)      # attente anormale : on garde la trace et sa cause
-		var v0: float = c.v; c.v = move_toward(c.v, tv, (8.0 - 1.8 * humide if tv < c.v else 4.4 if c.sir else 2.9) * dt); c.dive = lerpf(c.dive, clampf((c.v - v0) / maxf(dt, 0.004) * 0.0042, -0.034, 0.016), minf(1.0, dt * 6.0))
+		# moteur : la reprise monte progressivement et faiblit avec la vitesse ; un poids lourd est plus lent
+		c.av = move_toward(c.av, (4.4 if c.sir else 3.2 if not c.big else 1.9) * lerpf(1.0, 0.45, clampf(c.v / 24.0, 0.0, 1.0)), dt * 5.0) if tv > c.v + 0.02 else 0.0
+		var v0: float = c.v; c.v = move_toward(c.v, tv, (8.0 - 1.8 * humide if tv < c.v else c.av) * dt); _caisse(c, (c.v - v0) / maxf(dt, 0.004), dt)
 		if c.v < 0.3 and c.gap < 2.0:
 			c.wait += dt
 			if c.wait > 24.0 and not c.sir and (far2 > 8000.0 or (view != Vector3.ZERO and far2 > 700.0 and (c.pos - pp).dot(view) < 0.0)): _out(c); c.wait = 0.0; continue      # bouchon sans issue, hors de vue

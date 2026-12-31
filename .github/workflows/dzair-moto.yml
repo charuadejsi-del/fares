@@ -158,7 +158,7 @@ jobs:
           foreach ($m in @(@("3","0","REPRISE fin"), @("2","21","SINGE graine"), @("2","22","SINGE graine"))) {
             $env:DZ_SMOKE = ""; $env:DZ_CAMP = $m[0]; $env:DZ_SEED = $m[1]; $env:DZ_T = "900"
             $p = Start-Process jeu\DzairMoto.exe -ArgumentList "--headless","--log-file","$PWD\camp.log" -PassThru
-            if (-not $p.WaitForExit(600000)) { $p.Kill(); Write-Host "Delai depasse"; exit 1 }
+            if (-not $p.WaitForExit(900000)) { $p.Kill(); Write-Host "Delai depasse"; exit 1 }
             $l = Select-String -Path camp.log -Pattern $m[2] | Select-Object -Last 1
             if (-not $l) { Write-Host "Arret brutal, code $($p.ExitCode)"; Get-Content camp.log | Select-Object -Last 15; exit 1 }
             Write-Host "::notice title=Missions::$($l.Line.Substring(0, [Math]::Min(150, $l.Line.Length)))"
@@ -174,7 +174,7 @@ jobs:
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
           $d = "$PWD\depot\jeu-moto\tools\setup"
-          & $iscc /Qp "/DDZSRC=$PWD\jeu" "/DDZVER=0.15.${{ github.run_number }}" "/DDZOUT=$PWD\sortie" "$d\dzair-moto.iss"
+          & $iscc /Qp "/DDZSRC=$PWD\jeu" "/DDZVER=0.16.${{ github.run_number }}" "/DDZOUT=$PWD\sortie" "$d\dzair-moto.iss"
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Write-Host "::notice title=Setup::$([math]::Round((Get-Item sortie\DzairMoto-Setup.exe).Length / 1MB)) Mo"
       - name: Essai de l'installateur (installation, ouverture, désinstallation)
