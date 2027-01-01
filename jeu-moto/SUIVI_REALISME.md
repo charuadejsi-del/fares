@@ -88,7 +88,7 @@ Maquettes validées par l'auteur du jeu le 1er janvier : pause, carte, conduite 
 
 | Sujet | Changement | Fichiers |
 |---|---|---|
-| Verre | Une seule couche de panneaux : fond flou, bord qui dévie l'image comme une lentille, liseré clair, ombre. Sur ordinateur, et à l'arrêt sur téléphone (pause, carte). En conduite sur téléphone et sur le site : même dessin sans lecture de l'écran, pour ne pas coûter d'images | `src/verre.gd`, `shaders/verre*.gdshader`, `shaders/verre.gdshaderinc` |
+| Verre | Une seule couche de panneaux : fond flou, bord qui dévie l'image comme une lentille, liseré clair, ombre. Sur ordinateur, et à l'arrêt sur téléphone (pause, carte). En conduite sur téléphone et sur le site : même dessin sans lecture de l'écran, pour ne pas coûter d'images | `src/verre.gd`, `shaders/panneau*.gdshader`, `shaders/panneau.gdshaderinc` |
 | Pause | Deux panneaux : à droite reprendre, carte, remorqueuse, menu (et abandon de la mission) ; à gauche qualité, images par seconde, gouttes sur la visière, chaque choix a son bouton | `src/hud.gd`, `src/main.gd` |
 | Carte | Plan sombre, filtres (tout, missions, ateliers, essence), zoom, retour à sa position. Un appui sur un lieu ouvre sa fiche avec la distance et la durée, le bouton trace ou arrête l'itinéraire | `src/hud.gd`, `carte/plan_nuit.png`, `tools/carte/nuit.py` |
 | Conduite | Mini-carte, quartier et heure, pannes, carte de mission avec prochain virage, argent et niveau, compteur avec limite et essence, raccourcis clavier, commandes tactiles | `src/hud.gd`, `assets/ui/` |

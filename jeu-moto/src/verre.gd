@@ -6,7 +6,7 @@ static var _m := {}; static var _ic := {}
 var L: Array = []; var flou := false
 static func pour(p: Control) -> Verre: var v := Verre.new(); v.show_behind_parent = true; v.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.flou = Gfx.PC; p.add_child(v); return v
 static func _mat(f: bool) -> ShaderMaterial:
-	if not _m.has(f): var m := ShaderMaterial.new(); m.shader = load("res://shaders/verre.gdshader" if f else "res://shaders/verre_leger.gdshader"); _m[f] = m
+	if not _m.has(f): var m := ShaderMaterial.new(); m.shader = load("res://shaders/panneau.gdshader" if f else "res://shaders/panneau_leger.gdshader"); _m[f] = m
 	return _m[f]
 func pose(r: Rect2, ray: float, st := VERRE, a := 1.0) -> void: if a > 0.004: L.append([r, ray, st, minf(a, 0.995)])
 func rond(c: Vector2, r: float, st := VERRE, a := 1.0) -> void: pose(Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), r, st, a)
