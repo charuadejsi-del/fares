@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.41-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.42-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,15 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.42 : sortir de la voiture et marcher
+
+- **Touche F** (Triangle à la manette ; en campagne, appui sur le stick droit) : à l'arrêt, il sort de la voiture ou descend de la moto et marche librement. F près du véhicule pour remonter. Le compteur d'images passe sur F3.
+- **La porte s'ouvre vraiment** sur les six voitures (`tools/pc/porte.py`, `models/hp_*.glb`) : découpée sur le joint réel, pleine, avec sa vitre et son rétroviseur. Il la pousse, sort un pied puis l'autre, passe la tête sous le toit, se redresse et la referme. Même geste à l'envers pour monter.
+- **À pied** (`balade.gd`) : marche, course avec Maj (gâchette droite), caméra libre à la souris, murs, poteaux, voitures et personnes solides. La circulation le voit et s'arrête. On s'éloigne jusqu'à 140 m du véhicule : au-delà, la ville n'est pas chargée.
+- Les missions attendent qu'il remonte.
+
+Contrôle : syntaxe et images de la sortie de voiture sur les six modèles ; la marche libre elle-même n'a pas été jouée.
 
 ## Version 0.41 : rétroviseurs et poussière
 

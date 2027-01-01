@@ -72,6 +72,8 @@ func construit() -> void:
 	if ResourceLoader.exists(f):
 		hd = fiche(k); mm = instance(modele(f, k), b.root, false); ms = instance(Veh.mesh(k, 1), b.root); (b.root.get_child(b.root.get_child_count() - 1) as MultiMeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY      # l'ombre vient du modele moyen
 		if ResourceLoader.exists("res://models/hv_%s.glb" % k) and hd.get("volant", []).size() == 3: roue_v = Node3D.new(); b.chassis.add_child(roue_v); mv = instance(modele("res://models/hv_%s.glb" % k, k), roue_v, false); axe_v = Vector3(hd.axe[0], hd.axe[1], hd.axe[2]).normalized(); cen_v = Vector3(hd.volant[0], hd.volant[1], hd.volant[2]); roue_v.position = cen_v; _propre(mv.mesh); ray_v = clampf(mv.mesh.get_aabb().size.x * 0.5 - 0.014, 0.15, 0.21)
+		porte_n = null; mpo = null
+		if hd.has("porte") and ResourceLoader.exists("res://models/hp_%s.glb" % k): porte_n = Node3D.new(); b.root.add_child(porte_n); mpo = instance(modele("res://models/hp_%s.glb" % k, k), porte_n, false)
 	else: mm = instance(Veh.mesh(k, 0), b.root)
 	b.glow_mat = StandardMaterial3D.new(); b.box_case = Node3D.new(); b.box_case.position = Vector3(0, 0.9, hl - 0.4); b.chassis.add_child(b.box_case); b.couv = Node3D.new(); b.box_case.add_child(b.couv); b.box_case.visible = false
 	if not b.nu:
@@ -95,6 +97,11 @@ func _halos() -> ArrayMesh:
 		if b.life.lights.size() > 3 and m.surface_get_material(i) == b.life.lights[3]: continue
 		o.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, m.surface_get_arrays(i)); o.surface_set_material(o.get_surface_count() - 1, m.surface_get_material(i))
 	return o
+## porte du conducteur (tools/pc/porte.py), et son retroviseur ; a : angle d'ouverture
+var porte_n: Node3D = null; var mpo: MultiMesh = null; var der := {}
+func ouvre_porte(a: float) -> void:
+	if porte_n == null: return
+	var c: Array = hd.porte.ch; var C := Vector3(c[0], 0, c[2]); var B := Basis(Vector3.UP, -a); porte_n.transform = Transform3D(B, C - B * C)
 func peinture() -> Color: return D.paints[int(b.teintes.get(k, 0)) % D.paints.size()]
 ## etat de la voiture dans la donnee d'instance (meme codage que life.gd, lu par veh.gdshaderinc)
 func code() -> void:
@@ -102,6 +109,7 @@ func code() -> void:
 	if plaf != null: plaf.visible = dedans; _plafonnier()
 	_teinte(mm)
 	if ms != null: ms.set_instance_custom_data(0, mm.get_instance_custom_data(0))
+	if mpo != null: mpo.set_instance_custom_data(0, mm.get_instance_custom_data(0))
 	if mv != null: mv.set_instance_custom_data(0, Color(0, Life.NEUTRE.x, Life.NEUTRE.y, 0)); roue_v.basis = Basis(axe_v, -volant)
 	var bl := clampf(Time.get_ticks_msec() * 0.00145, 0.0, 1e9); var cl := (0.0 if clig == 0 else -1.0 if clig == 1 else 1.0) if fposmod(bl, 1.0) < 0.55 else 0.0; var fe := 1.0 if b.brk > 0.05 and not ar else 0.0; var ph: float = 1.0 if b.nuit > 0.05 else 0.0
 	if not hd.is_empty() and not b.nu and (fe != feu_v.x or ph != feu_v.y or cl != feu_v.z):
@@ -310,6 +318,7 @@ func pose(dt: float) -> void:
 	if b.vers != Vector3.INF: var z := b.chassis.global_transform.affine_inverse() * b.vers; vers_d = lerp_angle(vers_d, clampf(atan2(-(z.x - S.x), -(z.z - S.z)), -1.45, 1.45), 1.0 - exp(-dt * 6.0))
 	else: vers_d = lerpf(vers_d, 0.0, 1.0 - exp(-dt * 5.0))
 	var R := b.rider as Rider; R.pole = Vector3(0.16, 0.95, 0.30); R.coude = Vector3(0.42, -1.0, -0.15); R.ecart = Vector2.ZERO
+	der = {hip = hip, tilt = -0.28, h = mains, f = ft}
 	R.pose(hip, -0.28 - clampf(b.acc, -8.0, 6.0) * 0.008, rl * 1.2 - b.lat * 0.006, mains, ft, Basis(Vector3.UP, regard + vers_d) * Basis(Vector3.RIGHT, -0.03))
 	if dedans: R.sk.set_bone_pose_scale(R.bi("Head"), Vector3.ONE * 0.001)      # la tete seule : les deux bras sont accroches au cou dans ce squelette
 

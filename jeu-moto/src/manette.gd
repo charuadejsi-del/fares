@@ -32,9 +32,11 @@ func _input(e: InputEvent) -> void:
 			elif mode == "play": _touche(KEY_E)
 		JOY_BUTTON_B: _touche((KEY_N if not g.hawma.marques.ici.is_empty() else KEY_B) if mode == "play" else KEY_ESCAPE)
 		JOY_BUTTON_X: if mode == "play": _touche(KEY_C)
-		JOY_BUTTON_Y: if mode in ["play", "tel"]: _touche(KEY_TAB)
+		JOY_BUTTON_Y: if mode in ["play", "tel"]: _touche(KEY_TAB if mode == "tel" or g.hawma.actif else KEY_F)
 		JOY_BUTTON_LEFT_STICK: if mode == "play": _touche(KEY_R)
-		JOY_BUTTON_RIGHT_STICK: g.orb = 0.0; g.orp = 0.0; g.zoom = 1.0
+		JOY_BUTTON_RIGHT_STICK:
+			if g.hawma.actif and mode == "play": _touche(KEY_F)      # en campagne, Triangle ouvre le telephone
+			else: g.orb = 0.0; g.orp = 0.0; g.zoom = 1.0
 		JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT:
 			if _choix():
 				var R: Recit = g.hawma.recit; if b in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN]: R.sel = posmod(maxi(R.sel, 0) + (1 if b == JOY_BUTTON_DPAD_DOWN else -1) if R.sel >= 0 else 0, R.choix.size())

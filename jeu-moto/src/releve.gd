@@ -10,7 +10,7 @@ var T0 := Transform3D(); var B0 := Basis(); var fini := false; var echec := fals
 
 var cap := Vector3.FORWARD
 func _init(bk: Bike, vol: Vector3) -> void:
-	b = bk; cap = b.fwd(); fl = vol; P = selle(); P0 = P; pos = b.rider.global_position; yw = b.yaw; B0 = b.rider.global_basis.orthonormalized()
+	b = bk; cap = b.fwd(); fl = vol; P = selle() if bk.auto == null else DEBOUT.duplicate(true); P0 = P; pos = b.rider.global_position; yw = b.yaw; B0 = b.rider.global_basis.orthonormalized()
 func _va(e: String) -> void: et = e; te = 0.0; att = 0.0; P0 = P; journal.append(e)
 func selle() -> Dictionary:      # la pose de conduite, moto arretee
 	var D: Dictionary = b.D; var h := []; var f := []

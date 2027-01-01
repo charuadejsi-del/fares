@@ -101,6 +101,7 @@ func _moto(dt: float) -> void:
 	var poids := smoothstep(0.70, 0.90, xm) if et in ["descend", "remonte"] else 0.0; var h_ := minf(dt, 0.033); res_v += ((0.026 * (1.0 - poids) - res_y) * 190.0 - res_v * 10.0) * h_; res_y += res_v * h_
 	b.root.transform = Transform3D(Basis(Vector3.BACK, 0.10 * bq), Vector3.ZERO); b.chassis.position.y = ch_y + res_y
 func _raccord(d: float) -> void: r.fige(); r.fondu_k = 0.0; m.fond = d
+func rentre() -> void: pass      # marche libre (balade.gd)
 func place() -> bool: return et == "face" and te > 0.5
 func occupe() -> bool: return not X.is_empty()
 ## tout est dit : il range ce qu'il porte et repart

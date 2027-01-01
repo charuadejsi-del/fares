@@ -419,10 +419,14 @@ func visite(q: Pnj, avec: bool, f := "", lourd := 0.0, caisse := true) -> bool:
 	if vis != null: return vis.n == q and not vis.retour
 	var t0 := Time.get_ticks_usec(); vis = Visite.essaie(self, q, avec, f, lourd, caisse); vis_ms = maxf(vis_ms, (Time.get_ticks_usec() - t0) / 1000.0); return vis != null
 var vis_ms := 0.0
+func a_pied() -> void:      # descendre et marcher librement, ou remonter
+	if hud.mode != "play": return
+	if vis is Balade: vis.rentre()
+	elif vis == null: vis = Balade.lance(self)
 func coupe_visite() -> void:
 	if vis != null: vis.coupe(); vis = null
 func _a_pied(dt: float) -> void:
-	life.scene = vis != null or hawma.actif and absf(bike.v) < 2.0 and (hawma.fige or hawma.cine.on or hawma.recit.parle())
+	life.scene = vis != null and not (vis is Balade and vis.et == "libre") or hawma.actif and absf(bike.v) < 2.0 and (hawma.fige or hawma.cine.on or hawma.recit.parle())
 	life.gens.clear(); life.a_terre = Gfx.PC and bike.fall > 0.0 and bike.rel != null; if life.a_terre: life.gens.append(bike.rel.pos)
 	for z in renverses: if z.et != "marche": life.gens.append(z.pos)
 	for z in garde.chase + garde.libres: var pa_ = z.p if z is Dictionary else z; if pa_ != null and is_instance_valid(pa_.ag) and pa_.ag.u < 0.0: life.gens.append(pa_.ag.global_position)
@@ -762,7 +766,10 @@ func _unhandled_key_input(e: InputEvent) -> void:
 				elif (e as InputEventKey).physical_keycode != KEY_SPACE: _moto(1 if (e as InputEventKey).physical_keycode == KEY_RIGHT else -1)
 		KEY_TAB when hawma.actif: _on_button("tel")
 		KEY_M, KEY_TAB: if hud.mode in ["play", "map"]: _on_button("map")
-		KEY_F: _on_button("fps")
+		KEY_F3: _on_button("fps")
+		KEY_F:
+			if Gfx.PC: a_pied()
+			else: _on_button("fps")
 		KEY_ENTER, KEY_KP_ENTER:
 			if hud.mode == "menu":
 				if hangar != null and hangar.visible and hangar.etat != "choix": hangar.saute()

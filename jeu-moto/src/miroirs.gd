@@ -17,7 +17,9 @@ func _init(auto: Auto) -> void:
 		var c := (lo + hi) * 0.5; var d := (c - oe).normalized(); var ax := ((VISEE[z] as Vector3).normalized() - d).normalized(); for i in V.size(): V[i] += Vector3(0, 0, 0.004)
 		var A := []; A.resize(Mesh.ARRAY_MAX); A[Mesh.ARRAY_VERTEX] = V; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, A)
 		var s := ShaderMaterial.new(); s.shader = load("res://shaders/miroir.gdshader"); s.set_shader_parameter("centre", c); s.set_shader_parameter("axe_m", ax); s.set_shader_parameter("courbe", 0.0 if z == "C" else 0.75); s.set_shader_parameter("champ", Vector2(th, th * TAILLE.y / float(TAILLE.x))); s.set_shader_parameter("teinte", 0.72 if z == "C" else 0.82)
-		var mi := MeshInstance3D.new(); mi.mesh = m; mi.material_override = s; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.layers = Reflets.COUCHE; mi.visible = false; add_child(mi); glaces.append(mi)
+		var mi := MeshInstance3D.new(); mi.mesh = m; mi.material_override = s; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.layers = Reflets.COUCHE; mi.visible = false; glaces.append(mi)
+		if z == "G" and a.porte_n != null: a.porte_n.add_child(mi)      # il part avec la porte
+		else: add_child(mi)
 func _ready() -> void:
 	for g in glaces: (g.material_override as ShaderMaterial).set_shader_parameter("vue", vp.get_texture())
 func tick(dt: float, dedans: bool) -> void:

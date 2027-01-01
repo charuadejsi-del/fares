@@ -161,7 +161,7 @@ func _replique() -> void:
 	var ra := clampf(rep_t * 3.0, 0.0, 1.0); var s1 := roundi(24 * u); var s2 := roundi(16 * u); var w := maxf(_lg(rep, s1), _lg(qui, s2)) + 58.0 * u; var h := 74.0 * u; var y := size.y - 30.0 * u - h if desk else bas_h + 10.0 * u; if bande > 0.0: y = size.y * 0.89 - h - 14.0
 	gl(Rect2(size.x * 0.5 - w * 0.5, y, w, h), 30.0 * u, 0, ra); text(Vector2(size.x * 0.5, y + 22.0 * u), qui, s2, Color(CIEL, ra), 1, false); text(Vector2(size.x * 0.5, y + 48.0 * u), rep, s1, Color(1, 1, 1, ra), 1, false)
 func _accident() -> bool:
-	var r: Releve = game.bike.rel; var pied: bool = Gfx.PC and mode == "play" and game.vis != null and not game.hawma.actif; var on: bool = Gfx.PC and mode == "play" and r != null and r.film or pied; bande = move_toward(bande, 1.0 if on else 0.0, 0.07); if bande <= 0.0: return false
+	var r: Releve = game.bike.rel; var pied: bool = Gfx.PC and mode == "play" and game.vis != null and not game.vis is Balade and not game.hawma.actif; var on: bool = Gfx.PC and mode == "play" and r != null and r.film or pied; bande = move_toward(bande, 1.0 if on else 0.0, 0.07); if bande <= 0.0: return false
 	var h := size.y * 0.11 * smoothstep(0.0, 1.0, bande); draw_rect(Rect2(0, 0, size.x, h), Color.BLACK); draw_rect(Rect2(0, size.y - h, size.x, h), Color.BLACK)
 	if pied: _replique(); return true
 	if on: text(Vector2(size.x / 2, size.y - h * 0.5), ("حادث" if r.frontal else "زلقت") + "  ·  %d كم/س" % roundi(r.v_choc * 3.6), 26, Color(1, 1, 1, bande), 1, false)
@@ -644,7 +644,7 @@ func _compteur() -> void:
 	draw_circle(p + Vector2(0, 3.0 * q), rl + 1.5 * q, Color(0, 0, 0, 0.28), true, -1.0, true); draw_circle(p, rl, Color(0.851, 0.149, 0.169), true, -1.0, true); draw_circle(p, rl * 0.742, Color.WHITE, true, -1.0, true); text(p + Vector2(0, 1.0 * q), str(int(lim)), roundi(rl * 0.82), Color(0.08, 0.09, 0.114), 1, false)
 func _touches_clavier() -> void:
 	var camp: bool = game.hawma.actif; var L := [["M", "الخريطة"], ["Tab", "التيليفون"], ["J", "حبّس الخدمة" if game.hawma.service else "خدمة توصيل"]] if camp else [["M", "الخريطة"], ["C", "الكاميرا"], ["R", "ارجع للطريق"]]; var n := L.size(); var a2 := clampf(hint, 0.0, 1.0)
-	if a2 > 0.0: L = ([["E", "اهدر، بنزين"], ["Space", "فران باليد" if game.bike.auto != null else "ويلي"], ["H", "كلاكسون"]] if camp else [["E", "بنزين"], ["Space", "فران باليد" if game.bike.auto != null else "ويلي"], ["H", "كلاكسون"]]) + L
+	if a2 > 0.0: L = ([["E", "اهدر، بنزين"], ["Space", "فران باليد" if game.bike.auto != null else "ويلي"], ["H", "كلاكسون"], ["F", "اهبط وامشي"]] if camp else [["F", "اهبط وامشي"], ["E", "بنزين"], ["Space", "فران باليد" if game.bike.auto != null else "ويلي"], ["H", "كلاكسون"]]) + L
 	var wx := 0.0; for q in L: wx = maxf(wx, _lg(q[1], 16) + maxf(36.0, _lg(q[0], 15) + 20.0) + 10.0)
 	for i in L.size():
 		var q: Array = L[L.size() - 1 - i]; var y := size.y - 47.0 - i * 43.0; var a := 1.0 if i < n else a2; var kw := maxf(36.0, _lg(q[0], 15) + 20.0); gl(Rect2(26.0 + wx - kw, y - 17.0, kw, 34.0), 12.0, 0, a); text(Vector2(26.0 + wx - kw * 0.5, y), q[0], 15, Color(1, 1, 1, a), 1, false); text(Vector2(26.0 + wx - kw - 10.0, y), q[1], 16, Color(1, 1, 1, a), 2)
