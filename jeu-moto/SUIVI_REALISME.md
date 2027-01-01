@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.28-test (PC, site et APK) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.29-test (PC, site et APK) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,21 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.29 : ville contrôlée en entier, pilote plus vivant (PC, site, APK)
+
+Toute la carte a été relevée à un mètre près (rues, trottoirs, immeubles, arbres, mobilier) pour chercher les vides et les trottoirs de trop.
+
+| Sujet | Changement | Fichiers |
+|---|---|---|
+| Trottoirs de trop | 414 morceaux retirés (environ 54 000 m²) : petites avancées rondes aux carrefours, îlots perdus sur la chaussée, 49 morceaux posés au-dessus de l'eau dans le port. Ils venaient de la 0.26 | `tools/carte/saillies.py`, `carte/ville.bin`, `carte/sol.png` |
+| Bordures peintes au milieu d'un trottoir | 11,4 km de bordure rouge et blanche entre deux trottoirs collés sont maintenant dessinés en dalles | `tools/carte/joints.py`, `shaders/trot_b.gdshader`, `shaders/trot.gdshaderinc` |
+| Zones vides | 214 zones d'enrobé sans rue (environ 293 000 m²) : esplanade plantée de palmiers au sud de Djamaâ El Djazaïr, jardins et arbres ailleurs et au bord de la carte | `tools/carte/verdure.py` |
+| Places | Parterres fleuris, arbres et bancs sur les places dallées qui étaient nues au milieu | `tools/carte/verdure.py` |
+| Port | Quais en béton vides : piles de conteneurs avec collision et mâts d'éclairage | `tools/carte/verdure.py` |
+| Pilote | Le corps a son propre poids : il plonge au freinage, recule à la reprise, suit le virage avec un temps de retard, rebondit sur les bosses. Genou ouvert du côté du virage sur les sportives, regard vers la sortie, coup d'œil au rétroviseur, regarde autour de lui à l'arrêt | `src/bike.gd`, `src/rider.gd` |
+
+Essais (sans carte graphique) : ville reconstruite et revue d'en haut en 30 endroits ; pompes et panneaux d'atelier remesurés, tous sur un trottoir (un panneau d'atelier tombait au milieu d'un carrefour, déplacé de 15 m) ; partie automatique complète. Non vérifié : vrai iPhone, vrai Android, rendu et fluidité sur la GTX 1650 SUPER. Limite : aux bords de la carte, les arbres cachent la fin de la ville mais ne la ferment pas.
 
 ## Version 0.28 : nouvelle interface en verre (PC, site, APK), pneus et délestage (PC)
 

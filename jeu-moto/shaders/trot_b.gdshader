@@ -2,6 +2,8 @@ shader_type spatial;
 // Bordure peinte rouge et blanche des trottoirs (instances).
 #include "res://shaders/eau.gdshaderinc"
 uniform sampler2D tex : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D dal : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 #include "res://shaders/trot.gdshaderinc"
 void fragment() {
 	float uy = UV.y; float k = q.x / 1.2; float cell = floor(k); float f = abs(fract(k) - 0.5) * 2.0;
@@ -14,6 +16,8 @@ void fragment() {
 	vec3 c = mix(stone, paint, smoothstep(0.30, 0.55, wear));
 	c *= 1.0 - 0.62 * smoothstep(0.955, 1.0, f);
 	c = mix(c, c * vec3(0.42, 0.39, 0.35), clamp(exp(-uy * 16.0) * 1.05 + (t.g - 0.45) * 0.45, 0.0, 0.85));
-	float w = wet * ciel(wp, 2); ALBEDO = c * mix(1.0, 0.65, w); AO = mix(0.5, 1.0, smoothstep(0.0, 0.13, uy)); AO_LIGHT_AFFECT = 0.25;
+	float ao = mix(0.5, 1.0, smoothstep(0.0, 0.13, uy));
+	if (dalle > 0.5) { c = mix(texture(dal, q * 0.3).rgb, vec3(0.32, 0.275, 0.215), 0.12) * mix(0.72, 1.12, texture(noise, wp.xz * 0.021).r) * mix(0.88, 1.08, texture(noise, wp.zx * 0.11 + 0.3).r) * 0.60; ao = 1.0; }      // deux trottoirs colles : pas de bordure peinte entre eux
+	float w = wet * ciel(wp, 2); ALBEDO = c * mix(1.0, 0.65, w); AO = ao; AO_LIGHT_AFFECT = 0.25;
 	ROUGHNESS = mix(0.82, 0.35, w); SPECULAR = 0.35;
 }

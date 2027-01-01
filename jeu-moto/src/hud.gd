@@ -300,7 +300,7 @@ var mz := 3.0; var mc_ := Vector2.ZERO; var glisse := -1.0
 func ouvre_carte() -> void:
 	mz = 3.2; mc_ = Vector2(game.bike.position.x, game.bike.position.z); filtre = "t"; choisi = {}
 	if game.gps != null: choisi = {d = game.gps, genre = "الطريق اللي راك فيها", m = _longueur(game.gps.pos)}
-	elif game.target != null: choisi = {d = {name = game.target.name, pos = game.target.pos, quarter = ""}, genre = "المهمة", m = _longueur(game.target.pos)}
+	elif game.target != null: choisi = {d = {name = game.target.name, pos = game.target.pos, quarter = ""}, genre = "المهمة" if game.hawma.actif else "التوصيلة", m = _longueur(game.target.pos)}
 func _km() -> float: return minf(size.x / (Carte.X1 - Carte.X0), size.y / (Carte.Z1 - Carte.Z0)) * mz
 func _vue() -> Rect2:
 	var e := size / maxf(_km(), 0.0001); var a := Vector2(Carte.X0, Carte.Z0); var b := Vector2(Carte.X1, Carte.Z1); var c := mc_
@@ -485,7 +485,7 @@ func _map() -> void:      # dessus : filtres, zoom, fiche du lieu
 	if choisi.is_empty(): text(Vector2(xd, R.position.y + 36.0 * u), "وين حاب تروح؟", roundi(25 * u), Color(1, 1, 1, a), 2, false); text(Vector2(xd, R.position.y + 66.0 * u), "اضغط على بلاصة   ·   " + ("العجلة: تقريب" if desk else "اسحب: تحريك"), roundi(15 * u), Color(1, 1, 1, 0.8 * a), 2, false)
 	else:
 		var d: float = choisi.m; var km := "%.1f" % (d / 1000.0) if d >= 950.0 else str(int(d / 10.0) * 10); var mn := str(maxi(1, ceili(d / 633.0))); var x := R.position.x + 26.0 * u
-		for q in [[mn, "دقايق"], [km, "كم" if d >= 950.0 else "متر"]]: var w := maxf(_lg(q[0], roundi(25 * u)), _lg(q[1], roundi(15 * u))); text(Vector2(x + w * 0.5, R.position.y + 36.0 * u), q[0], roundi(25 * u), Color(1, 1, 1, a), 1, false); text(Vector2(x + w * 0.5, R.position.y + 62.0 * u), q[1], roundi(15 * u), Color(1, 1, 1, 0.8 * a), 1, false); x += w + 18.0 * u
+		for q in [[mn, "دقيقة" if mn == "1" else "دقايق"], [km, "كم" if d >= 950.0 else "متر"]]: var w := maxf(_lg(q[0], roundi(25 * u)), _lg(q[1], roundi(15 * u))); text(Vector2(x + w * 0.5, R.position.y + 36.0 * u), q[0], roundi(25 * u), Color(1, 1, 1, a), 1, false); text(Vector2(x + w * 0.5, R.position.y + 62.0 * u), q[1], roundi(15 * u), Color(1, 1, 1, 0.8 * a), 1, false); x += w + 18.0 * u
 		var nz := roundi(27 * u); while nz > roundi(17 * u) and _lg(choisi.d.name, nz) > xd - x: nz -= 1
 		text(Vector2(xd, R.position.y + 37.0 * u), _coupe(choisi.d.name, nz, xd - x), nz, Color(1, 1, 1, a), 2, false); text(Vector2(xd, R.position.y + 64.0 * u), choisi.genre, roundi(16 * u), Color(1, 1, 1, 0.8 * a), 2, false)
 		var on := _en_route(); var tv: String = "دير الطريق" if not on else "كمّل السياقة" if game.gps == null else "حبّس الطريق"; R = _bt("va", 30.0 * u, Verre.TUILE if on else Verre.CITRON, a); var cl := Color(Color.WHITE if on else NUIT, a); var lt := _lg(tv, roundi(21 * u)); text(R.get_center() + Vector2(-16.0 * u, 0), tv, roundi(21 * u), cl, 1, false); ic("chemin", R.get_center() + Vector2(lt * 0.5 + 6.0 * u, 0), 22.0 * u, cl)

@@ -9,7 +9,7 @@ var gp: Array[Transform3D] = []      # pose globale en cours
 var par: PackedInt32Array
 var helmet: Node3D
 var kids := {}
-var pole := Vector3(0.42, 0.75, 0.55)      # direction des genoux, repere du squelette : x vers l'exterieur, y vers le haut, z vers l'avant
+var ecart := Vector2.ZERO; var pole := Vector3(0.42, 0.75, 0.55)      # direction des genoux, repere du squelette : x vers l'exterieur, y vers le haut, z vers l'avant
 
 func build(mat_helm: Material, mat_visor: Material, mat_glove: Material, shoe := "") -> void:
 	var s: Node3D = (load("res://models/rider/rider.fbx") as PackedScene).instantiate(); add_child(s); s.rotation.y = PI
@@ -93,7 +93,7 @@ func pose(hip: Vector3, tilt: float, roll: float, hands: Array, ft: Array, look:
 			for j in 3: var b := bi(S + "Finger%d%s" % [f, ["", "1", "2"][j]]); sk.set_bone_pose_rotation(b, sk.get_bone_pose_rotation(b) * Quaternion(Vector3.BACK, [0.78, 1.15, 0.80][j] * serre))
 		for j in 3: var b := bi(S + "Finger0" + ["", "1", "2"][j]); sk.set_bone_pose_rotation(b, sk.get_bone_pose_rotation(b) * Quaternion(Vector3.BACK, [0.25, 0.35, 0.45][j]))
 		# jambes
-		_limb(bi(S + "Thigh"), bi(S + "Calf"), bi(S + "Foot"), _s(ft[k][0]), Vector3(pole.x * sg, pole.y, pole.z))
+		_limb(bi(S + "Thigh"), bi(S + "Calf"), bi(S + "Foot"), _s(ft[k][0]), Vector3((pole.x + (ecart.x if k == 0 else ecart.y)) * sg, pole.y, pole.z))      # le genou s'ouvre du cote du virage
 		var fr := _rest_global(bi(S + "Foot")).basis; _set_global_basis(bi(S + "Foot"), Basis(Vector3.UP, 0.12 * sg) * Basis(X, ft[k][1]) * fr); _fk(bi(S + "Foot"))
 	if fondu_k < 1.0: _fondre()
 	_habille()

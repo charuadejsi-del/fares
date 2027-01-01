@@ -21,11 +21,12 @@ func setup(g: Node) -> void:
 			if s > bd and not pris.has(q.pos): bd = s; b = q
 		if b != null: pris.append(b.pos); _pose(K, b.pos, k >= 4)
 ## ecart au bord theorique ou le panneau et la pompe tiennent en entier sur le trottoir, devant la facade : mesure sur les ilots de la carte (tools/carte/bords.gd)
-const E_PAN := [0.5, 0.5, 0.5, 0.6, 0.5, 1.0, 1.7, 1.0, 1.1, 1.4, 5.1, 0.7]; const E_POMPE := [2.8, 1.5, 2.1, 1.3, 5.6, 1.5, 5.7, 1.8]
+const E_LONG := {8: -15.0}      # recul le long de la rue : cet atelier tombait au milieu du carrefour
+const E_PAN := [0.5, 0.5, 0.5, 0.6, 0.5, 1.0, 1.7, 1.0, 5.1, 1.4, 5.1, 0.7]; const E_POMPE := [2.8, 1.5, 2.1, 1.3, 5.6, 1.5, 5.7, 1.8]
 func _bord(T: Array, i: int, defaut: float) -> float: return T[i] if Centre.en_cours() and not Centre.borne() and i < T.size() else defaut
 func _pose(K: Carte, p: Vector3, pompe := false) -> void:
 	var A := K.nearest(Vector2(p.x, p.z), [0, 2, 4, 6, 7]); var d: Vector2 = A[6].normalized(); var c: Vector2 = A[3]; var s := signf((Vector2(p.x, p.z) - c).dot(Vector2(-d.y, d.x))); if s == 0.0: s = 1.0
-	var r := Vector2(-d.y, d.x) * s; var h: float = K.half(A[0]); var q := c + r * (h + _bord(E_PAN, lieux.size(), 1.1)) + d * 9.0; var ch := c + r * maxf(1.2, h - 2.3) + d * 9.0; var yh := K.height(ch.x, ch.y); var fw := d * s; lieux.append({pos = Vector3(ch.x, yh, ch.y), yaw = atan2(-fw.x, -fw.y)})
+	var r := Vector2(-d.y, d.x) * s; var h: float = K.half(A[0]); var av: float = 9.0 + (s * float(E_LONG.get(lieux.size(), 0.0)) if Centre.en_cours() and not Centre.borne() else 0.0); var q := c + r * (h + _bord(E_PAN, lieux.size(), 1.1)) + d * av; var ch := c + r * maxf(1.2, h - 2.3) + d * av; var yh := K.height(ch.x, ch.y); var fw := d * s; lieux.append({pos = Vector3(ch.x, yh, ch.y), yaw = atan2(-fw.x, -fw.y)})
 	var n := Node3D.new(); add_child(n); n.set_meta("pan", true); n.position = Vector3(q.x, K.height(q.x, q.y) + 0.12, q.y); n.rotation.y = atan2(-r.x, -r.y) + PI; var g := Geo.new(); var bleu := _m(Color(0.012, 0.075, 0.22), 0.4); var gris := _m(Color(0.30, 0.31, 0.32), 0.45)
 	g.box(gris, Vector3(-0.8, 1.15, 0), Vector3(0.07, 2.3, 0.07)); g.box(gris, Vector3(0.8, 1.15, 0), Vector3(0.07, 2.3, 0.07)); g.box(bleu, Vector3(0, 1.95, 0), Vector3(1.9, 0.72, 0.06), Color.WHITE, 1.0, 0.0, true); g.box(_m(Color(0.75, 0.42, 0.02), 0.4), Vector3(0, 1.545, 0), Vector3(1.9, 0.09, 0.064)); g.node(n)
 	for f in 2:

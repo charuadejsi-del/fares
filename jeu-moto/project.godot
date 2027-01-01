@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Dzair Moto"
-config/version="0.28-test"
+config/version="0.29-test"
 run/main_scene="res://boot.tscn"
 config/quit_on_go_back=false
 run/flush_stdout_on_print=true

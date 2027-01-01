@@ -31,6 +31,7 @@ CARTE (touche M) : cliquer sur un lieu, sa fiche donne la distance et la duree, 
 QUALITE (menu ou pause) : 4 niveaux. Si le jeu n'est pas fluide, choisir un niveau plus bas.
 Carte graphique conseillee : compatible Vulkan, 4 Go de memoire ou plus.
 
+NOUVEAU DANS LA 0.29 : ville controlee en entier (414 trottoirs de trop retires, zones vides amenagees), pilote plus vivant.
 NOUVEAU DANS LA 0.28 : nouvelle interface (pause, carte, conduite, missions), traces et fumee de pneus, moto plus vive au freinage.
 NOUVEAU DANS LA 0.27 : l'heure et la meteo changent toutes seules, comme dans la vraie vie (plus de bouton jour, nuit ou pluie).
 Essence : s'arreter devant une pompe et appuyer sur E, le pompiste s'occupe de tout. E : arreter le plein, Espace : plus vite.

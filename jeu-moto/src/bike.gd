@@ -187,8 +187,9 @@ var chaussure := "tn"
 var main := {}; var vers := Vector3.INF; var vers_k := 0.0; var vers_d := 0.0      # main libre {k, p, fx, fy, serre, w} et regard impose (controle de police)
 func pose_rider(_dt: float) -> void:
 	if rider.get_parent() != chassis: return      # il est a pied
-	var f := clampf(absf(v) / 25.0, 0.0, 1.0); var hip: Vector3 = D.hip + Vector3(lean * 0.07, -clampf(bump, -0.03, 0.03) * 0.5, clampf(acc, -9.0, 6.0) * 0.004)
-	var tilt: float = D.tilt + D.tiltv * f - wheelie * 0.25 - pitch * 0.5 - clampf(acc, -9.0, 6.0) * 0.012 + 0.010 * sin(Time.get_ticks_msec() * 0.0021)
+	var f := clampf(absf(v) / 25.0, 0.0, 1.0); _corps(_dt); var sport: float = clampf((D.inc - 43.0) / 8.0, 0.0, 1.0)
+	var hip: Vector3 = D.hip + Vector3(lean * lerpf(0.07, 0.13, sport) + co_l * 0.5, -clampf(bump, -0.03, 0.03) * 0.5 + co_h, clampf(acc, -9.0, 6.0) * 0.004)
+	var tilt: float = D.tilt + D.tiltv * f - wheelie * 0.25 - pitch * 0.5 + co_t + 0.010 * sin(Time.get_ticks_msec() * 0.0021)
 	var hands := []; var ft := []; var down := 1.0 - smoothstep(0.4, 2.0, absf(v))
 	for sg in [-1.0, 1.0]:      # gauche puis droite
 		var c := Vector3(D.grip.x * sg, D.grip.y, D.grip.z); var ax := Vector3(D.gax.x, D.gax.y * sg, D.gax.z * sg)
@@ -199,9 +200,25 @@ func pose_rider(_dt: float) -> void:
 	if main.get("w", 0.0) > 0.0:
 		var k: int = main.k; var P0 := Rider.prise(hands[k][1], k); var w := smoothstep(0.0, 1.0, main.w); var q0 := _repere(P0[0], P0[1]).get_rotation_quaternion(); var q1 := _repere(main.fx, main.fy).get_rotation_quaternion(); var B := Basis(q0.slerp(q1, w)); hands[k] = [(hands[k][0] as Vector3).lerp(main.p, w), B.x, B.y, lerpf(1.0, main.serre, w)]
 	vers_k = move_toward(vers_k, 1.0 if vers != Vector3.INF else 0.0, _dt * 2.4); if vers != Vector3.INF: var z := chassis.global_transform.affine_inverse() * vers; vers_d = lerp_angle(vers_d, clampf(atan2(-z.x, -(z.z - D.hip.z)), -1.25, 1.25), 1.0 - exp(-_dt * 7.0))
-	var look := Basis(Vector3.UP, vers_d * smoothstep(0.0, 1.0, vers_k)) * Basis(Vector3.UP, clampf(-steer * 0.45, -0.5, 0.5)) * Basis(Vector3.BACK, lean * 0.55) * Basis(Vector3.RIGHT, -0.05 - 0.46 * smoothstep(0.0, 1.0, bas))
-	(rider as Rider).pole = D.pole; (rider as Rider).pose(hip, tilt, -lean * 0.35, hands, ft, look)
+	var look := Basis(Vector3.UP, vers_d * smoothstep(0.0, 1.0, vers_k)) * Basis(Vector3.UP, clampf(-steer * 0.30 - lean * 0.42, -0.62, 0.62) + tete) * Basis(Vector3.BACK, lean * 0.62 - co_l * 1.2) * Basis(Vector3.RIGHT, -0.05 - co_t * 0.55 - 0.46 * smoothstep(0.0, 1.0, bas))
+	(rider as Rider).pole = D.pole; (rider as Rider).ecart = Vector2(maxf(-lean, 0.0), maxf(lean, 0.0)) * sport * 0.9; (rider as Rider).pose(hip, tilt, -lean * 0.35 + co_l * 1.6, hands, ft, look)
 
+## le corps a son propre poids : il plonge au freinage, recule a la reprise, part vers l'exterieur a l'entree d'un virage, rebondit sur les bosses, puis revient sur ses appuis
+var co_t := 0.0; var co_tv := 0.0; var co_l := 0.0; var co_lv := 0.0; var co_h := 0.0; var co_hv := 0.0; var tete := 0.0; var tete_b := 0.0; var tete_t := 4.0
+func _corps(dt: float) -> void:
+	var h := minf(dt, 0.034); if h <= 0.0: return
+	co_tv += ((-clampf(acc, -9.5, 7.0) * 0.0165 - co_t) * 62.0 - co_tv * 10.0) * h; co_t = clampf(co_t + co_tv * h, -0.16, 0.22)
+	co_lv += ((clampf(-lean_v * 0.030, -0.06, 0.06) - co_l) * 70.0 - co_lv * 11.0) * h; co_l = clampf(co_l + co_lv * h, -0.06, 0.06)
+	co_hv += ((-clampf((zfv + zrv) * 0.5, -1.2, 1.2) * 0.020 - co_h) * 120.0 - co_hv * 13.0) * h; co_h = clampf(co_h + co_hv * h, -0.035, 0.035)
+	# la tete : a l'arret il regarde autour de lui, en ligne droite un coup d'oeil au retroviseur de temps en temps
+	tete_t -= dt; var sp := absf(v)
+	if tete_t <= 0.0:
+		if sp < 0.8: tete_b = 0.0 if absf(tete_b) > 0.1 and randf() < 0.5 else randf_range(0.35, 0.95) * (1.0 if randf() < 0.5 else -1.0); tete_t = randf_range(1.3, 4.2)
+		elif tete_b != 0.0: tete_b = 0.0; tete_t = randf_range(7.0, 16.0)
+		elif sp > 6.0 and absf(lean) < 0.10: tete_b = randf_range(0.34, 0.50) * (1.0 if randf() < 0.65 else -1.0); tete_t = randf_range(0.45, 0.75)
+		else: tete_t = 2.0
+	elif sp > 1.5 and absf(tete_b) > 0.55: tete_b = 0.0
+	tete = lerpf(tete, tete_b, 1.0 - exp(-dt * (5.5 if sp > 1.0 else 3.0)))
 static func _repere(x: Vector3, y: Vector3) -> Basis: var a := x.normalized(); var b := (y - a * y.dot(a)).normalized(); return Basis(a, b, a.cross(b))
 func reset_to(p: Vector3, y: float) -> void:
 	position = p; yaw = y; v = 0.0; shown = 0.0; slip = 0.0; lean = 0.0; wheelie = 0.0; leve = 0.0; lev_v = 0.0; pitch = 0.0; slope = 0.0; fall = 0.0; bump = 0.0; bump_v = 0.0; thr = 0.0; brk = 0.0; rel = null; lean_v = 0.0; wheel_v = 0.0; acc = 0.0; lat = 0.0; zf = 0.0; zfv = 0.0; zr = 0.0; zrv = 0.0; skid_f = 0.0; skid_r = 0.0; over = 0.0; gy = city.ground_y(p); curb = gy - city.base_y(p); position.y = gy; rotation = Vector3(0, yaw, 0)

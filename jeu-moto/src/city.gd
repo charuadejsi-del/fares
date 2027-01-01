@@ -116,7 +116,7 @@ func _materials2() -> void:
 	var L := func(n: String) -> Texture: return load((Carte.DIR if n == "sol.png" else "res://carte/") + n)
 	M.imm = shm("imm_pc" if Gfx.PC else "imm", {tex = L.call("imm.png"), nrm = L.call("imm_n.png"), hgt = L.call("imm_h.png"), noise = tx("noise")})
 	M.coque = shm("coque", {tex = tx("plaster"), noise = tx("noise")})
-	M.trot_b = shm("trot_b", {tex = tx("curb")}); M.trot_d = shm("trot_d", {tex = tx("sidewalk"), nrm = tx("sidewalk_n"), noise = tx("noise")})
+	M.trot_b = shm("trot_b", {tex = tx("curb"), dal = tx("sidewalk"), noise = tx("noise")}); M.trot_d = shm("trot_d", {tex = tx("sidewalk"), nrm = tx("sidewalk_n"), noise = tx("noise")})
 	M.sol = shm("sol", {usure = tx("decals"), carte = L.call("sol.png"), tex = tx("asphalt"), nrm = tx("asphalt_n"), dal = tx("sidewalk"), dal_n = tx("sidewalk_n"), her = tx("ground"), her_n = tx("ground_n"), noise = tx("noise")})
 	if Carte.VILLE == 1: M.sol.set_shader_parameter("zone", Vector4(Carte.X0, Carte.Z0, Carte.X1 - Carte.X0, Carte.Z1 - Carte.Z0)); M.sol.set_shader_parameter("roche", 1.0); M.sol.set_shader_parameter("roc", load("res://carte/cst/roche.png"))
 	M.marque = shm("marque", {noise = tx("noise")}); M.marque.render_priority = -1
