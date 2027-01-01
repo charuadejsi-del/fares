@@ -54,6 +54,7 @@ func _lampes() -> void:      # la torche suit le regard ; le baton prolonge la m
 func armer(m: Mesh) -> void:
 	arme = MeshInstance3D.new(); arme.mesh = m; arme.transform = Transform3D(Basis.looking_at(Garde.CANON.normalized(), Vector3.UP), Garde.GRIP); add_child(arme)
 
+func _habille() -> void: pass      # ni casque ni chaussures rapportees
 func bi(n: String) -> int: return noms.get(n, -1) if not noms.is_empty() else super.bi(n)
 func _fk(i0 := 0) -> void:      # seulement les os utiles, pas le visage
 	for i in act: if i >= i0: gp[i] = _loc(i) if par[i] < 0 else gp[par[i]] * _loc(i)
@@ -77,7 +78,7 @@ func anime(dt: float, v := 0.0) -> void:
 			mg_k = move_toward(mg_k, 1.0 if on else 0.0, dt * 3.4)
 			if on: mg_p = main_g
 	rg_k = move_toward(rg_k, 1.0 if regard != Vector3.INF else 0.0, dt * 2.2)
-	if visible: _pose_corps(dt); _lampes()
+	if visible: _pose_corps(dt); _visage(dt); _lampes()
 
 func _bras(S: String, w: float, p: Vector3, fd: Vector3, pal: Vector3, doigts: float, coude := Vector3(0.7, -0.75, 0.0)) -> void:      # poignet, sens des doigts, sens de la paume, en repere du personnage
 	if w <= 0.001: return
@@ -109,6 +110,16 @@ func _pose_corps(dt: float) -> void:
 	if mg_k > 0.0: var p := _vers(mg_p); _bras("L ", smoothstep(0.0, 1.0, mg_k), p + Vector3(0, 0.02, 0.07), Vector3(0.1, 0.05, -1.0), Vector3(0.7, -0.6, 0.0), 0.75, Vector3(0.8, -0.8, -0.1))
 	if rg_k > 0.0: _tete(dt)
 	elif u < 0.0 and pas_k < 0.3: _turn(bi("Head"), Quaternion(Vector3.UP, 0.32 * sin(t * 0.37 + humeur * 5.0) * smoothstep(0.2, 0.8, sin(t * 0.21 + humeur * 11.0))))      # il surveille autour de lui
+## visage : paupieres, machoire et levres quand il parle
+var parle := false; var vi := [-2]; var cl_t := 1.0; var ma := 0.0
+func _visage(dt: float) -> void:
+	if vi[0] == -2: vi = [sk.find_bone("Bip01 MJaw"), sk.find_bone("Bip01 REyeBlinkTop"), sk.find_bone("Bip01 LEyeBlinkTop"), sk.find_bone("Bip01 LMouthCorner"), sk.find_bone("Bip01 RMouthCorner")]
+	cl_t -= dt; if cl_t < -0.13: cl_t = randf_range(1.6, 5.5)
+	var f := clampf(1.0 - absf(cl_t + 0.065) / 0.065, 0.0, 1.0) if cl_t < 0.0 else 0.0; var so := 0.0
+	if parle: so = clampf(0.35 + 0.45 * sin(t * 11.3) + 0.35 * sin(t * 17.9 + 1.3) + 0.25 * sin(t * 6.1), 0.0, 1.0) * (0.35 if fposmod(t, 2.7) > 2.35 else 1.0)
+	ma = lerpf(ma, so, 1.0 - exp(-dt * 26.0))
+	if vi[0] >= 0: sk.set_bone_pose_rotation(vi[0], rest[vi[0]].basis.get_rotation_quaternion() * Quaternion(Vector3.BACK, 0.17 * ma))
+	for k in [1, 2]: if vi[k] >= 0: sk.set_bone_pose_rotation(vi[k], rest[vi[k]].basis.get_rotation_quaternion() * Quaternion(Vector3.BACK, 0.42 * f))
 ## les pieds restent plantes quand il est debout
 func _pieds_sol(hy: float) -> void:
 	if hy < 0.5: return

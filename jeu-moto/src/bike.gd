@@ -57,6 +57,7 @@ var skid_f := 0.0; var skid_r := 0.0  # 0 : la roue accroche, 1 : elle glisse
 var rpm := 0.0; var load_e := 0.0; var over := 0.0; var way := 0.0; var dbg := ""; var libre := false      # libre : sans obstacles (mesures)
 var head_light: SpotLight3D
 var glow_mat: StandardMaterial3D
+var bas := 0.0      # regard baisse vers le telephone
 var couv: Node3D      # couvercle, charniere cote pilote
 func couvercle(k: float) -> void: couv.rotation.x = -1.25 * smoothstep(0.0, 1.0, k)
 var box_case: Node3D
@@ -196,7 +197,7 @@ func pose_rider(_dt: float) -> void:
 	if main.get("w", 0.0) > 0.0:
 		var k: int = main.k; var P0 := Rider.prise(hands[k][1], k); var w := smoothstep(0.0, 1.0, main.w); var q0 := _repere(P0[0], P0[1]).get_rotation_quaternion(); var q1 := _repere(main.fx, main.fy).get_rotation_quaternion(); var B := Basis(q0.slerp(q1, w)); hands[k] = [(hands[k][0] as Vector3).lerp(main.p, w), B.x, B.y, lerpf(1.0, main.serre, w)]
 	vers_k = move_toward(vers_k, 1.0 if vers != Vector3.INF else 0.0, _dt * 2.4); if vers != Vector3.INF: var z := chassis.global_transform.affine_inverse() * vers; vers_d = lerp_angle(vers_d, clampf(atan2(-z.x, -(z.z - D.hip.z)), -1.25, 1.25), 1.0 - exp(-_dt * 7.0))
-	var look := Basis(Vector3.UP, vers_d * smoothstep(0.0, 1.0, vers_k)) * Basis(Vector3.UP, clampf(-steer * 0.45, -0.5, 0.5)) * Basis(Vector3.BACK, lean * 0.55) * Basis(Vector3.RIGHT, -0.05)
+	var look := Basis(Vector3.UP, vers_d * smoothstep(0.0, 1.0, vers_k)) * Basis(Vector3.UP, clampf(-steer * 0.45, -0.5, 0.5)) * Basis(Vector3.BACK, lean * 0.55) * Basis(Vector3.RIGHT, -0.05 - 0.46 * smoothstep(0.0, 1.0, bas))
 	(rider as Rider).pole = D.pole; (rider as Rider).pose(hip, tilt, -lean * 0.35, hands, ft, look)
 
 static func _repere(x: Vector3, y: Vector3) -> Basis: var a := x.normalized(); var b := (y - a * y.dot(a)).normalized(); return Basis(a, b, a.cross(b))

@@ -12,7 +12,7 @@ const REPRISE := ["va", "cherche", "photo", "sonnerie", "course", "defi", "ateli
 
 func setup(g: Node) -> void:
 	game = g; city = g.city; K = city.K; bike = g.bike; P = Partie.new(); recit = Recit.new(); recit.h = self; g.hud.get_parent().add_child(recit); recit.set_anchors_preset(Control.PRESET_TOP_LEFT); recit.choisi.connect(_choisi)
-	vie = Vie.new(self); evts = Evts.new(self); Gens.ville = city; tel = Telephone.new(); tel.h = self; tel.P = P; g.hud.get_parent().add_child(tel)
+	vie = Vie.new(self); evts = Evts.new(self); Gens.ville = city; tel = Telephone.new(); tel.h = self; tel.P = P; tel.monte_dans(g.hud.get_parent())
 	cine = Cine.new(); add_child(cine); cine.setup(self); marques = Marques.new(); add_child(marques); marques.setup(self); marques.visible = false
 	bike.crashed.connect(func(): if actif: P.d.chutes = int(P.d.chutes) + 1; _choc(38.0))
 
@@ -37,7 +37,7 @@ func ouvre(neuve: bool) -> void:
 	var c: Dictionary = P.d.cours; if c.has("id") and Contenu.existe(c.id): _charge_mission(c.id); recit.fondu(0.0); _pas(clampi(int(c.i), 0, M.E.size() - 1), true); recit.dit("moi", "نكمّل من وين حبست", "Je reprends où je m’étais arrêté", false, 2.6)
 func ferme() -> void:      # retour au menu : la campagne est ecrite, l'etat du mode libre revient
 	if not actif: return
-	sauve(true); _nettoie(); tel.visible = false; voisin = ""; photo = false; actif = false; marques.visible = false; fige = false; P.jeu = null; recit.tais(); recit.retire(); recit.voile = 0.0; recit.voile_but = 0.0; M = {}; bike.sec = false; bike.surcharge = 0.0
+	sauve(true); _nettoie(); tel.visible = false; tel.actif = false; voisin = ""; photo = false; actif = false; marques.visible = false; fige = false; P.jeu = null; recit.tais(); recit.retire(); recit.voile = 0.0; recit.voile_but = 0.0; M = {}; bike.sec = false; bike.surcharge = 0.0
 	bike.deg.unpack(garde_libre.deg); bike.teintes = garde_libre.teintes; bike.chaussure = garde_libre.shoe; bike.build(garde_libre.moto); garde_libre = {}
 func sauve(force := false) -> void:
 	if not actif: return
@@ -625,6 +625,7 @@ func propose(id: String) -> void:
 
 ## ---- livraisons libres (touche J ou application « توصيل ») : le travail de tous les jours, toujours disponible
 var service := false      # en service : une course arrive des que la precedente est finie
+var tel_main: TelMain = null
 func bascule_service() -> void:
 	if not M.is_empty(): game.hud.say("كمّل المهمة أولا ولا حبّسها", Color(1, 0.8, 0.45), 2.0); return
 	service = not service; attente = minf(attente, 0.6); game.hud.say("راك في الخدمة: الطلبيات تجيك وحدها" if service else "خرجت من الخدمة، راك حر", Hud.GOLD if service else Color.WHITE, 2.6)

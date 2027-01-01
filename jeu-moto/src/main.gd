@@ -223,9 +223,24 @@ var sec_son := 0.0; var pieton_t := 0.0
 func _choc_voiture(p: Vector3, f: float) -> void:      # deux voitures qui se heurtent
 	if headless or p.distance_to(bike.position) > 80.0 or snd.choc.playing: return
 	snd.choc.volume_db = lerpf(-20.0, -4.0, clampf(f / 9.0, 0.0, 1.0)); snd.choc.pitch_scale = randf_range(0.72, 0.85); snd.choc.play()
+var renverses: Array = []; var fuite := {}
+## les passants a terre, et la suite : s'arreter aupres du blesse, ou fuir et avoir la police derriere soi
+func _renverses(dt: float) -> void:
+	for i in range(renverses.size() - 1, -1, -1):
+		renverses[i].tick(dt); if renverses[i].fini: renverses.remove_at(i)
+	if fuite.is_empty() or hud.mode != "play": return
+	fuite.t += dt; var d: float = bike.position.distance_to(fuite.p)
+	if absf(bike.v) < 0.6 and d < 20.0:
+		fuite.a += dt; if fuite.a > 2.0: fuite = {}; hud.say("مليح، ما هربتش", Color(0.6, 1.0, 0.7), 2.5)
+	elif d > 38.0: fuite = {}; garde.poursuite(2, 600); hud.say("هربت من حادث! الشرطة راهي وراك", Color(1.0, 0.45, 0.35), 4.0)
+	elif fuite.t > 40.0: fuite = {}
 func _touche_pieton(p: Dictionary, m: Vector2) -> void:      # contact avec un passant : il recule, la moto s'arrete presque
 	var n := m.normalized() if m.length() > 0.05 else Vector2.RIGHT; p.esq = (p.esq + n * 0.35).limit_length(1.9)
 	if pieton_t > 0.0 or bike.fall > 0.0: return
+	if Gfx.PC and absf(bike.v) > 4.5 and renverses.size() < 4 and Agent.dispo(p.k) and p.et != 9:      # choc reel : le passant tombe
+		var v0 := bike.vel_dir() * bike.v; renverses.append(Renverse.new(self, p, v0)); pieton_t = 0.5; bike.v *= 0.62; bike.zfv += 0.6; bike.lean_v += randf_range(-1.6, 1.6); shake = maxf(shake, 0.5); life.accident(bike.position); fuite = {p = bike.position, t = 0.0, a = 0.0}
+		hud.say("ضربت مواطن! حبّس وعاونو", Color(1, 0.5, 0.35), 3.0); if not headless: snd.choc.volume_db = -8.0; snd.choc.pitch_scale = 0.7; snd.choc.play()
+		return
 	pieton_t = 1.2; bike.v *= 0.45; bike.zfv += 0.4; hud.say(["رد بالك على الناس!", "بالعقل يا خو!", "الرصيف للناس!"][randi() % 3], Color(1, 0.6, 0.4), 1.6)
 
 func _on_button(id: String) -> void:
@@ -280,6 +295,8 @@ func campagne(neuve: bool) -> void:
 	if hangar != null: _show_world(true); film = false
 	cam_mode = 0; orb = 0.0; orp = 0.0; zoom = 1.0; done = 0; from_i = -1; gps = null; target = null; hud.mode = "play"; hawma.ouvre(neuve or not Partie.existe()); coins_node.visible = false
 func start_game() -> void:
+	for r in renverses: r._fin()
+	renverses.clear(); fuite = {}
 	if hawma != null and hawma.actif: hawma.ferme()
 	if hangar != null and hangar.visible: hangar.quitte()
 	if hangar != null: _show_world(true); film = false
@@ -344,6 +361,15 @@ var panne_t := 0.0
 func _panne(dt: float) -> void:
 	panne_t -= dt
 	if bike.deg.mort and panne_t <= 0.0 and absf(bike.v) < 2.0 and atelier.ici < 0: panne_t = 9.0; hud.say("المحرك معطل: اضغط T لطلب القاطرة" if hud.desk else "المحرك معطل: القاطرة في قائمة الاستراحة", Color(1, 0.6, 0.35), 4.0)
+## telephone ouvert : la moto s'arrete, la rue continue de vivre, la camera passe devant le pilote
+func _vie_tel(dt: float) -> void:
+	t += dt; city.update_signals(t); city.stream(bike.position); city.tick_trees(cam.position); bike.in_gas = 0.0; bike.in_steer = 0.0; bike.in_wheelie = false; bike.in_brake = 1.0 if absf(bike.v) > 0.3 else 0.0
+	var n := ceili(dt / 0.0167)
+	for i in n: bike.tick(dt / n)
+	bike.update_tail(night); life.view = -cam.global_transform.basis.z; life.pfw = bike.fwd(); life.tick(dt, t, bike.position, absf(bike.v)); life.alerte = ""; meteo.tick(dt)
+	if not headless: _audio(dt)
+	if absf(bike.v) < 2.0 and cam_mode != 3: _cam_plan(bike.position + Vector3.UP * 1.02, bike.yaw + PI - 0.62, 2.45, 0.34, 41.0, dt); cam.h_offset = 0.58 * smoothstep(0.0, 1.0, float(plan.k))
+	else: _camera(dt)
 ## accident a grande vitesse : ralenti, camera basse au bord de la route, puis retour derriere la moto
 func _ralenti(dt: float) -> float:
 	var r: Releve = bike.rel; r.tr += dt; var k := 0.20 if r.frontal else 0.38
@@ -381,7 +407,7 @@ func _eclats(p: Vector3, v: Vector3, n := 46) -> void:
 		var b := BoxMesh.new(); b.size = Vector3(0.022, 0.006, 0.030) if k == 0 else Vector3(0.075, 0.012, 0.050); var m := StandardMaterial3D.new(); m.albedo_color = Color(0.75, 0.80, 0.84) if k == 0 else Color(0.03, 0.03, 0.035); m.roughness = 0.08 if k == 0 else 0.5; m.metallic_specular = 0.9; b.material = m; q.mesh = b; add_child(q); q.global_position = p; q.emitting = true; q.finished.connect(q.queue_free)
 func _on_crash() -> void:
 	if Gfx.PC and not headless and bike.rel != null:
-		acc = {}; if bike.rel.frontal: _eclats(bike.position + bike.fwd() * 0.8 + Vector3.UP * 0.7, bike.rel.fl)
+		life.accident(bike.position); acc = {}; if bike.rel.frontal: _eclats(bike.position + bike.fwd() * 0.8 + Vector3.UP * 0.7, bike.rel.fl)
 		bike.rel.coup.connect(func(_p: Vector3, f: float): snd.choc.volume_db = lerpf(-20.0, -6.0, clampf((f - 2.5) / 8.0, 0.0, 1.0)); snd.choc.pitch_scale = randf_range(0.66, 0.82); snd.choc.play())
 	snd.crash.play(); shake = 1.0; hud.say("آي! انتبه للطريق", Color(1, 0.5, 0.4), 2.2); if stage == 1: time_left -= 3.0
 
@@ -544,6 +570,10 @@ func _process(dt: float) -> void:
 	elif not city.visible: _show_world(true)
 	if not headless and hud.mode != "menu": _rest(not hud.mode in ["play", "garage", "tel"])
 	_mouse()
+	if Gfx.PC and not headless and hawma.actif:
+		if hawma.tel_main == null: hawma.tel_main = TelMain.new(); add_child(hawma.tel_main); hawma.tel_main.setup(bike)
+		hawma.tel_main.tick(dt, hud.mode == "tel" and absf(bike.v) < 1.5)
+	if hud.mode == "tel" and Gfx.PC and garde.chase.is_empty(): _vie_tel(dt); return
 	if hud.mode == "pause" or hud.mode == "map" or hud.mode == "tel": return
 	if hud.mode == "garage":      # a l'atelier : tout est fige, on tourne autour de la moto
 		bike.deg.tick(dt); _camera(dt); return
@@ -567,6 +597,7 @@ func _process(dt: float) -> void:
 	life.alerte = ""
 	if hud.mode == "play" and hawma.actif: hawma.tick(dt); garde.tick(dt); _zone(dt); atelier.tick(); _panne(dt)
 	elif hud.mode == "play": _mission(dt); _coin(dt); _bonus(dt); garde.tick(dt); _zone(dt); atelier.tick(); _panne(dt)
+	_renverses(dt)
 	_camera(dt); _tel(dt); meteo.tick(dt)
 	if reflets != null: reflets.mouille = meteo.H > 0.08; reflets.tick(bike.position, bike.vel_dir() * bike.v, dt)
 	if not headless: _audio(dt)      # sans sortie son, les reglages de volume s'accumulent et bloquent le test

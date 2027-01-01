@@ -860,7 +860,7 @@ func _new_ped(i: int) -> Dictionary:
 	var w := rng.randf() < 0.42; var L: Array = (WOMEN if w else MEN) if Gfx.HQ and ResourceLoader.exists("res://models/peds/m20.res") else (WOMEN_S if w else MEN_S); var k: String = L[rng.randi() % L.size()]
 	if not mm_ped.has(k): mm_ped[k] = _ped_type(k)
 	return {k = k, n = i, ph = rng.randf(), idle = i % 6 == 0, vr = rng.randf(), pos = Vector3(0, -500, 0), sc = rng.randf_range(0.95, 1.04), d = 1.0 if rng.randf() < 0.5 else -1.0, v = rng.randf_range(1.02, 1.42) * (0.92 if w else 1.0), b = 0, lp = [], s = 0.0, off = 1.0, yaw = 0.0, i = 0,
-		et = 0, tp = rng.randf_range(4.0, 40.0), vit = 0.0, m = 0.0, ec = 0.0, ecb = 0.0, esq = Vector2.ZERO, w = 2.0, cap = 0.0, tx = rng.randf_range(0.0, 20.0), x = {}, ami = -1}
+		et = 0, tp = rng.randf_range(4.0, 40.0), vit = 0.0, va = 0.0, pan = 0.0, m = 0.0, ec = 0.0, ecb = 0.0, esq = Vector2.ZERO, w = 2.0, cap = 0.0, tx = rng.randf_range(0.0, 20.0), x = {}, ami = -1}
 func _setup_peds() -> void:
 	for i in N_PEDS: peds.append(_new_ped(i))
 ## point du parcours a l'abscisse s, decale de o vers l'interieur du trottoir
@@ -902,7 +902,7 @@ func _pose_ped(p: Dictionary) -> void:
 	p.s = fposmod(p.s + (0.0 if p.et == 1 else p.d * 0.9), p.lp[3])
 var _pn := {}; var _pcell := {}
 func _put_ped(p: Dictionary, dt: float, near: float, pp: Vector3) -> void:
-	p.ph = fposmod(p.ph + dt * p.vit / STRIDE / p.sc, 1.0); p.m = move_toward(p.m, 1.0 if p.vit < 0.18 else 0.0, dt * 3.4)      # le pas suit la vitesse reelle : aucun pied ne glisse
+	p.ph = fposmod(p.ph + dt * p.va / STRIDE / p.sc / (1.0 + 0.35 * smoothstep(1.8, 3.6, p.va)), 1.0); p.m = move_toward(p.m, 1.0 if p.va < 0.18 else 0.0, dt * 3.4)      # le pas suit la vitesse reelle : aucun pied ne glisse
 	if near > (170.0 if Gfx.PC else 80.0) or not _seen(p.pos, pp, near): return
 	if not _pn.has(p.k): _pn[p.k] = [0, 0]
 	var l := 0 if near < (32.0 if Gfx.PC else 12.0) and _pn[p.k][0] < 40 else 1; var mm: MultiMesh = mm_ped[p.k][l]; var i: int = _pn[p.k][l]; _pn[p.k][l] = i + 1
@@ -943,7 +943,8 @@ func _tick_peds(dt: float, pp: Vector3, pv: float) -> void:
 		else: _pcell[k] = [p]
 	var mf := Vector2(pfw.x, pfw.z)
 	for j in peds.size():
-		var p = peds[j]; var near: float = Vector2(p.pos.x - pp.x, p.pos.z - pp.z).length()
+		var p = peds[j]; if p.et == 9: continue      # renverse : il est joue par un vrai squelette (renverse.gd)
+		var near: float = Vector2(p.pos.x - pp.x, p.pos.z - pp.z).length()
 		if near > lim or (p.b == 0 and p.lp.is_empty()):
 			if sp >= 2 or (_fr + j) % 5 != 0: continue
 			sp += 1
@@ -960,9 +961,10 @@ func _tick_peds(dt: float, pp: Vector3, pv: float) -> void:
 		elif p.et == 0 and p.tp <= 0.0:
 			p.tp = rng.randf_range(14.0, 70.0); if p.ami < 0 and rng.randf() < 0.4: p.et = 1; p.tp = rng.randf_range(3.0, 11.0); p.cap = p.yaw + rng.randf_range(-1.7, 1.7)
 		if p.et == 0 and p.tx <= 0.0 and not pas.is_empty() and near < 100.0: p.tx = 0.6; if rng.randf() < 0.5: _cherche_passage(p, pas)
+		if p.pan > 0.0: p.pan -= dt
 		match p.et:
 			0:
-				va = p.v; var o: float = clampf(p.off + p.ec, 0.35, maxf(0.35, p.w - 0.25)); cible = _sur_loop(p, p.s, o)
+				va = p.v * (2.7 if p.pan > 0.0 else 1.0); var o: float = clampf(p.off + p.ec, 0.35, maxf(0.35, p.w - 0.25)); cible = _sur_loop(p, p.s, o)
 			2:
 				p.x.t += dt; cap = atan2(-(p.x.b.x - z.x), -(p.x.b.y - z.y)); cible = p.x.a; va = 0.8 if z.distance_to(cible) > 0.35 else 0.0
 				if p.x.g < 0 and p.x.t > 3.5: chau.pris[p.x.k] = _fr      # il s'avance au bord : les voitures le laissent passer
@@ -984,16 +986,26 @@ func _tick_peds(dt: float, pp: Vector3, pv: float) -> void:
 		p.ec = move_toward(p.ec, p.ecb, dt * 0.8); va *= float(p.get("frein", 1.0)) if p.et in [0, 3] else 1.0
 		# --- la moto arrive droit sur lui : il saute de cote
 		var m: Vector2 = z + p.esq - Vector2(pp.x, pp.z); var mfw := m.dot(mf); var ms := m.dot(Vector2(-mf.y, mf.x)); var peur := pv > 2.0 and mfw > -0.8 and mfw < 2.5 + pv * 0.75 and absf(ms) < 1.35
-		if peur: p.esq += Vector2(-mf.y, mf.x) * (1.0 if ms >= 0.0 else -1.0) * dt * 3.6; p.esq = p.esq.limit_length(1.7)
+		if peur: p.esq += Vector2(-mf.y, mf.x) * (1.0 if ms >= 0.0 else -1.0) * dt * 4.3; p.esq = p.esq.limit_length(1.9)
 		else: p.esq = p.esq.move_toward(Vector2.ZERO, dt * 0.55)
 		if near < 0.75 and absf(p.pos.y - pp.y) < 1.5 and pv > 0.6: touche_p.emit(p, m)
 		# --- le pas : il va vers le point vise, le corps tourne avant de changer de direction
-		var to := cible - z; var L := to.length(); p.vit = move_toward(p.vit, va if L > 0.03 else 0.0, dt * 2.6); var pas_ := minf(p.vit * dt, L)
+		var to := cible - z; var L := to.length(); p.vit = move_toward(p.vit, va if L > 0.03 else 0.0, dt * (2.6 if p.pan <= 0.0 else 7.0)); var pas_ := minf(p.vit * dt, L)
 		if p.et == 0: p.s = fposmod(p.s + p.d * p.vit * dt * (1.35 if L < 0.75 else 1.0 if L < 1.1 else 0.45), p.lp[3])
 		if L > 0.001: z += to / L * pas_
 		var y1: float = cap if cap != INF and va < 0.1 else p.cap if p.et == 1 and not p.idle else p.yaw if p.et == 1 or L < 0.05 else atan2(-to.x, -to.y)
-		p.yaw += clampf(wrapf(y1 - p.yaw, -PI, PI) * 7.0, -3.4, 3.4) * dt; z += p.esq
+		z += p.esq; var dz := z - Vector2(p.pos.x, p.pos.z); if dt > 0.0: p.va = lerpf(p.va, minf(dz.length() / dt, 5.5), 1.0 - exp(-dt * 12.0))
+		if peur and dz.length() > dt * 1.2: y1 = atan2(-dz.x, -dz.y)      # il court vraiment dans le sens ou il s'ecarte
+		p.yaw += clampf(wrapf(y1 - p.yaw, -PI, PI) * (7.0 if not peur else 12.0), -3.4 - 6.0 * float(peur or p.pan > 0.0), 3.4 + 6.0 * float(peur or p.pan > 0.0)) * dt
 		p.pos = Vector3(z.x, maxf(K.height(z.x, z.y), -1.0) + haut, z.y); _put_ped(p, dt, near, pp)
 	for k in mm_ped:
 		for l in 2: Gfx.compte(mm_ped[k][l], _pn[k][l] if _pn.has(k) else 0)
+## un accident : les plus proches s'ecartent en courant, les autres s'arretent et regardent
+func accident(o: Vector3) -> void:
+	for p in peds:
+		if not p.et in [0, 1] or p.lp.is_empty(): continue
+		var d := Vector2(p.pos.x - o.x, p.pos.z - o.z); var L := d.length(); if L > 26.0 or absf(p.pos.y - o.y) > 4.0: continue
+		if L < 5.0 and p.et == 0:
+			var q := _sur_loop(p, fposmod(p.s + 1.0, p.lp[3]), p.off) - Vector2(p.pos.x, p.pos.z); p.pan = rng.randf_range(1.6, 3.0); p.d = 1.0 if q.dot(d) > 0.0 else -1.0
+		elif rng.randf() < 0.8: p.et = 1; p.tp = rng.randf_range(6.0, 15.0); p.cap = atan2(d.x, d.y) if not p.idle else p.cap; if p.idle: p.yaw = atan2(d.x, d.y)
 signal touche_p(p: Dictionary, m: Vector2)
