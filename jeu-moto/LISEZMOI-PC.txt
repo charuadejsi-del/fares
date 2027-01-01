@@ -31,6 +31,7 @@ CARTE (touche M) : cliquer sur un lieu, sa fiche donne la distance et la duree, 
 QUALITE (menu ou pause) : 4 niveaux. Si le jeu n'est pas fluide, choisir un niveau plus bas.
 Carte graphique conseillee : compatible Vulkan, 4 Go de memoire ou plus.
 
+NOUVEAU DANS LA 0.33 : derapage au frein a main plus doux en voiture, et les personnages ne se tiennent plus l'un dans l'autre.
 NOUVEAU DANS LA 0.32 : conduire une voiture. Au garage, choisir "سيارات" : RS5, Golf R, 208, Clio 5, Symbol, Golf 2, puis balade libre.
 En voiture : Espace = frein a main, bas = frein puis marche arriere, C = camera (la derniere est a la place du conducteur), E = essence.
 NOUVEAU DANS LA 0.31 : plus de voitures, avec des heures de pointe a 8 h, midi et 16 h 30.

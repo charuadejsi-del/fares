@@ -335,6 +335,33 @@ func trottoir(p: Vector3) -> Array:
 		for c: float in [s, -s]:
 			var z: Vector2 = A[3] + d * l + n * c * (K.half(A[0]) + 0.75); if _hors_chaussee(z, p.y) and not city.blocked(A[3] + d * l, z): return [Vector3(z.x, p.y, z.y), Vector3(-n.x * c, 0, -n.y * c)]
 	return [Vector3(q.x, p.y, q.y), Vector3(-n.x * s, 0, -n.y * s)]
+## la place la plus proche de p ou personne ne se tient, le long du trottoir : sur la terre ferme, sans mur ni voiture entre les deux
+func libre_a(p: Vector3, vers: Vector3, moi: Pnj = null, pas := 2.1) -> Vector3:
+	if not Pnj.prise(p, moi) and not _passant(p): return p
+	var ax := vers.cross(Vector3.UP).normalized(); if ax.length() < 0.5: ax = Vector3.RIGHT
+	for strict in [true, false]:
+		for o: float in [1.0, -1.0, 0.62, -0.62, 1.6, -1.6, 2.3, -2.3, 3.2, -3.2, 4.4, -4.4]:
+			for rec: float in [0.0, 0.7]:
+				var z := p + ax * o * pas - vers * rec; z.y = city.ground_y(z + Vector3.UP * 0.6); if absf(z.y - p.y) > 0.7 or Pnj.prise(z, moi) or city.blocked(Vector2(p.x, p.z), Vector2(z.x, z.z)) or game._in_car(z + Vector3.UP * 0.4): continue
+				if strict and (_passant(z) or Gfx.PC and not _hors_chaussee(Vector2(z.x, z.z), p.y)): continue
+				return z
+	return p
+func _passant(p: Vector3) -> bool:      # un passant arrete a cet endroit
+	for q in game.life.peds: if q.et == 1 and absf(q.pos.y - p.y) < 1.6 and Vector2(q.pos.x - p.x, q.pos.z - p.z).length() < 0.9: return true
+	return false
+func debout(n: Pnj, p: Vector3, vers: Vector3) -> void:      # sa place a lui, jamais celle d'un autre
+	var z := libre_a(p, vers, n); z.y = city.ground_y(z + Vector3.UP * 0.6); n.position = z; n.maison = z
+var _ec := 0.0
+func _ecarte(dt: float) -> void:      # filet : deux personnes trop serrees, celle qui n'est pas dans la scene fait quelques pas
+	_ec -= dt; if _ec > 0.0: return
+	_ec = 0.4; var oc: Array = [cine.X.get("n", null), game.vis.n if game.vis != null else null, guichet.get("n", null), _pnj(str(S[1])) if S.size() > 1 and S[1] is String else null, _pnj(str(st.get("pnj", ""))), game.cli]
+	var L: Array = pnjs.values() + partis + game.clis
+	for a in L.size():
+		for b in range(a + 1, L.size()):
+			var m: Pnj = L[a]; var n: Pnj = L[b]; if absf(m.position.y - n.position.y) > 1.6 or Vector2(m.position.x - n.position.x, m.position.z - n.position.z).length() > 0.78: continue
+			if m.but != Vector3.INF or n.but != Vector3.INF: continue
+			var q := n if not n in oc else m; if q in oc and (not cine.X.is_empty() or game.vis != null and is_same(game.vis.n, q)): continue
+			q.maison = Vector3.INF; var z := libre_a(q.position, trottoir(q.position)[1], q, 1.5); if z.distance_to(q.position) > 0.4: q.va(z, 1.1); q.maison = z
 func _hors_chaussee(z: Vector2, y: float) -> bool:
 	var B := K.nearest(z, [], y); return B.is_empty() or B[4] > K.half(B[0]) + 0.35
 func _cote(k: float) -> Vector3:      # a cote de la moto, du cote du trottoir le plus proche
@@ -349,14 +376,14 @@ func amene(q: String, p: Vector3, y := INF) -> Pnj:
 	if pnjs.has(q): return pnjs[q]
 	for n in partis:
 		if n.qui == q and n.position.distance_to(p) < 16.0: partis.erase(n); pnjs[q] = n; return n
-	var T := trottoir(p); var n := Pnj.new(); add_child(n); n.pose(city, q, T[0], atan2(-T[1].x, -T[1].z) if y == INF else y); n.maison = T[0]; pnjs[q] = n; return n
+	var T := trottoir(p); var n := Pnj.new(); add_child(n); n.pose(city, q, T[0], atan2(-T[1].x, -T[1].z) if y == INF else y); debout(n, T[0], T[1]); pnjs[q] = n; return n
 func _enleve(q: String) -> void: if pnjs.has(q): pnjs[q].queue_free(); pnjs.erase(q)
 func _retire_colis() -> void: for q in pnjs: pnjs[q].pose_colis()
 func _embarque(q: String) -> void:
 	_enleve(q); passager = Passager.new(); bike.chassis.add_child(passager); passager.monte(bike, q); bike.surcharge = 68.0; P.d.cours.passager = q; P.d.cours.confort = float(P.d.cours.get("confort", 100.0))
 func _debarque() -> void:
 	if passager == null: return
-	var q := passager.qui; passager.queue_free(); passager = null; bike.surcharge = 0.0; P.d.cours.erase("passager"); var n := Pnj.new(); add_child(n); n.pose(city, q, _cote(0.95), bike.yaw); n.regard = bike.position; pnjs[q] = n; n.va(trottoir(bike.position)[0]); V().tip = int(V().get("tip", 0)) + int(maxf(0.0, float(P.d.cours.get("confort", 100.0)) - 40.0) * 5.0)
+	var q := passager.qui; passager.queue_free(); passager = null; bike.surcharge = 0.0; P.d.cours.erase("passager"); var n := Pnj.new(); add_child(n); n.pose(city, q, _cote(0.95), bike.yaw); n.regard = bike.position; pnjs[q] = n; var T := trottoir(bike.position); n.va(libre_a(T[0], T[1], n)); V().tip = int(V().get("tip", 0)) + int(maxf(0.0, float(P.d.cours.get("confort", 100.0)) - 40.0) * 5.0)
 
 ## ---------------------------------------------------------------- chargement
 func charge() -> Dictionary: return P.d.cours.get("charge", {}) if not M.is_empty() else libre.get("charge", {})
@@ -393,6 +420,7 @@ func tick(dt: float) -> void:
 	for q in pnjs:
 		var z: Pnj = pnjs[q]; z.tick(dt, loin(z.position)); if z.a != null: z.a.parle = recit.qui == q and recit.parle() and not recit.appel
 	if not partis.is_empty(): _tick_partis(dt)
+	_ecarte(dt)
 	cine.tick(dt); marques.tick(dt)
 	if passager != null: passager.tick(dt)
 	if rival != null: rival.tick(dt)
@@ -779,7 +807,7 @@ func _guichet(dt: float) -> void:
 		if n.a == null: _guichet_fin(); p._regle(p.du_total()); p.rend(); recit.dit("agent", "خلّصت، هاك أوراقك", "C’est réglé, voici tes papiers"); return      # version legere
 		if not n.arrive and guichet.t < 12.0: return
 		guichet.la = true; p.ouvre(n.a, guichet.s, "الشرطي", "السلام عليكم", 0, func(x: String): n.geste = x)
-	if p.tick(dt): n.geste = ""; n.regard = Vector3.INF; n.va(trottoir(bike.position)[0]); _guichet_fin(); sauve()
+	if p.tick(dt): n.geste = ""; n.regard = Vector3.INF; var T := trottoir(bike.position); n.va(libre_a(T[0], T[1], n)); _guichet_fin(); sauve()
 ## filet de securite : gaz ouverts, moto retenue, et rien a l'ecran ne l'explique (ni parole, ni choix, ni controle, ni scene) : elle repart
 var verrou_t := 0.0; var verrous := 0
 func _deverrouille(dt: float) -> void:

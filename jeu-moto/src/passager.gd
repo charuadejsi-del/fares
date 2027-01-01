@@ -13,7 +13,7 @@ func _habille() -> void:
 func tick(_dt: float) -> void:
 	if moto.fall > 0.0:      # il a saute a temps : debout sur le cote, il attend que la moto soit relevee
 		visible = false
-		if debout == null: debout = Pnj.new(); moto.get_parent().add_child(debout); debout.pose(moto.city, qui, moto.position + moto.fwd().cross(Vector3.UP) * 2.4, moto.yaw); debout.geste = "parle"
+		if debout == null: debout = Pnj.new(); moto.get_parent().add_child(debout); debout.pose(moto.city, qui, moto.position + moto.fwd().cross(Vector3.UP) * 2.4, moto.yaw); debout.geste = "parle"; if Pnj.prise(debout.position, debout): debout.position -= moto.fwd() * 1.4
 		debout.regard = moto.position; debout.tick(_dt, 5.0); return
 	if debout != null: debout.queue_free(); debout = null
 	visible = true; if sk == null: return

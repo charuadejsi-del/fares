@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.32-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.33-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,13 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.33 : personnages à leur place, dérapage plus doux (PC)
+
+- Personnages confondus dans les missions : deux habitants attendus au même lieu (بابا et يمّا, أمين et حكيم…) recevaient exactement le même point du trottoir. Chacun réserve maintenant sa place (`Pnj.tous`, `Hawma.libre_a`, `debout`) ; celui qui marche contourne les autres ; les passants évitent les habitants et le pilote à pied ; le pilote et la caméra passent à côté des gens.
+- Mesure sur dix rendez-vous de la campagne, avant puis après : 4 superpositions à 0,00 m, puis aucune (1,35 m au plus près), aucune étape bloquée. Les autres rendez-vous ne sont pas mesurés un par un.
+- Frein à main en voiture (`src/auto.gd`) : une ligne imposait la rotation du volant à toute vitesse (jusqu'à 150 °/s). Retirée ; l'arrière glisse progressivement, l'angle suit le volant et s'arrête vers 20 à 26° (15 à 18° sous la pluie), la voiture se redresse en moins d'une seconde.
+- Optiques de la Symbol et de la 208 : réflecteurs éclaircis dans `tools/pc/heros.py`, effet non confirmé sur un vrai écran.
 
 ## Version 0.32 : conduire une voiture (PC)
 

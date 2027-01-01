@@ -11,7 +11,9 @@ func setup(H: Node) -> void:
 
 ## ---- l'habitant s'approche ----
 func place(n: Pnj) -> Vector3:      # a portee de main, du cote ou il se trouve
-	var r := bike.fwd().cross(Vector3.UP); var s := 1.0 if r.dot(n.position - bike.position) >= 0.0 else -1.0; var p := bike.position + r * s * 1.16 + bike.fwd() * 0.18; p.y = h.city.ground_y(p + Vector3.UP * 0.5); return p
+	var r := bike.fwd().cross(Vector3.UP); var s := 1.0 if r.dot(n.position - bike.position) >= 0.0 else -1.0; var p := bike.position + r * s * 1.16 + bike.fwd() * 0.18; p.y = h.city.ground_y(p + Vector3.UP * 0.5)
+	if Pnj.prise(p, n, 0.8): for o: float in [-0.75, 0.75, -1.1]: var q := p + bike.fwd() * o; if not Pnj.prise(q, n, 0.8): q.y = h.city.ground_y(q + Vector3.UP * 0.5); return q      # un autre est deja a cote de la moto
+	return p
 func _passe(a: Vector3, b: Vector3) -> bool:      # ni mur ni voiture garee entre deux points
 	var n := maxi(2, ceili(a.distance_to(b) / 0.7))
 	for i in range(1, n + 1):
@@ -109,7 +111,7 @@ func _cadre(n: Pnj, et: String, dt: float) -> void:
 			"deux": var m := H.lerp(N, 0.5); pos = m + s * cote * (1.75 + L * 0.62) + Vector3.UP * 0.04 - a * 0.25; vise = m - Vector3.UP * 0.26; fov = 42.0 - t * 0.5
 			"lui": pos = H - a * 0.62 + s * cote * 0.46 + Vector3.UP * 0.10; vise = N - Vector3.UP * 0.10 + s * cote * 0.10; fov = 34.0 - t * 0.35
 			"pilote": pos = N + a * 0.62 + s * cote * 0.46 + Vector3.UP * 0.12; vise = H - Vector3.UP * 0.06 + s * cote * 0.10; fov = 34.0 - t * 0.35
-		var c := Vector2(pos.x, pos.z); if not h.city.blocked(Vector2(H.x, H.z), c) and not h.game._in_car(pos) and not h.game._in_car(pos.lerp(vise, 0.3)): break
+		var c := Vector2(pos.x, pos.z); if not h.city.blocked(Vector2(H.x, H.z), c) and not h.game._in_car(pos) and not h.game._in_car(pos.lerp(vise, 0.3)) and Pnj.entre(pos, vise, [n], 0.42) == null: break
 		cote = -cote
 	fov = maxf(fov, 28.0); pos.y = maxf(pos.y, h.city.base_y(pos) + 0.4)
 ## appele par la camera du jeu, une fois sa position calculee

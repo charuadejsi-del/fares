@@ -413,8 +413,9 @@ func coupe_visite() -> void:
 func _a_pied(dt: float) -> void:
 	life.gens.clear(); life.a_terre = Gfx.PC and bike.fall > 0.0 and bike.rel != null; if life.a_terre: life.gens.append(bike.rel.pos)
 	for z in renverses: if z.et != "marche": life.gens.append(z.pos)
+	life.debout.clear(); for z: Pnj in Pnj.tous: life.debout.append(z.ici())
 	if vis == null: return
-	life.gens.append(vis.pos)
+	life.gens.append(vis.pos); life.debout.append(vis.pos)
 	if not garde.chase.is_empty() and vis.et == "face" and vis.X.is_empty(): vis.repart()
 	if vis.tick(dt):
 		vis = null; if not hawma.actif and stage == 1 and target != null: _tel_show("طلبية\n" + target.name)
@@ -437,7 +438,7 @@ func _clients(dt: float) -> bool:      # vrai : la remise est en cours, la missi
 		cli_dit = false; cli_q = null; cli = null; _reach(); vis.repart(); return true
 	if not is_same(cli_q, target):
 		cli = null; if d > 150.0: return false
-		cli_q = target; cli_dit = false; cli_n += 1; var T := hawma.trottoir(target.pos); var z := Pnj.new(); add_child(z); z.pose(city, CLIENTS[(cli_n * 7 + int(absf(target.pos.x))) % CLIENTS.size()], T[0], atan2(-T[1].x, -T[1].z)); z.maison = T[0]; clis.append(z); cli = z
+		cli_q = target; cli_dit = false; cli_n += 1; var T := hawma.trottoir(target.pos); var z := Pnj.new(); add_child(z); z.pose(city, CLIENTS[(cli_n * 7 + int(absf(target.pos.x))) % CLIENTS.size()], T[0], atan2(-T[1].x, -T[1].z)); hawma.debout(z, T[0], T[1]); clis.append(z); cli = z
 		if stage == 0: z.porte()
 	if cli == null or not is_instance_valid(cli): return false
 	cli.regard = bike.position if d < 40.0 else Vector3.INF

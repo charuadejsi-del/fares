@@ -21,7 +21,7 @@ static func essaie(jeu: Node, q: Pnj, avec: bool, f := "", lourd := 0.0, box := 
 		var dep := v._caisse_pt() if avec else p; if avec and not v._libre(p, dep): continue
 		for a: float in [0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5]:
 			var d := dep - q.position; d.y = 0.0; var w := q.position + d.normalized().rotated(Vector3.UP, a) * ECART; w.y = jeu.city.ground_y(w + Vector3.UP * 0.5)
-			if ko > 2 or v._dans_auto(w) or jeu.garde.mur(q.position, w) or v._sur_moto(w, w): continue
+			if ko > 2 or Pnj.prise(w, q, 0.75) or v._dans_auto(w) or jeu.garde.mur(q.position, w) or v._sur_moto(w, w): continue
 			var L := v._chemin(dep, w)
 			if L.is_empty(): ko += 1; continue
 			v._pars(avec, L, f, lourd, box); return v
@@ -37,7 +37,7 @@ func _dans_auto(p: Vector3) -> bool:
 		var d: Vector3 = p - c_.pos; if absf(d.y) < 2.2 and absf(d.dot(c_.dir)) < c_.hl + 0.42 and absf(d.dot(c_.dir.cross(Vector3.UP))) < c_.hw + 0.42: return true
 	return false
 func _libre(a: Vector3, z: Vector3) -> bool:
-	if _sur_moto(a, z): return false
+	if _sur_moto(a, z) or Pnj.entre(a, z, [n], 0.62) != null: return false
 	var N := maxi(2, ceili(a.distance_to(z) / 0.6)); var q := a
 	for i in range(1, N + 1):
 		var p := a.lerp(z, i / float(N)); p.y = g.city.ground_y(p + Vector3.UP * 0.6)
@@ -49,6 +49,9 @@ func _chemin(a: Vector3, z: Vector3) -> Array:
 	if _libre(a, z): return [z]
 	var R := Basis(Vector3.UP, b.yaw); var P: Array = [a]; for x in [-1.05, 1.05]: for y in [-1.75, 1.75]: P.append(b.position + R * Vector3(x, 0, y))
 	for o: float in [2.6, -2.6, 4.6, -4.6, 7.0, -7.0]: P.append(a + R * Vector3(0, 0, o)); P.append(z + R * Vector3(0, 0, o))
+	for q: Pnj in Pnj.tous:      # et autour des personnes debout
+		if is_same(q, n) or Vector2(q.ici().x - z.x, q.ici().z - z.z).length() > 5.0 or absf(q.ici().y - z.y) > 1.6: continue
+		for c in 4: P.append(q.ici() + Vector3(0.9, 0, 0).rotated(Vector3.UP, c * PI * 0.5 + PI * 0.25))
 	P.append(z); var F := P.size() - 1; var D: Array = []; var O: Array = []; var V: Array = []
 	for i in P.size(): D.append(1e9); O.append(-1); V.append(false)
 	D[0] = 0.0
@@ -301,6 +304,6 @@ func _cadre(cam: Camera3D, dt: float) -> void:
 			"pilote": p = N + a * 0.62 + z * cote * 0.46 + Vector3.UP * 0.12; o = T - Vector3.UP * 0.06 + z * cote * 0.10; f = 34.0 - pt * 0.35
 			"mains": o = mi - Vector3.UP * 0.36; p = o + z * cote * 1.36 + Vector3.UP * 0.36 - a * 0.25; f = 40.0 - pt * 0.5
 			"large": o = mi - Vector3.UP * 0.45; p = mi + z * cote * (3.3 - 0.06 * pt) - a * 1.3 + Vector3.UP * 0.25; f = 42.0
-		bon = not g.city.blocked(Vector2(mi.x, mi.z), Vector2(p.x, p.z)) and not g._in_car(p) and not g._in_car(p.lerp(o, 0.35)); if bon: break
+		bon = not g.city.blocked(Vector2(mi.x, mi.z), Vector2(p.x, p.z)) and not g._in_car(p) and not g._in_car(p.lerp(o, 0.35)) and Pnj.entre(p, o, [n], 0.42) == null; if bon: break
 		cote = -cote
 	p.y = maxf(p.y, g.city.base_y(p) + 0.4); cam.position = p + Vector3(sin(tps * 0.9) * 0.006, sin(tps * 1.3) * 0.005, 0); cam.look_at(o); cam.fov = maxf(f, 26.0); cam.h_offset = 0.0; cam.v_offset = 0.0

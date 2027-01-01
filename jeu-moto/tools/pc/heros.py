@@ -136,6 +136,8 @@ def fait(k):
         mp=[m_ for m_ in np.unique(M[wh==1]) if np.quantile(rr[(wh==1)&(M==m_)],.98)>.97]; q=(wh==1)&np.isin(M,mp)&(rr>.74); jn=(wh==1)&np.isin(M,mp)&~q; col[jn]=np.maximum(col[jn],.20); rm[jn]=[.30,.50]; print('   pneu :',[mats[m_] for m_ in mp],q.sum()); gomme_tex(); U=gomme_uv(V,U,np.where(q)[0],wh,ax); grp[q]='h90'; tx.append((90,(None,None,None,'gomme')))
     grp[g]='gl'; cz=V.reshape(-1,3,3).mean(1); opt=g&(cz[:,1]<.98)&(np.abs(cz[:,2])>V[:,2].max()-.78)&~((cz[:,1]>.90)&(np.abs(cz[:,0])<.45)); cab=np.zeros(len(M),int)      # cabochons : 1 clair, 2 fume, 3 rouge, 4 orange
     al=np.array([float(I[n]['a']) for n in mats])[M]; cab[opt]=np.where(al[opt]>.3,2,1)
+    if k=='symbol': cab[opt]=np.where(cab[opt]==2,1,cab[opt])
+    rf=~g&(wh==0)&(cz[:,1]>.55)&(cz[:,1]<.98)&(np.abs(cz[:,2])>V[:,2].max()-.80)&(np.abs(cz[:,0])>.40)&(rm[:,1]>.5)&(grp=='op'); rm[rf]=[.16,.55]; col[rf]=np.maximum(col[rf],.45)      # reflecteurs des optiques : argentes meme sans rien a refleter
     if k=='golf2': ar_=opt&(cz[:,2]>1.4); cab[ar_]=np.where(cz[ar_,1]<.832,3,np.where(np.abs(cz[ar_,0])>.66,4,1))
     vo=volant(k,V,M,O,mats,inf['objs'],wh); part=np.zeros(len(M),int)
     if vo: part[vo[0]]=1

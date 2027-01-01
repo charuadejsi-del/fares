@@ -919,6 +919,7 @@ func _spawn_ped(p: Dictionary, pp: Vector3, r0: float, r1: float) -> bool:
 		if d < r0 or d > r1: continue
 		if r0 > 30.0 and d < 70.0 and view != Vector3.ZERO and (Vector3(c.x, pp.y, c.y) - pp).dot(view) > 0.4 * d: continue
 		_place_ped(p, l, s, i)
+		if p.idle and not debout.is_empty(): _pose_ped(p); if debout.any(func(h_): return h_.distance_squared_to(p.pos) < 2.6): p.lp = []; p.pos = Vector3(0, -500, 0); continue      # deja quelqu'un a cet endroit
 		if p.n % 6 in [0, 2] and p.n + 1 < peds.size():      # deux amis : ils bavardent face a face, ou marchent cote a cote
 			var a: Dictionary = peds[p.n + 1]; if a.pos.y < -400.0 or Vector2(a.pos.x - pp.x, a.pos.z - pp.z).length() > r1:
 				_place_ped(a, l, fposmod(p.s + (0.95 if p.idle else 0.0), l[3]), p.i); a.b = 0; a.x = {}; a.et = p.et; a.m = p.m; a.d = p.d; a.vit = p.vit; a.esq = Vector2.ZERO; a.ec = 0.0; a.ecb = 0.0; a.ami = p.n; p.ami = a.n
@@ -973,6 +974,11 @@ func _tick_peds(dt: float, pp: Vector3, pv: float) -> void:
 		var k := Vector2i(floori(p.pos.x / 3.0), floori(p.pos.z / 3.0))
 		if _pcell.has(k): _pcell[k].append(p)
 		else: _pcell[k] = [p]
+	for z: Vector3 in debout:      # habitants des missions et pilote a pied : contournes comme un passant arrete
+		if Vector2(z.x - pp.x, z.z - pp.z).length() > 90.0: continue
+		var k := Vector2i(floori(z.x / 3.0), floori(z.z / 3.0)); var q := {n = -1, pos = z, vit = 0.0, yaw = 0.0, fixe = true}
+		if _pcell.has(k): _pcell[k].append(q)
+		else: _pcell[k] = [q]
 	var mf := Vector2(pfw.x, pfw.z)
 	for j in peds.size():
 		var p = peds[j]; if p.et == 9: continue      # renverse : il est joue par un vrai squelette (renverse.gd)
@@ -1024,6 +1030,10 @@ func _tick_peds(dt: float, pp: Vector3, pv: float) -> void:
 		var m: Vector2 = z + p.esq - Vector2(pp.x, pp.z); var mfw := m.dot(mf); var ms := m.dot(Vector2(-mf.y, mf.x)); var peur := pv > 2.0 and mfw > -0.8 - gab.y and mfw < 2.5 + gab.y + pv * 0.75 and absf(ms) < 1.35 + gab.x
 		if peur: p.esq += Vector2(-mf.y, mf.x) * (1.0 if ms >= 0.0 else -1.0) * dt * 4.3; p.esq = p.esq.limit_length(1.9)
 		else: p.esq = p.esq.move_toward(Vector2.ZERO, dt * 0.55)
+		if near < 90.0 and not debout.is_empty():      # jamais l'un dans l'autre : il glisse sur le cote
+			for h_: Vector3 in debout:
+				var e := Vector2(p.pos.x - h_.x, p.pos.z - h_.z); var l_ := e.length(); if l_ > 0.72 or absf(h_.y - p.pos.y) > 1.6: continue
+				var n_ := e / l_ if l_ > 0.05 else Vector2(-sin(p.yaw + PI * 0.5), -cos(p.yaw + PI * 0.5)); p.esq = (p.esq + n_ * minf(0.72 - l_ + dt * 0.6, dt * 2.6)).limit_length(1.9)
 		if (near < 0.75 if gab == Vector2.ZERO else absf(mfw) < 1.15 + gab.y and absf(ms) < 0.55 + gab.x) and absf(p.pos.y - pp.y) < 1.5 and pv > 0.6: touche_p.emit(p, m)
 		# --- le pas : il va vers le point vise, le corps tourne avant de changer de direction
 		var to := cible - z; var L := to.length(); p.vit = move_toward(p.vit, va if L > 0.03 else 0.0, dt * (2.6 if p.pan <= 0.0 else 7.0)); var pas_ := minf(p.vit * dt, L)
@@ -1048,4 +1058,5 @@ var gab := Vector2.ZERO      # encombrement du joueur en plus d'une moto : demi-
 var affluence := 1.0; var passants := 1.0      # part des voitures et des pietons dehors a cette heure (temps.gd)
 var a_terre := false      # le pilote ou sa moto sont couches sur la chaussee : aucune voiture ne force le passage
 var gens: Array = []      # pilote a pied, passants a terre
+var debout: Array = []      # habitants des missions et pilote a pied : aucun passant ne les traverse
 signal touche_p(p: Dictionary, m: Vector2)

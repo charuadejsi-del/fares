@@ -32,6 +32,31 @@ static func nom_fr(q: String) -> String: return GENS[q][1] if GENS.has(q) else q
 var axe := Vector3.FORWARD; var maison := Vector3.INF      # sa place au bord du trottoir
 var qui := ""; var a: Agent = null; var city: City; var cap := 0.0; var but := Vector3.INF; var vite := 1.25; var geste := ""; var regard := Vector3.INF; var arrive := true; var bloque := false; var colis: MeshInstance3D
 static var _teint := {}
+## Personne n'occupe la place d'un autre : tous les habitants presents, leur place reservee, et l'espace laisse entre deux personnes
+const ECART := 1.10
+static var tous: Array = []
+func _enter_tree() -> void: tous.append(self)
+func _exit_tree() -> void: tous.erase(self)
+func ici() -> Vector3: return global_position
+static func prise(p: Vector3, moi: Pnj = null, e := ECART) -> bool:      # quelqu'un y est, y va, ou y a sa place
+	for n: Pnj in tous:
+		if is_same(n, moi) or n.is_queued_for_deletion(): continue
+		for z: Vector3 in [n.ici(), n.but, n.maison]: if z != Vector3.INF and absf(z.y - p.y) < 1.6 and Vector2(z.x - p.x, z.z - p.z).length() < e: return true
+	return false
+static func entre(a: Vector3, z: Vector3, sauf: Array, e := 0.55) -> Pnj:      # quelqu'un debout sur la ligne a-z
+	for n: Pnj in tous:
+		if n in sauf or n.is_queued_for_deletion() or absf(n.ici().y - a.y) > 2.0: continue
+		var c := Geometry2D.get_closest_point_to_segment(Vector2(n.ici().x, n.ici().z), Vector2(a.x, a.z), Vector2(z.x, z.z)); if c.distance_to(Vector2(n.ici().x, n.ici().z)) < e: return n
+	return null
+func _contourne(d: Vector3, L: float) -> Vector3:      # il passe a cote de ceux qui sont debout ; INF : sa place est occupee, il s'arrete devant
+	var r := d.cross(Vector3.UP); var o := d
+	for n: Pnj in tous:
+		if is_same(n, self) or n.is_queued_for_deletion(): continue
+		var v := n.ici() - position; if absf(v.y) > 1.6: continue
+		v.y = 0.0; var f := v.dot(d); var x := v.dot(r); if f < -0.15 or f > 1.7 or absf(x) > 0.85: continue
+		if L < f + 0.55 and L < 1.2 and Vector2(n.ici().x - but.x, n.ici().z - but.z).length() < 0.70: return Vector3.INF
+		if f < L + 0.5: o -= r * (1.0 if x >= 0.0 else -1.0) * (1.0 - absf(x) / 0.85) * clampf(1.9 - f, 0.0, 1.8)
+	return o.normalized()
 func pose(c: City, q: String, p: Vector3, y: float) -> void:
 	city = c; qui = q; cap = y; var G: Array = GENS.get(q, GENS.client); p.y = c.ground_y(p + Vector3.UP * 0.6); position = p; rotation.y = y
 	if G[2] != "" and Agent.dispo(G[2]):
@@ -63,11 +88,16 @@ func tick(dt: float, loin: float) -> void:
 		if L < 0.45 and not chemin.is_empty(): but = chemin.pop_front()
 		elif L < 0.12: but = Vector3.INF; arrive = true
 		else:
-			c = atan2(-to.x, -to.z); v = minf(vite, 0.25 + L * 2.0); var q := position + to.normalized() * minf(v * dt, L)
-			if _obstacle(position, q + to.normalized() * 0.35): v = 0.0; bloque = true; but = Vector3.INF; chemin = []; arrive = true
+			var di := to.normalized(); var ev := _contourne(di, L)
+			if ev == Vector3.INF: but = Vector3.INF; chemin = []; arrive = true; return _fin_tick(dt, loin, 0.0, c)
+			if not _obstacle(position, position + ev * 0.45): di = ev
+			c = atan2(-di.x, -di.z); v = minf(vite, 0.25 + L * 2.0); var q := position + di * minf(v * dt, L)
+			if _obstacle(position, q + di * 0.35): v = 0.0; bloque = true; but = Vector3.INF; chemin = []; arrive = true
 			elif absf(wrapf(c - rotation.y, -PI, PI)) < 0.9: q.y = city.ground_y(q + Vector3.UP * 0.5); position = q
 			else: v = 0.0
 	elif regard != Vector3.INF: var r := regard - position; c = atan2(-r.x, -r.z)
+	_fin_tick(dt, loin, v, c)
+func _fin_tick(dt: float, loin: float, v: float, c: float) -> void:
 	rotation.y += clampf(wrapf(c - rotation.y, -PI, PI), -dt * 3.4, dt * 3.4); if but == Vector3.INF and regard != Vector3.INF: cap = rotation.y
 	visible = loin < 170.0
 	if a != null and bras != Vector3.INF: a.main_g = to_global(bras)

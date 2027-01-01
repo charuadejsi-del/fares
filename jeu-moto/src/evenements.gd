@@ -64,7 +64,7 @@ func lance(q: Array) -> bool:
 					if c.fix or c.big or c.tire != null or c.rem != null or c.urg or c.e >= 0 and c.pos.distance_to(h.bike.position) < 190.0: continue
 					h.game.life._out(c); h.game.life._calm(c); c.fix = true; c.e = -2; c.v = 0.0; c.pos = z.pos; c.dir = z.dir; c.tilt = Basis.looking_at(z.dir, Vector3.UP); c.cl = 3; a.auto = c; break
 				if not a.has("auto"): return false
-			var n := Pnj.new(); h.add_child(n); var T: Array = h.trottoir(z.pos + z.dir * (3.6 if q[1] == "auto" else 0.0)); n.pose(h.city, q[2], T[0], atan2(-T[1].x, -T[1].z)); n.geste = "signe"; h.pnjs["evt"] = n
+			var n := Pnj.new(); h.add_child(n); var T: Array = h.trottoir(z.pos + z.dir * (3.6 if q[1] == "auto" else 0.0)); n.pose(h.city, q[2], T[0], atan2(-T[1].x, -T[1].z)); h.debout(n, T[0], T[1]); n.geste = "signe"; h.pnjs["evt"] = n
 		"travaux":
 			var p: Vector3 = h.game.target.pos if h.game.target != null else h.game.gps.pos if h.game.gps != null else h.city.places[rng.randi() % h.city.places.size()].pos; var e: int = h.ferme_sur_trajet(p, 110.0, 330.0); if e < 0: return false
 			a.rue = h.city.centre.ferme_rue(e, h.game.life); h.refait_route(); _annonce(q[2], q[3])
@@ -76,7 +76,7 @@ func lance(q: Array) -> bool:
 		"foule":
 			var z := _devant(85.0); if z.is_empty(): return false
 			a.pos = z.pos; var T: Array = h.trottoir(z.pos); var G := ["client", "cliente", "jeune", "hadja", "vieux", "sarah"]
-			for k in 6: var n := Pnj.new(); h.add_child(n); n.pose(h.city, G[k], T[0] + z.dir * (k - 2.5) * 1.25, atan2(-T[1].x, -T[1].z)); n.geste = ["signe", "merci", "parle"][k % 3]; h.pnjs["evt%d" % k] = n
+			for k in 6: var n := Pnj.new(); h.add_child(n); n.pose(h.city, G[k], T[0] + z.dir * (k - 2.5) * 1.25, atan2(-T[1].x, -T[1].z)); h.debout(n, n.position, T[1]); n.geste = ["signe", "merci", "parle"][k % 3]; h.pnjs["evt%d" % k] = n
 			_annonce(q[2], q[3])
 	ev = q; der.append(q[0]); if der.size() > 24: der.pop_front()
 	return true
