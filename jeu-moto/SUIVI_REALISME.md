@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.43-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.44-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,16 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.44 : marcher pour de vrai (PC)
+
+- **Mouvements captés sur une vraie personne** (`src/marcheur.gd`, `models/rider/marche.bin`, Microsoft Rocketbox, licence MIT, préparés par `tools/pc/agents/marche.gd`) : repos qui respire, départ, marche, trot, course, arrêt sur le bon pied, demi-tours à 60, 90 et 180 degrés. Le jeu choisit l'image d'arrêt ou de reprise qui ressemble le plus à la pose du moment, et les changements s'enchaînent sans saut.
+- **Les pieds** : l'avance vient de la capture et le pied qui porte reste à sa place. Chaque pied se pose sur le vrai sol, se lève avant la bordure et suit la pente.
+- **Le poids** : accélération, freinage et virage ont une inertie. Il se penche dans les virages, ralentit en montée, encaisse un obstacle au lieu de patiner. En courant, il bouscule un passant, qui perd l'équilibre et se rattrape.
+- **La caméra marche avec lui** : derrière l'épaule, elle suit ses virages dès que la souris se repose, recule et s'ouvre quand il court, porte un peu de son pas, change d'épaule près de la voiture et ne traverse ni mur ni voiture.
+- Bruits de pas, plus clairs sur sol mouillé. À pied, le compteur de vitesse disparaît et les touches utiles s'affichent.
+
+Mesures (sans carte graphique) : glissement moyen du pied d'appui 0,04 m/s, coût 0,4 à 0,6 ms par image sur cette machine. Images vues de côté et par la caméra du jeu. Le ressenti au clavier n'a pas été essayé.
 
 ## Version 0.43 : les voitures au téléphone et sur le site
 

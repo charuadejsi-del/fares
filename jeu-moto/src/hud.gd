@@ -509,7 +509,8 @@ func _jeu_layout() -> void:
 	_ro("left", Vector2(m + 56.0, H - 80.0), 56.0); _ro("right", Vector2(m + 188.0, H - 80.0), 56.0); _ro("gas", Vector2(W - m - 68.0, H - 92.0), 68.0); _ro("brake", Vector2(W - m - 208.0, H - 76.0), 52.0); _ro("wheelie", Vector2(W - m - 171.0, H - 181.0), 37.0); _ro("horn", Vector2(W - m - 65.0, H - 217.0), 37.0)
 func _jeu() -> void:
 	if blanc > 0.0: draw_rect(plein(), Color(1, 1, 1, blanc * blanc))      # sortie du garage : l'oeil s'habitue au jour
-	_gyro(); _mini(); _coin(); _carte_haut(); _poursuite(); _compteur(); _banner()
+	_gyro(); _mini(); _coin(); _carte_haut(); _poursuite(); _banner()
+	if not game.vis is Balade: _compteur()      # a pied, pas de compteur
 	if desk: _touches_clavier()
 	else: _touch_buttons()
 	for i in pops.size():
@@ -645,6 +646,7 @@ func _compteur() -> void:
 func _touches_clavier() -> void:
 	var camp: bool = game.hawma.actif; var L := [["M", "الخريطة"], ["Tab", "التيليفون"], ["J", "حبّس الخدمة" if game.hawma.service else "خدمة توصيل"]] if camp else [["M", "الخريطة"], ["C", "الكاميرا"], ["R", "ارجع للطريق"]]; var n := L.size(); var a2 := clampf(hint, 0.0, 1.0)
 	if a2 > 0.0: L = ([["E", "اهدر، بنزين"], ["Space", "فران باليد" if game.bike.auto != null else "ويلي"], ["H", "كلاكسون"], ["F", "اهبط وامشي"]] if camp else [["F", "اهبط وامشي"], ["E", "بنزين"], ["Space", "فران باليد" if game.bike.auto != null else "ويلي"], ["H", "كلاكسون"]]) + L
+	if game.vis is Balade: L = [["M", "الخريطة"], ["Shift", "اجري"], ["F", "اركب"]]; n = 3
 	var wx := 0.0; for q in L: wx = maxf(wx, _lg(q[1], 16) + maxf(36.0, _lg(q[0], 15) + 20.0) + 10.0)
 	for i in L.size():
 		var q: Array = L[L.size() - 1 - i]; var y := size.y - 47.0 - i * 43.0; var a := 1.0 if i < n else a2; var kw := maxf(36.0, _lg(q[0], 15) + 20.0); gl(Rect2(26.0 + wx - kw, y - 17.0, kw, 34.0), 12.0, 0, a); text(Vector2(26.0 + wx - kw * 0.5, y), q[0], 15, Color(1, 1, 1, a), 1, false); text(Vector2(26.0 + wx - kw - 10.0, y), q[1], 16, Color(1, 1, 1, a), 2)
