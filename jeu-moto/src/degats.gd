@@ -66,11 +66,13 @@ func choc(n: Vector2, vn: float, vt: Vector2, h0: float, h1: float, dt: float) -
 	var gl := vl.length() * dt      # frottement : l'usure suit la distance parcourue au contact ; a l'arret, rien
 	if gl > 0.004: for q in L.slice(0, 2): _frotte(q[0], q[1], q[2], vl, gl, clampf(0.4 + vn * 0.35, 0.4, 1.6))
 
-func _sev(z: String, u: float) -> float: return 0.0 if u <= C[z][0] else clampf(0.25 + 0.75 * (u - C[z][0]) / (C[z][1] - C[z][0]), 0.0, 1.0)
+func _sev(z: String, u: float) -> float:      # une voiture encaisse bien plus qu'une moto : ses propres seuils, et une entree en matiere plus douce
+	var q: Array = Auto.SEUIL.get(z, C[z]) if bike.auto != null else C[z]; var d := 0.10 if bike.auto != null else 0.25
+	return 0.0 if u <= q[0] else clampf(d + (1.0 - d) * (u - q[0]) / (q[1] - q[0]), 0.0, 1.0)
 func _frappe(z: String, p: Vector3, n: Vector3, u0: float, u: float, vl: Vector3) -> void:
 	if u > 0.9: marque(z, p, n, vl, clampf(0.018 + u * 0.0065, 0.02, 0.10), clampf(0.012 + vl.length() * 0.008, 0.012, 0.12), clampf(0.12 + u * 0.075, 0.15, 1.0))
 	abime(z, _sev(z, u) - _sev(z, u0), p, n)
-	if u > 6.5: for q in (Auto.LIEN if bike.auto != null else LIEN).get(z, []): abime(q[0], _sev(q[0], u * q[1]) - _sev(q[0], u0 * q[1]), p, n)
+	if u > (9.0 if bike.auto != null else 6.5): for q in (Auto.LIEN if bike.auto != null else LIEN).get(z, []): abime(q[0], _sev(q[0], u * q[1]) - _sev(q[0], u0 * q[1]), p, n)
 func abime(z: String, dg: float, p := Vector3.ZERO, n := Vector3.UP) -> void:
 	if dg <= 0.0 or not existe(z): return
 	var S := etat(); var a: float = S.g.get(z, 0.0); if a >= 1.0: return

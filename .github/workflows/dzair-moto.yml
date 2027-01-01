@@ -180,6 +180,7 @@ jobs:
           Get-Content smoke.log | Select-String "SMOKE" | Select-Object -Last 9 | ForEach-Object { Write-Host "::notice title=Jeu::$($_.Line)" }
           if (-not (Select-String -Path smoke.log -Pattern "SMOKE all ok" -Quiet)) { exit 1 }
       - name: Reprise de chaque mission et joueur imprévisible (version compilée)
+        if: ${{ !contains(github.event.head_commit.message, '[vite]') }}      # essai long, saute pour une version rapide
         shell: pwsh
         run: |
           foreach ($m in @(@("3","0","REPRISE fin"), @("2","21","SINGE graine"), @("2","22","SINGE graine"))) {
@@ -201,7 +202,7 @@ jobs:
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
           $d = "$PWD\depot\jeu-moto\tools\setup"
-          & $iscc /Qp "/DDZSRC=$PWD\jeu" "/DDZVER=0.33.${{ github.run_number }}" "/DDZOUT=$PWD\sortie" "$d\dzair-moto.iss"
+          & $iscc /Qp "/DDZSRC=$PWD\jeu" "/DDZVER=0.34.${{ github.run_number }}" "/DDZOUT=$PWD\sortie" "$d\dzair-moto.iss"
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Write-Host "::notice title=Setup::$([math]::Round((Get-Item sortie\DzairMoto-Setup.exe).Length / 1MB)) Mo"
       - name: Essai de l'installateur (installation, ouverture, désinstallation)

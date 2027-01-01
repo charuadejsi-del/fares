@@ -22,6 +22,8 @@ const ORDRE := ["rs5", "golfr", "p208", "clio5", "symbol", "golf2"]
 const COURT := {golf2 = "GOLF 2", symbol = "SYMBOL", clio5 = "CLIO 5", p208 = "208", golfr = "GOLF R", rs5 = "RS5"}
 ## pieces qui existent sur une voiture (degats.gd), et leurs noms
 const PIECES := {opt_g = "الفار اليسار", opt_d = "الفار اليمين", nez = "الباركشوك والكابو", arriere = "الباركشوك اللوراني", coque_g = "البيبان اليسار", coque_d = "البيبان اليمين", feu = "الأضواء اللورانية", jante_av = "الجنط القدامي", jante_ar = "الجنط اللوراني", fourche = "التعليق والديريكسيون", moteur = "الموتور"}
+## resistance d'une voiture, en m/s de choc : debut des degats, piece detruite. Le moteur, derriere la traverse et le radiateur, ne souffre que d'un choc frontal violent
+const SEUIL := {opt_g = [5.5, 13.0], opt_d = [5.5, 13.0], nez = [3.5, 21.0], arriere = [3.5, 21.0], coque_g = [3.5, 20.0], coque_d = [3.5, 20.0], feu = [5.5, 13.0], jante_av = [9.0, 24.0], jante_ar = [9.0, 24.0], fourche = [9.5, 25.0], moteur = [11.0, 25.0]}
 const LIEN := {jante_av = [["fourche", 0.80]], nez = [["moteur", 0.55], ["fourche", 0.35]], opt_g = [["fourche", 0.30]], opt_d = [["fourche", 0.30]]}
 static func dispo(k: String) -> bool: return AUTOS.has(k) and Gfx.PC and ResourceLoader.exists("res://models/%s_0.glb" % k)
 
@@ -33,7 +35,7 @@ var ar := false; var ar_t := 0.0; var hb := 0.0; var gl := 0.0      # marche arr
 var dv := 0.0; var dive := 0.0; var rv := 0.0; var rl := 0.0; var hv := 0.0; var hz := 0.0      # caisse sur ses ressorts
 var sol := PackedFloat32Array([0, 0, 0, 0]); var roul := 0.0; var braq := 0.0; var ang := 0.0; var dg := 0; var clig := 0
 var passe := 0.0; var rap := 1      # coupure au passage de rapport
-var volant := 0.0; var regard := 0.0; var vers_d := 0.0
+var volant := 0.0; var ray_v := 0.178; var regard := 0.0; var vers_d := 0.0
 var dedans := false      # camera a la place du conducteur : sa tete n'est pas dessinee
 var vitre := 0.0; var vitre_but := 0.0; var vitre_t := 0.0; var cote_v := -1.0      # vitre du conducteur : 0 fermee, 1 baissee
 
@@ -69,7 +71,7 @@ func construit() -> void:
 	var f := "res://models/h_%s.glb" % k; hd = {}; mv = null; ms = null
 	if ResourceLoader.exists(f):
 		hd = fiche(k); mm = instance(modele(f, k), b.root, false); ms = instance(Veh.mesh(k, 1), b.root); (b.root.get_child(b.root.get_child_count() - 1) as MultiMeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY      # l'ombre vient du modele moyen
-		if ResourceLoader.exists("res://models/hv_%s.glb" % k) and hd.get("volant", []).size() == 3: roue_v = Node3D.new(); b.chassis.add_child(roue_v); mv = instance(modele("res://models/hv_%s.glb" % k, k), roue_v, false); axe_v = Vector3(hd.axe[0], hd.axe[1], hd.axe[2]).normalized(); cen_v = Vector3(hd.volant[0], hd.volant[1], hd.volant[2]); roue_v.position = cen_v
+		if ResourceLoader.exists("res://models/hv_%s.glb" % k) and hd.get("volant", []).size() == 3: roue_v = Node3D.new(); b.chassis.add_child(roue_v); mv = instance(modele("res://models/hv_%s.glb" % k, k), roue_v, false); axe_v = Vector3(hd.axe[0], hd.axe[1], hd.axe[2]).normalized(); cen_v = Vector3(hd.volant[0], hd.volant[1], hd.volant[2]); roue_v.position = cen_v; ray_v = clampf(mv.mesh.get_aabb().size.x * 0.5 - 0.014, 0.15, 0.21)
 	else: mm = instance(Veh.mesh(k, 0), b.root)
 	b.glow_mat = StandardMaterial3D.new(); b.box_case = Node3D.new(); b.box_case.position = Vector3(0, 0.9, hl - 0.4); b.chassis.add_child(b.box_case); b.couv = Node3D.new(); b.box_case.add_child(b.couv); b.box_case.visible = false
 	if not b.nu:
@@ -88,6 +90,8 @@ func _halos() -> ArrayMesh:
 func peinture() -> Color: return D.paints[int(b.teintes.get(k, 0)) % D.paints.size()]
 ## etat de la voiture dans la donnee d'instance (meme codage que life.gd, lu par veh.gdshaderinc)
 func code() -> void:
+	if dedans and plaf == null and not b.nu: plaf = OmniLight3D.new(); plaf.omni_range = 1.7; plaf.omni_attenuation = 0.8; plaf.light_cull_mask = Reflets.COUCHE; plaf.light_specular = 0.25; plaf.light_color = Color(0.94, 0.97, 1.0); plaf.position = oeil() + Vector3(-oeil().x * 0.8, 0.16, -0.05); b.chassis.add_child(plaf)
+	if plaf != null: plaf.visible = dedans; plaf.light_energy = lerpf(0.42, 0.07, clampf(b.nuit, 0.0, 1.0))      # lumiere renvoyee par le toit et les vitres : l'habitacle reste lisible
 	_teinte(mm)
 	if ms != null: ms.set_instance_custom_data(0, mm.get_instance_custom_data(0))
 	if mv != null: mv.set_instance_custom_data(0, Color(0, Life.NEUTRE.x, Life.NEUTRE.y, 0)); roue_v.basis = Basis(axe_v, -volant)
@@ -96,7 +100,7 @@ func code() -> void:
 		feu_v = Vector3(fe, ph, cl); for q in _mh: if _mh[q] is ShaderMaterial: _mh[q].set_shader_parameter("frein", fe); _mh[q].set_shader_parameter("phare", ph * b.nuit); _mh[q].set_shader_parameter("clign", cl)
 	if not hd.is_empty() and not b.nu and vitre != vitre_v: vitre_v = vitre; var gl_ := matiere("gl", k) as ShaderMaterial; gl_.set_shader_parameter("vitre", Vector4(cote_v, I.seat.z - 0.85, I.seat.z + 0.38, vitre))
 	if halo != null: halo.set_instance_custom_data(0, Color(dg, fe, clig if cl != 0.0 else 0, 0.0))
-var feu_v := Vector3(-1, -1, -1); var vitre_v := -1.0
+var plaf: OmniLight3D = null; var feu_v := Vector3(-1, -1, -1); var vitre_v := -1.0
 func _teinte(mm: MultiMesh) -> void:
 	var c := peinture()
 	if RenderingServer.get_current_rendering_method() == "gl_compatibility": mm.set_instance_custom_data(0, Color(ang, c.r, c.g, c.b)); return      # rendu leger : roues et peinture seulement
@@ -211,24 +215,41 @@ func visuel(dt: float) -> void:
 	vitre_t = maxf(0.0, vitre_t - dt); if vitre_t <= 0.0 and b.vers == Vector3.INF: vitre_but = 0.0
 	vitre = move_toward(vitre, vitre_but, dt * 0.9); ang = fposmod(ang - b.v * cos(b.slip) * dt / float(I.r) * (1.0 - 0.9 * b.brk * b.skid_f), TAU); b.rotation = Vector3(atan(b.slope), b.yaw, atan(roul)); b.root.transform = Transform3D.IDENTITY; b.chassis.transform = Transform3D(Basis(Vector3.BACK, rl) * Basis(Vector3.RIGHT, dive), Vector3(0, hz, 0)); pose(dt); code()
 
+## mains sur le volant : chacune tient la jante et part avec elle ; au bout de sa course elle lache, revient en face et reprend, l'autre tient pendant ce temps
+const PRISE := [PI - 0.14, 0.14]      # a neuf heures et quart
+var gj := [PI - 0.14, 0.14]; var rt := [1.0, 1.0]; var rf := [0.0, 0.0]; var rb := [0.0, 0.0]; var dvol := 0.0
+func _jante(dt: float) -> Array:      # pour chaque main : angle sur le cadran, distance a la jante (0 tenue, 1 au plus loin)
+	var o := []
+	for i in 2:
+		var w: float; var l := 0.0
+		if rt[i] < 1.0:
+			rt[i] = minf(1.0, rt[i] + dt / 0.22); w = lerpf(rf[i], rb[i], smoothstep(0.0, 1.0, rt[i])); l = sin(PI * rt[i]); gj[i] = w + volant
+		else:
+			w = gj[i] - volant; var e: float = w - PRISE[i]
+			if absf(e) > 1.45: e = clampf(e, -1.45, 1.45); w = PRISE[i] + e; gj[i] = w + volant      # la jante glisse dans la paume
+			var sg := -1.0 if i == 0 else 1.0; var haut := e * sg; var monte := dvol * sg < 0.0; var vif := absf(dvol) > 0.7      # une main pousse de neuf heures vers le haut, l'autre tire du haut vers le bas
+			if rt[1 - i] >= 1.0 and (vif and (haut > 0.95 if monte else haut < -0.28) or not vif and absf(e) > 0.22 and absf(volant) < 0.9): rt[i] = 0.0; rf[i] = w; rb[i] = PRISE[i] + (sg * (-0.05 if monte else 0.80) if vif else 0.0)
+		o.append([w, l])
+	return o
 ## conducteur : assis, mains sur le volant qu'il tourne, pieds aux pedales
 func pose(dt: float) -> void:
 	if b.rider == null or b.rider.get_parent() != b.chassis or not b.rider.visible: return
-	var q: float = 1.0 / float(I.sc); var S: Vector3 = I.seat; volant = lerpf(volant, clampf(braq * 2.6, -1.5, 1.5), 1.0 - exp(-dt * 14.0)) if dt > 0.0 else 0.0; regard = lerpf(regard, clampf(-braq * 0.9, -0.6, 0.6) + (2.3 if ar and absf(b.v) > 0.4 else 0.0), 1.0 - exp(-dt * 5.0))
+	var q: float = 1.0 / float(I.sc); var S: Vector3 = I.seat; var vo := volant; volant = move_toward(volant, lerpf(volant, clampf(braq * 9.0, -7.0, 7.0), 1.0 - exp(-dt * 12.0)), dt * 11.0) if dt > 0.0 else 0.0; dvol = lerpf(dvol, (volant - vo) / dt, 1.0 - exp(-dt * 10.0)) if dt > 0.0 else 0.0; regard = lerpf(regard, clampf(-braq * 0.9, -0.6, 0.6) + (2.3 if ar and absf(b.v) > 0.4 else 0.0), 1.0 - exp(-dt * 5.0))
 	var hip := S * q + Vector3(0, 0, 0.02); var cv := S * q + Vector3(0, 0.34, -0.44); var Y := Vector3(0, 0.90, -0.43); var ry := 0.185
-	if mv != null: cv = cen_v * q; Y = axe_v.cross(Vector3.RIGHT).normalized(); ry = 0.178 * q
+	if mv != null: cv = cen_v * q; Y = axe_v.cross(Vector3.RIGHT).normalized(); ry = ray_v * q
 	if Y.y < 0.0: Y = -Y
-	var mains := []; var ft := []
+	if dt <= 0.0: gj = [PRISE[0], PRISE[1]]; rt = [1.0, 1.0]
+	var jt := _jante(dt); var vc := axe_v.normalized() if mv != null else Vector3(0, 0.43, 0.90).normalized(); var mains := []; var ft := []
 	for sg: float in [-1.0, 1.0]:
-		var th := (PI if sg < 0.0 else 0.0) - volant + 0.22 * -sg; var ra := Vector3.RIGHT * cos(th) + Y * sin(th); mains.append([cv + ra * ry, (Vector3(0, 0.30, -0.95) + Y * 0.10).normalized(), -ra, 1.0])
+		var J: Array = jt[0 if sg < 0.0 else 1]; var ra := Vector3.RIGHT * cos(J[0]) + Y * sin(J[0]); mains.append([cv + ra * (ry + 0.012 * J[1]) + vc * 0.055 * J[1], (-vc + Y * 0.42 - Vector3.RIGHT * sg * 0.10).normalized(), -ra, 1.0 - 0.60 * J[1]])
 		ft.append([Vector3(S.x * q + (0.13 if sg > 0.0 else -0.15), S.y * q - 0.30, S.z * q - 0.78 - (0.05 * b.thr if sg > 0.0 else 0.0)), 0.55])
 	if b.main.get("w", 0.0) > 0.0:      # la main sort par la fenetre : papiers, billets
 		var k_: int = b.main.k; var w := smoothstep(0.0, 1.0, float(b.main.w)); var h0: Array = mains[k_]; mains[k_] = [(h0[0] as Vector3).lerp((b.main.p as Vector3) * q, w), (h0[1] as Vector3).lerp(b.main.fx, w).normalized(), (h0[2] as Vector3).lerp(b.main.fy, w).normalized(), lerpf(1.0, b.main.serre, w)]
 	if b.vers != Vector3.INF: var z := b.chassis.global_transform.affine_inverse() * b.vers; vers_d = lerp_angle(vers_d, clampf(atan2(-(z.x - S.x), -(z.z - S.z)), -1.45, 1.45), 1.0 - exp(-dt * 6.0))
 	else: vers_d = lerpf(vers_d, 0.0, 1.0 - exp(-dt * 5.0))
-	var R := b.rider as Rider; R.pole = Vector3(0.16, 0.95, 0.30); R.ecart = Vector2.ZERO
+	var R := b.rider as Rider; R.pole = Vector3(0.16, 0.95, 0.30); R.coude = Vector3(0.42, -1.0, -0.15); R.ecart = Vector2.ZERO
 	R.pose(hip, -0.28 - clampf(b.acc, -8.0, 6.0) * 0.008, rl * 1.2 - b.lat * 0.006, mains, ft, Basis(Vector3.UP, regard + vers_d) * Basis(Vector3.RIGHT, -0.03))
-	if dedans: R.sk.set_bone_pose_scale(R.bi("Head"), Vector3.ONE * 0.001); R.sk.set_bone_pose_scale(R.bi("Neck"), Vector3.ONE * 0.05)
+	if dedans: R.sk.set_bone_pose_scale(R.bi("Head"), Vector3.ONE * 0.001)      # la tete seule : les deux bras sont accroches au cou dans ce squelette
 
 # ---------------------------------------------------------------- chocs : la voiture est une boite
 ## echange d'elan au point r (par rapport au centre) ; im : inverse de la masse de l'obstacle

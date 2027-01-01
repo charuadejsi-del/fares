@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.33-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.34-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,15 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.34 : mains sur le volant, voiture plus solide, argent de départ (PC)
+
+- Vue du conducteur : les bras avaient disparu, car la tête était cachée avec le cou, et les bras sont attachés au cou dans ce squelette. Seule la tête est cachée maintenant.
+- Volant : il tourne jusqu'à un tour complet et plus selon le braquage (`braq * 9`), contre 86° avant. Les mains tiennent la jante et se relaient : l'une pousse, l'autre tire, chacune lâche et reprend en 0,22 s (`_jante` dans `src/auto.gd`).
+- Casse : la voiture utilisait les seuils de la moto. Elle a les siens (`Auto.SEUIL`) ; le moteur ne commence à souffrir que d'un choc frontal d'environ 72 km/h.
+- Balade libre : 100 000 DA au départ (essence, atelier, peinture, dépannage, amendes). Le record ne compte que l'argent gagné.
+- Essai automatique : avec `[vite]` dans le message de commit, le long essai de reprise des missions (17 min) est sauté ; l'essai court et l'installateur restent.
+- Vu en photo d'essai sur les six voitures ; le rendu réel Forward+ n'est pas vérifié ici.
 
 ## Version 0.33 : personnages à leur place, dérapage plus doux (PC)
 

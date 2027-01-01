@@ -8,6 +8,8 @@ var time_i := 1:
 		time_i = v; if temps != null and Temps.ecrit: temps.regle(Temps.REP[v])
 var rain := false; var night := 0.0
 var t := 0.0
+const PRES := 0.12      # plan de coupe de la camera
+const BOURSE := 100000      # argent de depart en balade libre : essence, atelier, peinture, depannage, amendes
 var money := 0; var best := 0; var done := 0
 var stage := 0; var target = null; var from_i := -1; var time_left := 0.0; var time_tot := 0.0
 var gomme: Gomme = null; var route := PackedVector3Array(); var route_t := 0.0; var route_node: MeshInstance3D; var route_mat: ShaderMaterial; var beacon: Node3D
@@ -39,7 +41,7 @@ func _ready() -> void:
 	if Carte.VILLE == 1: var dq: Array = K.J.depart; dep = Vector3(dq[0], K.height(dq[0], dq[1]), dq[1]); dep_yaw = dq[2]
 	else: var a0 := K.rocade(-46.0, 1.2); dep = Vector3(a0[0].x, K.height(a0[0].x, a0[0].y), a0[0].y); dep_yaw = atan2(-a0[1].x, -a0[1].y)      # depart : rocade, devant la Grande Poste
 	bike = Bike.new(); bike.city = city; bike.life = life; add_child(bike); bike.build(); bike.crashed.connect(_on_crash); Gfx.marque("moto"); await _etape(z[3], "الضوء والصوت")
-	cam = Camera3D.new(); cam.near = 0.12; cam.far = 9000.0 if Gfx.PC else 3600.0; cam.fov = 62.0; add_child(cam); cam.current = true
+	cam = Camera3D.new(); cam.near = PRES; cam.far = 9000.0 if Gfx.PC else 3600.0; cam.fov = 62.0; add_child(cam); cam.current = true
 	env = Environment.new(); var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	env.background_mode = Environment.BG_SKY; env.sky = Sky.new(); env.sky.sky_material = PanoramaSkyMaterial.new(); env.sky.radiance_size = Sky.RADIANCE_SIZE_256
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY; env.tonemap_mode = Environment.TONE_MAPPER_ACES; env.tonemap_white = 6.0; env.tonemap_exposure = 1.0
@@ -338,7 +340,7 @@ func start_game() -> void:
 	if hangar != null: _show_world(true); film = false
 	if not meteo.auto and meteo_auto(): meteo.auto = true; meteo.choisit(0)      # il fait beau au depart ; la suite vient toute seule
 	cam_mode = 0; orb = 0.0; orp = 0.0; zoom = 1.0
-	money = 0; done = 0; from_i = -1; gps = null; target = null; coin_off.clear(); hud.mode = "play"; place_bike(dep, dep_yaw); new_pickup(true)
+	money = BOURSE; done = 0; from_i = -1; gps = null; target = null; coin_off.clear(); hud.mode = "play"; place_bike(dep, dep_yaw); new_pickup(true)
 
 ## prochaine adresse : le plus souvent dans le quartier, parfois a l'autre bout de la ville
 func _pick(p: Vector3, a: float, b: float) -> int:
@@ -391,7 +393,7 @@ var dev: Dev = null
 func _save(ville := -1) -> void:
 	if dev != null and dev.essai: return      # scene de mise au point : la partie enregistree reste intacte
 	var hw: bool = hawma != null and hawma.actif; if hw: hawma.sauve()
-	if not hw: best = maxi(best, money)
+	if not hw: best = maxi(best, money - BOURSE)
 	var cf := ConfigFile.new(); cf.set_value("s", "centre", true); cf.set_value("s", "best", best); cf.set_value("s", "soft", soft); cf.set_value("s", "quality" if Gfx.PC else "qualite2", quality); cf.set_value("s", "fps", show_fps); if temps != null: cf.set_value("s", "h24", temps.h)
 	cf.set_value("s", "papiers", garde.pap.retenus_ if garde != null else {}); cf.set_value("s", "cap2", cap_i); cf.set_value("s", "ville", ville if ville >= 0 else Carte.VILLE); cf.set_value("s", "moto", hawma.garde_libre.moto if hw else bike.modele); cf.set_value("s", "shoe", hawma.garde_libre.shoe if hw else bike.chaussure); cf.set_value("s", "deg", hawma.garde_libre.deg if hw else bike.deg.pack()); cf.set_value("s", "teinte", hawma.garde_libre.teintes if hw else bike.teintes); cf.set_value("s", "vis", meteo.visiere); cf.save(SAVE)
 
@@ -874,8 +876,9 @@ func _camera(dt: float) -> void:
 	if bike.rel != null: foc = foc.lerp(bike.rel.pos, 0.35 * smoothstep(0.0, 0.6, bike.fall)); foc.y = bike.position.y; cam_rel = foc if cam_rel == Vector3.INF else cam_rel.lerp(foc, 1.0 - exp(-dt * (30.0 if bike.rel.et == "glisse" else 5.0))); foc = cam_rel
 	elif cam_rel != Vector3.INF: cam_rel = cam_rel.lerp(foc, 1.0 - exp(-dt * 5.0)); foc = cam_rel if cam_rel.distance_to(foc) > 0.03 and cam_rel.distance_to(foc) < 12.0 else foc; if foc == bike.position: cam_rel = Vector3.INF
 	if bike.auto != null: bike.auto.dedans = cam_mode == 2 and hud.mode != "garage" and not ctl_on
+	var pr_ := 0.035 if bike.auto != null and bike.auto.dedans else PRES; if absf(cam.near - pr_) > 0.001: cam.near = pr_      # les manches passent tout pres de l'oeil
 	if cam_mode == 2 and bike.auto != null and hud.mode != "garage":      # voiture : a la place du conducteur, volant et cadrans devant soi
-		var X_ := bike.chassis.global_transform; cam.transform = X_ * Transform3D(Basis(Vector3.UP, clampf(orb - bike.steer * 0.10 + bike.slip * 0.35, -2.6, 2.6)) * Basis(Vector3.RIGHT, -0.085 - clampf(orp, -0.7, 0.6)), bike.auto.oeil() + Vector3(0, 0, -0.06 + cam_acc * 0.004)); cam.fov = lerpf(68, 80, sp)
+		var X_ := bike.chassis.global_transform; cam.transform = X_ * Transform3D(Basis(Vector3.UP, clampf(orb - bike.steer * 0.10 + bike.slip * 0.35, -2.6, 2.6)) * Basis(Vector3.RIGHT, -0.115 - clampf(orp, -0.7, 0.6)), bike.auto.oeil() + Vector3(0, 0, -0.06 + cam_acc * 0.004)); cam.fov = lerpf(68, 80, sp)
 	elif cam_mode == 2 and bike.fall <= 0.0 and hud.mode != "garage":
 		var hb := Basis(Vector3.UP, bike.yaw); var hv := hb * Vector3(bike.lean * 0.62, 1.56 + bike.wheelie * 0.4 - bike.bump * 0.7, -0.16 + cam_acc * 0.006)
 		cam.transform = Transform3D(hb * Basis(Vector3.BACK, -bike.lean * 0.50) * Basis(Vector3.UP, clampf(orb - bike.steer * 0.10, -2.4, 2.4)) * Basis(Vector3.RIGHT, -0.13 + bike.wheelie * 0.7 - bike.pitch * 0.8 - clampf(orp, -0.6, 0.6)), foc + hv); cam.fov = lerpf(72, 90, sp)
