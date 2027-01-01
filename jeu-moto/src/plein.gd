@@ -9,7 +9,8 @@ const MERCI := ["صحّيت خويا، طريق السلامة", "يعطيك ا�
 var P: Pompe; var pe := ""; var pu := 0.0; var F := Vector3.ZERO; var A := Vector3.ZERO; var Q := Vector3.ZERO; var V := Vector3.ZERO; var W := Vector3.ZERO; var litres := 0.0; var da := 0.0; var besoin := 0.0; var bourse := 0; var debit := 0.5; var stop := false; var paye := false; var servi := false; var xf := Transform3D.IDENTITY; var pres: Array = []; var son: AudioStreamPlayer3D; var ui: CanvasLayer; var ec: Control; var pv := ""; var pvt := 0.0; var pc := Vector3.ZERO; var po := Vector3.ZERO; var pf := 40.0; var dit0 := false; var corr := Vector3.ZERO; var col: MeshInstance3D
 
 static var raison := ""
-static func bouchon(b: Bike) -> Vector3: return b.chassis.global_transform * (RES.get(b.modele, RES.tmax) as Vector3)
+static func res(b: Bike) -> Vector3: return Vector3(b.auto.hw - 0.01, 0.80, b.RZ + 0.06) if b.auto != null else RES.get(b.modele, RES.tmax)      # voiture : trappe a l'arriere droit
+static func bouchon(b: Bike) -> Vector3: return b.chassis.global_transform * res(b)
 static func proche(jeu: Node) -> Pompe:      # appareil dont le tuyau atteint le reservoir
 	var f := bouchon(jeu.bike); var m: Pompe = null; var bd := 3.55
 	for p: Pompe in jeu.city.distrib: var d := p.repos_g().origin.distance_to(f); if d < bd and absf(p.global_position.y - jeu.bike.position.y) < 1.5: bd = d; m = p
@@ -43,7 +44,7 @@ func _dans_auto(p: Vector3) -> bool:
 func _ouvre() -> void:
 	var at: Atelier = g.atelier; besoin = at.place_essence(); bourse = at.bourse(); debit = clampf(besoin / 13.0, 0.33, 0.95); P.affiche(0.0, 0.0); P.sol = Q.y; if g.life != null: n.regard = b.position
 	_va(Q); _etape("vient"); if g.headless: return
-	col = MeshInstance3D.new(); var go := Geo.new(); var me := Pompe._mat(Color(0.55, 0.56, 0.58), 0.3, 0.9); go.tube(me, Vector3(0, -0.02, 0), Vector3(0, 0.010, 0), 0.036, 0.034, 18); go.tube(Pompe._mat(Color(0.004, 0.004, 0.005), 0.9), Vector3(0, 0.0, 0), Vector3(0, 0.0125, 0), 0.026, 0.026, 16); col.mesh = go.mesh(); b.chassis.add_child(col); col.position = RES.get(b.modele, RES.tmax); col.visible = false      # col du reservoir, ouvert pendant le plein
+	col = MeshInstance3D.new(); var go := Geo.new(); var me := Pompe._mat(Color(0.55, 0.56, 0.58), 0.3, 0.9); go.tube(me, Vector3(0, -0.02, 0), Vector3(0, 0.010, 0), 0.036, 0.034, 18); go.tube(Pompe._mat(Color(0.004, 0.004, 0.005), 0.9), Vector3(0, 0.0, 0), Vector3(0, 0.0125, 0), 0.026, 0.026, 16); col.mesh = go.mesh(); b.chassis.add_child(col); col.position = res(b); col.visible = false      # col du reservoir, ouvert pendant le plein
 	son = AudioStreamPlayer3D.new(); son.stream = _moteur(); son.unit_size = 5.0; son.volume_db = -60.0; g.add_child(son); son.global_position = P.global_position + Vector3.UP; son.play()
 	ui = CanvasLayer.new(); ui.layer = 3; g.add_child(ui); ec = Control.new(); ec.set_anchors_preset(Control.PRESET_FULL_RECT); ec.mouse_filter = Control.MOUSE_FILTER_IGNORE; ui.add_child(ec); ec.draw.connect(_dessine)
 ## ronronnement de la pompe : secteur a 50 Hz et ecoulement, calcule une fois

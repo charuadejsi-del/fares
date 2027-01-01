@@ -74,7 +74,7 @@ func sert_pompe() -> bool:
 	if place_essence() < 0.15: game.hud.say("الخزان عامر", Hud.GOLD, 1.6); return true
 	if Plein.proche(game) == null: game.hud.say("قرّب شوية للبومبة باش يلحق التيّو", Hud.GOLD, 2.2); return true
 	if bourse() < 20 and _camp(): game.hud.say("ما عندكش الدراهم الكافية", Color(1, 0.5, 0.4), 2.0); return true
-	_poste(); game.vis = Plein.lance(game, pompiste); return game.vis != null
+	_poste(); game.vis = Plein.lance(game, pompiste) if game.bike.auto == null else PleinAuto.lance(game, pompiste); return game.vis != null
 func _poste() -> void:      # le pompiste attend devant l'appareil le plus proche
 	var m: Pompe = null; var bd := 70.0
 	for p: Pompe in game.city.distrib: var d := p.global_position.distance_to(game.bike.position); if d < bd: bd = d; m = p

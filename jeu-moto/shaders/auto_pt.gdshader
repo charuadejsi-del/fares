@@ -1,0 +1,22 @@
+shader_type spatial;
+#include "res://shaders/auto.gdshaderinc"
+uniform float flocon = 1.0;      // paillettes de la peinture metallisee, 0 : peinture unie
+void vertex() { ly = VERTEX.y; mp = VERTEX; mn = NORMAL; DECODE(false); }
+void fragment() {
+	float d = dirt(NORMAL) * 0.7; float vc_ = 1.0; float k = fold(NORMAL); float dist = -VERTEX.z; vec3 pc;
+#if ETAT
+	pc = paint;
+#else
+	pc = paint;
+#endif
+	float nv = clamp(dot(NORMAL, VIEW), 0.0, 1.0); float lum = dot(pc, vec3(0.333)); vec2 q = plan(mp, mn);
+	vec3 c = pc * mix(1.0, mix(0.62, 1.16, pow(nv, 0.9)), 0.85 * flocon * smoothstep(0.66, 0.25, lum));      // la teinte s'assombrit de biais
+	// paillettes : chaque grain a sa pente, il s'allume sous un angle precis
+	vec2 g = q * 1500.0; vec2 fw = fwidth(g); float fp = smoothstep(1.3, 0.45, max(fw.x, fw.y)) * flocon; if (fp > 0.0) { vec2 i = floor(g); vec3 fn = normalize(vec3(h22(i) - 0.5, 0.55)); float s = fract(dot(fn, VIEW * 7.0 + NORMAL * 5.0) + h21(i + 5.1)); c *= 1.0 + fp * (s * s * s * 0.9 - 0.22); }
+	// peau d'orange du vernis
+	float po = smoothstep(4.0, 0.8, dist); if (po > 0.0) NORMAL = normalize(mix(NORMAL, bosse(NORMAL, VERTEX, (n21(q * 210.0) + 0.5 * n21(q * 430.0)) * 0.000016), po));
+	ALBEDO = mix(c, vec3(0.085, 0.075, 0.062), d * 0.8); ROUGHNESS = mix(0.035, 0.75, d); METALLIC = 0.0; SPECULAR = 0.60;
+	RAPE(ALBEDO, ROUGHNESS, vc_, vec3(0.09, 0.085, 0.08)) ROUGHNESS = soft(ROUGHNESS, k); CLEARCOAT = 0.6 * vc_ * (1.0 - d); CLEARCOAT_ROUGHNESS = mix(0.42, 0.34, flocon);
+	PERLES(ALBEDO, ROUGHNESS) LOIN(ROUGHNESS)
+	AO = COLOR.a * mix(1.0, 0.6, smoothstep(0.55, 0.05, ly)); AO_LIGHT_AFFECT = 0.35;
+}

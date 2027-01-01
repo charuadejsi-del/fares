@@ -4,8 +4,8 @@ extends RefCounted
 ## Une recompense est notee comme versee dans la meme ecriture que l'argent : recharger ne paie jamais deux fois.
 const F := "user://hawma.json"; const F2 := "user://hawma.bak.json"; const VERSION := 1
 const TITRES := [[1, "ولد الحومة", "Enfant du quartier"], [5, "مول CUXi", "Maître de la CUXi"], [10, "ليفرور محترف", "Livreur professionnel"], [15, "مول الموتو", "Le motard"], [20, "ملك الطريق", "Roi de la route"], [30, "محترف وسط العاصمة", "Pro du centre-ville"], [40, "أسطورة الحومة", "Légende du quartier"], [50, "أسطورة الدراجات الجزائرية", "Légende de la moto algérienne"]]
-const RESERVOIR := {cuxi = 4.5, r15 = 11.0, r3 = 14.0, tmax = 15.0, s1000 = 16.5, vmax = 15.0}      # litres
-const CONSO := {cuxi = 2.4, r15 = 2.5, r3 = 3.8, tmax = 5.0, s1000 = 6.4, vmax = 8.8}               # litres aux 100 km
+const RESERVOIR := {cuxi = 4.5, r15 = 11.0, r3 = 14.0, tmax = 15.0, s1000 = 16.5, vmax = 15.0, golf2 = 55.0, symbol = 50.0, clio5 = 42.0, p208 = 44.0, golfr = 55.0, rs5 = 58.0}      # litres
+const CONSO := {cuxi = 2.4, r15 = 2.5, r3 = 3.8, tmax = 5.0, s1000 = 6.4, vmax = 8.8, golf2 = 8.4, symbol = 7.0, clio5 = 6.2, p208 = 6.0, golfr = 9.8, rs5 = 12.2}               # litres aux 100 km
 const ACCELERE := 4.5        # la ville fait 10 km : la consommation reste multipliee pour que le plein compte
 const PRIX_L := 48           # DZD le litre, prix de jeu
 const PRIX := {cuxi = 28000, r15 = 65000, r3 = 110000, tmax = 180000, s1000 = 260000, vmax = 240000}      # occasions, prix de jeu

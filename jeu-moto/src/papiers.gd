@@ -91,6 +91,7 @@ func tick(dt: float) -> bool:      # vrai quand la scene est terminee
 	# la main du pilote quitte la poignee, va a la poche ou vers l'agent, puis revient
 	B.w = move_toward(B.w, 0.0 if libre else 1.0, dt * (2.4 if libre else 2.9)); if B.w <= 0.02: B.p = but; B.fx = pose[0]; B.fy = pose[1]
 	else: var k := 1.0 - exp(-dt * 8.0); B.p = B.p.lerp(but, k); B.fx = (B.fx as Vector3).lerp(pose[0], k); B.fy = (B.fy as Vector3).lerp(pose[1], k)
+	if bike.auto != null: bike.auto.vitre_but = 1.0; bike.auto.vitre_t = 0.5; bike.auto.cote_v = C.s
 	B.serre = 0.42; bike.main = B; _dessine(dt)
 	var fin: float = DUREE[et]; var pret := true
 	if et in ["tend", "paie", "rend"]: pret = _ecart() < 0.17 or t > fin + 1.2      # l'echange se fait quand les deux mains se touchent
@@ -116,7 +117,8 @@ func coupe() -> void:
 func _poche() -> Vector3:      # poche interieure du blouson, repere de la moto
 	var a: float = bike.D.tilt + 0.10; var h: Vector3 = bike.D.hip; var s: float = C.get("s", 1.0); return h + Vector3(-0.035 * s, 0.36 * cos(a), -0.36 * sin(a) - 0.17)
 func rencontre() -> Vector3:      # point ou les deux mains se rejoignent, repere de la moto
-	var h: Vector3 = bike.D.hip; var p: Vector3 = bike.chassis.global_transform.affine_inverse() * (C.ag.to_global(Vector3(0.10, 1.12, -0.50))); return Vector3(clampf(absf(p.x), 0.50, 0.74) * C.s, clampf(p.y, 1.02, 1.20), clampf(p.z, h.z - 0.62, h.z - 0.12))
+	var h: Vector3 = bike.D.hip; var p: Vector3 = bike.chassis.global_transform.affine_inverse() * (C.ag.to_global(Vector3(0.10, 1.12, -0.50))); if bike.auto != null: return Vector3((bike.auto.hw + 0.05) * C.s, h.y + 0.56, h.z - 0.30)      # par la fenetre
+	return Vector3(clampf(absf(p.x), 0.50, 0.74) * C.s, clampf(p.y, 1.02, 1.20), clampf(p.z, h.z - 0.62, h.z - 0.12))
 func to_monde(p: Vector3) -> Vector3: return bike.chassis.global_transform * p
 static func _main(r: Rider, S: String) -> Transform3D:
 	var x := r.gp[r.bi(S + "Hand")]; var w := r.sk.global_transform * Transform3D(x.basis.orthonormalized(), x.origin) * PRISE; return Transform3D(w.basis.orthonormalized(), w.origin)

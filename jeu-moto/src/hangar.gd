@@ -10,6 +10,7 @@ var jeu: Node; var env := Environment.new(); var etat := ""      # intro, choix,
 var t := 0.0; var yaw := 0.55; var pit := 0.13; var dist := 4.3; var yv := 0.55; var pv := 0.13; var dv := 4.3; var auto := true; var libre := 9.0
 var tubes: Array = []; var lampes: Array = []; var neon: StandardMaterial3D; var led: StandardMaterial3D; var anneau: StandardMaterial3D; var spots: Array = []; var plateau: Node3D
 var volet: Node3D; var dehors: StandardMaterial3D; var jour: SpotLight3D; var voile := 1.0; var ui := 0.0; var expo := {}; var sonde: ReflectionProbe
+var bague: Node3D; var avant := 0.0      # avant : longueur de capot devant une moto (voiture)
 var bip := {}; var moto_v := 0.0; var moto_x := 0.0
 func setup(g: Node) -> void:
 	jeu = g; position = ICI; _env(); _local(); _lumieres(); _neon(); _exposition(); visible = false
@@ -71,7 +72,7 @@ func _local() -> void:
 		var L := PackedVector3Array(); for i in 73: var a := TAU * i / 72.0; L.append(Vector3(cos(a) * r[0], r[1], sin(a) * r[0]))
 		pr.append(L)
 	for i in 72: ag.quad(anneau, pr[0][i], pr[0][i + 1], pr[1][i + 1], pr[1][i])
-	anneau.cull_mode = BaseMaterial3D.CULL_DISABLED; ag.node(self, false)
+	anneau.cull_mode = BaseMaterial3D.CULL_DISABLED; bague = ag.node(self, false)
 	# volet a lames et lumiere du dehors
 	dehors = _lum(Color(0.92, 0.96, 1.0), 0.0); var dg := Geo.new(); dg.quad(dehors, Vector3(-3.4, -0.5, -Z - 1.6), Vector3(3.4, -0.5, -Z - 1.6), Vector3(3.4, 4.2, -Z - 1.6), Vector3(-3.4, 4.2, -Z - 1.6)); dg.top(_m(Color(0.32, 0.33, 0.34), 0.9), -3.4, -Z - 1.6, 3.4, -Z, -0.002); dg.node(self, false)
 	volet = Node3D.new(); add_child(volet); volet.position = Vector3(0, 0, -Z + 0.05); var vg := Geo.new(); var la := _m(Color(0.30, 0.31, 0.33), 0.42, 0.55)
@@ -102,14 +103,18 @@ func _exposition() -> void:
 		if not Bike.dispo(k): continue
 		if not Gfx.HQ and i >= (0 if Gfx.LEGER else 3): break      # telephone : trois motos au mur au plus
 		var b := Bike.new(); b.nu = true; b.sans_fx = true; b.teintes = jeu.bike.teintes.duplicate(); b.build(k); add_child(b); b.root.rotation.z = 0.09; b.position = PLACES[i]; b.rotation.y = (-PI * 0.62 if PLACES[i].x < 0.0 else PI * 0.62); expo[k] = b; i += 1
-func montre() -> void:      # la moto choisie quitte sa place
+func montre() -> void:      # la moto choisie quitte sa place ; le plateau s'elargit pour une voiture
+	var A: Auto = jeu.bike.auto; var gr := 1.0 if A == null else (A.hl + 0.25) / 1.62; plateau.scale = Vector3(gr, 1.0, gr); bague.scale = plateau.scale; var av := 0.0 if A == null else A.hl - 1.05
+	if (av > 0.0) != (avant > 0.0): dist = 4.3 if A == null else 5.7
+	avant = av
 	for k in expo: expo[k].visible = k != jeu.bike.modele; if expo[k].visible: expo[k].teintes = jeu.bike.teintes.duplicate(); expo[k].repeindre(int(expo[k].teintes.get(k, 0)))
 	_pose_moto(0.0)
 func _pose_moto(z: float) -> void:
 	var b: Bike = jeu.bike; b.rotation = Vector3(0, 0 if z != 0.0 else yaw_p, 0); b.position = ICI + Vector3(0, 0.112 if z == 0.0 else lerpf(0.112, 0.0, clampf(-z - 1.0, 0.0, 0.4) / 0.4), z); b.root.transform = Transform3D.IDENTITY; b.chassis.transform = Transform3D.IDENTITY; b.root.rotation.z = 0.0
 var yaw_p := 0.0
 func entre(intro: bool) -> void:
-	visible = true; jeu.sun.visible = false; jeu.cam.environment = env; jeu.bike.visible = true; jeu.bike.v = 0.0; jeu.bike.steer = 0.0; jeu.bike.lean = 0.0; jeu.bike.pitch = 0.0; jeu.bike.wheelie = 0.0; jeu.bike.box_case.visible = false; yaw_p = 0.0; jeu.bike._visual(0.0); jeu.bike.rider.visible = false; volet.position.y = 0.0; dehors.emission_energy_multiplier = 0.0; jour.light_energy = 0.0; montre()
+	visible = true; jeu.sun.visible = false; jeu.cam.environment = env; jeu.bike.visible = true; jeu.bike.v = 0.0; jeu.bike.steer = 0.0; jeu.bike.lean = 0.0; jeu.bike.pitch = 0.0; jeu.bike.wheelie = 0.0; jeu.bike.box_case.visible = false; yaw_p = 0.0; if jeu.bike.auto != null: jeu.bike.auto.calme()
+	jeu.bike._visual(0.0); jeu.bike.rider.visible = false; volet.position.y = 0.0; dehors.emission_energy_multiplier = 0.0; jour.light_energy = 0.0; montre()
 	etat = "intro" if intro else "choix"; t = 0.0; ui = 0.0; voile = 1.0; jeu.hud.blanc = 0.0; auto = true; _eclaire(0.0 if intro else 1.0); jeu.bike.set_light(0.0 if intro else 0.35)
 	if sonde != null: sonde.visible = false; sonde.visible = true
 	if intro: jeu.snd.neon.play()
@@ -135,8 +140,8 @@ func part() -> void:
 	if etat != "choix": return
 	etat = "sortie"; t = 0.0; moto_x = 0.0; moto_v = 0.0; jeu.snd.porte.play(); jeu.bike.rider.visible = true; jeu.bike.set_light(1.0); jeu.bike.steer = 0.0; jeu.bike.lean = 0.0; yaw_p = 0.0
 func orbite(r: Vector2) -> void: yaw -= r.x * 0.0075; pit = clampf(pit + r.y * 0.005, -0.06, 0.95); libre = 0.0
-func zoome(s: float) -> void: dist = clampf(dist * (0.9 if s > 0.0 else 1.11), 2.3, 6.2); libre = 0.0
-func recentre() -> void: yaw = 0.55; pit = 0.13; dist = 4.3; auto = true; libre = 9.0
+func zoome(s: float) -> void: dist = clampf(dist * (0.9 if s > 0.0 else 1.11), 2.3 if avant == 0.0 else 3.6, 6.2); libre = 0.0
+func recentre() -> void: yaw = 0.55; pit = 0.13; dist = 4.3 if avant == 0.0 else 5.7; auto = true; libre = 9.0
 func _cam(p: Vector3, l: Vector3, f: float) -> void: jeu.cam.look_at_from_position(ICI + p, ICI + l, Vector3.UP); jeu.cam.fov = f; jeu.cam.h_offset = 0.0; jeu.cam.v_offset = 0.0
 func _orb() -> Array: return [Vector3(sin(yv) * cos(pv), sin(pv), -cos(yv) * cos(pv)) * dv + Vector3(0, 0.62, 0), Vector3(0, 0.62, 0)]
 func tick(dt: float) -> void:
@@ -150,9 +155,9 @@ func tick(dt: float) -> void:
 			if t > 5.55 and not bip.has("dem"): bip.dem = true; jeu.snd.demarre.play()
 			if t < 2.4: var u := smoothstep(0.0, 2.4, t); _cam(Vector3(lerpf(2.4, 1.2, u), lerpf(2.7, 2.4, u), lerpf(1.9, 0.9, u)), Vector3(0, lerpf(3.0, 2.8, u), Z), lerpf(44.0, 50.0, u))      # l'enseigne s'allume
 			elif t < 5.2: var u := smoothstep(2.4, 5.2, t); _cam(Vector3(lerpf(-3.6, -4.3, u), 0.75 + 0.35 * u, lerpf(5.4, -4.6, u)), Vector3(lerpf(-7.2, -0.6, u * u), 0.55, lerpf(2.6, 0.0, u)), 48.0)      # le long des motos garees
-			elif t < 7.0: var u := smoothstep(5.2, 7.0, t); _cam(Vector3(lerpf(-0.55, 0.75, u), lerpf(0.55, 0.85, u), lerpf(-2.6, -2.9, u)), Vector3(0, 0.72, -0.4), 36.0)      # face au phare, le moteur demarre
+			elif t < 7.0: var u := smoothstep(5.2, 7.0, t); _cam(Vector3(lerpf(-0.55, 0.75, u), lerpf(0.55, 0.85, u), lerpf(-2.6, -2.9, u) - avant * 1.15), Vector3(0, 0.72, -0.4 - avant), 36.0)      # face au phare, le moteur demarre
 			else:
-				var u := smoothstep(7.0, ENTREE, t); var O := _orb(); var a := Vector3(0.75, 0.85, -2.9); var b: Vector3 = O[0]; _cam(a.lerp(b, u), Vector3(0, 0.72, -0.4).lerp(O[1], u), lerpf(36.0, f, u)); ui = smoothstep(7.6, ENTREE, t)
+				var u := smoothstep(7.0, ENTREE, t); var O := _orb(); var a := Vector3(0.75, 0.85, -2.9 - avant * 1.15); var b: Vector3 = O[0]; _cam(a.lerp(b, u), Vector3(0, 0.72, -0.4 - avant).lerp(O[1], u), lerpf(36.0, f, u)); ui = smoothstep(7.6, ENTREE, t)
 				if sonde != null and not bip.has("so"): bip.so = true; sonde.visible = false; sonde.visible = true
 			if t >= ENTREE: etat = "choix"; jeu.bike.set_light(0.35); bip.erase("dem")
 		"choix":
@@ -161,7 +166,7 @@ func tick(dt: float) -> void:
 			ui = maxf(0.0, ui - dt * 5.0); var o := smoothstep(0.0, 1.35, t); volet.position.y = 3.36 * o; dehors.emission_energy_multiplier = 5.5 * o; jour.light_energy = 14.0 * o
 			if t > 1.15: moto_v += 6.5 * dt; moto_x += moto_v * dt; jeu.bike.v = moto_v
 			jeu.bike.yaw = 0.0; jeu.bike.slope = 0.0; jeu.bike.acc = 5.0 if t > 1.15 else 0.0; jeu.bike.zr = move_toward(jeu.bike.zr, 0.03 if t > 1.15 else 0.0, dt * 0.2); jeu.bike._visual(dt); jeu.bike.position = ICI + Vector3(0, lerpf(0.112, 0.0, smoothstep(0.9, 1.7, moto_x)), -moto_x)
-			var u := smoothstep(0.0, 1.3, t); var O := _orb(); _cam((O[0] as Vector3).lerp(Vector3(0.9, 1.55, 3.7), u), (O[1] as Vector3).lerp(Vector3(0, 0.95, -moto_x - 0.6), u), lerpf(f, 58.0, u)); voile = 0.0; bip.blanc = smoothstep(2.35, DEPART, t)
+			var u := smoothstep(0.0, 1.3, t); var O := _orb(); _cam((O[0] as Vector3).lerp(Vector3(0.9, 1.55 + avant * 0.15, 3.7 + avant), u), (O[1] as Vector3).lerp(Vector3(0, 0.95, -moto_x - 0.6), u), lerpf(f, 58.0, u)); voile = 0.0; bip.blanc = smoothstep(2.35, DEPART, t)
 			jeu.hud.blanc = bip.blanc
 			if t >= DEPART:
 				quitte(); jeu.hud.blanc = 1.0

@@ -57,7 +57,7 @@ static func mat(nm: String, veh: String) -> Material:
 	if not nm in ["op", "pt", "gl"]:
 		m.set_shader_parameter("tex", load(DIR + "tex/%s.png" % k)); m.set_shader_parameter("rough", ROUGH.get(k, 0.26)); m.set_shader_parameter("gloss", 0.0 if ROUGH.has(k) else 1.0)
 		if k == "logan_t0": m.set_shader_parameter("rmt", load(DIR + "tex/logan_t0_m.png")); m.set_shader_parameter("nrm", load(DIR + "tex/logan_t0_n.png")); m.set_shader_parameter("use_m", 1.0); m.set_shader_parameter("use_n", 1.0); m.set_shader_parameter("gloss", 0.0)
-		if nm.length() > 3: m.set_shader_parameter("sigle", 1.0)      # sigles et ecritures decoupes par la transparence (t108, t111...)
+		if nm.length() > 3 and nm != "plate": m.set_shader_parameter("sigle", 1.0)      # sigles et ecritures decoupes par la transparence (t108, t111...)
 		if k == "bri_t0": m.set_shader_parameter("cadre", Vector4(0.38073, 0.37037, 0.60521, 0.58796))
 		if k == "vanhool_t2": m.set_shader_parameter("glow", 1.0)
 	_m[k] = m; return m

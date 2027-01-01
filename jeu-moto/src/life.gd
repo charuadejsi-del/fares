@@ -619,11 +619,11 @@ func _secoue(c, dt: float) -> void:
 	if c.kv.length_squared() < 0.0025 and absf(c.dv) + absf(c.rv) + absf(c.dive) + absf(c.rl) < 0.0006: c.kv = Vector3.ZERO; return
 	c.kick = (c.kick + Vector3(c.kv.x, 0, c.kv.z) * dt).limit_length(0.8); c.kv *= exp(-dt * 7.0); var h := minf(dt, 0.034); c.dv += (-c.dive * 74.0 - c.dv * 4.6) * h; c.dive = clampf(c.dive + c.dv * h, -0.08, 0.06); c.rv += (-c.rl * 74.0 - c.rv * 4.6) * h; c.rl = clampf(c.rl + c.rv * h, -0.10, 0.10)
 	var X: Transform3D = c.x0; c.pos = X.origin + c.kick; c.tilt = X.basis * Basis(Vector3.BACK, c.rl) * Basis(Vector3.RIGHT, c.dive)
-func bump(c, n: Vector3, vn: float, at := Vector3.INF) -> void:
+func bump(c, n: Vector3, vn: float, at := Vector3.INF, mj := 250.0) -> void:      # mj : masse de ce qui frappe
 	if vn < 1.2: return
 	var sec := minf(vn, 14.0) * (0.010 if c.big else 0.026); c.rv += n.dot(c.dir.cross(Vector3.UP)) * sec; c.dv += n.dot(c.dir) * sec      # le choc secoue la caisse sur ses ressorts
 	if at != Vector3.INF and vn > 2.8: _cogne(c, at, 1 if vn < 6.5 else 2 if vn < 12.0 else 3)
-	var k := minf(vn, 22.0) * 0.74 * 250.0 / (250.0 + float(c.masse)); c.kv -= n * k; var r := Vector3(-c.dir.z, 0, c.dir.x); c.ky += clampf(-n.dot(r) * k * 0.035, -0.12, 0.12); c.v = maxf(0.0, c.v - vn * 0.10); c.stun = maxf(c.stun, clampf(vn * 0.35, 0.8, 4.0)); c.hon = 0.35
+	var k := minf(vn, 22.0) * 0.74 * mj / (mj + float(c.masse)); c.kv -= n * k; var r := Vector3(-c.dir.z, 0, c.dir.x); c.ky += clampf(-n.dot(r) * k * 0.035, -0.12, 0.12); c.v = maxf(0.0, c.v - vn * 0.10); c.stun = maxf(c.stun, clampf(vn * 0.35, 0.8, 4.0)); c.hon = 0.35
 
 ## une voiture projetee en heurte une autre : l'elan se partage selon les masses, les deux caisses se separent et gardent la trace
 func _heurte(c) -> void:
@@ -726,8 +726,8 @@ func tick(dt: float, time: float, pp: Vector3, pv: float) -> void:
 				if f > 0.0 and f < 46.0 and not is_same(o, c) and not is_same(o.tire, c) and absf(dx * fwd.z - dz * fwd.x) < hx + o.hw * maxf(absf(fwd.dot(o.dir)), 0.8) + o.hl * 0.8 * sqrt(maxf(0.0, 1.0 - pow(fwd.dot(o.dir), 2.0))) and (fwd.dot(o.dir) > -0.4 or f < 9.0 and absf(dx * fwd.z - dz * fwd.x) < c.hw + o.hw - 0.1):
 					var g1: float = f - c.hl - lerpf(o.hw, o.hl, absf(fwd.dot(o.dir))) + 0.1 + maxf(0.0, o.v - c.v) * 0.5; if g1 < gap: gap = g1; gv = o.v * maxf(0.0, fwd.dot(o.dir))
 			var pd := pp - Vector3(c.pos); var pf := pd.dot(fwd)
-			if c.gho <= 0.0 and pf > 0.0 and pf < (62.0 if c.sir else 40.0) and absf(pd.cross(fwd).y) < (c.hw + 1.55 if a_terre else 1.6 if two else 1.45) and absf(pd.y - pf * c.pt) < 2.6 + 0.06 * pf:
-				var g2: float = pf - c.hl - (2.6 if a_terre else 1.9); if g2 < gap: c.moto = true; gap = g2; gv = pv * maxf(0.0, fwd.dot(pfw))
+			if c.gho <= 0.0 and pf > 0.0 and pf < (62.0 if c.sir else 40.0) and absf(pd.cross(fwd).y) < (c.hw + 1.55 if a_terre else 1.6 if two else 1.45) + gab.x and absf(pd.y - pf * c.pt) < 2.6 + 0.06 * pf:
+				var g2: float = pf - c.hl - (2.6 if a_terre else 1.9) - gab.y; if g2 < gap: c.moto = true; gap = g2; gv = pv * maxf(0.0, fwd.dot(pfw))
 				if g2 < 5.0 and c.v > 3.0 and pv < 2.0 and c.hon <= 0.0 and rng.randf() < 0.05: c.hon = 6.0; klaxon.emit(c.pos)
 			for z: Vector3 in gens:      # quelqu'un a pied sur la chaussee : on s'arrete, puis on le contourne au pas
 				var dg := z - Vector3(c.pos); var fg := dg.dot(fwd); if c.gho > 0.0 or fg < 0.0 or fg > 32.0 or absf(dg.cross(fwd).y) > c.hw + 0.55 or absf(dg.y - fg * c.pt) > 2.4: continue
@@ -1021,10 +1021,10 @@ func _tick_peds(dt: float, pp: Vector3, pv: float) -> void:
 						else: p.ecb = -signf(s if s != 0.0 else 1.0) * (0.70 - absf(s)) * p.d * signf(p.lp[1][p.i].dot(r2) * p.d if p.lp.size() > 1 else 1.0)
 		p.ec = move_toward(p.ec, p.ecb, dt * 0.8); va *= float(p.get("frein", 1.0)) if p.et in [0, 3] else 1.0
 		# --- la moto arrive droit sur lui : il saute de cote
-		var m: Vector2 = z + p.esq - Vector2(pp.x, pp.z); var mfw := m.dot(mf); var ms := m.dot(Vector2(-mf.y, mf.x)); var peur := pv > 2.0 and mfw > -0.8 and mfw < 2.5 + pv * 0.75 and absf(ms) < 1.35
+		var m: Vector2 = z + p.esq - Vector2(pp.x, pp.z); var mfw := m.dot(mf); var ms := m.dot(Vector2(-mf.y, mf.x)); var peur := pv > 2.0 and mfw > -0.8 - gab.y and mfw < 2.5 + gab.y + pv * 0.75 and absf(ms) < 1.35 + gab.x
 		if peur: p.esq += Vector2(-mf.y, mf.x) * (1.0 if ms >= 0.0 else -1.0) * dt * 4.3; p.esq = p.esq.limit_length(1.9)
 		else: p.esq = p.esq.move_toward(Vector2.ZERO, dt * 0.55)
-		if near < 0.75 and absf(p.pos.y - pp.y) < 1.5 and pv > 0.6: touche_p.emit(p, m)
+		if (near < 0.75 if gab == Vector2.ZERO else absf(mfw) < 1.15 + gab.y and absf(ms) < 0.55 + gab.x) and absf(p.pos.y - pp.y) < 1.5 and pv > 0.6: touche_p.emit(p, m)
 		# --- le pas : il va vers le point vise, le corps tourne avant de changer de direction
 		var to := cible - z; var L := to.length(); p.vit = move_toward(p.vit, va if L > 0.03 else 0.0, dt * (2.6 if p.pan <= 0.0 else 7.0)); var pas_ := minf(p.vit * dt, L)
 		if p.et == 0: p.s = fposmod(p.s + p.d * p.vit * dt * (1.35 if L < 0.75 else 1.0 if L < 1.1 else 0.45), p.lp[3])
@@ -1044,6 +1044,7 @@ func accident(o: Vector3) -> void:
 		if L < 5.0 and p.et == 0:
 			var q := _sur_loop(p, fposmod(p.s + 1.0, p.lp[3]), p.off) - Vector2(p.pos.x, p.pos.z); p.pan = rng.randf_range(1.6, 3.0); p.d = 1.0 if q.dot(d) > 0.0 else -1.0
 		elif rng.randf() < 0.8: p.et = 1; p.tp = rng.randf_range(6.0, 15.0); p.cap = atan2(d.x, d.y) if not p.idle else p.cap; if p.idle: p.yaw = atan2(d.x, d.y)
+var gab := Vector2.ZERO      # encombrement du joueur en plus d'une moto : demi-largeur, demi-longueur (voiture)
 var affluence := 1.0; var passants := 1.0      # part des voitures et des pietons dehors a cette heure (temps.gd)
 var a_terre := false      # le pilote ou sa moto sont couches sur la chaussee : aucune voiture ne force le passage
 var gens: Array = []      # pilote a pied, passants a terre

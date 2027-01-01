@@ -16,7 +16,12 @@ M={
  'r3'  : dict(h=1.75,a=[0,180],L=.80,r=.66,c=3600,k=(180,1.0),mec=.11,sif=.0,rg=(1400,5600,10800)),
  'tmax': dict(h=1.65,a=[0,360],L=.95,r=.68,c=2500,k=(120,1.0),mec=.07,sif=.0,rg=(1300,3900,7200)),
  's1000':dict(h=1.7,a=[0,180,360,540],L=.70,r=.60,c=5200,k=(240,.9),mec=.09,sif=.05,rg=(1300,6200,12200)),
- 'vmax': dict(h=1.45,a=[0,110,360,470],L=1.05,r=.74,c=2700,k=(95,.9),mec=.06,sif=.02,rg=(1050,4000,8200))}
+ 'vmax': dict(h=1.45,a=[0,110,360,470],L=1.05,r=.74,c=2700,k=(95,.9),mec=.06,sif=.02,rg=(1050,4000,8200)),
+ # voitures : echappement long, silencieux ferme, caisse grave
+ 'a4'  : dict(h=1.05,a=[0,180,360,540],L=2.30,r=.50,c=1500,k=(88,1.1),mec=.07,sif=.0,rg=(850,3000,6000)),
+ 'a3'  : dict(h=1.10,a=[0,240,480],L=2.20,r=.48,c=1450,k=(96,1.0),mec=.05,sif=.02,rg=(900,3000,5800)),
+ 'a4t' : dict(h=1.15,a=[0,180,360,540],L=2.10,r=.60,c=2100,k=(78,1.0),mec=.04,sif=.07,rg=(850,3400,6800)),
+ 'v6'  : dict(h=1.15,a=[0,120,240,360,480,600],L=1.90,r=.64,c=2500,k=(72,.9),mec=.04,sif=.06,rg=(800,3400,7000))}
 def moteur(m,rpm,charge):
     cyc=120.0/rpm; nc=max(8,int(round(1.55/cyc))); n=int(round(nc*cyc*R)); per=n/nc; x=np.zeros(n); y=np.zeros(n); tt=np.arange(int(R*.030))/R
     haut=rpm/m['rg'][2]
@@ -36,9 +41,12 @@ def moteur(m,rpm,charge):
     o=echap+adm*(.10+.26*charge)*(.5+.6*haut)+ticks*m['mec']*(1.2-.7*charge)
     if m['sif']>0: t=np.arange(n)/R; fs=round(rpm/60*17*n/R)*R/n; o+=m['sif']*haut*np.sin(2*np.pi*fs*t)
     rm=np.sqrt(np.mean(o**2)); return np.tanh(o/(2.4*rm))      # cretes adoucies : meme niveau pour tous les regimes
+import sys
 for k,m in M.items():
+    if len(sys.argv)>1 and k not in sys.argv[1:]: continue      # python3 moteurs.py a4 v6 : seulement ces voix
     for i,r in enumerate(m['rg']):
         for c in (0,1): sv('mot_%s_%d%s'%(k,i,'c' if c else 'r'),moteur(m,r,c),.80)
+if len(sys.argv)>1: sys.exit()
 # klaxon : membrane vibrante riche en harmoniques, pavillon resonant ; boucle courte sans raccord
 def cornet(fs,cl,d=1.0,sale=.0):
     n=int(R*d); t=np.arange(n)/R; o=np.zeros(n)

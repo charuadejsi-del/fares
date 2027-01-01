@@ -63,8 +63,8 @@ func _suit(dt: float, v: float) -> bool:      # suit la liste de points
 ## point de dialogue : 1,2 a 1,8 m du pilote, du cote accessible (le trottoir d'abord)
 func choisit_but() -> bool:
 	var b: Bike = g.bike; var f := b.fwd(); var r := f.cross(Vector3.UP); var nez := pt(Vector3(-c.hw - 0.45, 0, -c.hl - 0.55)); var coin := pt(Vector3(c.hw + 0.2, 0, -c.hl - 0.75))
-	for s: float in [1.0, -1.0]:
-		var a := b.position + r * s * 1.18 + f * 0.22; a.y = sol(a); if absf(a.y - b.position.y) > 0.7: continue
+	for s: float in ([1.0, -1.0] if b.auto == null else [-1.0, 1.0]):      # en voiture, d'abord la portiere du conducteur
+		var a := g.portiere(s); a.y = sol(a); if absf(a.y - b.position.y) > 0.7: continue
 		var via := [nez, coin] if s > 0.0 else [nez]; var z: Vector3 = via[-1]; var ok := not g.mur(z, a) and not g.mur(b.position, a) and not g.voiture_a(a, c)
 		if ok: but = a; cote = s; chemin = via + [a]; k = 0; return true
 	return false

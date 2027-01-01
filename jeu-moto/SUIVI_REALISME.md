@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.31-test (PC, site et APK) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.32-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,19 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.32 : conduire une voiture (PC)
+
+- `src/auto.gd` : six voitures au garage (RS5, Golf R, 208, Clio 5, Symbol, Golf 2). La voiture prend la place de la moto dans l'objet `Bike` : radars, police, barrages, carte et atelier la suivent sans code en double. Physique à deux essieux (dérive des pneus, transfert de charge, cercle d'adhérence, correcteur de trajectoire), calculée quatre fois par image ; frein à main, marche arrière automatique, caisse sur ressorts, quatre roues posées sur le sol.
+- Chocs : la voiture est une boîte (murs, poteaux, glissières, autres voitures). Elle ne tombe pas ; la tôle se froisse par zone et les pièces se réparent à l'atelier.
+- `tools/pc/heros.py` : modèles haute définition du joueur, refaits depuis les fichiers d'origine. 240 000 à 330 000 triangles par voiture (30 000 pour la Golf 2, dont le modèle d'origine est léger) contre 60 000 dans la circulation. Sigles, optiques, disques, habitacle, cadrans, volant qui tourne, pneus gravés. Matières : `shaders/auto_*.gdshader` (peinture à paillettes, cuir, tissu, feux stop, clignotants et phares qui s'allument vraiment, vitre du conducteur qui descend).
+- La vue « casque » devient la place du conducteur.
+- Police et barrage : l'agent vient à la portière, la vitre descend, les papiers et les billets passent par la fenêtre. `src/plein_auto.gd` : plein en voiture, trappe à l'arrière droit, le conducteur reste assis.
+- Garage : choix « موتوات | سيارات ». La campagne reste à moto.
+- Plaques d'immatriculation : elles étaient invisibles sur toutes les voitures de la ville (transparence mal lue dans `src/veh.gd`), corrigé.
+- Mesures (moteur sans affichage) : 0 à 100 km/h de 4,4 s (RS5) à 10,2 s (Symbol) ; 100 à 0 en 37 à 40 m ; 48 chocs contre des murs de 29 à 90 km/h, aucun mur traversé ; contrôle de police 3 sur 3, barrage 1 sur 1, pleins 10 sur 10 ; livraisons en conduite automatique sans blocage.
+- Essai de police du test complet : un échec isolé sur Windows avec 140 véhicules (0.31), non reproduit en 22 essais ici ; le test refait maintenant un second passage avant de conclure, et l'écrit dans le journal.
+- Pas encore fait : descendre de voiture (les livraisons se valident à la portière), voitures sur téléphone et site, prendre une voiture garée dans la rue.
 
 ## Version 0.31 : plus de voitures et heures de pointe
 

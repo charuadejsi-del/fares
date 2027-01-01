@@ -238,7 +238,7 @@ func _bouscule(dt: float) -> void:
 	var f := bike.fwd(); var r := f.cross(Vector3.UP); var L: Array = clis.duplicate(); if hawma.actif: L.append_array(hawma.pnjs.values()); L.append_array(hawma.partis)
 	for n: Pnj in L:
 		if n.a == null or not n.visible: continue
-		var q := n.position - bike.position; var x := q.dot(r); if absf(q.dot(f)) > 1.25 or absf(x) > 0.58 or absf(q.y) > 1.5 or q.dot(f) * bike.v < -0.3: continue
+		var q := n.position - bike.position; var x := q.dot(r); if absf(q.dot(f)) > 1.25 + life.gab.y or absf(x) > 0.58 + life.gab.x or absf(q.y) > 1.5 or q.dot(f) * bike.v < -0.3: continue
 		if bouscule_t <= 0.0:
 			shake = maxf(shake, 0.25); bouscule_t = 2.5; hud.say("بالعقل! راك لاصق فيه", Color(1, 0.7, 0.45), 2.0); if not headless: snd.choc.volume_db = -18.0; snd.choc.pitch_scale = 0.6; snd.choc.play()
 		bike.v *= 0.15; if n.but == Vector3.INF: n.va(n.position + r * (1.0 if x >= 0.0 else -1.0) * 0.9 + f * 0.25 * signf(bike.v), 2.2)
@@ -264,6 +264,8 @@ func _touche_pieton(p: Dictionary, m: Vector2) -> void:      # contact avec un p
 func _on_button(id: String) -> void:
 	if hud.mode == "garage": atelier.action(id); return
 	if id.begins_with("m_"): _moto(0, id.substr(2)); return
+	if id.begins_with("cat_"): if (bike.auto != null) != (id == "cat_auto"): _moto(0, dernier[id.substr(4)])
+	if id.begins_with("cat_"): return
 	if id.begins_with("c_"): bike.repeindre(int(id.substr(2))); _save(); return
 	if id.length() == 2 and id[0] in "qfv" and id[1].is_valid_int():      # reglages de la pause : chaque choix a son bouton
 		var n := int(id[1])
@@ -312,10 +314,12 @@ func _on_button(id: String) -> void:
 		"cred": hud.cred = not hud.cred
 
 ## autre moto : d sens dans la liste, ou modele demande
+var dernier := {moto = "tmax", auto = "golfr"}      # dernier choix de chaque famille
+func gamme() -> Array: return (Auto.ORDRE if bike.auto != null else Bike.ORDRE).filter(func(q): return Bike.dispo(q))
 func _moto(d: int, k := "") -> void:
-	var L := Bike.ORDRE.filter(func(q): return Bike.dispo(q)); if L.size() < 2 and k == "": return
+	var L := gamme(); if L.size() < 2 and k == "": return
 	var m: String = k if k != "" else L[posmod(L.find(bike.modele) + d, L.size())]; if m == bike.modele: return
-	bike.build(m); _save()
+	dernier["auto" if bike.auto != null else "moto"] = bike.modele; bike.build(m); dernier["auto" if bike.auto != null else "moto"] = m; _save()
 	if hangar != null and hangar.visible: var u := hangar.ui; hangar.entre(false); hangar.voile = 0.35; hangar.ui = u
 ## campagne : nouvelle partie devant la maison des parents, ou reprise au dernier endroit sur
 func campagne(neuve: bool) -> void:
@@ -672,10 +676,11 @@ func _process(dt: float) -> void:
 	if hud.mode == "garage":      # a l'atelier : tout est fige, on tourne autour de la moto
 		bike.deg.tick(dt); _camera(dt); return
 	t += dt; city.update_signals(t); city.stream(bike.position); city.tick_trees(cam.position); if temps != null: temps.tick(dt)
-	if (hawma.actif and hawma.fige or vis != null) and hud.mode == "play": bike.in_gas = 0.0; bike.in_steer = 0.0; bike.in_wheelie = false; bike.in_brake = 1.0 if absf(bike.v) > 0.3 else 0.0      # dialogue face a face, plein, depart de course
-	elif hud.mode == "play" and garde.fouille != null: bike.in_steer = 0.0; bike.in_brake = 1.0 if absf(bike.v) > 0.3 else 0.0; bike.in_gas = 1.0 if Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_Z) or Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_SPACE) else 0.0      # il est descendu de la moto
+	bike.retenu = false; life.gab = Vector2(bike.auto.hw - 0.30, bike.auto.hl - 0.90) if bike.auto != null else Vector2.ZERO
+	if (hawma.actif and hawma.fige or vis != null) and hud.mode == "play": bike.retenu = true; bike.in_gas = 0.0; bike.in_steer = 0.0; bike.in_wheelie = false; bike.in_brake = 1.0 if absf(bike.v) > 0.3 else 0.0      # dialogue face a face, plein, depart de course
+	elif hud.mode == "play" and garde.fouille != null: bike.retenu = true; bike.in_steer = 0.0; bike.in_brake = 1.0 if absf(bike.v) > 0.3 else 0.0; bike.in_gas = 1.0 if Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_Z) or Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_SPACE) else 0.0      # il est descendu de la moto
 	elif hud.mode == "play" and garde.arret <= 0.0 and not garde.force: _controls()
-	elif garde.arret > 0.0 or garde.force: bike.in_gas = 0.0; bike.in_steer = 0.0; bike.in_brake = 1.0 if absf(bike.v) > 0.3 else 0.0      # controle de police : moto a l'arret
+	elif garde.arret > 0.0 or garde.force: bike.retenu = true; bike.in_gas = 0.0; bike.in_steer = 0.0; bike.in_brake = 1.0 if absf(bike.v) > 0.3 else 0.0      # controle de police : moto a l'arret
 	else: bike.in_gas = 0.0; bike.in_brake = 0.0; bike.in_steer = 0.0
 	if auto: _autopilot(dt); if bike.deg.mort: bike.deg.secours()
 	var n := ceili(dt / 0.0167)
@@ -800,14 +805,14 @@ func _controls() -> void:
 	_aide_voie(get_process_delta_time())
 
 func _mission(dt: float) -> void:
-	if Gfx.PC and _clients(dt): return
+	if Gfx.PC and bike.auto == null and _clients(dt): return      # en voiture, la livraison se fait a la portiere
 	if target == null: return
 	beacon.rotation.y += dt; route_t += dt
 	if route_t > 0.3: route_t = 0.0; _follow()
 	if gps != null:
 		if Vector2(bike.position.x - gps.pos.x, bike.position.z - gps.pos.z).length() < 30.0: hud.say("وصلت: " + gps.name, Hud.GOLD); gps = null; _reroute()
 	var d := Vector2(bike.position.x - target.pos.x, bike.position.z - target.pos.z).length()
-	if d < 5.0 and bike.fall <= 0.0:
+	if d < (5.0 if bike.auto == null else 8.0) and bike.fall <= 0.0:
 		if absf(bike.v) < 5.0: gps = null; _reach()
 		elif hud.msg_t <= 0.0: hud.say("توقف هنا", Color.WHITE, 0.6)
 	if stage == 1:
@@ -867,7 +872,10 @@ func _camera(dt: float) -> void:
 	var foc := bike.position; var road := (bike.zf + bike.zr) * 0.10
 	if bike.rel != null: foc = foc.lerp(bike.rel.pos, 0.35 * smoothstep(0.0, 0.6, bike.fall)); foc.y = bike.position.y; cam_rel = foc if cam_rel == Vector3.INF else cam_rel.lerp(foc, 1.0 - exp(-dt * (30.0 if bike.rel.et == "glisse" else 5.0))); foc = cam_rel
 	elif cam_rel != Vector3.INF: cam_rel = cam_rel.lerp(foc, 1.0 - exp(-dt * 5.0)); foc = cam_rel if cam_rel.distance_to(foc) > 0.03 and cam_rel.distance_to(foc) < 12.0 else foc; if foc == bike.position: cam_rel = Vector3.INF
-	if cam_mode == 2 and bike.fall <= 0.0 and hud.mode != "garage":
+	if bike.auto != null: bike.auto.dedans = cam_mode == 2 and hud.mode != "garage" and not ctl_on
+	if cam_mode == 2 and bike.auto != null and hud.mode != "garage":      # voiture : a la place du conducteur, volant et cadrans devant soi
+		var X_ := bike.chassis.global_transform; cam.transform = X_ * Transform3D(Basis(Vector3.UP, clampf(orb - bike.steer * 0.10 + bike.slip * 0.35, -2.6, 2.6)) * Basis(Vector3.RIGHT, -0.085 - clampf(orp, -0.7, 0.6)), bike.auto.oeil() + Vector3(0, 0, -0.06 + cam_acc * 0.004)); cam.fov = lerpf(68, 80, sp)
+	elif cam_mode == 2 and bike.fall <= 0.0 and hud.mode != "garage":
 		var hb := Basis(Vector3.UP, bike.yaw); var hv := hb * Vector3(bike.lean * 0.62, 1.56 + bike.wheelie * 0.4 - bike.bump * 0.7, -0.16 + cam_acc * 0.006)
 		cam.transform = Transform3D(hb * Basis(Vector3.BACK, -bike.lean * 0.50) * Basis(Vector3.UP, clampf(orb - bike.steer * 0.10, -2.4, 2.4)) * Basis(Vector3.RIGHT, -0.13 + bike.wheelie * 0.7 - bike.pitch * 0.8 - clampf(orp, -0.6, 0.6)), foc + hv); cam.fov = lerpf(72, 90, sp)
 	else:
@@ -875,6 +883,9 @@ func _camera(dt: float) -> void:
 		var B := Basis(Vector3.UP, cam_yaw + orb); var look := 1.12; var ah := 1.6; var dist: float; var hh: float; var fov := lerpf(56, 74, sp)
 		if m == 3: show_a += dt * (0.22 if orb_t > 1.2 else 0.0); B = Basis(Vector3.UP, bike.yaw + 0.65 + show_a + orb); dist = 2.75; hh = 1.18; look = 0.72; ah = 0.0; fov = 42.0      # presentation : la moto de tous les cotes
 		else: dist = [lerpf(3.05, 3.75, sp), lerpf(5.4, 6.6, sp)][m] + cam_acc * 0.045; hh = [1.60, 2.5][m]
+		if bike.auto != null:      # plus loin et plus haut : on voit toute la voiture
+			if m == 3: dist = 5.1; hh = 1.45; look = 0.66
+			else: dist = [lerpf(5.0, 6.1, sp), lerpf(7.4, 9.0, sp)][m] + bike.auto.hl - 2.1 + cam_acc * 0.05; hh = [2.02, 3.0][m]; look = 1.02; ah = 2.2
 		var away := clampf(absf(orb) * 0.9, 0.0, 1.0); look = lerpf(look, lerpf(0.85, 1.12, ctl_k), away); dist *= lerpf(1.0, 0.82, ctl_k); ah = lerpf(ah, 0.0, away)      # de cote ou de face, on vise la moto
 		dist *= zoom_v; hh = look + (hh - look) * minf(zoom_v, 1.5); var el := clampf(atan2(hh - look, dist) + orp, -0.24, 1.25); var R := sqrt(dist * dist + (hh - look) * (hh - look)); hh = look + sin(el) * R; dist = cos(el) * R
 		var want := foc + B * Vector3(0, hh, dist)
@@ -1045,6 +1056,7 @@ func _smoke() -> void:
 	print("SMOKE chute=", cr[0] > c1, " sans chute sous 100 km/h=", doux)
 	for m in 3: time_i = m; meteo.choisit(2 if m == 1 else 0, true); apply_time(); await get_tree().process_frame
 	hud.mode = "play"; var gok := _garde_ok()
+	if not gok: print("SMOKE police : second essai (circulation tiree au hasard)"); garde.remise(); gok = _garde_ok()
 	var ok: bool = gok and done >= 3 and picks >= 3 and cr[0] > c1 and doux and res[0] and res[1]
 	print("SMOKE all ok" if ok else "SMOKE ECHEC"); get_tree().quit(0 if ok else 1)
 
@@ -1533,6 +1545,16 @@ func _shots() -> void:
 		time_i = 0; apply_time(); roc.call(1650.0, 7.7, 24.0); hud.visible = true; hud.mode = "play"; for k in 90: _process(1.0 / 60.0); bike.v = 24.0
 		garde.lim_now = 80; garde.poursuite(2, 400); for k in 420: _process(1.0 / 60.0); bike.v = 20.0
 		orb = PI * 0.86; orb_t = 0.0; cam_pos = Vector3.ZERO; _camera(0.016); orb_t = 0.0; await shot.call("59_poursuite")
+	if want.call("auto"):      # les six voitures du joueur : rue, place du conducteur, details
+		var mo_ := bike.modele; time_i = 0; apply_time()
+		for k in Auto.ORDRE:
+			if not Auto.dispo(k): continue
+			bike.build(k); roc.call(1500.0, 7.7, 0.0); hud.visible = false; cam_mode = 3
+			for q in [["a", 0.35, 1.0], ["b", 2.75, 1.0]]: show_a = q[1]; zoom = q[2]; zoom_v = q[2]; orb = 0.0; orp = 0.0; orb_t = 0.0; cam_pos = Vector3.ZERO; _camera(0.016); await shot.call("70_%s_%s" % [k, q[0]])
+			cam_mode = 2; orb_t = 9.0; for i in 20: _camera(0.016); bike.auto.visuel(0.016)
+			await shot.call("70_%s_c" % k); cam_mode = 0
+			var X_ := bike.chassis.global_transform; cam.fov = 40.0; cam.look_at_from_position(X_ * Vector3(1.7, 0.72, -bike.auto.hl - 0.55), X_ * Vector3(0.55, 0.48, -bike.auto.hl + 0.55)); await shot.call("70_%s_d" % k)
+		bike.build(mo_); hud.visible = true
 	if want.call("trafic"):
 		for tm in [0, 1]: time_i = tm; apply_time(); roc.call([1320.0, 5900.0][tm], 7.7, 20.0, tm == 1); for i in 240: life.view = -cam.global_transform.basis.z; t += 0.033; city.update_signals(t); life.tick(0.033, t, bike.position, 20.0)
 		time_i = 0; apply_time(); roc.call(1320.0, 7.7, 20.0); await shot.call("53_trafic"); roc.call(5900.0, 4.0, 20.0, true); await shot.call("54_trafic2")

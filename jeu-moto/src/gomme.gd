@@ -47,6 +47,10 @@ func tick(dt: float) -> void:
 	var b: Bike = g.bike; var sp := absf(b.v)
 	if b.fall > 0.0 or sp < 2.0: return
 	var f := b.fwd(); var y: float = b.position.y; var kf := b.skid_f * smoothstep(2.0, 6.0, sp); var kr := maxf(b.skid_r, smoothstep(0.10, 0.30, absf(b.slip))) * smoothstep(2.0, 6.0, sp)
+	if b.auto != null:      # quatre pneus, chacun sa trace
+		var s := Vector3(-f.z, 0, f.x); var kl := smoothstep(0.55, 0.95, absf(b.lat) / maxf(1.0, b.mu_vu * 9.81)) * 0.35
+		for x: float in [-1.0, 1.0]: var n := "g" if x < 0.0 else "d"; var c := Vector3(b.position.x, y, b.position.z) + s * b.auto.voie * x; pneu("af" + n, c - f * b.FZ, 0.17, maxf(kf, kl)); pneu("ar" + n, c - f * b.RZ, 0.17, kr); fume("a" + n, c - f * b.RZ, kr)
+		return
 	if b.wheelie < 0.03: pneu("mf", Vector3(b.position.x, y, b.position.z) + f * 0.70, 0.10, kf)
 	pneu("mr", Vector3(b.position.x, y, b.position.z) - f * 0.70, 0.13, kr); fume("m", b.position - f * 0.75, kr)
 ## les voitures : freinage d'urgence, derive d'une patrouille lancee, choc

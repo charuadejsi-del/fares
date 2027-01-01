@@ -201,7 +201,7 @@ jobs:
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
           $d = "$PWD\depot\jeu-moto\tools\setup"
-          & $iscc /Qp "/DDZSRC=$PWD\jeu" "/DDZVER=0.31.${{ github.run_number }}" "/DDZOUT=$PWD\sortie" "$d\dzair-moto.iss"
+          & $iscc /Qp "/DDZSRC=$PWD\jeu" "/DDZVER=0.32.${{ github.run_number }}" "/DDZOUT=$PWD\sortie" "$d\dzair-moto.iss"
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Write-Host "::notice title=Setup::$([math]::Round((Get-Item sortie\DzairMoto-Setup.exe).Length / 1MB)) Mo"
       - name: Essai de l'installateur (installation, ouverture, désinstallation)
@@ -240,7 +240,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force captures | Out-Null
-          $env:DZ_SMOKE = ""; $env:DZ_SHOT = "$PWD\captures" -replace "\\","/"; $env:DZ_ONLY = "ville,rain,night"; $env:DZ_Q = "1"
+          $env:DZ_SMOKE = ""; $env:DZ_SHOT = "$PWD\captures" -replace "\\","/"; $env:DZ_ONLY = "ville,auto"; $env:DZ_Q = "1"
           $p = Start-Process jeu\DzairMoto.exe -ArgumentList "--rendering-driver","d3d12","--resolution","1280x720","--audio-driver","Dummy","--log-file","$PWD\rendu.log" -PassThru
           if (-not $p.WaitForExit(1200000)) { $p.Kill(); Write-Host "Delai depasse" }
           Get-Content rendu.log | Select-Object -First 40

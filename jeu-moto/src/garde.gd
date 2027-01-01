@@ -202,7 +202,7 @@ func _tick_posts(dt: float) -> void:
 				if fouille != null:
 					if fouille.tick(dt): fouille = null; b.ordre = false; b.lib = 8.0; b.fouille = false; fouilles += 1
 				elif _controle_poste(b, dt):
-					if b.fouille and Gfx.PC and b.ag[0].n != null and b.ag[1].n != null: fouille = Fouille.new(self, b)
+					if b.fouille and bike.auto == null and Gfx.PC and b.ag[0].n != null and b.ag[1].n != null: fouille = Fouille.new(self, b)
 					else: b.ordre = false; b.lib = 6.0
 			elif not b.ctl.is_empty() and v > 2.0: b.ctl = {}; b.att = 0.0; pap.coupe()      # il repart avant la fin
 		if f <= -3.0:      # la ligne est franchie
@@ -220,7 +220,7 @@ func _controle_poste(b: Dictionary, dt: float) -> bool:
 		return false
 	if b.ctl.is_empty():
 		var s := signf((a.n.global_position - bike.position).dot(bike.fwd().cross(Vector3.UP))); if s == 0.0: s = 1.0
-		var but := bike.position + bike.fwd().cross(Vector3.UP) * s * 1.18 + bike.fwd() * 0.22; b.ctl = {n = -1, s = s, but = but, la = false, att = 0.0}
+		var but := portiere(s); b.ctl = {n = -1, s = s, but = but, la = false, att = 0.0}
 	var C: Dictionary = b.ctl; C.att += dt
 	if not C.la: a.but = C.but; a.vite = 1.4; C.la = Vector2(a.n.global_position.x - C.but.x, a.n.global_position.z - C.but.z).length() < 0.16 or C.att > 14.0; return false
 	if C.n < 0: C.n = 0; pap.ouvre(a.n, C.s, "الدركي" if b.kind == "gend" else "الشرطي", "السلام عليكم، مراقبة عادية", 0, func(x: String): a.geste = x)
@@ -362,6 +362,9 @@ func _detecte(dt: float) -> void:
 		bouge_t += dt; if bouge_t > 0.35: stop_ok = false; stop_t = 0.0
 	else: bouge_t = 0.0
 
+## place de l'agent a cote du pilote ; en voiture, devant la vitre du conducteur ou du passager
+func portiere(s: float) -> Vector3:
+	var A: Auto = bike.auto; return bike.position + bike.fwd().cross(Vector3.UP) * s * (1.18 if A == null else A.hw + 0.50) + bike.fwd() * (0.22 if A == null else 0.20 - float(A.I.seat.z))
 func mur(a: Vector3, b: Vector3) -> bool:      # mur, voiture garee ou parapet entre deux points
 	var p := Vector2(a.x, a.z); var q := Vector2(b.x, b.z)
 	for z in [q, (p + q) * 0.5]:

@@ -30,11 +30,12 @@ var etin: CPUParticles3D; var fumee: CPUParticles3D; var et_t := 0.0; var debris
 func etat() -> Dictionary:
 	if not E.has(bike.modele): E[bike.modele] = {g = {}, m = [], f = {}}
 	return E[bike.modele]
+func nom(z: String) -> String: return Auto.PIECES.get(z, C[z][3]) if bike.auto != null else C[z][3]
 func g(z: String) -> float: return etat().g.get(z, 0.0)
 func absent(z: String) -> bool: return C[z][4] and g(z) >= 1.0
-func existe(z: String) -> bool: return not C[z][4] and not z.begins_with("opt") or bike.noeuds.has(z)
+func existe(z: String) -> bool: return Auto.PIECES.has(z) if bike.auto != null else not C[z][4] and not z.begins_with("opt") or bike.noeuds.has(z)
 func charge() -> void:         # nouveau modele monte
-	T = FileAccess.get_file_as_bytes("res://carte/m_%s.bin" % bike.modele).to_float32_array(); idx = []; for i in 32: idx.append([])
+	T = bike.auto.silhouette() if bike.auto != null else FileAccess.get_file_as_bytes("res://carte/m_%s.bin" % bike.modele).to_float32_array(); idx = []; for i in 32: idx.append([])
 	for i in T.size() / 9: idx[int(T[i * 9])].append(i)
 	ev.t = -9.0; sale = true; maj()
 
@@ -69,7 +70,7 @@ func _sev(z: String, u: float) -> float: return 0.0 if u <= C[z][0] else clampf(
 func _frappe(z: String, p: Vector3, n: Vector3, u0: float, u: float, vl: Vector3) -> void:
 	if u > 0.9: marque(z, p, n, vl, clampf(0.018 + u * 0.0065, 0.02, 0.10), clampf(0.012 + vl.length() * 0.008, 0.012, 0.12), clampf(0.12 + u * 0.075, 0.15, 1.0))
 	abime(z, _sev(z, u) - _sev(z, u0), p, n)
-	if u > 6.5: for q in LIEN.get(z, []): abime(q[0], _sev(q[0], u * q[1]) - _sev(q[0], u0 * q[1]), p, n)
+	if u > 6.5: for q in (Auto.LIEN if bike.auto != null else LIEN).get(z, []): abime(q[0], _sev(q[0], u * q[1]) - _sev(q[0], u0 * q[1]), p, n)
 func abime(z: String, dg: float, p := Vector3.ZERO, n := Vector3.UP) -> void:
 	if dg <= 0.0 or not existe(z): return
 	var S := etat(); var a: float = S.g.get(z, 0.0); if a >= 1.0: return
@@ -133,6 +134,7 @@ func applique() -> void:
 		for mt: ShaderMaterial in bike.mats_n[nd]:
 			mt.set_shader_parameter("mk_n", n); mt.set_shader_parameter("mk_p", a); mt.set_shader_parameter("mk_d", b); mt.set_shader_parameter("mk_q", c); mt.set_shader_parameter("jan", ja)
 			mt.set_shader_parameter("fel", 0.0 if fe < 0.2 or nd in ["gb"] else fe); mt.set_shader_parameter("fel_c", Vector3(fc[0], fc[1], fc[2])); mt.set_shader_parameter("fel_n", Vector3(0, 0, 1) if nd.begins_with("retro") else Vector3(0, 0.3, -0.95))
+	if bike.auto != null: bike.auto.degats()
 	for z in bike.noeuds: if C.has(z): for mi in bike.noeuds[z]: mi.visible = not absent(z)
 	bike.set_light(bike.nuit)
 
@@ -141,7 +143,7 @@ func tick(dt: float) -> void:
 	et_t -= dt; if etin != null and et_t <= 0.0 and etin.emitting: etin.emitting = false
 	var mo := g("moteur")
 	if mo > 0.75 and fumee == null and not bike.sans_fx: fumee = _part(26, 1.6, Color(0.32, 0.32, 0.34, 0.30), 0.34, Vector3(0, 0.55, 0.05)); fumee.gravity = Vector3(0, 1.1, 0); fumee.initial_velocity_max = 0.5
-	if fumee != null: fumee.emitting = mo > 0.75; fumee.global_position = bike.global_position + Vector3(0, 0.55, 0)
+	if fumee != null: fumee.emitting = mo > 0.75; fumee.global_position = bike.global_position + Vector3(0, 0.55, 0) + (Vector3(0, 0.30, 0) + bike.fwd() * 1.55 if bike.auto != null else Vector3.ZERO)
 	for i in range(debris.size() - 1, -1, -1):
 		var d: Dictionary = debris[i]; d.t += dt; var nn: Node3D = d.n
 		if d.t > 14.0 and (bike.city == null or d.t > 40.0 or nn.global_position.distance_to(bike.global_position) > 25.0): nn.queue_free(); debris.remove_at(i); continue
@@ -210,7 +212,7 @@ func pack() -> Dictionary:
 func unpack(v) -> void:
 	E = {}; if not v is Dictionary: maj(); return
 	for k in v:
-		if not Bike.MOTOS.has(k) or not v[k] is Dictionary: continue
+		if not (Bike.MOTOS.has(k) or Auto.AUTOS.has(k)) or not v[k] is Dictionary: continue
 		var S := {g = {}, m = [], f = {}, sens = float(v[k].get("s", 1.0))}; var G = v[k].get("g", {}); var F = v[k].get("f", {})
 		if G is Dictionary: for z in G: if C.has(z): S.g[z] = clampf(float(G[z]), 0.0, 1.0)
 		if F is Dictionary: for z in F: if C.has(z) and F[z] is Array and F[z].size() == 3: S.f[z] = F[z]

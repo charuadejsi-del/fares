@@ -60,7 +60,7 @@ var head_light: SpotLight3D
 var glow_mat: StandardMaterial3D
 var bas := 0.0      # regard baisse vers le telephone
 var couv: Node3D      # couvercle, charniere cote pilote
-func couvercle(k: float) -> void: couv.rotation.x = -1.25 * smoothstep(0.0, 1.0, k)
+func couvercle(k: float) -> void: if auto == null: couv.rotation.x = -1.25 * smoothstep(0.0, 1.0, k)
 var box_case: Node3D
 var spin := 0.0
 var steer_x := Transform3D.IDENTITY
@@ -102,8 +102,9 @@ const MOTOS := {
 		grip = Vector3(0.253, 0.977, -0.346), gax = Vector3(0.119, 0.0, 0.013), hip = Vector3(0, 0.885, 0.27), tilt = 0.06, tiltv = 0.14, foot = Vector3(0.130, 0.380, -0.110), fa = 0.0, sol = Vector3(-0.32, 0.11, 0.00), pole = Vector3(0.40, 0.75, 0.55), light = Vector3(0, 0.62, -0.72), tail = Vector3(0, 0.585, 0.88), box = Vector3(0, 1.010, 0.66), plate = [Vector3(0, 0.372, 0.910), -0.06], son = 1.30,
 		paints = [Color(1.0, 0.93, 0.80), Color(0.62, 0.05, 0.06), Color(0.42, 0.66, 0.66), Color(0.10, 0.10, 0.11)]}}
 const ORDRE := ["tmax", "s1000", "vmax", "r3", "r15", "cuxi"]
-static func dispo(k: String) -> bool: return MOTOS.has(k) and (ResourceLoader.exists("res://models/m_%s_1.glb" % k) or ResourceLoader.exists("res://models/m_%s_0.glb" % k))
+static func dispo(k: String) -> bool: return Auto.dispo(k) if Auto.AUTOS.has(k) else MOTOS.has(k) and (ResourceLoader.exists("res://models/m_%s_1.glb" % k) or ResourceLoader.exists("res://models/m_%s_0.glb" % k))
 var modele := "tmax"; var D: Dictionary = MOTOS.tmax
+var auto: Auto = null; var retenu := false      # voiture a la place de la moto (auto.gd) ; retenu : le jeu tient les freins, le joueur ne conduit pas
 ## livree : rugosite, metal, vernis, options (n : relief, f : feux, c : percee)
 const TEXS := {livree = [0.30, 0.0, 1.0, ""], mech = [0.42, 0.75, 0.0, "n"], mech2 = [0.35, 0.8, 0.0, ""], feux = [0.10, 0.2, 0.6, "f"], chaine = [0.40, 0.8, 0.0, ""], cadran = [0.25, 0.0, 0.5, ""], poste = [0.52, 0.25, 0.0, ""], jante = [0.34, 0.5, 0.3, ""], pot = [0.26, 0.9, 0.0, ""], miroir = [0.02, 1.0, 0.0, ""], collect = [0.28, 0.85, 0.0, ""], disque = [0.30, 0.9, 0.0, "c"], pneu = [0.86, 0.0, 0.0, "n"], pneu2 = [0.86, 0.0, 0.0, "n"]}
 var feux: Array = []      # matieres des feux
@@ -128,6 +129,7 @@ func _mat(n: String) -> Material:
 var teintes := {}      # couleur choisie pour chaque modele
 func repeindre(i: int) -> void:
 	teintes[modele] = i % D.paints.size()
+	if auto != null: auto.code(); return
 	for n in mats_n: for m in mats_n[n]: if m.get_meta("peint", false): m.set_shader_parameter("paint", D.paints[teintes[modele]])
 func _piece(sc: Node, n: String, parent: Node3D, mats: Dictionary) -> void:
 	for c in sc.find_children("*", "MeshInstance3D", true, false):
@@ -147,7 +149,8 @@ func build(k := "tmax") -> void:
 	var box_on: bool = box_case != null and box_case.visible
 	for c in get_children(): if c != deg: remove_child(c); c.queue_free()
 	noeuds.clear(); mats_n.clear()
-	modele = k; D = MOTOS[k]; VMAX = D.vmax; M = D.m; H = D.h; EMP = D.emp; FMAX = D.f; PMAX = D.p; FZ = D.fz; RZ = D.rz; FR = D.fr; RR = D.rr; RAKE = D.rake; RA = D.ra; drag = (PMAX / VMAX - ROLL) / (VMAX * VMAX); feux.clear(); steer_x = Transform3D.IDENTITY
+	auto = null; modele = k; if Auto.AUTOS.has(k): _build_auto(k, box_on); return
+	D = MOTOS[k]; VMAX = D.vmax; M = D.m; H = D.h; EMP = D.emp; FMAX = D.f; PMAX = D.p; FZ = D.fz; RZ = D.rz; FR = D.fr; RR = D.rr; RAKE = D.rake; RA = D.ra; drag = (PMAX / VMAX - ROLL) / (VMAX * VMAX); feux.clear(); steer_x = Transform3D.IDENTITY
 	root = Node3D.new(); add_child(root); chassis = Node3D.new(); root.add_child(chassis); bars = Node3D.new(); chassis.add_child(bars); fork = Node3D.new(); root.add_child(fork)
 	fwheel = Node3D.new(); fwheel.position = Vector3(0, FR, FZ); fork.add_child(fwheel); rwheel = Node3D.new(); rwheel.position = Vector3(0, RR, RZ); root.add_child(rwheel)
 	var f := "res://models/m_%s_0.glb" % k; if not Gfx.PC or not ResourceLoader.exists(f): f = "res://models/m_%s_1.glb" % k
@@ -168,6 +171,14 @@ func build(k := "tmax") -> void:
 	_rider()
 	if deg == null: deg = Degats.new(); deg.bike = self; add_child(deg)
 	deg.charge(); deg.applique(); _couche()
+## voiture : memes noeuds que la moto, le modele et la conduite viennent d'auto.gd
+func _build_auto(k: String, box_on: bool) -> void:
+	D = Auto.AUTOS[k].duplicate(); D.hip = Veh.INFO[k].seat; D.tilt = -0.12; D.tiltv = 0.0; D.inc = 43.0; D.box = Vector3(0, 0.9, Veh.INFO[k].L * 0.5 - 0.4); RAKE = Vector3.UP; RA = Vector3.ZERO; feux.clear(); steer_x = Transform3D.IDENTITY; lean = 0.0; wheelie = 0.0; leve = 0.0; pitch = 0.0; head_light = null
+	root = Node3D.new(); add_child(root); chassis = Node3D.new(); root.add_child(chassis); bars = Node3D.new(); chassis.add_child(bars); fork = Node3D.new(); root.add_child(fork); fwheel = Node3D.new(); fork.add_child(fwheel); rwheel = Node3D.new(); root.add_child(rwheel)
+	auto = Auto.new(self, k); auto.construit(); box_case.visible = box_on
+	if nu: _couche(); return
+	if deg == null: deg = Degats.new(); deg.bike = self; add_child(deg)
+	deg.charge(); deg.applique(); _couche(); if city != null: auto.pose_sol()
 ## les vehicules ont leur propre couche : ils recoivent les reflets de la rue sans y figurer
 func _couche() -> void:
 	for n in find_children("*", "GeometryInstance3D", true, false): n.layers = Reflets.COUCHE
@@ -186,6 +197,7 @@ var chaussure := "tn"
 
 var main := {}; var vers := Vector3.INF; var vers_k := 0.0; var vers_d := 0.0      # main libre {k, p, fx, fy, serre, w} et regard impose (controle de police)
 func pose_rider(_dt: float) -> void:
+	if auto != null: auto.pose(_dt); return
 	if rider.get_parent() != chassis: return      # il est a pied
 	var f := clampf(absf(v) / 25.0, 0.0, 1.0); _corps(_dt); var sport: float = clampf((D.inc - 43.0) / 8.0, 0.0, 1.0)
 	var hip: Vector3 = D.hip + Vector3(lean * lerpf(0.07, 0.13, sport) + co_l * 0.5, -clampf(bump, -0.03, 0.03) * 0.5 + co_h, clampf(acc, -9.0, 6.0) * 0.004)
@@ -223,6 +235,7 @@ static func _repere(x: Vector3, y: Vector3) -> Basis: var a := x.normalized(); v
 func reset_to(p: Vector3, y: float) -> void:
 	position = p; yaw = y; v = 0.0; shown = 0.0; slip = 0.0; lean = 0.0; wheelie = 0.0; leve = 0.0; lev_v = 0.0; pitch = 0.0; slope = 0.0; fall = 0.0; bump = 0.0; bump_v = 0.0; thr = 0.0; brk = 0.0; rel = null; lean_v = 0.0; wheel_v = 0.0; acc = 0.0; lat = 0.0; zf = 0.0; zfv = 0.0; zr = 0.0; zrv = 0.0; skid_f = 0.0; skid_r = 0.0; over = 0.0; gy = city.ground_y(p); curb = gy - city.base_y(p); position.y = gy; rotation = Vector3(0, yaw, 0)
 	root.transform = Transform3D.IDENTITY; chassis.transform = Transform3D.IDENTITY; if rider.get_parent() != chassis: rider.reparent(chassis, false)
+	if auto != null: auto.pose_sol(); return
 	rider.transform = Transform3D.IDENTITY; rider.fondu_k = 1.0; pose_rider(0.0)      # remis en selle avant la fin du relevage : il ne garde rien de sa pose au sol
 
 var curb := 0.0; var edge := 0.0
@@ -236,6 +249,7 @@ func tick(dt: float) -> void:
 
 func _tick(dt: float) -> void:
 	hit_force = 0.0
+	if auto != null: auto.tick(dt); return
 	if fall > 0.0: _tick_fall(dt); return
 	var sp := absf(v); var M: float = self.M + surcharge      # le passager compte dans les reprises et le freinage
 	# --- commandes : la main n'est pas un interrupteur ---
@@ -318,6 +332,7 @@ func _tick(dt: float) -> void:
 	_visual(dt)
 
 func _visual(dt: float) -> void:
+	if auto != null: auto.visuel(dt); return
 	rotation = Vector3(atan(slope), yaw, 0)
 	root.transform = Transform3D(Basis(Vector3.BACK, -lean), Vector3.ZERO)
 	var piv := Vector3(0, 0.0, RZ); var B := Basis(Vector3.RIGHT, wheelie)
@@ -390,6 +405,7 @@ func _collide() -> void:
 ## vitesse a partir de laquelle un choc fait tomber : 100 km/h, 80 km/h pour la CUXi, plus legere
 func seuil() -> float: return 27.8 if modele != "cuxi" else 22.2
 func crash(n: Vector2, glisse := false) -> void:
+	if auto != null: return      # une voiture ne tombe pas
 	var v0 := absf(v)
 	dbg = " v=%.1f slip=%.2f lean=%.2f steer=%.1f brk=%.1f choc=%.1f gliss=%s" % [v, slip, lean, in_steer, brk, hit_force, hit_force == 6.0]
 	fall = 0.0001; fall_dir = 1.0 if lean >= 0.0 else -1.0; thr = 0.0; brk = 0.0
@@ -415,7 +431,8 @@ func _wall_only() -> void:
 		if L > 0.001 and L < 0.5: position.x += d.x / L * (0.5 - L); position.z += d.y / L * (0.5 - L)
 
 func set_light(n: float) -> void:
-	nuit = n; var ph := deg.phares() if deg != null else 1.0; head_light.light_energy = 20.0 * n * ph; head_light.visible = n > (0.05 if Gfx.PC else 0.5) and ph > 0.01; head_light.rotation.y = 0.0 if deg == null else 0.10 * (deg.phare("opt_g") - deg.phare("opt_d")) + deg.tire * 1.2      # une optique cassee deporte le faisceau
+	nuit = n; if head_light == null: return
+	var ph := deg.phares() if deg != null else 1.0; head_light.light_energy = 20.0 * n * ph; head_light.visible = n > (0.05 if Gfx.PC else 0.5) and ph > 0.01; head_light.rotation.y = 0.0 if deg == null else 0.10 * (deg.phare("opt_g") - deg.phare("opt_d")) + deg.tire * 1.2      # une optique cassee deporte le faisceau
 	for m in feux: var pc: String = m.get_meta("piece", ""); m.set_shader_parameter("head_e", (1.6 + 4.0 * n) * (deg.phare(pc) if deg != null and pc in ["opt_g", "opt_d"] else 1.0))
 func update_tail(night: float) -> void:
 	var b := in_brake > 0.0; glow_mat.albedo_color.a = (0.30 if b else 0.02) + 0.10 * night
