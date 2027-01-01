@@ -118,14 +118,17 @@ func _paye(p: int) -> bool:
 	if camp and game.hawma.P.depense(p, "الورشة", "Atelier"): return true      # poche, puis carte bancaire
 	if not camp and game.money >= p: game.money -= p; return true
 	game.hud.say("رصيدك لا يكفي", Color(1, 0.5, 0.4), 1.6); return false
+func _lave() -> void: if game.bike.auto != null: game.bike.auto.lave()
 func action(id: String) -> void:
 	var D: Degats = game.bike.deg; var L := D.liste()
 	if id.begins_with("rep_"):
 		var i := page * 7 + int(id.substr(4)); if i < L.size() and _paye(D.prix(L[i])): D.repare(L[i])
 	else:
 		match id:
-			"tout": if (not L.is_empty() or D.usee()) and _paye(D.total() + (60 if L.is_empty() else 0)): D.repare_tout()
-			"peindre": if _paye(PEINTURE): D.repeint(); game.bike.repeindre(int(game.bike.teintes.get(game.bike.modele, 0)) + 1)
+			"tout":
+				if (not L.is_empty() or D.usee()) and _paye(D.total() + (60 if L.is_empty() else 0)): D.repare_tout(); _lave()
+				elif L.is_empty() and not D.usee() and game.bike.auto != null and game.bike.auto.sale() > 0.2 and _paye(60): _lave()      # rien a reparer : un lavage
+			"peindre": if _paye(PEINTURE): D.repeint(); _lave(); game.bike.repeindre(int(game.bike.teintes.get(game.bike.modele, 0)) + 1)
 			"polir": if D.usee() and _paye(PEINTURE / 2): D.repeint()
 			"secours": D.secours()
 			"suite": page = (page + 1) % maxi(1, ceili(L.size() / 7.0)); return

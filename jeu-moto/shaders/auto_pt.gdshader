@@ -17,6 +17,7 @@ void fragment() {
 	float po = smoothstep(4.0, 0.8, dist); if (po > 0.0) NORMAL = normalize(mix(NORMAL, bosse(NORMAL, VERTEX, (n21(q * 210.0) + 0.5 * n21(q * 430.0)) * 0.000016), po));
 	ALBEDO = mix(c, vec3(0.085, 0.075, 0.062), d * 0.8); ROUGHNESS = mix(0.035, 0.75, d); METALLIC = 0.0; SPECULAR = 0.60;
 	RAPE(ALBEDO, ROUGHNESS, vc_, vec3(0.09, 0.085, 0.08)) ROUGHNESS = soft(ROUGHNESS, k); CLEARCOAT = 0.6 * vc_ * (1.0 - d); CLEARCOAT_ROUGHNESS = mix(0.42, 0.34, flocon);
+	float cr_ = poudre(mp, mn, 1.0); ALBEDO = mix(ALBEDO, TERRE, cr_ * 0.88); ROUGHNESS = mix(ROUGHNESS, 0.90, cr_); SPECULAR *= 1.0 - 0.6 * cr_; CLEARCOAT *= 1.0 - cr_;
 	PERLES(ALBEDO, ROUGHNESS) LOIN(ROUGHNESS)
 	AO = COLOR.a * mix(1.0, 0.6, smoothstep(0.55, 0.05, ly)); AO_LIGHT_AFFECT = 0.35;
 }

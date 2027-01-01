@@ -71,7 +71,7 @@ func construit() -> void:
 	var f := "res://models/h_%s.glb" % k; hd = {}; mv = null; ms = null
 	if ResourceLoader.exists(f):
 		hd = fiche(k); mm = instance(modele(f, k), b.root, false); ms = instance(Veh.mesh(k, 1), b.root); (b.root.get_child(b.root.get_child_count() - 1) as MultiMeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY      # l'ombre vient du modele moyen
-		if ResourceLoader.exists("res://models/hv_%s.glb" % k) and hd.get("volant", []).size() == 3: roue_v = Node3D.new(); b.chassis.add_child(roue_v); mv = instance(modele("res://models/hv_%s.glb" % k, k), roue_v, false); axe_v = Vector3(hd.axe[0], hd.axe[1], hd.axe[2]).normalized(); cen_v = Vector3(hd.volant[0], hd.volant[1], hd.volant[2]); roue_v.position = cen_v; ray_v = clampf(mv.mesh.get_aabb().size.x * 0.5 - 0.014, 0.15, 0.21)
+		if ResourceLoader.exists("res://models/hv_%s.glb" % k) and hd.get("volant", []).size() == 3: roue_v = Node3D.new(); b.chassis.add_child(roue_v); mv = instance(modele("res://models/hv_%s.glb" % k, k), roue_v, false); axe_v = Vector3(hd.axe[0], hd.axe[1], hd.axe[2]).normalized(); cen_v = Vector3(hd.volant[0], hd.volant[1], hd.volant[2]); roue_v.position = cen_v; _propre(mv.mesh); ray_v = clampf(mv.mesh.get_aabb().size.x * 0.5 - 0.014, 0.15, 0.21)
 	else: mm = instance(Veh.mesh(k, 0), b.root)
 	b.glow_mat = StandardMaterial3D.new(); b.box_case = Node3D.new(); b.box_case.position = Vector3(0, 0.9, hl - 0.4); b.chassis.add_child(b.box_case); b.couv = Node3D.new(); b.box_case.add_child(b.couv); b.box_case.visible = false
 	if not b.nu:
@@ -82,8 +82,12 @@ func construit() -> void:
 	tab = null
 	if not b.nu and not hd.is_empty() and b.life != null: tab = Tableau.new(self); b.chassis.add_child(tab); for n in tab.find_children("*", "GeometryInstance3D", true, false): n.layers = Reflets.COUCHE
 	if not b.nu and not hd.is_empty(): _pose_balais()
+	mir = null; if not b.nu and hd.has("retro") and b.life != null and Gfx.PC and RenderingServer.get_current_rendering_method() == "forward_plus": mir = Miroirs.new(self); b.chassis.add_child(mir)
+	crasse_v = -1.0
 	gaz_.clear(); if not b.nu and not b.sans_fx and b.deg != null and b.life != null: _pots()
 	code()
+func _propre(m: Mesh) -> void:      # le volant a ses propres matieres : la poussiere du dehors ne s'y pose pas
+	for i in m.get_surface_count(): var q := m.surface_get_material(i).duplicate() as ShaderMaterial; if q != null: q.set_shader_parameter("crasse", 0.0); (m as ArrayMesh).surface_set_material(i, q)
 ## phares, feux et clignotants de la circulation, sans la nappe de lumiere au sol : le joueur a un vrai projecteur
 func _halos() -> ArrayMesh:
 	var m: ArrayMesh = b.life.glow_mesh(k, true); var o := ArrayMesh.new()
@@ -221,11 +225,21 @@ func pose_sol() -> void:      # remise en place immediate
 	_suspend(0.001, 0.0); visuel(0.0)
 ## oeil du conducteur, dans le repere de la caisse
 func oeil() -> Vector3: var S: Vector3 = I.seat; return S + Vector3(0, 0.655 * float(I.sc), 0.0)
+## poussiere : elle se depose en roulant, bien plus vite hors du bitume ; la pluie en emporte une partie, la station ou l'atelier la lave
+static var SALE := {}; var crasse_v := -1.0; var mir: Miroirs = null
+func sale() -> float: return float(SALE.get(k, 0.08))
+func lave() -> void: SALE[k] = 0.0
+func _salit(dt: float) -> void:
+	if b.nu or b.life == null or hd.is_empty(): return
+	var s := sale(); var km := absf(b.v) * dt / 1000.0; var gr: bool = b.life.chau != null and b.life.chau.gravier(b.position.x, b.position.z); var pl := clampf(float(b.life.pluie), 0.0, 1.0)
+	s = minf(1.0, s + km * (0.45 if gr else 0.055) * (1.0 - s * 0.5)) if pl < 0.1 else move_toward(s, 0.22, dt * 0.006 * pl + km * 0.03)
+	SALE[k] = s; if absf(s - crasse_v) < 0.004: return
+	crasse_v = s; for q in _mh: if _mh[q] is ShaderMaterial: _mh[q].set_shader_parameter("crasse", smoothstep(0.03, 1.0, s))
 func calme() -> void: rate = 0.0; dive = 0.0; rl = 0.0; hz = 0.0; dv = 0.0; rv = 0.0; hv = 0.0; roul = 0.0; braq = 0.0; b.slope = 0.0; ar = false; hb = 0.0; fy_ = 0.0; fr_ = 0.0; gl = 0.0
 func visuel(dt: float) -> void:
 	vitre_t = maxf(0.0, vitre_t - dt); if vitre_t <= 0.0 and b.vers == Vector3.INF: vitre_but = 0.0
 	vitre = move_toward(vitre, vitre_but, dt * 0.9); ang = fposmod(ang - b.v * cos(b.slip) * dt / float(I.r) * (1.0 - 0.9 * b.brk * b.skid_f), TAU); b.rotation = Vector3(atan(b.slope), b.yaw, atan(roul)); b.root.transform = Transform3D.IDENTITY; b.chassis.transform = Transform3D(Basis(Vector3.BACK, rl) * Basis(Vector3.RIGHT, dive), Vector3(0, hz, 0)); pose(dt); code(); _tete(dt); if tab != null: tab.tick(dt, dedans)
-	_essuie(dt); _echappe()
+	_essuie(dt); _echappe(); _salit(dt); if mir != null: mir.tick(dt, dedans)
 
 ## mains sur le volant : chacune tient la jante et part avec elle ; au bout de sa course elle lache, revient en face et reprend, l'autre tient pendant ce temps
 const PRISE := [PI - 0.14, 0.14]      # a neuf heures et quart

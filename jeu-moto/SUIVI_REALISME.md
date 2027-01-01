@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.40-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.41-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,13 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.41 : rétroviseurs et poussière
+
+- **Trois vrais rétroviseurs** vus de la place du conducteur, dans les six voitures (`miroirs.gd`, `shaders/miroir.gdshader`, `tools/pc/retro.py`) : la glace d'origine de chaque modèle, le rayon de l'œil s'y reflète et va chercher sa couleur dans une seule caméra arrière, calculée une image sur deux. Les glaces extérieures sont bombées. Éteints hors de l'habitacle ; réglage « مرايات السيارة » dans la pause. Coût en images par seconde non mesuré sur la GTX 1650 SUPER.
+- **Poussière** : elle se dépose en roulant, plus vite hors du bitume, sur les bas de caisse, derrière les roues, le hayon et les vitres ; les balais gardent leur zone propre, la pluie en emporte une partie, l'atelier lave (60 دج). Gardée dans la sauvegarde, par voiture.
+
+Contrôle : syntaxe, compilation des shaders et une image de la Clio 5 (face et habitacle).
 
 ## Version 0.40 : police, barrages et physique des gens
 

@@ -281,7 +281,7 @@ func _garage() -> void:
 		var z: String = L[pg * 7 + i]; var b = btn["rep_%d" % i]; var q := Rect2(b[0] - b[1] / 2, b[1]); var a := D.g(z); var c := Color(1, 0.36, 0.26) if a >= 0.9 else Color(1, 0.66, 0.25) if a >= 0.4 else Color(0.95, 0.88, 0.45); gl(q, 22.0, Verre.TUILE)
 		text(Vector2(q.end.x - 14, q.position.y + 22), D.nom(z), 23, Color.WHITE, 2, false); text(Vector2(q.get_center().x - 12, q.position.y + 22), "مكسور" if a >= 1.0 else "ضرر %d%%" % roundi(a * 100.0), 19, c, 1, false); text(Vector2(q.position.x + 14, q.position.y + 22), "%d دج" % D.prix(z), 22, ARGENT if game.money >= D.prix(z) else Color(1, 1, 1, 0.35), 0, false)
 	if btn.has("suite"): _button("suite", "بقية القطع")
-	_button("tout", "إصلاح الكل   %d دج" % (D.total() + (60 if L.is_empty() and D.usee() else 0)), true); _button("polir", "تلميع %d" % (Atelier.PEINTURE / 2)); _button("peindre", "طلاء %d" % Atelier.PEINTURE); _button("secours", "للسير مجانا"); _button("sortir", "خروج")
+	_button("tout", "غسيل السيارة   60 دج" if L.is_empty() and not D.usee() and game.bike.auto != null and game.bike.auto.sale() > 0.2 else "إصلاح الكل   %d دج" % (D.total() + (60 if L.is_empty() and D.usee() else 0)), true); _button("polir", "تلميع %d" % (Atelier.PEINTURE / 2)); _button("peindre", "طلاء %d" % Atelier.PEINTURE); _button("secours", "للسير مجانا"); _button("sortir", "خروج")
 	if msg_t > 0.0: var w2 := _lg(msg, 24) + 48.0; gl(Rect2((size.x - 494.0) * 0.5 - w2 * 0.5, 30, w2, 50), 25.0); text(Vector2((size.x - 494.0) * 0.5, 55), msg, 24, msg_c.lerp(Color.WHITE, 0.25), 1, false)
 ## etat de la moto pendant la conduite : seulement les pannes qui comptent
 
@@ -372,13 +372,14 @@ func _segments(k: String, L: Array, i: int, t: Rect2, a: float) -> void:
 func _pause_h() -> Array:      # ligne en plus : abandon de la mission (campagne)
 	if game.hawma.actif: return [] if game.hawma.M.is_empty() else ["abandon"]
 	return []
-func _groupes() -> Array: return [["q", "الجودة", ["خفيفة", "متوسطة", "عالية", "قصوى"], game.quality], ["f", "الصور في الثانية", ["60", "90", "120", "بلا حد"], game.cap_i], ["v", "قطرات الماء على الكاسك", ["كاملة", "خفيفة", "بدون"], game.meteo.visiere]]
+func _groupes() -> Array: return [["q", "الجودة", ["خفيفة", "متوسطة", "عالية", "قصوى"], game.quality], ["f", "الصور في الثانية", ["60", "90", "120", "بلا حد"], game.cap_i], ["v", "قطرات الماء على الكاسك", ["كاملة", "خفيفة", "بدون"], game.meteo.visiere]] + ([["r", "مرايات السيارة", ["مطفية", "مشعولة"], Miroirs.ACTIF]] if Gfx.PC else [])
+func _ht() -> float: return 368.0 + 90.0 * (_groupes().size() - 3)
 func _pause_layout() -> void:
 	var W := size.x / u; var H := size.y / u; var S := _pause_h(); var x := W - 350.0; var h := 370.0 + (68.0 if not S.is_empty() else 0.0); var y := (H - h) * 0.5 + 102.0
 	_bu("resume", Rect2(x, y, 302, 68)); y += 82.0; _bu("map", Rect2(x + 157, y, 145, 96)); _bu("tow", Rect2(x, y, 145, 96)); y += 110.0
 	if S.size() == 1: _bu(S[0], Rect2(x, y, 302, 54)); y += 68.0
 	elif S.size() == 2: _bu(S[0], Rect2(x + 157, y, 145, 54)); _bu(S[1], Rect2(x, y, 145, 54)); y += 68.0
-	_bu("menu", Rect2(x, y, 302, 54)); x = 48.0; y = (H - 368.0) * 0.5 + 22.0
+	_bu("menu", Rect2(x, y, 302, 54)); x = 48.0; y = (H - _ht()) * 0.5 + 22.0
 	for g in _groupes():
 		y += 27.0; var n: int = g[2].size(); var w := 296.0 / n
 		for j in n: _bu(g[0] + str(j), Rect2(x + 3.0 + (n - 1 - j) * w, y, w, 48))
@@ -408,7 +409,7 @@ func _pause() -> void:
 	if btn.has("time"): R = _bt("time", 27.0 * u, Verre.TUILE, a); text(R.get_center(), game.time_name(), roundi(17 * u), Color(1, 1, 1, a), 1, false); R = _bt("rain", 27.0 * u, Verre.TUILE, a); text(R.get_center(), "مطر: " + game.meteo.nom(), roundi(17 * u), Color(1, 1, 1, a), 1, false)
 	R = _bt("menu", 27.0 * u, Verre.TUILE, a); lt = _lg("القائمة الرئيسية", roundi(18 * u)); text(R.get_center() + Vector2(-15.0 * u, 0), "القائمة الرئيسية", roundi(18 * u), Color(1, 1, 1, a), 1, false); ic("maison", R.get_center() + Vector2(lt * 0.5 + 7.0 * u, 0), 20.0 * u, Color(1, 1, 1, a))
 	# panneau de gauche : reglages
-	dec = Vector2(-g, 0); var x0 := 48.0 * u - g; P = Rect2(x0 - 22.0 * u, size.y * 0.5 - 184.0 * u, 346.0 * u, 368.0 * u); gl(P, 38.0 * u, 0, a)
+	dec = Vector2(-g, 0); var x0 := 48.0 * u - g; P = Rect2(x0 - 22.0 * u, size.y * 0.5 - _ht() * 0.5 * u, 346.0 * u, _ht() * u); gl(P, 38.0 * u, 0, a)
 	for q in _groupes():
 		var b = btn[q[0] + "0"]; var t := Rect2(x0, b[0].y - 24.0 * u, 302.0 * u, 48.0 * u); text(Vector2(t.end.x - 8.0 * u, t.position.y - 16.0 * u), q[1], roundi(16 * u), Color(1, 1, 1, 0.88 * a), 2, false); _segments(q[0], q[2], q[3], t, a)
 	R = _bt("fps", 27.0 * u, Verre.TUILE, a); text(Vector2(R.end.x - 20.0 * u, R.get_center().y), "عدّاد الصور في الثانية", roundi(17 * u), Color(1, 1, 1, a), 2, false)

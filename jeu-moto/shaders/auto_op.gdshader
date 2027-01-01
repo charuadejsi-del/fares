@@ -7,6 +7,7 @@ void fragment() {
 	ALBEDO = mix(c, vec3(0.085, 0.075, 0.062), d * 0.6); ROUGHNESS = mix(r, 0.85, d * 0.7); METALLIC = m * (1.0 - d * 0.5); SPECULAR = 0.5 * mix(0.30, 1.0, smoothstep(0.35, 0.90, COLOR.a));      // a l'abri du toit, le ciel ne se reflete presque plus
 	float no_ = 0.0; RAPE(ALBEDO, ROUGHNESS, no_, vec3(0.05))
 	ROUGHNESS = soft(ROUGHNESS, k); LOIN(ROUGHNESS)
+	float cr_ = poudre(mp, mn, 0.0); ALBEDO = mix(ALBEDO, TERRE, cr_ * 0.80); ROUGHNESS = mix(ROUGHNESS, 0.93, cr_); METALLIC *= 1.0 - cr_; SPECULAR *= 1.0 - 0.6 * cr_;
 	AO = COLOR.a * mix(1.0, 0.55, smoothstep(0.55, 0.05, ly)); AO_LIGHT_AFFECT = UV2.x > 0.01 ? 0.12 : 0.40;
 	if (cd > 4.5 && cd < 5.5) EMISSION = vec3(1.0, 1.0, 1.06) * (1.5 + 9.0 * phare) * step(mp.z, 0.0);
 	else if (cd > 5.5 && cd < 6.5) EMISSION = c * step(0.0, mp.z) * (0.25 + 2.4 * phare + 9.0 * frein);

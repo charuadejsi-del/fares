@@ -19,6 +19,7 @@ void fragment() {
 	float k = fold(NORMAL); ALBEDO = mix(c, vec3(0.085, 0.075, 0.062), d * 0.6); ROUGHNESS = mix(r, 0.85, d * 0.7); METALLIC = m; SPECULAR = 0.5;
 	float no_ = 0.0; RAPE(ALBEDO, ROUGHNESS, no_, vec3(0.05)) ROUGHNESS = soft(ROUGHNESS, k); LOIN(ROUGHNESS)
 	if (use_n > 0.5) { NORMAL_MAP = texture(nrm, UV).xyz; NORMAL_MAP_DEPTH = genre == 5 ? 1.6 : 1.0; }
+	float cr_ = genre == 2 ? 0.0 : poudre(mp, mn, 0.0); ALBEDO = mix(ALBEDO, TERRE, cr_ * 0.75); ROUGHNESS = mix(ROUGHNESS, 0.93, cr_); METALLIC *= 1.0 - cr_;
 	AO = COLOR.a * mix(1.0, 0.6, smoothstep(0.55, 0.05, ly)); AO_LIGHT_AFFECT = 0.4;
 	if (genre == 2) { EMISSION = c * 2.2; ALBEDO *= 0.3; }
 	float red = smoothstep(0.02, 0.15, c.r - max(c.g, c.b) * 2.0); if (genre == 4) EMISSION = c * red * (0.3 + 2.6 * phare + 9.0 * frein);

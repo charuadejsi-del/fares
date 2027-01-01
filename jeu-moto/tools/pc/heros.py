@@ -197,8 +197,9 @@ def fait(k):
             if G not in('gl','plate'): s['c'][:,3]=np.clip(ombre(s['v']+(vo[1] if pa else 0),s['n'],occ),0,1)
             S.append(s)
         o=lod.OUT+('hv_' if pa else 'h_')+k+'.glb'; glb(o,S,k); print('##',k,'volant' if pa else 'caisse',sum(len(s['i']) for s in S),'tri,',sum(len(s['v']) for s in S),'sommets',[(s['name'],len(s['i'])) for s in S],os.path.getsize(o)//1024,'Ko, erreur %.2f mm'%(hi*1000))
-    jf='/home/claude/pc/carte/heros.json'; J=json.load(open(jf)) if os.path.exists(jf) else {}; es_=J.get(k,{}).get('essuie'); J[k]=dict(tex={str(i):t[3] for i,t in tx},nrm=[i for i,t in tx if t[1] is not None or t[3] in('pneu','gomme')],volant=[round(float(x),4) for x in vo[1]] if vo else [],axe=[round(float(x),4) for x in vo[2]] if vo else [])
+    jf='/home/claude/pc/carte/heros.json'; J=json.load(open(jf)) if os.path.exists(jf) else {}; es_=J.get(k,{}).get('essuie'); re_ro=J.get(k,{}).get('retro'); J[k]=dict(tex={str(i):t[3] for i,t in tx},nrm=[i for i,t in tx if t[1] is not None or t[3] in('pneu','gomme')],volant=[round(float(x),4) for x in vo[1]] if vo else [],axe=[round(float(x),4) for x in vo[2]] if vo else [])
     if k=='symbol': J[k].update(volant=[-.3800,1.000,-.4000],axe=J['clio5']['axe']); import shutil; shutil.copy('/home/claude/pc/models/hv_clio5.glb','/home/claude/pc/models/hv_symbol.glb')
+    if re_ro: J[k]['retro']=re_ro      # glaces des retroviseurs, tools/pc/retro.py
     if es_: J[k]['essuie']=es_      # mesures de tools/pc/essuie.py
     json.dump(J,open(jf,'w'),indent=1)
 if __name__=='__main__':
