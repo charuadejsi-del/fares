@@ -107,6 +107,23 @@ jobs:
           (cd build/site && zip -q -r ../dzair-moto-site.zip .)
           ls -la build/dzair-moto-site.zip | awk '{printf "TAILLE SITE : %.1f Mo\n", $5/1048576}'
 
+      - name: Clé de test commune (cache)
+        id: cle
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/cle
+          key: dzair-moto-cle-test-1
+
+      - name: Clé de test (une mise à jour s'installe par-dessus l'ancienne)
+        run: |
+          if [ -s /tmp/cle/debug.keystore ]; then cp /tmp/cle/debug.keystore /tmp/debug.keystore; else mkdir -p /tmp/cle && cp /tmp/debug.keystore /tmp/cle/; fi
+
+      - uses: actions/cache/save@v4
+        if: steps.cle.outputs.cache-hit != 'true'
+        with:
+          path: /tmp/cle
+          key: dzair-moto-cle-test-1
+
       - name: APK Android (test)
         env:
           GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /tmp/debug.keystore

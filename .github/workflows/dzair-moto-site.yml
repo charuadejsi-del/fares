@@ -1,6 +1,6 @@
-# Dzair Moto : site seul, en une dizaine de minutes, pour essayer vite sur un téléphone.
-# La construction complète (PC, APK, essais Windows) reste dans dzair-moto.yml et remplace ensuite ce fichier par le même contenu.
-name: Dzair Moto, site rapide
+# Dzair Moto : site et application Android, en quelques minutes, pour essayer vite sur un téléphone.
+# La construction complète (PC, installateur, essais Windows) reste dans dzair-moto.yml et remplace ensuite ces fichiers par le même contenu.
+name: Dzair Moto, site et application rapides
 
 on:
   push:
@@ -58,8 +58,57 @@ jobs:
           (cd build/site && zip -q -r ../dzair-moto-site.zip .)
           ls -la build/dzair-moto-site.zip
 
-      - name: Version de test (site)
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Clé de test commune (cache)
+        id: cle
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/cle
+          key: dzair-moto-cle-test-1
+
+      - name: Clé de test (créée une seule fois)
+        run: |
+          mkdir -p /tmp/cle ~/.config/godot
+          [ -s /tmp/cle/debug.keystore ] || keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android -keystore /tmp/cle/debug.keystore \
+            -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
+          cp /tmp/cle/debug.keystore /tmp/debug.keystore
+          V=${GODOT%.*}
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "/tmp/debug.keystore"\nexport/android/debug_keystore_user = "androiddebugkey"\nexport/android/debug_keystore_pass = "android"\n' "$ANDROID_HOME" "$JAVA_HOME" > ~/.config/godot/editor_settings-$V.tres
+
+      - uses: actions/cache/save@v4
+        if: steps.cle.outputs.cache-hit != 'true'
+        with:
+          path: /tmp/cle
+          key: dzair-moto-cle-test-1
+
+      - name: Application Android
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /tmp/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: /tmp/debug.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: android
+        run: |
+          godot --headless --path /tmp/lite --export-release "Android" $GITHUB_WORKSPACE/jeu-moto/build/dzair-moto.apk 2>&1 | tail -30
+          test -f build/dzair-moto.apk
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          if ! $BT/apksigner verify build/dzair-moto.apk >/dev/null 2>&1; then
+            $BT/zipalign -f -p 4 build/dzair-moto.apk build/aligned.apk
+            $BT/apksigner sign --ks /tmp/debug.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey --out build/dzair-moto.apk build/aligned.apk
+            rm -f build/aligned.apk build/dzair-moto.apk.idsig
+          fi
+          $BT/apksigner verify build/dzair-moto.apk || { echo "Signature invalide"; exit 1; }
+          $BT/aapt dump badging build/dzair-moto.apk | grep -E "^package|sdkVersion" || { echo "APK illisible"; exit 1; }
+          ls -la build/dzair-moto.apk
+          $BT/apksigner verify --print-certs build/dzair-moto.apk | grep SHA-256 | head -1
+
+      - name: Version de test (site et application)
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release upload dzair-moto-test build/dzair-moto-site.zip --clobber
+        run: gh release upload dzair-moto-test build/dzair-moto-site.zip build/dzair-moto.apk --clobber
