@@ -4,7 +4,7 @@ extends RefCounted
 ## choisit le cote libre, freine avant les virages, coupe au plus court quand il voit la moto, fait marche arriere s'il est coince.
 ## Le trace du joueur ne sert que d'indication : il est ramene sur la chaussee, la voiture ne monte plus sur les trottoirs et ne traverse plus rien.
 const ADH := 7.2      # acceleration laterale tenue, m/s2
-var g: Garde; var c; var q: Dictionary; var br := 0.0; var coince := 0.0; var recule := 0.0; var essais := 0; var perdu := 0.0; var off := 0.0; var bouche := 99.0; var bv := 0.0; var fr := 0; var direct := false; var dt_ := 0.016; var sens := 1.0; var journal := {}
+var g: Garde; var c; var q: Dictionary; var br := 0.0; var coince := 0.0; var recule := 0.0; var essais := 0; var perdu := 0.0; var repos := 0.0; var off := 0.0; var bouche := 99.0; var bv := 0.0; var fr := 0; var direct := false; var dt_ := 0.016; var sens := 1.0; var journal := {}
 func _init(garde: Garde, chasse: Dictionary) -> void: g = garde; q = chasse; c = chasse.c; fr = chasse.rang
 func note(k: String) -> void: journal[k] = int(journal.get(k, 0)) + 1
 static func v2(p: Vector3) -> Vector2: return Vector2(p.x, p.z)
@@ -55,7 +55,7 @@ func tick(dt: float, keep: float, gare: bool) -> void:
 	else: coince = maxf(0.0, coince - dt * 0.5)
 	if absf(c.v) > 6.0: essais = 0
 	perdu = perdu + dt if (essais >= 2 or D > 95.0 or absf(al) > 1.5 and D > 40.0) and not gare else 0.0
-	if perdu > 2.5 and not _vu(): perdu = 0.0; essais = 0; _replace()
+	repos -= dt; if perdu > 2.5 and repos <= 0.0 and D < 150.0 and not _vu(): perdu = 0.0; essais = 0; repos = 12.0; _replace()      # au-dela de 150 m, il est vraiment seme : on peut leur echapper
 ## point du trace a d metres devant
 func _devant(T: PackedVector3Array, i: int, F: Vector2, d: float) -> Vector2:
 	var p := Geometry2D.get_closest_point_to_segment(F, v2(T[i]), v2(T[i + 1]))

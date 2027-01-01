@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.23-test (PC ; site et APK : 0.22) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.24-test (PC ; site et APK : 0.22) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,13 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.24 (PC seulement) : téléphone refait, passants physiques
+
+- **Téléphone** (`src/telephone.gd`, `src/tel_main.gd`) : écran redessiné, ouverture animée des applications, et le pilote sort vraiment le téléphone de sa poche. La rue continue de vivre pendant qu'il le regarde. Nombres et « دج » à l'endroit.
+- **Passants** (`src/renverse.gd`, `shaders/habit.gdshader`, `src/life.gd`) : un passant heurté au-dessus de 16 km/h tombe avec un vrai corps physique, reste au sol, se relève (capture de mouvement), répond et regagne le trottoir, avec les mêmes vêtements. Les plus proches s'écartent en courant, les autres s'arrêtent et regardent. S'arrêter suffit ; fuir à plus de 38 m lance la police.
+- **Visages** (`src/agent.gd`) : paupières, mâchoire quand un habitant parle.
+- **Police** (`src/volant.gd`) : la 0.23 remettait les voitures derrière le joueur même à 500 m, on ne pouvait plus les semer (le test automatique l'a refusée et elle n'a jamais été publiée). Au-delà de 150 m, elles sont maintenant vraiment semées, et une remise en piste est espacée de 12 s.
 
 ## Version 0.23 (PC seulement) : chute physique, police, secours, barrages BRI
 

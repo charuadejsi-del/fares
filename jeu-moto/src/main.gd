@@ -1218,7 +1218,7 @@ func _garde_ok() -> bool:
 	var b: Dictionary = G.posts[0]; pose.call(b.pos - b.dir * 90.0, b.dir); roule.call(190, 18.0); R["barrage force : poursuite"] = G.chase.size() == 2
 	pose.call(b.pos - b.dir * 90.0, b.dir); money = 3000; roule.call(5, 8.0); b.ordre = true; roule.call(int(80.0 / 8.0 * 30.0), 8.0); var o1: bool = b.ordre; roule.call(1200, 0.0); var o2: bool = b.ordre; roule.call(120, 6.0); R["barrage respecte"] = o1 and not o2 and G.chase.is_empty() and money == 3000
 	place_bike(dep, dep_yaw); var sir := 0
-	for i in 1800: t += d; _pas(d); for c in life.cars: if c.sir and c.kind in ["police", "patrol", "gend", "bri"]: sir += 1
+	for i in 1800: t += d; _pas(d); for c in life.cars: if c.sir and not c.fix and c.kind in ["police", "patrol", "gend", "bri"]: sir += 1      # un barrage gare gyrophares allumes est normal
 	R["police calme sans raison"] = sir == 0; var ok := true
 	for k in R: print("SMOKE   ", k, " = ", R[k]); ok = ok and R[k]
 	print("SMOKE garde=", ok); return ok
