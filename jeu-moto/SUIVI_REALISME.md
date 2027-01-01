@@ -88,8 +88,9 @@ Demande : « خفف نسخة الهاتف و الموقع », site lent à déma
 
 | Mesure (ici, rendu logiciel) | 0.18 | 0.19 |
 |---|---|---|
-| Téléchargement, téléphone | 87 Mo | 62 Mo |
-| Téléchargement, site sur ordinateur | 158 Mo | 71 Mo |
+| Téléchargement, téléphone | 87 Mo | 55 Mo |
+| Téléchargement, site sur ordinateur | 158 Mo | 69 Mo |
+| Mémoire graphique, téléphone, en ville (WebKit) | 220 Mo | 97 Mo |
 | Triangles par image, téléphone, devant la Grande Poste | 1,71 million | 0,57 à 0,68 million |
 | Appels de dessin, téléphone | 842 | 470 à 570 |
 | Programmes graphiques compilés avant le menu | 272 à 276 | 74 à 76 |
@@ -98,6 +99,8 @@ Demande : « خفف نسخة الهاتف و الموقع », site lent à déma
 | Lot | Contenu | Fichiers |
 |---|---|---|
 | Écran noir iPhone | WebKit fige l'image quand une texture de rendu est allouée en mémoire modifiable (ticket Godot 126426). La page la réalloue en stockage fixe. Correspond aux symptômes décrits, **à confirmer sur un vrai iPhone** | `web/shell.html` |
+| Mémoire graphique iPhone | Le 1er janvier à 01:18, la version 0.18 corrigée a affiché sur un vrai iPhone le message « mémoire pleine » : la carte graphique a lâché. Carte des sols et plan réduits, textes géants écrits depuis une seule taille, véhicules légers seulement, tampons de l'interface divisés par quatre, moins de quartier chargé | `tools/lite.py`, `src/gfx.gd` (`police`, `ecrit`), `src/life.gd`, `project.godot` |
+| Diagnostic | En cas de panne, le message affiche la version du système, la durée, la mémoire graphique, les programmes et l'état du jeu | `web/shell.html` |
 | Démarrage | Quatre programmes « tout allumé » compilés d'avance par matière et jamais utilisés : remplacés par un programme vide. Film du garage non joué sur le site | `web/shell.html`, `src/main.gd` |
 | Densité d'écran | Un million de points au plus sur téléphone, deux sur ordinateur, puis ajustement selon la qualité et la fluidité mesurée | `web/shell.html`, `src/main.gd` |
 | Mémoire graphique pleine | Message et reprise en mode léger au lieu d'un écran noir | `web/shell.html`, `src/gfx.gd` |

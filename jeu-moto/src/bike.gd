@@ -172,7 +172,7 @@ func _plaque(at: Vector3, tilt: float, blk: Material) -> void:
 	var ph := Node3D.new(); ph.transform = Transform3D(Basis(Vector3.RIGHT, tilt), at); chassis.add_child(ph)
 	var pg := Geo.new(); pg.box(blk, Vector3(0, 0, -0.004), Vector3(0.196, 0.146, 0.008)); pg.box(mat(Color(1, 1, 1), 0.45), Vector3(0, 0, 0.003), Vector3(0.186, 0.136, 0.006), Color(0.72, 0.44, 0.015))
 	pg.node(ph, false)
-	for k in 2: var pl := Label3D.new(); pl.text = ["02947", "126 06"][k]; pl.font = load("res://assets/Tajawal-Bold.ttf"); pl.font_size = 96; pl.pixel_size = 0.00056; pl.modulate = Color(0.03, 0.03, 0.03); pl.outline_size = 0; pl.position = Vector3(0, 0.029 - k * 0.058, 0.0068); pl.shaded = true; pl.double_sided = false; ph.add_child(pl)
+	for k in 2: var pl := Label3D.new(); pl.text = ["02947", "126 06"][k]; pl.font = load("res://assets/Tajawal-Bold.ttf"); pl.font_size = 96; pl.pixel_size = 0.00056; Gfx.police(pl); pl.modulate = Color(0.03, 0.03, 0.03); pl.outline_size = 0; pl.position = Vector3(0, 0.029 - k * 0.058, 0.0068); pl.shaded = true; pl.double_sided = false; ph.add_child(pl)
 
 func _rider() -> void:
 	rider = Rider.new(); chassis.add_child(rider)

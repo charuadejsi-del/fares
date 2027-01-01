@@ -3,7 +3,7 @@ extends SceneTree
 ##   godot --headless --path <copie> --script <projet>/tools/allege.gd
 ## Le programme PC n'est pas concerne : il est exporte depuis le projet complet.
 ## Chaque maillage est reduit (triangles), ses sommets inutiles ou doubles sont retires, puis le fichier importe est remplace.
-const BUTS := [["models/m_*_1.glb", 0], ["models/ch_*_1.glb", 3000], ["models/station/station.glb", 20000], ["carte/mosquee.glb", 0], ["carte/poste.glb", 0], ["models/maqam_1.glb", 9000], ["models/phone_1.glb", 1600], ["models/worker_1.glb", 4000],
+const BUTS := [["models/m_*_1.glb", 0], ["models/ch_*_1.glb", 3000], ["models/station/station.glb", 20000], ["carte/mosquee.glb", 24000], ["carte/poste.glb", 0], ["models/maqam_1.glb", 9000], ["models/phone_1.glb", 1600], ["models/worker_1.glb", 4000],
 	["models/*_1.glb", 0], ["models/*_2.glb", 0], ["models/peds/*.res", 3600]]      # 0 : on garde tous les triangles (la reduction automatique perce les carrosseries), on ne retire que le poids inutile
 func _init() -> void:
 	var L: Array = []; for d in ["models", "models/station", "models/peds", "carte"]: for f in DirAccess.get_files_at("res://" + d): if f.ends_with(".glb") or (d == "models/peds" and f.ends_with(".res")): L.append(d + "/" + f)

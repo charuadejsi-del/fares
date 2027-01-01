@@ -7,8 +7,8 @@ var zones: Array = []      # [rectangle, identifiant]
 func larg(t: String, sz: int) -> float: return font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
 func texte(p: Vector2, t: String, sz: int, c: Color, al := 1, ombre := false) -> void:      # al : 0 gauche, 1 centre, 2 droite
 	var o := p - Vector2(larg(t, sz) * [0.0, 0.5, 1.0][al], -sz * 0.34)
-	if ombre: draw_string(font, o + Vector2(0, 2), t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, Color(0, 0, 0, 0.55 * c.a))
-	draw_string(font, o, t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, c)
+	if ombre: Gfx.ecrit(self, font, o + Vector2(0, 2), t, sz, Color(0, 0, 0, 0.55 * c.a))
+	Gfx.ecrit(self, font, o, t, sz, c)
 func coupe(t: String, sz: int, w: float) -> String:      # tronque proprement une ligne trop longue
 	if larg(t, sz) <= w: return t
 	while t.length() > 2 and larg(t + "…", sz) > w: t = t.left(t.length() - 1)

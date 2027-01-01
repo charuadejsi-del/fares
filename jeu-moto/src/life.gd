@@ -30,8 +30,9 @@ var lights: Array = []
 var mm_car := {}          # modele -> [proche, moyen, loin, ombre]
 var mm_glow := {}
 var mm_park := {}
+var PROCHE := ResourceLoader.exists("res://models/logan_1.glb")      # absents du site sur telephone
 var R0 := 18.0 if Gfx.PC else 0.0        # distances des modeles : complet, moyen, allege, puis silhouette
-var R1 := 62.0 if Gfx.PC else 26.0 if Gfx.HQ else 15.0
+var R1 := 62.0 if Gfx.PC else 26.0 if Gfx.HQ else 15.0 if PROCHE else 0.0
 var R2 := 130.0 if Gfx.PC else 95.0 if Gfx.HQ else 62.0
 var RF := 340.0 if Gfx.PC else 230.0 if Gfx.HQ else 165.0
 
@@ -103,7 +104,7 @@ func _low(kind: String, m2: ArrayMesh) -> ArrayMesh:      # silhouette lointaine
 	if not _lows.has(kind): _lows[kind] = Geo.simplify(m2, clampf(1200.0 / maxf(1.0, Geo.tris(m2)), 0.1, 1.0))
 	return _lows[kind]
 func _fleet(kind: String, n: int) -> Array:
-	var m2 := car_mesh(kind, 2); var low := _low(kind, m2); var o := [_mm(car_mesh(kind, 0), n, true, false) if Gfx.PC else null, _mm(car_mesh(kind, 1), n, true, false), _mm(m2, n, true, false), _mm(low, n, true, false), null]
+	var m2 := car_mesh(kind, 2); var low := _low(kind, m2); var o := [_mm(car_mesh(kind, 0), n, true, false) if Gfx.PC else null, _mm(car_mesh(kind, 1), n, true, false) if PROCHE else null, _mm(m2, n, true, false), _mm(low, n, true, false), null]
 	if Gfx.HQ: o[4] = _mm(low, n, true, true); (get_child(get_child_count() - 1) as MultiMeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY      # ombre des voitures proches : silhouette, invisible a l'ecran
 	return o
 

@@ -44,6 +44,7 @@ func _ready() -> void:
 	bike.repeindre(int(bike.teintes.get(bike.modele, 0))); var mo := str(cf.get_value("s", "moto", "tmax")); bike.chaussure = str(cf.get_value("s", "shoe", "tn")); if Bike.dispo(mo) and Rider.SHOES.has(bike.chaussure) and (mo != "tmax" or bike.chaussure != "tn"): bike.build(mo)
 	hawma = Hawma.new(); add_child(hawma); hawma.setup(self); var anc := Partie.migre(cf)      # ancienne partie : copie gardee, moto, degats et teintes repris par le mode libre
 	if not anc.is_empty(): _save()
+	for l in find_children("*", "Label3D", true, false): Gfx.police(l)
 	Gfx.marque("interface")
 	var rt = cf.get_value("s", "papiers", {}); if rt is Dictionary and not rt.is_empty(): garde.pap.retenus_ = rt; garde.pap.ou = "garde"
 	city.index_extra(); quality = clampi(int(cf.get_value("s", "quality" if Gfx.PC else "qualite2", 0 if Gfx.LEGER else 1 if Gfx.WEB and not Gfx.HQ else 2)), 0, 3); soft = clampi(int(cf.get_value("s", "soft", 0)), 0, quality) if Gfx.PC else 0; show_fps = cf.get_value("s", "fps", OS.has_feature("web")); cap_i = clampi(int(cf.get_value("s", "cap2", 1 if Gfx.PC else 0)), 0, CAPS.size() - 1); apply_quality(true); place_bike(dep, dep_yaw); apply_time(); Gfx.marque("quartier")
@@ -385,8 +386,8 @@ func _draw_route() -> void:
 ## Regle de surete : jamais de MSAA en meme temps qu'un tampon 3D intermediaire (resolution reduite, halo, reglages d'image).
 ## Sur Android, Godot perd alors de la memoire graphique a chaque image (godotengine/godot, tickets 124258 et 126228).
 const QUAL := [
-	{name = "منخفضة", scale = 0.56, msaa = 0, sh = 18.0, split = false, atlas = 1024, lod = 6.0, far = 0.50, vue = 190.0, pres = 120.0},
-	{name = "متوسطة", scale = 0.74, msaa = 0, sh = 38.0, split = false, atlas = 1024, lod = 3.0, far = 0.70, vue = 250.0, pres = 140.0},
+	{name = "منخفضة", scale = 0.56, msaa = 0, sh = 18.0, split = false, atlas = 1024, lod = 6.0, far = 0.50, vue = 165.0, pres = 100.0},
+	{name = "متوسطة", scale = 0.74, msaa = 0, sh = 38.0, split = false, atlas = 1024, lod = 3.0, far = 0.70, vue = 225.0, pres = 125.0},
 	{name = "عالية", scale = 1.0, msaa = 1, sh = 52.0, split = false, atlas = 2048, lod = 1.6, far = 0.90, vue = 330.0, pres = 170.0},
 	{name = "قصوى", scale = 1.0, msaa = 1, sh = 110.0, split = true, atlas = 4096, lod = 0.7, far = 1.45, vue = 520.0, pres = 230.0}]
 const QUAL_PC := [
@@ -420,11 +421,12 @@ func apply_quality(buffers: bool) -> void:
 		vp.scaling_3d_scale = base_scale; vp.msaa_3d = Viewport.MSAA_2X if Q.msaa > 0 and base_scale == 1.0 else Viewport.MSAA_DISABLED
 		RenderingServer.directional_shadow_atlas_set_size(Q.atlas, true)
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if S.split else DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = S.sh; vp.mesh_lod_threshold = S.lod; _ranges(S)
+	sun.directional_shadow_max_distance = S.sh; vp.mesh_lod_threshold = S.lod; _ranges(S); if Gfx.LEGER: sun.shadow_enabled = false
 func _quality(dt: float) -> void:
 	q_t += dt; q_n += 1; worst = maxf(worst, dt)
 	if q_t < 1.0: return
 	if web_q.contains("mesure"): print("MESURE %.0f img/s  script %.1f ms  appels %d  triangles %d  video %d Mo  qualite %d soft %d taille %.2f" % [q_n / q_t, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576), quality, soft, web_k])
+	if Gfx.WEB: JavaScriptBridge.eval("window.dzEtat='%s %d img/s q%d'" % [hud.mode, int(q_n / q_t), quality])
 	fps_now = q_n / q_t; fps_low = 1.0 / maxf(worst, 0.001); q_t = 0.0; q_n = 0; worst = 0.0
 	if hud.mode != "play" or t < 8.0 or auto: slow = 0; return
 	slow = slow + 1 if fps_now < ((90.0 if CAPS[cap_i] == 0 else minf(CAPS[cap_i], 90.0)) * 0.82 if Gfx.PC else 38.0 if Gfx.WEB else 32.0) else maxi(0, slow - 1)      # sous la cible d'images par seconde, la qualite s'allege d'elle-meme

@@ -48,6 +48,22 @@ $GODOT_HEAD_INCLUDE
     vu[x ? 'vides' : 'vrais']++; return S.call(this, o, x || code);
   };
 })();
+// Compteur de memoire graphique, affiche seulement si la carte graphique du telephone lache : il dit ce qui etait charge a ce moment.
+(() => {
+  if (!window.WebGL2RenderingContext) return;
+  const P = WebGL2RenderingContext.prototype, T = new WeakMap(), B = new WeakMap(), c = window.dzGpu = { tex: 0, tamp: 0, prog: 0 }, LIE = { 0x0DE1: 0x8069, 0x8C1A: 0x8C1D, 0x806F: 0x806A }, TB = { 0x8892: 0x8894, 0x8893: 0x8895, 0x8A11: 0x8A28 };
+  const OCT = { 0x8051: 3, 0x8D62: 2, 0x190A: 2, 0x1909: 1, 0x8229: 1, 0x822B: 2, 0x822D: 2, 0x881A: 8, 0x881B: 6, 0x8814: 16, 0x81A5: 2, 0x8CAD: 8 };
+  const ajoute = (g, t, l, n) => { const x = g.getParameter(LIE[t] || 0x8514); if (!x) return; let e = T.get(x); if (!e) T.set(x, e = { n: 0 }); const k = t + '/' + l; c.tex += n - (e[k] || 0); e.n += n - (e[k] || 0); e[k] = n; };
+  const avant = (k, f) => { const o = P[k]; P[k] = function (...a) { f(this, a); return o.apply(this, a); }; };
+  avant('texImage2D', (g, a) => { if (a.length > 8) ajoute(g, a[0], a[1], a[3] * a[4] * (OCT[a[2]] || 4)); });
+  avant('texImage3D', (g, a) => ajoute(g, a[0], a[1], a[3] * a[4] * a[5] * (OCT[a[2]] || 4)));
+  avant('compressedTexImage2D', (g, a) => ajoute(g, a[0], a[1], typeof a[6] === 'number' ? a[6] : a[8] || a[6].byteLength));
+  avant('compressedTexImage3D', (g, a) => ajoute(g, a[0], a[1], typeof a[7] === 'number' ? a[7] : a[9] || a[7].byteLength));
+  avant('deleteTexture', (g, a) => { if (a[0]) { c.tex -= (T.get(a[0]) || { n: 0 }).n; T.delete(a[0]); } });
+  avant('bufferData', (g, a) => { const x = TB[a[0]] && g.getParameter(TB[a[0]]); if (!x) return; const n = typeof a[1] === 'number' ? a[1] : a[4] || (a[1] ? a[1].byteLength : 0); c.tamp += n - (B.get(x) || 0); B.set(x, n); });
+  avant('deleteBuffer', (g, a) => { if (a[0]) { c.tamp -= B.get(a[0]) || 0; B.delete(a[0]); } });
+  avant('linkProgram', () => { c.prog++; });
+})();
 // Appareils Apple : WebKit fige l'image (ecran noir, le son continue) quand une texture de rendu est allouee avec texImage2D puis lue.
 // Au moment ou le moteur l'attache comme cible, on la realloue en stockage fixe (texStorage2D) ; la cible de page d'Emscripten (format sans taille, redimensionnee sur place) est laissee telle quelle. Voir godotengine/godot#126426.
 (() => {
@@ -92,7 +108,9 @@ Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: () 
 // la carte graphique a lache (memoire) : au lieu d'un ecran noir, un message, puis reprise en mode leger
 $('canvas').addEventListener('webglcontextlost', (e) => {
   e.preventDefault(); e.stopImmediatePropagation(); try { localStorage.setItem('dzLeger', '1'); } catch (x) {}
-  fail('ذاكرة الرسوم في الهاتف امتلأت. اضغط باش يرجع اللعب بالوضع الخفيف.'); const b = $('go'); b.disabled = false; b.textContent = 'كمّل بالوضع الخفيف'; b.style.display = 'block'; b.onclick = () => { location.search = '?leger'; };
+  const G = window.dzGpu || {}, m = (x) => Math.round((x || 0) / 1048576);
+  fail('ذاكرة الرسوم في الهاتف امتلأت. اضغط باش يرجع اللعب بالوضع الخفيف.'); $('err').insertAdjacentHTML('beforeend', '<br><small dir="ltr" style="opacity:.65"></small>');
+  $('err').querySelector('small').textContent = [(navigator.userAgent.match(/OS [\d_]+|Android [\d.]+|Windows NT [\d.]+/) || ['?'])[0], Math.round((performance.now() - (window.dzDebut || 0)) / 1000) + 's', 'T' + m(G.tex) + ' B' + m(G.tamp) + ' P' + G.prog, $('canvas').width + 'x' + $('canvas').height, window.dzEtat || 'menu', leger ? 'L' : 'N'].join(' · '); const b = $('go'); b.disabled = false; b.textContent = 'كمّل بالوضع الخفيف'; b.style.display = 'block'; b.onclick = () => { location.search = '?leger'; };
 });
 const miss = Engine.getMissingFeatures({ threads: false });
 if (miss.length) fail('هذا المتصفح لا يدعم WebGL 2. جرّب Chrome محدّثاً.');
@@ -150,7 +168,7 @@ else {
   Promise.all([load(pack).then((d) => engine.preloadFile(d, 'game.pck')), engine.init(CONFIG.executable)]).then(() => {
     $('info').textContent = 'اللعبة جاهزة'; bar.style.width = '100%'; $('go').style.display = 'block';
     const start = async () => {
-      $('go').disabled = true; $('info').textContent = 'جاري بناء المدينة…';
+      $('go').disabled = true; window.dzDebut = performance.now(); $('info').textContent = 'جاري بناء المدينة…';
       if (phone) { try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch (e) {} }
       setTimeout(() => engine.start({ args: ['--main-pack', 'game.pck'].concat(leger ? ['--', '--leger'] : []), canvas: $('canvas') }).then(() => { $('cover').style.display = 'none'; $('canvas').focus(); window.dzReady = true; }, (e) => fail('خطأ: ' + (e.message || e))), 60);
     };

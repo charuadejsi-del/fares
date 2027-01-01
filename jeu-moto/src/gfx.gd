@@ -6,6 +6,13 @@ static var HQ: bool = PC or ResourceLoader.exists("res://models/expert_1.glb")
 static var WEB: bool = OS.has_feature("web")
 ## mode leger demande par la page du site apres une panne de memoire graphique
 static var LEGER: bool = "--leger" in OS.get_cmdline_user_args()
+## textes geants : chaque taille de police occupe sa propre image en memoire graphique (2 Mo au-dela de 64). Hors PC, on ecrit en 60 et on agrandit.
+const POLICE := 60
+static func police(l: Label3D) -> void:
+	if not PC and l.font_size > POLICE: l.pixel_size *= float(l.font_size) / POLICE; l.font_size = POLICE
+static func ecrit(c: CanvasItem, f: Font, o: Vector2, t: String, sz: int, col: Color) -> void:
+	if PC or sz <= POLICE: c.draw_string(f, o, t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, col); return
+	c.draw_set_transform(o, 0.0, Vector2.ONE * (float(sz) / POLICE)); c.draw_string(f, Vector2.ZERO, t, HORIZONTAL_ALIGNMENT_LEFT, -1, POLICE, col); c.draw_set_transform(Vector2.ZERO)
 ## nombre d'exemplaires affiches. A zero, l'objet est masque : le rendu compatible (site, telephone) dessinait quand meme le modele une fois,
 ## soit une centaine de modeles inutiles et 290 000 triangles par image
 static func compte(mm: MultiMesh, n: int) -> void:

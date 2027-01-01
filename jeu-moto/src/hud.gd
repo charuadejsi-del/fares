@@ -112,8 +112,8 @@ func _process(dt: float) -> void:
 func text(p: Vector2, t: String, sz: int, c: Color, al := 1, shadow := true) -> void:
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
 	var o := p - Vector2(w * [0.0, 0.5, 1.0][al], -sz * 0.34)
-	if shadow: draw_string(font, o + Vector2(0, 2), t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, Color(0, 0, 0, 0.55 * c.a))
-	draw_string(font, o, t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, c)
+	if shadow: Gfx.ecrit(self, font, o + Vector2(0, 2), t, sz, Color(0, 0, 0, 0.55 * c.a))
+	Gfx.ecrit(self, font, o, t, sz, c)
 
 func panel(r: Rect2, c: Color, rad := 14) -> void:
 	var sb := StyleBoxFlat.new(); sb.bg_color = c; sb.set_corner_radius_all(rad); sb.anti_aliasing = true; draw_style_box(sb, r)

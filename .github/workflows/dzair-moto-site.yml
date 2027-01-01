@@ -1,0 +1,65 @@
+# Dzair Moto : site seul, en une dizaine de minutes, pour essayer vite sur un téléphone.
+# La construction complète (PC, APK, essais Windows) reste dans dzair-moto.yml et remplace ensuite ce fichier par le même contenu.
+name: Dzair Moto, site rapide
+
+on:
+  push:
+    branches: [jeu-moto]
+    paths:
+      - 'jeu-moto/**'
+      - '.github/workflows/dzair-moto-site.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dzair-moto-site
+  cancel-in-progress: true
+
+env:
+  GODOT: 4.7.2
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: jeu-moto
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Godot et modèles d'export (cache)
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/godot47
+          key: godot-${{ env.GODOT }}-win-web-android
+          fail-on-cache-miss: true
+
+      - name: Préparation
+        run: |
+          mkdir -p ~/.local/share/godot/export_templates /tmp/logs
+          ln -sfn ~/godot47/templates ~/.local/share/godot/export_templates/$GODOT.stable
+          sudo ln -sf ~/godot47/godot /usr/local/bin/godot
+          python3 -m pip install --quiet pillow --break-system-packages || python3 -m pip install --quiet pillow
+
+      - name: Copie allégée
+        run: |
+          python3 tools/lite.py /tmp/lite
+          cd /tmp/lite && godot --headless --path . --import > /tmp/logs/import.log 2>&1 || true
+          grep -E "SCRIPT ERROR|Parse Error" /tmp/logs/import.log && exit 1
+          godot --headless --path /tmp/lite --script $GITHUB_WORKSPACE/jeu-moto/tools/allege.gd > /tmp/logs/allege.log 2>&1 || true
+          grep "modeles alleges" /tmp/logs/allege.log || { tail -20 /tmp/logs/allege.log; exit 1; }
+
+      - name: Site
+        run: |
+          (cd /tmp/lite && sh web/build.sh $GITHUB_WORKSPACE/jeu-moto/build/site)
+          (cd build/site && zip -q -r ../dzair-moto-site.zip .)
+          ls -la build/dzair-moto-site.zip
+
+      - name: Version de test (site)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload dzair-moto-test build/dzair-moto-site.zip --clobber

@@ -30,7 +30,7 @@ func _disc(p: Node3D, txt: String, y: float, s := 0.42) -> void:      # panneau 
 	var g := Geo.new(); var wh := StandardMaterial3D.new(); wh.albedo_color = Color(0.92, 0.92, 0.9); wh.roughness = 0.45; var rd := StandardMaterial3D.new(); rd.albedo_color = Color(0.72, 0.02, 0.02); rd.roughness = 0.45
 	g.tube(rd, Vector3(0, y, 0), Vector3(0, y, 0.03), s, s, 28); g.tube(wh, Vector3(0, y, 0.03), Vector3(0, y, 0.036), s * 0.76, s * 0.76, 28); g.node(p, false, 260.0); _lab(p, txt, Vector3(0, y - 0.02, 0.045), 150, s * 0.0062, Color(0.02, 0.02, 0.02))
 func _lab(p: Node3D, txt: String, at: Vector3, fs: int, px: float, c := Color.WHITE) -> void:
-	var lb := Label3D.new(); lb.text = txt; lb.font = load("res://assets/Tajawal-Bold.ttf"); lb.font_size = fs; lb.pixel_size = px; lb.outline_size = 0; lb.position = at; lb.shaded = true; lb.visibility_range_end = 150.0; lb.double_sided = false; lb.modulate = c; p.add_child(lb)
+	var lb := Label3D.new(); lb.text = txt; lb.font = load("res://assets/Tajawal-Bold.ttf"); lb.font_size = fs; lb.pixel_size = px; Gfx.police(lb); lb.outline_size = 0; lb.position = at; lb.shaded = true; lb.visibility_range_end = 150.0; lb.double_sided = false; lb.modulate = c; p.add_child(lb)
 func _stand(p: Vector3, d: Vector3) -> Node3D:      # d : sens de marche ; le panneau regarde les conducteurs
 	var n := Node3D.new(); n.transform = Transform3D(Basis.looking_at(d, Vector3.UP), p); add_child(n); return n
 func _pole(n: Node3D, h: float, x := 0.0) -> void: var g := Geo.new(); g.tube(city.M.metal, Vector3(x, 0, -0.03), Vector3(x, h, -0.03), 0.035, 0.035, 8, Color(0.42, 0.43, 0.44)); g.node(n, false, 200.0)

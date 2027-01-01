@@ -30,7 +30,7 @@ func _repere(p: Vector3, c: Color) -> Node3D:
 	var n := Node3D.new(); add_child(n); n.position = h.trottoir(p)[0]; n.position.y = h.city.ground_y(n.position + Vector3.UP * 0.5) + 2.75
 	if not _m.has(c): var x := StandardMaterial3D.new(); x.albedo_color = c; x.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; _m[c] = x
 	var d := MeshInstance3D.new(); var m := CylinderMesh.new(); m.top_radius = 0.36; m.bottom_radius = 0.36; m.height = 0.09; m.radial_segments = 28; m.rings = 0; d.mesh = m; d.material_override = _m[c]; d.rotation.x = PI / 2.0; d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; d.visibility_range_end = 190.0; n.add_child(d)
-	for f in 2: var t2 := Label3D.new(); t2.text = "!"; t2.font = load("res://assets/Tajawal-Bold.ttf"); t2.font_size = 150; t2.pixel_size = 0.0036; t2.outline_size = 0; t2.modulate = Color(0.05, 0.05, 0.07); t2.position.z = 0.052 if f == 0 else -0.052; t2.rotation.y = 0.0 if f == 0 else PI; t2.double_sided = false; t2.visibility_range_end = 110.0; n.add_child(t2)
+	for f in 2: var t2 := Label3D.new(); t2.text = "!"; t2.font = load("res://assets/Tajawal-Bold.ttf"); t2.font_size = 150; t2.pixel_size = 0.0036; Gfx.police(t2); t2.outline_size = 0; t2.modulate = Color(0.05, 0.05, 0.07); t2.position.z = 0.052 if f == 0 else -0.052; t2.rotation.y = 0.0 if f == 0 else PI; t2.double_sided = false; t2.visibility_range_end = 110.0; n.add_child(t2)
 	return n
 func libre() -> bool: return h.actif and h.M.is_empty() and h.libre.is_empty()
 func tick(dt: float) -> void:

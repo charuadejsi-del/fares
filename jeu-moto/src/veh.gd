@@ -78,6 +78,7 @@ static func deux(m: ArrayMesh, ch: Vector3) -> Array:
 	return o
 static func mesh(veh: String, lod: int) -> ArrayMesh:
 	var f := DIR + "%s_%d.glb" % [FILE.get(veh, veh), lod]; if lod == 0 and not ResourceLoader.exists(f): f = DIR + "%s_1.glb" % FILE.get(veh, veh)      # site : version moyenne
+	if lod == 1 and not ResourceLoader.exists(f): f = DIR + "%s_2.glb" % FILE.get(veh, veh)      # site sur telephone : version legere seulement
 	var sc: Node = (load(f) as PackedScene).instantiate(); var src: Mesh
 	for n in [sc] + sc.find_children("*", "MeshInstance3D", true, false): if n is MeshInstance3D: src = n.mesh; break
 	var o: ArrayMesh = src.duplicate()
