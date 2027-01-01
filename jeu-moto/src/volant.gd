@@ -47,7 +47,7 @@ func tick(dt: float, keep: float, gare: bool) -> void:
 		if not _place(c.rp, -u, c.hl - c.za + 1.0): recule = 0.0
 	else:
 		var k := 2.0 * sin(al) / maxf(3.0, w.length()); var km := ADH * (0.72 if b.wet > 0.5 else 1.0) / maxf(4.0, c.v * c.v); k = clampf(k, -km, km); br = move_toward(br, clampf(atan(k * wb), -0.62, 0.62), dt * 2.6)
-	var v0: float = c.v; var ac := 6.2 * clampf(1.15 - absf(c.v) / 46.0, 0.25, 1.0) if want > c.v else 9.2; c.v = move_toward(c.v, want, ac * dt * (0.55 if gare else 1.0)); c.fre = 0.25 if c.v < v0 - 0.03 or gare and absf(c.v) < 0.1 else maxf(0.0, c.fre - dt)
+	var v0: float = c.v; var ac := 6.2 * clampf(1.15 - absf(c.v) / 46.0, 0.25, 1.0) if want > c.v else lerpf(9.2, 5.9, clampf(b.wet, 0.0, 1.0)); c.v = move_toward(c.v, want, ac * dt * (0.55 if gare else 1.0)); c.fre = 0.25 if c.v < v0 - 0.03 or gare and absf(c.v) < 0.1 else maxf(0.0, c.fre - dt)
 	g.life._caisse(c, (c.v - v0) / maxf(dt, 0.004), dt); _roule(dt, br); _contacts(dt)
 	# coince : marche arriere, puis replace hors de vue
 	if want > 3.0 and absf(c.v) < 0.9 and recule <= 0.0 and not gare:

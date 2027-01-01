@@ -53,6 +53,7 @@ func adherence() -> float: return mu_vu
 var sec := false; var usure := 0.0; var surcharge := 0.0      # reservoir vide, usure de la moto (0 a 1), passager ou chargement (kg)
 var zf := 0.0; var zfv := 0.0; var zr := 0.0; var zrv := 0.0      # enfoncement des suspensions avant et arriere (m)
 var nf := 0.5; var nr := 0.5         # part du poids sur chaque roue
+var leve := 0.0; var lev_v := 0.0      # roue arriere (> 0) ou avant (< 0) qui decolle sous l'effort
 var skid_f := 0.0; var skid_r := 0.0  # 0 : la roue accroche, 1 : elle glisse
 var rpm := 0.0; var load_e := 0.0; var over := 0.0; var way := 0.0; var dbg := ""; var libre := false      # libre : sans obstacles (mesures)
 var head_light: SpotLight3D
@@ -203,7 +204,7 @@ func pose_rider(_dt: float) -> void:
 
 static func _repere(x: Vector3, y: Vector3) -> Basis: var a := x.normalized(); var b := (y - a * y.dot(a)).normalized(); return Basis(a, b, a.cross(b))
 func reset_to(p: Vector3, y: float) -> void:
-	position = p; yaw = y; v = 0.0; shown = 0.0; slip = 0.0; lean = 0.0; wheelie = 0.0; pitch = 0.0; slope = 0.0; fall = 0.0; bump = 0.0; bump_v = 0.0; thr = 0.0; brk = 0.0; rel = null; lean_v = 0.0; wheel_v = 0.0; acc = 0.0; lat = 0.0; zf = 0.0; zfv = 0.0; zr = 0.0; zrv = 0.0; skid_f = 0.0; skid_r = 0.0; over = 0.0; gy = city.ground_y(p); curb = gy - city.base_y(p); position.y = gy; rotation = Vector3(0, yaw, 0)
+	position = p; yaw = y; v = 0.0; shown = 0.0; slip = 0.0; lean = 0.0; wheelie = 0.0; leve = 0.0; lev_v = 0.0; pitch = 0.0; slope = 0.0; fall = 0.0; bump = 0.0; bump_v = 0.0; thr = 0.0; brk = 0.0; rel = null; lean_v = 0.0; wheel_v = 0.0; acc = 0.0; lat = 0.0; zf = 0.0; zfv = 0.0; zr = 0.0; zrv = 0.0; skid_f = 0.0; skid_r = 0.0; over = 0.0; gy = city.ground_y(p); curb = gy - city.base_y(p); position.y = gy; rotation = Vector3(0, yaw, 0)
 	root.transform = Transform3D.IDENTITY; chassis.transform = Transform3D.IDENTITY; if rider.get_parent() != chassis: rider.reparent(chassis, false)
 	rider.transform = Transform3D.IDENTITY; rider.fondu_k = 1.0; pose_rider(0.0)      # remis en selle avant la fin du relevage : il ne garde rien de sa pose au sol
 
@@ -292,6 +293,11 @@ func _tick(dt: float) -> void:
 	var tf := clampf(-acc / G * 0.085, -0.045, 0.092) + cmp + ru - wheelie * 0.10; var tr2 := clampf(acc / G * 0.070, -0.055, 0.05) + cmp + ru2 + wheelie * 0.05
 	zfv += ((tf - zf) * 235.0 - zfv * 15.0) * dt; zrv += ((tr2 - zr) * 265.0 - zrv * 16.0) * dt; zf = clampf(zf + zfv * dt, -0.055, 0.10); zr = clampf(zr + zrv * dt, -0.055, 0.075)
 	pitch = (zf - zr) / EMP; bump = (zf + zr) * 0.5
+	if Gfx.PC:      # freinage a fond sur le sec : l'arriere se deleste et decolle un peu ; pleine reprise d'une grosse moto : l'avant s'allege
+		var g1 := -acc / G; var w1 := smoothstep(0.84, 1.06, g1) * (0.15 if D.inc > 48.0 else 0.07) * smoothstep(5.0, 11.0, sp) * (1.0 - minf(wet * 1.6, 1.0)) * (1.0 - smoothstep(0.08, 0.35, absf(lean))); var w2 := smoothstep(0.62, 0.98, -g1) * 0.13 * (1.0 - smoothstep(20.0, 34.0, sp)) if wheelie < 0.02 and v > 1.0 else 0.0
+		lev_v += ((w1 - w2 - leve) * (60.0 if w1 - w2 != 0.0 else 150.0) - lev_v * (11.0 if w1 - w2 != 0.0 else 13.0)) * dt; var l0 := leve; leve = clampf(leve + lev_v * dt, -0.17, 0.19)
+		if absf(l0) > 0.02 and l0 * leve <= 0.0: lev_v *= 0.15; if l0 > 0.0: zrv += minf(absf(l0) * 5.0, 0.7)
+		if l0 < -0.02 and leve >= -0.005: zfv += 0.5
 	_visual(dt)
 
 func _visual(dt: float) -> void:
@@ -299,6 +305,7 @@ func _visual(dt: float) -> void:
 	root.transform = Transform3D(Basis(Vector3.BACK, -lean), Vector3.ZERO)
 	var piv := Vector3(0, 0.0, RZ); var B := Basis(Vector3.RIGHT, wheelie)
 	root.transform = root.transform * Transform3D(B, piv - B * piv)
+	if leve != 0.0: var p2 := Vector3(0, 0, FZ if leve > 0.0 else RZ); var B2 := Basis(Vector3.RIGHT, -leve); root.transform = root.transform * Transform3D(B2, p2 - B2 * p2)
 	chassis.transform = Transform3D(Basis(Vector3.RIGHT, -pitch), Vector3(0, -zr - RZ * pitch, 0))      # la caisse repose sur ses deux suspensions
 	spin_f = fposmod(spin_f - v * dt / FR * (1.0 - skid_f), TAU); spin = fposmod(spin - v * dt / RR * (1.0 - skid_r * 0.95 * signf(brk)) - (skid_r * thr * 22.0 * dt), TAU); fwheel.basis = Basis(Vector3.BACK, 0.035 * deg.voile_av) * Basis(Vector3.RIGHT, spin_f) * Basis(Vector3.BACK, 0.03 * deg.voile_av); rwheel.basis = Basis(Vector3.RIGHT, spin) * Basis(Vector3.BACK, 0.03 * deg.voile_ar)
 	sa_v = lerpf(sa_v, -steer * lerpf(0.42, 0.035, smoothstep(1.0, 11.0, absf(v))) + clampf(lean_v * 0.035, -0.09, 0.09) * smoothstep(5.0, 12.0, absf(v)) + slip * 0.8 * smoothstep(0.08, 0.3, absf(slip)), 1.0 - exp(-dt * 14.0)); var sa := sa_v - deg.tire * 0.9      # contre-braquage

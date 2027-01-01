@@ -10,7 +10,7 @@ var rain := false; var night := 0.0
 var t := 0.0
 var money := 0; var best := 0; var done := 0
 var stage := 0; var target = null; var from_i := -1; var time_left := 0.0; var time_tot := 0.0
-var route := PackedVector3Array(); var route_t := 0.0; var route_node: MeshInstance3D; var route_mat: ShaderMaterial; var beacon: Node3D
+var gomme: Gomme = null; var route := PackedVector3Array(); var route_t := 0.0; var route_node: MeshInstance3D; var route_mat: ShaderMaterial; var beacon: Node3D
 var cam_mode := 0; var cam_yaw := 0.0; var cam_pos := Vector3.ZERO; var cam_rel := Vector3.INF      # apres une chute, la camera quitte le pilote en douceur
 var shake := 0.0
 var snd := {}
@@ -46,7 +46,7 @@ func _ready() -> void:
 	env.fog_enabled = true; env.fog_sky_affect = 0.0; env.glow_enabled = false
 	sun = DirectionalLight3D.new(); sun.shadow_enabled = true; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS; sun.directional_shadow_max_distance = 75.0; sun.directional_shadow_split_1 = 0.2; sun.shadow_bias = 0.04; sun.shadow_normal_bias = 1.2; sun.directional_shadow_fade_start = 0.85; add_child(sun)
 	if Gfx.PC: _env_pc()
-	_rain(); _coins(); _markers(); _sounds()
+	_rain(); _coins(); _markers(); _sounds(); if Gfx.PC: gomme = Gomme.new(); add_child(gomme); gomme.setup(self); life.gomme = gomme
 	var cl := CanvasLayer.new(); add_child(cl); hud = Hud.new(); hud.game = self; cl.add_child(hud); hud.pressed.connect(_on_button)
 	garde = Garde.new(); add_child(garde); garde.setup(self); places = Places.new(); add_child(places); places.setup(self); atelier = Atelier.new(); add_child(atelier); atelier.setup(self); meteo = Meteo.new(); add_child(meteo); meteo.setup(self)
 	var cf := ConfigFile.new(); if cf.load(SAVE) == OK: best = cf.get_value("s", "best", 0)
@@ -265,6 +265,13 @@ func _on_button(id: String) -> void:
 	if hud.mode == "garage": atelier.action(id); return
 	if id.begins_with("m_"): _moto(0, id.substr(2)); return
 	if id.begins_with("c_"): bike.repeindre(int(id.substr(2))); _save(); return
+	if id.length() == 2 and id[0] in "qfv" and id[1].is_valid_int():      # reglages de la pause : chaque choix a son bouton
+		var n := int(id[1])
+		if id[0] == "q" and n != quality: quality = n; soft = 0; apply_quality(true)
+		elif id[0] == "f": cap_i = n
+		elif id[0] == "v": meteo.visiere = n
+		_save(); return
+	if id.begins_with("g_"): hud.filtre = id.substr(2); return
 	match id:
 		"garage": atelier.entre()
 		"tow": hud.mode = "play"; atelier.remorque()
@@ -285,7 +292,11 @@ func _on_button(id: String) -> void:
 		"qual": quality = (quality + 1) % QUAL.size(); soft = 0; apply_quality(true); _save()
 		"fps": show_fps = not show_fps; _save()
 		"menu": _save(); hawma.ferme(); hud.mode = "menu"; warm = 0 if hangar == null else 24; target = null; gps = null; beacon.visible = false; route = PackedVector3Array(); route_node.mesh = null; place_bike(dep, dep_yaw)
-		"map": hud.mode = "map" if hud.mode == "play" else "play"; if hud.mode == "map": hud.ouvre_carte()
+		"map":
+			if hud.mode == "map": hud.mode = carte_de
+			elif hud.mode in ["play", "pause"]: carte_de = hud.mode; hud.mode = "map"; hud.ouvre_carte()
+		"zmoi": hud.mc_ = Vector2(bike.position.x, bike.position.z)
+		"va": hud.bascule_route()
 		"zcp": hud.zoom_carte(1.35, hud.size * 0.5)
 		"zcm": hud.zoom_carte(1.0 / 1.35, hud.size * 0.5)
 		"cam": cam_mode = (cam_mode + 1) % 3 if hud.desk else (cam_mode + 1) % 4; orb = 0.0; orp = 0.0; zoom = 1.0
@@ -337,7 +348,7 @@ func _pick(p: Vector3, a: float, b: float) -> int:
 
 func new_pickup(first := false) -> void:
 	stage = 0; bike.box_case.visible = false; var i := _pick(bike.position + (bike.fwd() * 260.0 if first else Vector3.ZERO), 0.0 if first else 120.0, 230.0 if first else 650.0)      # la premiere adresse est devant
-	from_i = i; set_target(i); hud.say("اتبع الخط الأصفر لأخذ الطلبية" if first else "طلبية جديدة", Color.WHITE, 4.0)
+	from_i = i; set_target(i); hud.say("اتبع الخط الأخضر باش تاخذ الطلبية" if first else "طلبية جديدة", Color.WHITE, 4.0)
 
 func set_target(i: int) -> void:
 	target = city.places[i]; beacon.position = target.pos; beacon.visible = true; _reroute()
@@ -440,7 +451,7 @@ func _vie_tel(dt: float) -> void:
 	t += dt; city.update_signals(t); city.stream(bike.position); city.tick_trees(cam.position); bike.in_gas = 0.0; bike.in_steer = 0.0; bike.in_wheelie = false; bike.in_brake = 1.0 if absf(bike.v) > 0.3 else 0.0
 	var n := ceili(dt / 0.0167)
 	for i in n: bike.tick(dt / n)
-	bike.update_tail(night); life.view = -cam.global_transform.basis.z; life.pfw = bike.fwd(); life.tick(dt, t, bike.position, absf(bike.v)); life.alerte = ""; meteo.tick(dt)
+	bike.update_tail(night); life.view = -cam.global_transform.basis.z; life.pfw = bike.fwd(); life.tick(dt, t, bike.position, absf(bike.v)); life.alerte = ""; meteo.tick(dt); if gomme != null: gomme.tick(dt)
 	if not headless: _audio(dt)
 	if absf(bike.v) < 2.0 and cam_mode != 3: _cam_plan(bike.position + Vector3.UP * 1.02, bike.yaw + PI - 0.62, 2.45, 0.34, 41.0, dt); cam.h_offset = 0.58 * smoothstep(0.0, 1.0, float(plan.k))
 	else: _camera(dt)
@@ -582,7 +593,7 @@ var slow := 0
 
 ## limite d'images par seconde : sans elle, la carte graphique tourne a 100 % pour rien
 const CAPS := [60, 90, 120, 0]
-var cap_i := 0; var idle := false
+var cap_i := 0; var idle := false; var carte_de := "play"      # ecran d'ou la carte a ete ouverte
 func cap_name() -> String: return "%d FPS" % CAPS[cap_i] if CAPS[cap_i] > 0 else "FPS ∞"
 ## menu, pause et carte : la ville n'est plus dessinee (image figee en fond de pause), la carte graphique se repose
 func _rest(on: bool) -> void:
@@ -682,7 +693,7 @@ func _process(dt: float) -> void:
 	elif hud.mode == "play": _mission(dt); _coin(dt); _bonus(dt); garde.tick(dt); _zone(dt); atelier.tick(); _panne(dt)
 	_bouscule(dt); _renverses(dt); _a_pied(dt); atelier.vit(dt)
 	if hud.mode == "play": places.tick(dt)
-	_camera(dt); _tel(dt); meteo.tick(dt)
+	_camera(dt); _tel(dt); meteo.tick(dt); if gomme != null: gomme.tick(dt)
 	if reflets != null: reflets.mouille = meteo.H > 0.08; reflets.tick(bike.position, bike.vel_dir() * bike.v, dt)
 	if not headless: _audio(dt)      # sans sortie son, les reglages de volume s'accumulent et bloquent le test
 

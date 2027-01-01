@@ -3,6 +3,11 @@ extends Control
 ## Outils de dessin partages par le recit et le telephone : texte arabe de droite a gauche, paragraphes, panneaux, zones a cliquer.
 var font: Font = load("res://assets/Tajawal-Bold.ttf")
 const OR := Color(1.0, 0.74, 0.26); const ENCRE := Color(0.035, 0.045, 0.07); const VERT := Color(0.42, 0.86, 0.52); const ROUGE := Color(1.0, 0.42, 0.34); const BLEU := Color(0.40, 0.68, 1.0)
+const CITRON := Color(0.863, 1.0, 0.439); const NUIT := Color(0.063, 0.102, 0.149); const ARGENT := Color(1.0, 0.812, 0.478); const CIEL := Color(0.561, 0.776, 1.0)
+var vr: Verre = null      # couche de verre, creee au premier panneau
+func gl(r: Rect2, ray: float, st := 0, a := 1.0) -> void:
+	if vr == null: vr = Verre.pour(self)
+	vr.pose(r, ray, st, a)
 var zones: Array = []      # [rectangle, identifiant]
 func larg(t: String, sz: int) -> float: return font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
 func texte(p: Vector2, t: String, sz: int, c: Color, al := 1, ombre := false) -> void:      # al : 0 gauche, 1 centre, 2 droite

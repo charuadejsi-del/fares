@@ -596,7 +596,7 @@ func _enter(c, urgent: bool, force := false) -> bool:
 	junc[c.node].append(c); return true
 
 var barr: Array = []      # barrages (garde.gd)
-var garde: Node = null
+var garde: Node = null; var gomme: Gomme = null
 
 ## choc avec la moto : la voiture est poussee, freine et klaxonne
 ## suspension : la caisse plonge au freinage, se cabre a la reprise, prend du roulis en virage, puis revient avec un leger rebond
@@ -609,9 +609,10 @@ func _caisse(c, a: float, dt: float) -> void:
 	var y: float = c.pos.y; if c.py == INF or absf(y - c.py) > 0.7: c.py = y; c.vy = 0.0
 	var vy := clampf((y - c.py) / maxf(dt, 0.004), -5.0, 5.0); var ay := clampf((vy - c.vy) / maxf(dt, 0.004), -22.0, 22.0); c.py = y; c.vy = vy      # dos d'ane, cassure de pente : la roue monte d'abord, la caisse suit
 	c.hv += (-ay * 0.55 - c.hz * k * 1.5 - c.hv * z * 1.25) * h; c.hz = clampf(c.hz + c.hv * h, -0.065, 0.055)
-	var ci := clampf(-la * (0.0035 + 0.017 * humide) * (2.0 if c.chase else 1.0), -0.17, 0.17) if c.v > 4.0 else 0.0      # l'arriere glisse vers l'exterieur, surtout sous la pluie
+	var ci := clampf(-la * (0.0035 + 0.017 * humide) * (3.4 if c.chase else 1.0), -0.21, 0.21) if c.v > 4.0 else 0.0      # l'arriere glisse vers l'exterieur, surtout sous la pluie
 	if a < -5.0 and humide > 0.3 and c.v > 5.0: ci += 0.045 * humide * sin(hor * 5.5 + c.fr * 20.0)      # freinage appuye sur chaussee mouillee : elle se dandine
 	c.dr = lerpf(c.dr, ci, 1.0 - exp(-dt * 3.2))
+	if gomme != null and c.v > 3.0: gomme.voiture(c, a)
 ## voiture de barrage heurtee : elle recule un peu, tangue sur ses ressorts et garde sa place
 func _secoue(c, dt: float) -> void:
 	if not c.has("x0") or c.e != -2 or c.chase or absf(c.v) > 0.05: return

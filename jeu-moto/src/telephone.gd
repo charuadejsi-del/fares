@@ -189,7 +189,7 @@ func rang(t: String, s := "", g := "", id := "", c := CARTE, cg := OR) -> void:
 	if vu(hh): var r := Rect2(14, y + dy, L_ - 28, hh); var so := zone(r, id) if id != "" and y > 90.0 else false; verre(r.grow(1.5 if so else 0.0), Color(c.lightened(0.10) if so else c, 0.94), 18, 5); var gl := larg(g, 16) + 20.0 if g != "" else 0.0; texte(Vector2(r.end.x - 16, r.position.y + 25), coupe(t, 19, L_ - 72.0 - gl), 19, Color.WHITE, 2); if g != "": var z := Rect2(r.position.x + 12, r.position.y + 12, gl, 27); pan(z, Color(cg, 0.16 if id == "" else 0.24), 13); texte(z.get_center(), g, 16, cg)
 	if s != "" and vu(hh): para(Rect2(30, y + dy + 42, L_ - 62, 0), s, 14, Color(1, 1, 1, 0.62), 2)
 	y += hh + 9.0; al_ = a0
-func bouton(t: String, id: String, c := OR) -> void:
+func bouton(t: String, id: String, c := CITRON) -> void:
 	var a0 := al_; var dy := _entree(); if vu(50.0): var r := Rect2(14, y + dy, L_ - 28, 50); var so := zone(r, id) if y > 90.0 else false; draw_style_box(_boite(Color(c.lightened(0.16) if so else c, al_), 25, 8 if so else 4, 0.2), r.grow(1.5 if so else 0.0)); texte(r.get_center(), t, 19, ENCRE)
 	y += 60.0; al_ = a0
 func duo(L: Array) -> void:      # plusieurs petits boutons sur une ligne
@@ -197,7 +197,7 @@ func duo(L: Array) -> void:      # plusieurs petits boutons sur une ligne
 	for q in L:
 		var r := Rect2(x, y + dy + 4, w, 34); x -= w
 		if not vu(40.0): continue
-		var act: bool = q.size() > 2 and q[2]; var so := zone(r, q[1]) if y > 90.0 else false; if act or so: pan(r.grow_individual(-1, 0, -1, 0), OR if act else Color(1, 1, 1, 0.14), 17)
+		var act: bool = q.size() > 2 and q[2]; var so := zone(r, q[1]) if y > 90.0 else false; if act or so: pan(r.grow_individual(-1, 0, -1, 0), CITRON if act else Color(1, 1, 1, 0.14), 17)
 		texte(r.get_center(), coupe(q[0], 15, w - 8.0), 15, ENCRE if act else Color.WHITE)
 	y += 52.0; al_ = a0
 func sec(t: String) -> void:

@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.27-test (PC ; site et APK restent en 0.26.1) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.28-test (PC, site et APK) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,24 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.28 : nouvelle interface en verre (PC, site, APK), pneus et délestage (PC)
+
+Maquettes validées par l'auteur du jeu le 1er janvier : pause, carte, conduite sur ordinateur, conduite sur téléphone.
+
+| Sujet | Changement | Fichiers |
+|---|---|---|
+| Verre | Une seule couche de panneaux : fond flou, bord qui dévie l'image comme une lentille, liseré clair, ombre. Sur ordinateur, et à l'arrêt sur téléphone (pause, carte). En conduite sur téléphone et sur le site : même dessin sans lecture de l'écran, pour ne pas coûter d'images | `src/verre.gd`, `shaders/verre*.gdshader`, `shaders/verre.gdshaderinc` |
+| Pause | Deux panneaux : à droite reprendre, carte, remorqueuse, menu (et abandon de la mission) ; à gauche qualité, images par seconde, gouttes sur la visière, chaque choix a son bouton | `src/hud.gd`, `src/main.gd` |
+| Carte | Plan sombre, filtres (tout, missions, ateliers, essence), zoom, retour à sa position. Un appui sur un lieu ouvre sa fiche avec la distance et la durée, le bouton trace ou arrête l'itinéraire | `src/hud.gd`, `carte/plan_nuit.png`, `tools/carte/nuit.py` |
+| Conduite | Mini-carte, quartier et heure, pannes, carte de mission avec prochain virage, argent et niveau, compteur avec limite et essence, raccourcis clavier, commandes tactiles | `src/hud.gd`, `assets/ui/` |
+| Missions, livraisons, dialogues | Même style : objectif, temps restant, choix, appels, bilan, titre de mission, pompe, atelier, garage, poursuite. Sur téléphone, les dialogues passent en haut, loin des commandes | `src/recit.gd`, `src/plein.gd`, `src/telephone.gd` |
+| Itinéraire | Ruban au sol et tracé des cartes en vert citron | `shaders/route.gdshader` |
+| Pneus (PC) | Freinage appuyé et glissade marquent l'enrobé, fument et crissent, pour la moto, les voitures et les patrouilles ; rien sous la pluie | `src/gomme.gd`, `shaders/gomme.gdshader` |
+| Moto (PC) | Freinage à fond : l'arrière se déleste ; pleine reprise : l'avant s'allège | `src/bike.gd` |
+| Patrouilles (PC) | Freinage plus long sur chaussée mouillée, dérive plus nette en virage | `src/volant.gd`, `src/life.gd` |
+
+Essais (sans carte graphique) : sept formats d'écran de 4:3 à 21:9, en mode libre et en campagne, sur téléphone et sur ordinateur : aucun bouton coupé, aucun chevauchement, chaque centre de bouton répond au bon bouton ; parcours complet pause, réglages, carte, itinéraire, retour ; site construit et ouvert dans Chrome au format téléphone : garage et conduite affichés sans erreur de shader, 9 des 16 formats du contrôle de garage passés avant la limite de temps, tous bons ; partie automatique complète sur ordinateur. Mesures : arrêt depuis 79 km/h sur le sec en 23 à 33 m selon la moto, arrière délesté jusqu'à 8,9° (S1000RR), avant allégé jusqu'à 7,7° ; cône heurté à 65 km/h projeté à 23 m ; poursuites, trois graines : jamais dans un mur, 0,1 % des images en contact avec une voiture. Non vérifié : vrai iPhone, vrai Android, rendu et fluidité sur la GTX 1650 SUPER.
 
 ## Version 0.27 (PC seulement) : pompe à essence, heure et météo automatiques, soleil sans éclats
 

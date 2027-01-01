@@ -21,8 +21,10 @@ func annonce(M: Dictionary, id: String) -> void:
 	var n := int(id.substr(1)); var c: Array = {"p": ["الفصل %d" % ((n - 1) / 8 + 1), "Chapitre %d" % ((n - 1) / 8 + 1)], "s": ["مهمة جانبية", "Mission secondaire"], "r": ["من حكايات الحومة", "Histoire du quartier"], "d": ["تحدي", "Défi"]}.get(id.left(1), ["", ""]); carton = {a = M.t, f = M.f, ca = c[0], cf = c[1], t = 0.0}
 func _carton() -> void:
 	if carton.is_empty(): return
-	var a := smoothstep(0.0, 0.5, carton.t) * (1.0 - smoothstep(2.9, 3.5, carton.t)); var y := size.y * 0.36; draw_rect(Rect2(0, y - 78, size.x, 168), Color(0.02, 0.025, 0.035, 0.55 * a)); var g := lerpf(0.0, size.x * 0.17, smoothstep(0.1, 1.1, carton.t)); draw_rect(Rect2(size.x / 2 - g, y + 30, g * 2.0, 2), Color(OR, a))
-	texte(Vector2(size.x / 2, y - 48), carton.ca + ("   ·   " + carton.cf if fr_on else ""), 20, Color(OR, a)); texte(Vector2(size.x / 2, y - 2), carton.a, 52, Color(1, 1, 1, a)); if fr_on: texte(Vector2(size.x / 2, y + 58), carton.f, 22, Color(1, 1, 1, 0.8 * a))
+	var u: float = h.game.hud.u; var a := smoothstep(0.0, 0.45, carton.t) * (1.0 - smoothstep(2.9, 3.5, carton.t)); var s1 := roundi(17 * u); var s2 := roundi(44 * u); var s3 := roundi(19 * u); var c: String = carton.ca + ("   ·   " + carton.cf if fr_on else "")
+	while s2 > 20 and larg(carton.a, s2) > size.x - 160.0 * u: s2 -= 1
+	var w := maxf(maxf(larg(carton.a, s2), larg(c, s1)), larg(carton.f, s3) if fr_on else 0.0) + 90.0 * u; var hh := (150.0 if fr_on else 118.0) * u; var y := size.y * 0.33 + (1.0 - a) * 22.0 * u; gl(Rect2(size.x / 2 - w / 2, y, w, hh), 44.0 * u, 0, a)
+	texte(Vector2(size.x / 2, y + 30.0 * u), c, s1, Color(CITRON, a)); texte(Vector2(size.x / 2, y + 73.0 * u), carton.a, s2, Color(1, 1, 1, a)); if fr_on: texte(Vector2(size.x / 2, y + 119.0 * u), carton.f, s3, Color(1, 1, 1, 0.84 * a))
 func repond(i: int) -> void:
 	if i < 0 or i >= choix.size() or ch_t < 0.25: return
 	choix = []; choisi.emit(i)
@@ -45,8 +47,8 @@ func _input(e: InputEvent) -> void:
 	elif e is InputEventScreenTouch and e.pressed or e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 		var id := touche(e.position); if id.begins_with("ch"): repond(int(id.substr(2))); get_viewport().set_input_as_handled()
 func _draw() -> void:
-	zones.clear()
-	if h != null and h.actif and h.game.hud.mode == "play": _bandes(); _objectif(); _indice(); _carton(); _dialogue(); _bilan(); _generique()
+	zones.clear(); if vr != null: vr.debut()
+	if h != null and h.actif and h.game.hud.mode == "play": _bandes(); _indice(); _carton(); _dialogue(); _bilan(); _generique()
 	if h != null and h.actif and bool(h.P.d.param.vie) and float(h.P.d.fatigue) > 0.6:      # fatigue : les bords de l'image s'assombrissent
 		var a := (float(h.P.d.fatigue) - 0.6) * 1.6; var w := size.x * 0.22; var n := Color(0, 0, 0, a); var z := Color(0, 0, 0, 0); draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(w, 0), Vector2(w, size.y), Vector2(0, size.y)]), PackedColorArray([n, z, z, n])); draw_polygon(PackedVector2Array([Vector2(size.x, 0), Vector2(size.x - w, 0), Vector2(size.x - w, size.y), size]), PackedColorArray([n, z, z, n]))
 	if voile > 0.0:
@@ -63,35 +65,31 @@ func _generique() -> void:
 	if generique.is_empty(): return
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.012, 0.02, clampf(gen_t, 0.0, 0.72))); var k := int(gen_t / 2.4); if k >= generique.size(): return
 	var a := sin(clampf(fposmod(gen_t, 2.4) / 2.4, 0.0, 1.0) * PI); texte(size / 2 - Vector2(0, 20), generique[k][0], 54 if k == 0 else 38, Color(OR if k == 0 else Color.WHITE, a)); texte(size / 2 + Vector2(0, 32), generique[k][1], 22, Color(1, 1, 1, 0.75 * a))
-func _objectif() -> void:
-	var O: Dictionary = h.objectif(); if O.is_empty() or h.cine != null and h.cine.k > 0.4: return
-	var w := 560.0; var B: Array = O.get("barres", []); var hh := 78.0 + (22.0 if not B.is_empty() else 0.0); var r := Rect2(size.x / 2 - w / 2, 14, w, hh); pan(r, Color(ENCRE, 0.76), 14)
-	texte(Vector2(r.end.x - 18, r.position.y + 17), O.titre, 17, Color(OR, 0.95), 2); if O.has("chrono"): var c: float = O.chrono; texte(Vector2(r.position.x + 18, r.position.y + 36), "%d:%02d" % [int(maxf(0.0, c)) / 60, int(maxf(0.0, c)) % 60], 36, ROUGE if c < 12.0 else Color.WHITE, 0)
-	texte(Vector2(r.end.x - 18, r.position.y + 40), coupe(O.ar, 24, w - (150.0 if O.has("chrono") else 36.0)), 24, Color.WHITE, 2)
-	var bas: String = O.get("dist", ""); if fr_on and O.fr != "": texte(Vector2(r.end.x - 18, r.position.y + 63), coupe(O.fr, 16, w - 190.0), 16, Color(1, 1, 1, 0.70), 2)
-	if bas != "": texte(Vector2(r.position.x + (18.0 if not O.has("chrono") else 112.0), r.position.y + 63), bas, 19, OR, 0)
-	var x := r.end.x - 18.0; var bw := (w - 36.0 - 14.0 * (B.size() - 1)) / maxf(1.0, B.size())
-	for b in B: texte(Vector2(x, r.position.y + 86), b[0], 14, Color(1, 1, 1, 0.85), 2); var lt := larg(b[0], 14) + 8.0; jauge(Rect2(x - bw, r.position.y + 83, bw - lt, 7), b[1], b[2]); x -= bw + 14.0
-func _dialogue() -> void:
-	var w := minf(880.0, size.x - 80.0); var x := size.x / 2 - w / 2; var bas := size.y - (64.0 if h.game.hud.desk else 40.0)
+
+func _dialogue() -> void:      # en bas sur ordinateur ; sur telephone, sous la carte de mission, loin des commandes
+	var H: Hud = h.game.hud; var u: float = H.u; var w := minf(820.0 * u, size.x - 80.0 * u); var x := size.x / 2 - w / 2; var s1 := roundi(24 * u); var s2 := roundi(16 * u); var bas := size.y - 30.0 * u; if h.cine != null and h.cine.k > 0.05: bas = size.y - size.y * 0.085 * h.cine.k - 16.0 * u
 	if not choix.is_empty():
-		var hs := []; var tot := 0.0
-		for c in choix: var q := haut(c[0], 23, w - 90.0) + (haut(c[1], 15, w - 90.0) if fr_on else 0.0) + 14.0; hs.append(q); tot += q + 6.0
-		var ha := haut(ch_ar, 27, w - 40.0); var hf := haut(ch_fr, 17, w - 40.0) if fr_on else 0.0; var y := bas - tot - ha - hf - 44.0; pan(Rect2(x, y, w, bas - y), Color(ENCRE, 0.86), 18)
-		texte(Vector2(size.x / 2, y + 17), Pnj.nom(ch_qui) if ch_qui != "" else "اختار", 18, BLEU); para(Rect2(x + 20, y + 30, w - 40, 0), ch_ar, 27, Color.WHITE); if fr_on: para(Rect2(x + 20, y + 32 + ha, w - 40, 0), ch_fr, 17, Color(1, 1, 1, 0.72))
-		var yy := y + 40.0 + ha + hf
+		if H.desk: w = minf(w, size.x - 560.0); x = size.x / 2 - w / 2      # laisse le compteur et les touches visibles
+		var hs := []; var tot := 0.0; var sc := roundi(21 * u); var sf := roundi(15 * u); var lc := w - 110.0 * u
+		for c in choix: var q := haut(c[0], sc, lc) + (haut(c[1], sf, lc) if fr_on else 0.0) + 16.0 * u; hs.append(maxf(q, 46.0 * u)); tot += hs[-1] + 7.0 * u
+		var ha := haut(ch_ar, s1, w - 60.0 * u); var hf := haut(ch_fr, s2, w - 60.0 * u) if fr_on else 0.0; var y := bas - tot - ha - hf - 54.0 * u; gl(Rect2(x, y, w, bas - y), 34.0 * u)
+		texte(Vector2(size.x / 2, y + 24.0 * u), Pnj.nom(ch_qui) if ch_qui != "" else "اختار", s2, CIEL); para(Rect2(x + 30 * u, y + 36.0 * u, w - 60 * u, 0), ch_ar, s1, Color.WHITE); if fr_on: para(Rect2(x + 30 * u, y + 37.0 * u + ha, w - 60 * u, 0), ch_fr, s2, Color(1, 1, 1, 0.84))
+		var yy := y + 46.0 * u + ha + hf
 		for i in choix.size():
-			var r := Rect2(x + 12, yy, w - 24, hs[i]); var so := zone(r, "ch%d" % i) or i == sel; pan(r, Color(OR, 0.30) if so else Color(1, 1, 1, 0.08), 12); draw_circle(Vector2(r.end.x - 24, r.get_center().y), 14.0, OR); texte(Vector2(r.end.x - 24, r.get_center().y), str(i + 1), 18, ENCRE)
-			var q := para(Rect2(x + 24, yy + 6, w - 90, 0), choix[i][0], 23, Color.WHITE, 2); if fr_on: para(Rect2(x + 24, yy + 7 + q, w - 90, 0), choix[i][1], 15, Color(1, 1, 1, 0.70), 2)
-			yy += hs[i] + 6.0
+			var r := Rect2(x + 14 * u, yy, w - 28 * u, hs[i]); var so := zone(r, "ch%d" % i) or i == sel; gl(r, 23.0 * u, Verre.TUILE); if so: gl(r, 23.0 * u, Verre.TUILE)
+			var p := Vector2(r.end.x - 26 * u, r.get_center().y); gl(Rect2(p - Vector2(15, 15) * u, Vector2(30, 30) * u), 15.0 * u, Verre.CITRON); texte(p, str(i + 1), roundi(17 * u), NUIT)
+			var q := para(Rect2(x + 30 * u, yy + 7 * u, lc, 0), choix[i][0], sc, Color.WHITE, 2); if fr_on: para(Rect2(x + 30 * u, yy + 8 * u + q, lc, 0), choix[i][1], sf, Color(1, 1, 1, 0.80), 2)
+			yy += hs[i] + 7.0 * u
 		return
 	if not parle(): return
-	var a := clampf(minf(t * 6.0, (dur - t) * 5.0), 0.0, 1.0); var w2 := minf(w, maxf(larg(ar, 28), larg(fr, 18) if fr_on else 0.0) + 70.0); w2 = maxf(w2, 300.0); x = size.x / 2 - w2 / 2; var ha := haut(ar, 28, w2 - 40.0); var hf := haut(fr, 18, w2 - 40.0) if fr_on else 0.0; var y := bas - ha - hf - 40.0
-	pan(Rect2(x, y, w2, bas - y), Color(ENCRE, 0.82 * a), 16); texte(Vector2(size.x / 2, y + 16), ("☎  " if false else "") + Pnj.nom(qui) + ("   ·   مكالمة" if appel else ""), 18, Color(BLEU if qui != "moi" else OR, a))
-	para(Rect2(x + 20, y + 28, w2 - 40, 0), ar, 28, Color(1, 1, 1, a)); if fr_on: para(Rect2(x + 20, y + 30 + ha, w2 - 40, 0), fr, 18, Color(1, 1, 1, 0.72 * a))
-	texte(Vector2(x + 14, bas - 11), "E", 13, Color(1, 1, 1, 0.45 * a), 0)
+	var a := clampf(minf(t * 6.0, (dur - t) * 5.0), 0.0, 1.0); if not H.desk: w = minf(w, size.x - 420.0 * u)
+	var w2 := clampf(maxf(larg(ar, s1), larg(fr, s2) if fr_on else 0.0) + 60.0 * u, 260.0 * u, w); x = size.x / 2 - w2 / 2; var ha := haut(ar, s1, w2 - 56.0 * u); var hf := haut(fr, s2, w2 - 56.0 * u) if fr_on else 0.0; var hh := ha + hf + 46.0 * u; var y := bas - hh if H.desk or h.cine != null and h.cine.k > 0.05 else H.position.y + H.bas_h + 10.0 * u
+	gl(Rect2(x, y, w2, hh), 30.0 * u, 0, a); var nom: String = Pnj.nom(qui); texte(Vector2(size.x / 2 - (10.0 * u if appel else 0.0), y + 22.0 * u), nom, s2, Color(CIEL if qui != "moi" else CITRON, a)); if appel: Verre.icone(self, "appel", Vector2(size.x / 2 + larg(nom, s2) / 2 + 6.0 * u, y + 22.0 * u), 16.0 * u, Color(CITRON, a))
+	para(Rect2(x + 28 * u, y + 33.0 * u, w2 - 56 * u, 0), ar, s1, Color(1, 1, 1, a)); if fr_on: para(Rect2(x + 28 * u, y + 34.0 * u + ha, w2 - 56 * u, 0), fr, s2, Color(1, 1, 1, 0.86 * a))
 func _bilan() -> void:
 	if bilan.is_empty(): return
-	var a := clampf(minf(bilan.t * 3.0, (bilan.d - bilan.t) * 2.0), 0.0, 1.0); var L: Array = bilan.lignes; var w := 520.0; var hh := 128.0 + L.size() * 30.0; var r := Rect2(size.x / 2 - w / 2, size.y * 0.20 - (1.0 - a) * 20.0, w, hh); pan(r, Color(ENCRE, 0.88 * a), 20)
-	texte(Vector2(size.x / 2, r.position.y + 36), bilan.ar, 36, Color(bilan.c, a)); texte(Vector2(size.x / 2, r.position.y + 70), bilan.fr, 18, Color(1, 1, 1, 0.75 * a)); draw_rect(Rect2(r.position.x + 40, r.position.y + 92, w - 80, 1), Color(1, 1, 1, 0.18 * a))
-	for i in L.size(): texte(Vector2(r.end.x - 40, r.position.y + 114 + i * 30), L[i][0], 20, Color(1, 1, 1, 0.9 * a), 2); texte(Vector2(r.position.x + 40, r.position.y + 114 + i * 30), L[i][1], 20, Color(OR, a), 0)
+	var u: float = h.game.hud.u; var a := clampf(minf(bilan.t * 3.0, (bilan.d - bilan.t) * 2.0), 0.0, 1.0); var L: Array = bilan.lignes; var w := 440.0 * u; var hh := (118.0 + L.size() * 40.0) * u; var r := Rect2(size.x / 2 - w / 2, maxf(size.y * 0.5 - hh * 0.5, (150.0 if h.game.hud.desk else 100.0) * u) - (1.0 - a) * 24.0 * u, w, hh); gl(r, 38.0 * u, 0, a)
+	var s1 := roundi(32 * u); while s1 > 16 and larg(bilan.ar, s1) > w - 50.0 * u: s1 -= 1
+	texte(Vector2(size.x / 2, r.position.y + 42 * u), bilan.ar, s1, Color((bilan.c as Color).lerp(CITRON, 0.0), a)); texte(Vector2(size.x / 2, r.position.y + 76 * u), bilan.fr, roundi(16 * u), Color(1, 1, 1, 0.84 * a))
+	for i in L.size():
+		var q := Rect2(r.position.x + 20 * u, r.position.y + (98 + i * 40) * u, w - 40 * u, 35 * u); gl(q, 17.0 * u, Verre.TUILE, a); var s2 := roundi(17 * u); var lg := larg(L[i][1], s2); texte(Vector2(q.end.x - 16 * u, q.get_center().y), coupe(L[i][0], s2, q.size.x - lg - 46.0 * u), s2, Color(1, 1, 1, a), 2); texte(Vector2(q.position.x + 16 * u, q.get_center().y), L[i][1], s2, Color(ARGENT, a), 0)

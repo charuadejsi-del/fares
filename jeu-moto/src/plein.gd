@@ -176,12 +176,15 @@ func _vue() -> void:      # place la camera une fois par plan, la ou rien ne bou
 		if co < mieux - 0.01: mieux = co; pc = p; po = o
 	pc.y = maxf(pc.y, g.city.base_y(pc) + 0.35)
 ## ---- ce qui s'affiche ----
+var vr: Verre = null
 func _dessine() -> void:
+	if vr == null or not is_instance_valid(vr): vr = Verre.pour(ec)
+	vr.debut()
 	if pe in ["", "vient", "fin"] and litres <= 0.0 or servi or g.hud.mode != "play": return
-	var z := ec.size; var f_: Font = g.hud.font; var w := 430.0; var R2 := Rect2(z.x * 0.5 - w * 0.5, z.y * 0.11 * g.hud.bande + 16.0, w, 96.0 if pe == "coule" else 76.0); var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.03, 0.04, 0.06, 0.82); sb.set_corner_radius_all(14); sb.anti_aliasing = true; ec.draw_style_box(sb, R2)
-	var ecris := func(x: float, y: float, t: String, sz: int, c_: Color, al: int): var l_ := f_.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x; ec.draw_string(f_, Vector2(x - l_ * [0.0, 0.5, 1.0][al], y), t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, c_)
-	ecris.call(R2.end.x - 22.0, R2.position.y + 40.0, "لتر", 20, Color(1, 1, 1, 0.8), 2); ecris.call(R2.end.x - 62.0, R2.position.y + 41.0, "%.2f" % litres, 32, Color.WHITE, 2); ecris.call(R2.position.x + 22.0, R2.position.y + 40.0, "دج", 20, Color(1, 1, 1, 0.8), 0); ecris.call(R2.position.x + 130.0, R2.position.y + 41.0, str(ceili(da)), 32, Color(1.0, 0.74, 0.26), 2)
-	var k_: float = g.atelier.niveau(); ec.draw_rect(Rect2(R2.position.x + 22.0, R2.position.y + 58.0, w - 44.0, 7.0), Color(1, 1, 1, 0.16)); ec.draw_rect(Rect2(R2.position.x + 22.0, R2.position.y + 58.0, (w - 44.0) * clampf(k_, 0.0, 1.0), 7.0), Color(1.0, 0.74, 0.26))
+	var z := ec.size; var f_: Font = g.hud.font; var u: float = z.y / 720.0; var w := 430.0 * u; var R2 := Rect2(z.x * 0.5 - w * 0.5, z.y * 0.11 * g.hud.bande + 16.0 * u, w, (116.0 if pe == "coule" else 78.0) * u); vr.pose(R2, 34.0 * u)
+	var ecris := func(x: float, y: float, t: String, sz: float, c_: Color, al: int): var n_ := roundi(sz * u); var l_ := f_.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, n_).x; ec.draw_string(f_, Vector2(x - l_ * [0.0, 0.5, 1.0][al], y), t, HORIZONTAL_ALIGNMENT_LEFT, -1, n_, c_)
+	var y0 := R2.position.y; ecris.call(R2.end.x - 26.0 * u, y0 + 41.0 * u, "لتر", 18, Color(1, 1, 1, 0.84), 2); ecris.call(R2.end.x - 62.0 * u, y0 + 42.0 * u, "%.2f" % litres, 31, Color.WHITE, 2); ecris.call(R2.position.x + 26.0 * u, y0 + 41.0 * u, "دج", 18, Color(1, 1, 1, 0.84), 0); ecris.call(R2.position.x + 126.0 * u, y0 + 42.0 * u, str(ceili(da)), 31, Color(1.0, 0.812, 0.478), 2)
+	for q in [[1.0, Color(1, 1, 1, 0.23)], [clampf(g.atelier.niveau(), 0.03, 1.0), Color(1.0, 0.741, 0.259)]]: var sb := StyleBoxFlat.new(); sb.bg_color = q[1]; sb.set_corner_radius_all(4); sb.anti_aliasing = true; ec.draw_style_box(sb, Rect2(R2.position.x + 26.0 * u, y0 + 57.0 * u, (w - 52.0 * u) * q[0], 8.0 * u))
 	if pe != "coule": return
-	var tc := StyleBoxFlat.new(); tc.bg_color = Color(1, 1, 1, 0.16); tc.set_corner_radius_all(5); var yy := R2.position.y + 86.0
-	for q in [[R2.end.x - 150.0, "E", 26.0, "حبّس"], [R2.position.x + 150.0, "Space", 54.0, "أسرع"]]: ec.draw_style_box(tc, Rect2(q[0], yy - 15.0, q[2], 20.0)); ecris.call(q[0] + q[2] * 0.5, yy, q[1], 14, Color.WHITE, 1); ecris.call(q[0] - 10.0, yy, q[3], 15, Color(1, 1, 1, 0.8), 2)
+	var yy := y0 + 92.0 * u
+	for q in [[R2.end.x - 150.0 * u, "E", 36.0 * u, "حبّس"], [R2.position.x + 130.0 * u, "Space", 66.0 * u, "أسرع"]]: vr.pose(Rect2(q[0], yy - 15.0 * u, q[2], 30.0 * u), 11.0 * u, Verre.TUILE); ecris.call(q[0] + q[2] * 0.5, yy + 5.0 * u, q[1], 15, Color.WHITE, 1); ecris.call(q[0] - 10.0 * u, yy + 5.0 * u, q[3], 16, Color.WHITE, 2)
