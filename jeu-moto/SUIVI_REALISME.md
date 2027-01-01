@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.21-test (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.22-test (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,16 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.22 : plus d'arrêts d'image en conduisant (téléphone et site)
+
+- **Signalé** : sur l'application et le site, l'image se fige un moment en roulant puis repart.
+- **Cause mesurée** : le rendu léger compile un programme par matière et par lumière présente, au moment où l'objet apparaît. Conduite automatique avec le paquet Android (150 relevés de route, puis pluie et heures) : 143 programmes compilés en route, dont 42 au départ, 20 dans une seule rue et 48 à l'arrivée de la pluie, qui allumait le phare.
+- **Correction** (`src/prechauffe.gd`) : chaque matière du jeu, visible ou cachée, est dessinée une fois en petit derrière la barre de chargement. La première nuit se prépare sous un voile court avec sa barre.
+- **Lumières** hors PC : plus de lampe réelle pour le flash du radar, l'éclair, les gyrophares, la station et le monument ; flash et éclair restent visibles à l'écran. Le phare ne s'allume plus sous la pluie de jour.
+- **Après** : 2 programmes en route sur le même parcours, avec chute et poursuite, plus la nuit sous son voile ; 5 au départ de la campagne ; 3 avec le paquet ordinateur du site. WebKit : nombre de programmes constant pendant 70 s de conduite.
+- **Scripts** : 14 000 images sans dessin, médiane 4,2 ms, maximum 12 ms sur la machine d'essai : pas d'autre arrêt trouvé de ce côté.
+- **Contrepartie** : chargement plus long, environ 10 s de plus en rendu logiciel dans WebKit ; durée réelle sur téléphone non mesurée. **Non vérifié** : vrai Android, vrai iPhone.
 
 ## Version 0.21 : garage sur téléphone et sur le site
 

@@ -162,8 +162,10 @@ func _detache(z: String, n: Vector3) -> void:
 func vide() -> void:      # retire les morceaux tombes
 	for d in debris: d.n.queue_free()
 	debris.clear()
+static func mat_part() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; m.albedo_texture = City.tx("glow"); m.vertex_color_use_as_albedo = true; return m
 func _part(n: int, life: float, c: Color, s: float, _p: Vector3) -> CPUParticles3D:
-	var q := CPUParticles3D.new(); q.amount = n; q.lifetime = life; q.top_level = true; q.emitting = false; q.spread = 40.0; q.direction = Vector3.UP; var me := QuadMesh.new(); me.size = Vector2(s, s); var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; m.albedo_texture = City.tx("glow"); m.albedo_color = c; m.vertex_color_use_as_albedo = true; me.material = m; q.mesh = me
+	var q := CPUParticles3D.new(); q.amount = n; q.lifetime = life; q.top_level = true; q.emitting = false; q.spread = 40.0; q.direction = Vector3.UP; var me := QuadMesh.new(); me.size = Vector2(s, s); var m := mat_part(); m.albedo_color = c; me.material = m; q.mesh = me
 	var g_ := Gradient.new(); g_.set_color(0, Color(1, 1, 1, 1)); g_.set_color(1, Color(1, 1, 1, 0)); q.color_ramp = g_; add_child(q); return q
 func _etincelles(p: Vector3, vl: Vector3) -> void:
 	if bike.sans_fx: return

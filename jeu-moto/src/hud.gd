@@ -128,6 +128,8 @@ func _button(id: String, label: String, main := false) -> void:
 func _draw() -> void:
 	draws += 1
 	if btn.is_empty() or game == null: return
+	if game.prep >= 0.0:      # la nuit se prepare
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.012, 0.014, 0.018)); text(size / 2 - Vector2(0, 20), "الليل راه طايح على العاصمة", 40, Color.WHITE); panel(Rect2(size.x / 2 - 130, size.y / 2 + 34, 260, 5), Color(1, 1, 1, 0.14), 2); panel(Rect2(size.x / 2 - 130, size.y / 2 + 34, maxf(5.0, 260 * game.prep), 5), LIME, 2); return
 	match mode:
 		"menu":
 			if game.hangar != null: draw_set_transform_matrix(B0); _hg(); draw_set_transform_matrix(Transform2D.IDENTITY)

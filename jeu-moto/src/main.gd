@@ -463,10 +463,11 @@ func _chauffe() -> void:
 	get_viewport().disable_3d = false
 	var im := func(n: int, k: float, t: String):
 		for i in n: _camera(0.016); city.stream(bike.position); boot.avance(k, t); await get_tree().process_frame
-	if not Gfx.HQ:      # telephone : la ville puis le garage preparent leurs matieres derriere la barre
-		hud.visible = false; Engine.max_fps = 0
-		for i in 8: await im.call(1, 0.80 + 0.14 * (i + 1) / 8.0, "شوارع العاصمة")
-		warm = 24; _show_world(false); hangar.entre(false)
+	if not Gfx.PC:      # telephone et site : toutes les matieres, puis la rue, puis le garage, derriere la barre
+		hud.visible = false; Engine.max_fps = 0; City.tx("sky_rain"); _camera(0.016); _show_world(false)
+		var nb: int = await Prechauffe.lance(self, func(f: float): boot.avance(lerpf(0.80, 0.92, f), "ألوان المدينة")); print("Dzair Moto matieres ", nb, " a ", Time.get_ticks_msec(), " ms"); _show_world(true)
+		for i in 3: await im.call(1, 0.92 + 0.01 * i, "شوارع العاصمة")
+		warm = 24; _show_world(false); hangar.entre(false); bike.rider.visible = true; hangar.jour.light_energy = 1.0; bike.set_light(1.0)
 		for i in 4: hangar.pose(0.35 if i == 0 else 1.0); boot.avance(0.95 + 0.01 * i, "المرأب"); await get_tree().process_frame
 		hangar.entre(false); film = false; hud.visible = true; boot.termine(); boot = null; set_process(true); set_process_input(true); set_process_unhandled_input(true); print("Dzair Moto affiche en ", Time.get_ticks_msec(), " ms"); return
 	hud.visible = false; Engine.max_fps = 0; bike.set_light(1.0); var n1 := 10 if Gfx.PC else 4; var n2 := 8 if Gfx.PC else 3
@@ -479,6 +480,10 @@ func _chauffe() -> void:
 		var a := Time.get_ticks_usec(); hangar.pose(0.35 if i % 3 == 0 else 1.0); await get_tree().process_frame; var d := (Time.get_ticks_usec() - a) / 1000.0; bon = bon + 1 if d < 55.0 else 0; boot.avance(minf(0.94 + i * 0.002, 0.99), "المرأب")
 		if i > 8 and (bon >= 6 or Time.get_ticks_msec() - t0 > (4000 if Gfx.WEB else 20000)): break
 	hangar.entre(film); film = false; hud.visible = true; boot.termine(); boot = null; set_process(true); set_process_input(true); set_process_unhandled_input(true); print("Dzair Moto affiche en ", Time.get_ticks_msec(), " ms")
+## telephone et site, premiere nuit de la partie : le phare change les programmes de rendu, ils se preparent sous un voile au lieu de figer la route
+var prep := -1.0; var nuit_ok := false
+func _premiere_nuit() -> void:
+	nuit_ok = true; prep = 0.0; _camera(0.016); await Prechauffe.lance(self, func(f: float): prep = f, true); prep = -1.0
 func _show_world(on: bool) -> void:
 	for n in [city, life, bike, garde, atelier]: if n.visible != on: n.visible = on
 	if not on: rain_mesh.visible = false; if meteo.pl != null: meteo.pl.arrete()
@@ -486,6 +491,8 @@ func _show_world(on: bool) -> void:
 
 func _process(dt: float) -> void:
 	_quality(dt)
+	if prep >= 0.0: return
+	if night > 0.5 and not nuit_ok and hud.mode == "play" and not Gfx.PC and not headless: _premiere_nuit(); return
 	dt = minf(dt, 0.05)
 	if hud.mode == "menu":      # le menu couvre tout l'ecran : la ville est calculee une fois (chargement des shaders) puis masquee
 		if hangar != null:

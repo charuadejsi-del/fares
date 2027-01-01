@@ -54,7 +54,7 @@ func _tick_radars(dt: float) -> void:
 		var x: float = d.dot(r.dir) + 5.0; var side: float = absf(d.cross(r.dir).y)      # la photo se prend 5 m avant le boitier
 		if r.x < 0.0 and x >= 0.0 and r.x > -8.0 and side < 17.0 and f.dot(r.dir) > 0.5 and r.t <= 0.0 and kmh > r.lim + 6.0 and bike.fall <= 0.0: r.t = 6.0; _photo(r)
 		r.x = x
-	if flash_t > 0.0: flash_t -= dt; flash.light_energy = 9.0 * clampf(flash_t / 0.16, 0.0, 1.0); flash.visible = flash_t > 0.0
+	if flash_t > 0.0: flash_t -= dt; flash.light_energy = 9.0 * clampf(flash_t / 0.16, 0.0, 1.0); flash.visible = flash_t > 0.0 and Gfx.PC
 static func amende(over: float) -> int: return 200 if over <= 20.0 else 400 if over <= 40.0 else 800
 func _photo(r: Dictionary) -> void:
 	var over: float = kmh - r.lim; var f := amende(over); flash.position = r.pos + Vector3.UP * 1.5 - r.dir * 0.6; flash_t = 0.22; game.hud.flash = 1.0; if game.snd.has("flash") and not game.headless: game.snd.flash.play()

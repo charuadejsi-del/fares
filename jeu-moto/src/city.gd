@@ -756,7 +756,7 @@ func set_time(night: float, wet: float) -> void:
 	_night = night; var nuit := night; night *= courant; RenderingServer.global_shader_parameter_set("night", night); RenderingServer.global_shader_parameter_set("wet", wet)
 	M.lamp.emission_energy_multiplier = night * 3.0; M.halo.set_shader_parameter("force", 0.8 * night)
 	for n in get_tree().get_nodes_in_group("halo") if is_inside_tree() else []: n.visible = night > 0.05
-	for l in st_lights: l.visible = night > 0.05; l.light_energy = float(l.get_meta("e", 2.6)) * night
+	for l in st_lights: l.visible = night > 0.05 and Gfx.PC; l.light_energy = float(l.get_meta("e", 2.6)) * night
 	for m in mon_win: m.emission_energy_multiplier = night * 1.1
 	for k in ["plaster", "paint", "mark", "ground"]: M[k].roughness = lerpf(0.88, 0.45, wet)
 	if M.has("sea"): M.sea.set_shader_parameter("deep", (Color(0.018, 0.17, 0.30) if Gfx.PC else Color(0.02, 0.13, 0.2)).lerp(Color(0.004, 0.012, 0.03), nuit).lerp(Color(0.07, 0.11, 0.13), wet * (1.0 - nuit)))

@@ -74,5 +74,6 @@ func _orage(dt: float) -> void:
 	if or_t <= 0.0: or_t = randf_range(70.0, 160.0); ec_t = 0.0; ton_v = randf(); ton_t = lerpf(0.5, 3.4, ton_v); eclair_l.rotation = Vector3(-randf_range(0.5, 1.2), randf() * TAU, 0)
 	ec_t += dt; ec_f = 0.0
 	if ec_t < 0.7: for q in [[0.10, 0.12, 0.6], [0.34, 0.26, 1.0]]: ec_f = maxf(ec_f, q[2] * clampf(1.0 - absf(ec_t - q[0] - q[1] * 0.35) / q[1], 0.0, 1.0))
-	ec_f *= lerpf(1.0, 0.45, ton_v); eclair_l.visible = ec_f > 0.01; eclair_l.light_energy = ec_f * lerpf(0.35, 0.22, game.night)
+	ec_f *= lerpf(1.0, 0.45, ton_v); eclair_l.visible = ec_f > 0.01 and Gfx.PC; if not Gfx.PC and ec_f > 0.01: game.hud.flash = maxf(game.hud.flash, ec_f * 0.9)      # telephone : une lumiere de plus ferait recompiler toute la rue
+	eclair_l.light_energy = ec_f * lerpf(0.35, 0.22, game.night)
 	if ton_t > 0.0: ton_t -= dt; if ton_t <= 0.0: var s: AudioStreamPlayer = game.snd.tonnerre; s.volume_db = lerpf(-2.0, -13.0, ton_v); s.pitch_scale = lerpf(1.05, 0.75, ton_v); s.play()
