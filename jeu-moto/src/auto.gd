@@ -54,7 +54,7 @@ static func matiere(nm: String, veh: String) -> Material:
 	var q := nm if nm in ["op", "pt", "gl"] else veh + nm; if _mh.has(q): return _mh[q]
 	var m := ShaderMaterial.new(); m.shader = load("res://shaders/auto_%s.gdshader" % (nm if nm in ["op", "pt", "gl"] else "tx"))
 	if nm[0] == "h":
-		var i := nm.substr(1); var F := fiche(veh); var g: String = F.tex.get(i, "std"); var p := "res://models/tex/h_pneu" if g == "gomme" else "res://models/tex/h_%s_%s" % [veh, i]; m.set_shader_parameter("tex", load(p + ".png")); m.set_shader_parameter("genre", ["std", "cut", "emi", "gomme", "feu", "pneu"].find(g))
+		var i := nm.substr(1); var F := fiche(veh); var g: String = F.tex.get(i, "std"); var p := "res://models/tex/h_pneu" if g == "gomme" else "res://models/tex/h_%s_%s" % [veh, i]; m.set_shader_parameter("tex", load(p + ".png")); m.set_shader_parameter("genre", ["std", "cut", "emi", "gomme", "feu", "pneu", "roue"].find(g))
 		if F.nrm.has(float(i)): m.set_shader_parameter("nrm", load(p + "_n.png")); m.set_shader_parameter("use_n", 1.0)
 	_mh[q] = m; return m
 static func modele(f: String, veh: String) -> ArrayMesh:

@@ -8,20 +8,20 @@ from lod import flat, Part, simp, srgb, lin, PLT, AUTO, plates, RUB
 SEAT={}
 for l in open('/home/claude/pc/src/veh.gd'):
     for m in re_.finditer(r'(\w+) = \{L = [^}]*?seat = Vector3\(([-\d.]+), ([-\d.]+), ([-\d.]+)\), sc = ([\d.]+)',l): SEAT[m[1]]=[float(x) for x in m.groups()[1:]]
-LEA='lea';FAB='fab';GRA='gra';LED='led';RED='red';ORA='ora';MAT='mat'
-CODE={LEA:1,FAB:2,GRA:3,LED:5,RED:6,ORA:7,MAT:0}
+LEA='lea';FAB='fab';GRA='gra';LED='led';RED='red';ORA='ora';MAT='mat';HAL='hal'
+CODE={LEA:1,FAB:2,GRA:3,LED:5,RED:6,ORA:7,MAT:0,HAL:8}
 BLK=((.010,.010,.011),.45,0); PIA=((.006,.006,.007),.06,0); CHR=((.68,.68,.69),.07,1.); ALU=((.42,.42,.43),.28,.9); ACI=((.30,.30,.31),.34,.95); DRK=((.020,.020,.022),.40,.35)
 # tex : materiau -> (couleur, normale, alpha, genre). genre : std, cut (decoupe), emi (ecran allume), pneu
 H={
  'golfr':dict(bud=330000,plq=((.495,-1),(.499,1)),vire='Body_Plate',tex={'tire':(7,None,None,'pneu'),'Display_1':(10,None,None,'emi'),'Display_2':(11,None,None,'emi'),'Carbon':(8,9,None,'std'),'fabric':(24,25,None,'std'),'rough':(27,28,None,'std')},
    mat={'mirror':((.9,.9,.9),.02,1.),'rotor':ACI,'blue':((.01,.05,.38),.25,0),'black':BLK,'black_T':PIA,'Glow':((.9,.95,1.),.3,0),'Light':((.9,.93,1.),.2,0),'Reflector':((.8,.8,.82),.10,1.),'chrome_reflector_Squ':((.8,.8,.82),.08,1.),'red_glow':((.55,.004,.004),.25,0),'red_reflector':((.45,.004,.004),.12,0),'red_plastic':((.42,.02,.02),.30,0),'plastic_Gr':((.022,.022,.024),.55,0),'speaker_a':((.03,)*3,.5,.4),'Speaker_B':((.02,)*3,.5,0),'triangle_gr':((.03,)*3,.35,.3),'R:Default_002':ALU,'tripes_chrom':CHR,'black_stripes1':BLK},
    code={'Glow':LED,'Light':LED,'red_glow':RED,'red_reflector':RED,'red_plastic':RED,'leather_color':LEA,'Leather_grey':LEA,'leather_motN':LEA,'Leather_Black_S':LEA,'leather_Black_R':LEA,'Leather_D_Grey':LEA,'Carpet':FAB,'seatb':FAB,'plastic_Gr':GRA},volant='_SW_'),
- 'rs5':dict(bud=330000,plq=((.4915,-1),(.79,1)),vire='RS5_Texture1',mir=['display','carbon','rs5:inChrome','rs5:til','rs5:in_shine','rs5:red_','rs5:Int1'],tex={'rs5:RS5_Texture2':(1,None,2,'cut'),'rs5:HL_texture1':(3,None,None,'std'),'rs5:Tail4':(11,None,None,'feu'),'display':(7,None,8,'emi'),'carbon':(9,10,None,'std')},ao=('file7',0),
+ 'rs5':dict(bud=330000,plq=((.4915,-1),(.79,1)),vire='RS5_Texture1',mir=['display','carbon','rs5:inChrome','rs5:til','rs5:in_shine','rs5:red_','rs5:Int1'],tex={'rs5:RS5_Texture2':(1,None,None,'roue'),'rs5:HL_texture1':(3,None,None,'std'),'rs5:Tail4':(11,None,None,'feu'),'display':(7,None,8,'emi'),'carbon':(9,10,None,'std')},ao=('file7',0),
    mat={'rs5:Alloy2':((.22,.22,.23),.28,.60),'rs5:Black_palastic4':((.012,.012,.013),.50,0),'rs5:Break_Rear2':((.35,.35,.36),.30,.9),'rs5:Chrome3':CHR,'rs5:mirror':((.9,.9,.9),.02,1.),'rs5:Exhaust2':((.10,.10,.10),.35,.9),'rs5:Exhaust_Chrome1':((.30,.30,.31),.16,1.),'rs5:Front_Caliper1':((.42,.008,.008),.22,0),'rs5:Halogen_fog2':((.05,)*3,.2,.5),'rs5:Matal_Black2':DRK,'rs5:Matte_Black2':BLK,'rs5:Pianoblack2':PIA,'rs5:Red3':((.5,.004,.004),.2,0),'rs5:Silver2':((.45,.45,.46),.18,.9),'rs5:Tail_Plastic1':((.012,)*3,.25,0),'rs5:LED4':((.92,.95,1.),.2,0),'rs5:Int1':((.016,.016,.018),.62,0),'rs5:inChrome':((.55,.55,.56),.14,1.),'rs5:red_':((.5,.004,.004),.3,0),'rs5:in_shine':((.006,)*3,.08,0),'rs5:til':((.02,)*3,.5,0)},
    code={'rs5:LED4':LED,'rs5:Red3':RED,'rs5:Int1':LEA,'rs5:til':GRA}),
  'golf2':dict(bud=60000,plq=((.42,-1),(.83,1)),vire='LicensePlate',tex={'tire':(None,0,None,'pneu'),'badges':(1,None,2,'cut'),'disk':(3,5,4,'cut'),'light_R':(6,8,None,'std'),'rim':(9,11,10,'cut'),'internal':(12,14,None,'std')},
    mat={'metal':ALU,'breaks':ACI,'chassis':((.012,)*3,.7,0),'plasti':((.022,.022,.023),.52,0),'mirror':((.9,.9,.9),.02,1.),'glass_surr':((.008,)*3,.35,0),'red_mat':((.45,.006,.006),.25,0),'tire':(RUB,.86,0)},code={'plasti':GRA}),
- 'symbol':dict(bud=300000,gomme=1,plq=((.44,-1),(.36,1)),tex={},mat={},code={}),
+ 'symbol':dict(bud=300000,gomme=1,plq=((.485,-1),(.497,1)),vire=r'^Plane\.00[12]$',tex={},mat={'chrome':BLK,'Material.021':((.72,.73,.75),.14,.85),'Material.029':((.11,.11,.12),.18,.80),'Material.014':ACI,'Material.010':ALU,'Material.011':ALU},code={'Material.021':HAL}),
  'p208':dict(bud=330000,gomme=1,tex={},mat={'interior':((.030,.030,.033),.66,0),'black':BLK,'black_matt':((.014,.014,.015),.58,0),'black_shiny':PIA,'tire_mat1':(RUB,.86,0),'brakes1':ACI,'chrome':CHR,'silver':ALU,'silver_d':((.24,.24,.25),.22,.9),'d_red':((.30,.004,.004),.22,0),'material':((.38,.006,.006),.25,0),'r_lights':((.60,.004,.004),.22,0)},code={'r_lights':RED,'d_red':RED,'interior':LEA,'black_matt':GRA}),
  'clio5':dict(bud=330000,gomme=1,tex={'rs_line':(None,0,None,'std')},mat={'interior':((.030,.030,.033),.66,0),'black':BLK,'black_matt':((.014,.014,.015),.58,0),'black_shiny':PIA,'tire_mat1':(RUB,.86,0),'brakes1':ACI,'chrome':CHR,'silver':ALU,'silver_d':((.24,.24,.25),.22,.9),'d_red':((.40,.005,.005),.22,0),'material':((.45,.45,.46),.20,.9),'r_lights':((.60,.004,.004),.22,0),'lights':((.92,.95,1.),.2,0),'copper':((.45,.20,.10),.25,.9),'rs_line':((.35,.35,.36),.2,.8)},code={'r_lights':RED,'d_red':RED,'lights':LED,'interior':LEA,'black_matt':GRA}),
 }
@@ -89,6 +89,21 @@ def volant(k,V,M,O,mats,objs,wh):      # triangles du volant : par nom de piece,
     if len(P)<300: print('   volant trop petit',len(P)); return None
     # axe : plan de l'anneau exterieur
     m=(P.min(0)+P.max(0))/2; r=np.linalg.norm(P-m,axis=1); R=P[r>np.quantile(r,.80)]; m=(R.min(0)+R.max(0))/2; ew,ev=np.linalg.eigh(np.cov((R-R.mean(0)).T)); ax=ev[:,0]*np.sign(ev[2,0]); print('   volant',q.sum(),'tri, centre',np.round(m,3),'axe',np.round(ax,3),'rayon',round(float(np.ptp(R[:,0])/2),3)); return q,m,ax
+def double_vitre(T,g):      # certains modeles ont une vitre epaisse, dont le tri des faces visibles n'a garde que des morceaux : on ne conserve que la feuille exterieure
+    t=np.where(g&(T.mean(1)[:,1]>.88))[0]; o=np.zeros(len(T),bool)
+    if len(t)<10: return o
+    P=T[t]; c=P.mean(1); f=np.cross(P[:,1]-P[:,0],P[:,2]-P[:,0]); f/=np.linalg.norm(f,axis=1)[:,None]+1e-12; s=np.sign((f*(c-np.c_[np.zeros(len(c)),np.full(len(c),.72),c[:,2]*.72])).sum(1)); f*=np.where(s==0,1,s)[:,None]
+    I=RayMeshIntersector(trimesh.Trimesh(P.reshape(-1,3),np.arange(len(P)*3).reshape(-1,3),process=False)); nb=np.zeros(len(P),int)
+    for w in ((1/3,1/3,1/3),(.8,.1,.1),(.1,.8,.1),(.1,.1,.8)):
+        x=(P*np.array(w)[None,:,None]).sum(1)+f*4e-4; lo,i,r=I.intersects_location(x,f,multiple_hits=True); d=np.linalg.norm(lo-x[i],axis=1); k=(d<.03)&(np.abs((f[i]*f[r]).sum(1))>.85)&(r!=i); nb[np.unique(i[k])]+=1
+    o[t[nb>=2]]=True; print('   feuilles interieures retirees :',int(o.sum()),'/',len(t)); return o
+def lisse(V,N,U,t,ang=38.):      # vitres : toutes les facettes tournees vers l'exterieur puis normales adoucies, sinon chaque triangle renvoie son propre morceau de ciel
+    V=V.reshape(-1,3,3).copy(); N=N.reshape(-1,3,3).copy(); U=U.reshape(-1,3,U.shape[-1]).copy(); P=V[t]; f=np.cross(P[:,1]-P[:,0],P[:,2]-P[:,0]); c=P.mean(1); o=(f*(c-np.c_[np.zeros(len(c)),np.full(len(c),.72),c[:,2]*.72])).sum(1)<0
+    for A in (V,N,U): A[t[o],1],A[t[o],2]=A[t[o],2].copy(),A[t[o],1].copy()
+    P=V[t]; f=np.cross(P[:,1]-P[:,0],P[:,2]-P[:,0]); ar=np.linalg.norm(f,axis=1)+1e-12; fn=f/ar[:,None]; print('   vitres retournees :',int(o.sum()),'/',len(t))
+    q=np.round(P.reshape(-1,3)/1.5e-3).astype(np.int64); _,inv=np.unique(q,axis=0,return_inverse=True); inv=inv.ravel(); od=np.argsort(inv,kind='stable'); lim=np.r_[0,np.flatnonzero(np.diff(inv[od]))+1,len(od)]; co=math.cos(math.radians(ang)); R=np.zeros((len(inv),3))
+    for a,b in zip(lim[:-1],lim[1:]): j=od[a:b]; F=fn[j//3]; w=ar[j//3]; R[j]=((F@F.T>co)*w[None,:])@F
+    N[t]=(R/(np.linalg.norm(R,axis=1,keepdims=True)+1e-12)).reshape(-1,3,3); return V.reshape(-1,3),N.reshape(-1,3),U.reshape(-1,U.shape[-1])
 def plaques(k,V):      # posees devant tout ce qui depasse, inclinaison limitee : jamais a moitie enfoncees
     I=RayMeshIntersector(trimesh.Trimesh(V,np.arange(len(V)).reshape(-1,3),process=False)); o=[]; hw=.26; hh=.055
     for y,sg in PLT[k]:
@@ -119,6 +134,7 @@ def fait(k):
     if h.get('vire'):      # plaques de demonstration du modele, remplacees par les notres
         c=T0.mean(1); on=np.isin(O,[i for i,n in enumerate(inf['objs']) if re_.search(h['vire'],n)])
         for y,sg in P_: q|=on&(np.abs(c[:,0])<.29)&(np.abs(c[:,1]-y)<.085)&(c[:,2]*sg>1.5)
+    q|=double_vitre(T0,isg[M])
     s3=np.repeat(~q,3); V=V[s3];N=N[s3];U=U[s3];M=M[~q];O=O[~q];wh=wh[~q];outer=outer[~q]
     cf=dict(cf); cf['mat']={**cf.get('mat',{}),**h['mat']}; col,rm=flat(k,cf,mats,I,V,U,M); g=isg[M]; code=np.zeros(len(M))
     for n,c in h['code'].items():
@@ -136,11 +152,12 @@ def fait(k):
         mp=[m_ for m_ in np.unique(M[wh==1]) if np.quantile(rr[(wh==1)&(M==m_)],.98)>.97]; q=(wh==1)&np.isin(M,mp)&(rr>.74); jn=(wh==1)&np.isin(M,mp)&~q; col[jn]=np.maximum(col[jn],.20); rm[jn]=[.30,.50]; print('   pneu :',[mats[m_] for m_ in mp],q.sum()); gomme_tex(); U=gomme_uv(V,U,np.where(q)[0],wh,ax); grp[q]='h90'; tx.append((90,(None,None,None,'gomme')))
     grp[g]='gl'; cz=V.reshape(-1,3,3).mean(1); opt=g&(cz[:,1]<.98)&(np.abs(cz[:,2])>V[:,2].max()-.78)&~((cz[:,1]>.90)&(np.abs(cz[:,0])<.45)); cab=np.zeros(len(M),int)      # cabochons : 1 clair, 2 fume, 3 rouge, 4 orange
     al=np.array([float(I[n]['a']) for n in mats])[M]; cab[opt]=np.where(al[opt]>.3,2,1)
-    if k=='symbol': cab[opt]=np.where(cab[opt]==2,1,cab[opt])
+    if k=='symbol': jc=(M==mats.index('chrome'))&(cz[:,1]>.72)&(cz[:,2]<-1.9); col[jc]=CHR[0]; rm[jc]=CHR[1:]; cab[opt]=np.where(cab[opt]==2,1,cab[opt])
     rf=~g&(wh==0)&(cz[:,1]>.55)&(cz[:,1]<.98)&(np.abs(cz[:,2])>V[:,2].max()-.80)&(np.abs(cz[:,0])>.40)&(rm[:,1]>.5)&(grp=='op'); rm[rf]=[.16,.55]; col[rf]=np.maximum(col[rf],.45)      # reflecteurs des optiques : argentes meme sans rien a refleter
     if k=='golf2': ar_=opt&(cz[:,2]>1.4); cab[ar_]=np.where(cz[ar_,1]<.832,3,np.where(np.abs(cz[ar_,0])>.66,4,1))
     vo=volant(k,V,M,O,mats,inf['objs'],wh); part=np.zeros(len(M),int)
     if vo: part[vo[0]]=1
+    V,N,U=lisse(V,N,U,np.where(g)[0])
     occ=V.reshape(-1,3,3)[~g].reshape(-1,3); cq0=cab; cq=(np.round(col*60).astype(int)@np.array([1,70,4900])+np.round(rm*20).astype(int)@np.array([343000,343000*21]))*10+code.astype(int)+np.int64(10)**13*cab
     def pieces(w1):
         o=[]
@@ -165,7 +182,7 @@ def fait(k):
         else: uv2[:,1]=cd
         cc=np.ones((m,4)); cc[:,:3]=srgb(c)
         if gr=='gl':
-            red=c[0]>.15 and c[1]<.18*c[0] or cb==3; ora=c[0]>.5 and c[1]<.45 and not red or cb==4; c=np.array([.50,.004,.004]) if cb==3 else np.array([.62,.20,0.]) if cb==4 else c; tint=c if red or ora else np.array([.012,.016,.016]); cc[:,:3]=srgb(tint); cc[:,3]=.66 if red or ora else .07 if cb==1 else .30 if cb==2 else (.55 if a>.3 and a<1 else .16); uv2[:,1]=6 if red else 7 if ora else 0
+            red=c[0]>.15 and c[1]<.18*c[0] or cb==3; ora=c[0]>.5 and c[1]<.45 and not red or cb==4; c=np.array([.36,.002,.004]) if red and not ora else np.array([.36,.002,.004]) if cb==3 else np.array([.62,.20,0.]) if cb==4 else c; tint=c if red or ora else np.array([.012,.016,.016]); cc[:,:3]=srgb(tint); cc[:,3]=.88 if red else .66 if ora else .07 if cb==1 else .30 if cb==2 else (.55 if a>.3 and a<1 else .16); uv2[:,1]=6 if red else 7 if ora else 0
         u=np.repeat(np.array([[r[0],r[1]]]),m,0) if u is None else np.c_[u[:,0],1-u[:,1]]
         if pa==1: p=p-vo[1]
         out[pa].setdefault(gr,[]).append((p,n_,u,uv2,cc))

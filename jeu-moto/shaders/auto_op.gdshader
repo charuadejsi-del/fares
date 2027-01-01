@@ -10,5 +10,6 @@ void fragment() {
 	AO = COLOR.a * mix(1.0, 0.55, smoothstep(0.55, 0.05, ly)); AO_LIGHT_AFFECT = UV2.x > 0.01 ? 0.12 : 0.40;
 	if (cd > 4.5 && cd < 5.5) EMISSION = vec3(1.0, 1.0, 1.06) * (1.5 + 9.0 * phare) * step(mp.z, 0.0);
 	else if (cd > 5.5 && cd < 6.5) EMISSION = c * step(0.0, mp.z) * (0.25 + 2.4 * phare + 9.0 * frein);
+	else if (cd > 7.5) EMISSION = vec3(1.0, 0.92, 0.78) * 6.5 * phare * smoothstep(0.2, 0.8, -mn.z + 0.35);
 	else if (cd > 6.5) EMISSION = vec3(1.0, 0.32, 0.01) * 7.0 * step(0.5, clign * sign(mp.x));
 }

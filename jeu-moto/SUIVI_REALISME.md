@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.35-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.36-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,14 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.36 : extérieur des voitures (PC)
+
+- Nouvel essai d'image : la voiture seule est photographiée ici avec le vrai rendu Forward+ (pilote logiciel), ciel, soleil et sonde du jeu. Il a montré des défauts que le rendu léger cachait.
+- RS5 : les quatre pneus et les disques étaient effacés par une transparence mal lue. Corrigé (`genre` roue dans `shaders/auto_tx.gdshader`).
+- Symbol : ancienne plaque du modèle retirée, optiques et jantes refaites, phares qui s'allument la nuit.
+- Vitres : Symbol, Golf R et Golf 2 avaient des morceaux d'une deuxième feuille de verre, visibles comme des triangles. Une seule feuille est gardée, normales adoucies, dessin des deux côtés.
+- Feux arrière rouge profond, reflets de la rue deux fois plus fins (sondes en 512).
 
 ## Version 0.35 : tenue de route et sensation de poids (PC)
 
