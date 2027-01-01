@@ -19,16 +19,21 @@ const SAVE := "user://dzair.cfg"
 var boot: Node = null      # ecran de chargement : la construction lui rend la main entre les etapes
 func _etape(k: float, t: String) -> void:
 	if boot == null: return
-	boot.avance(k, t); await get_tree().process_frame; await get_tree().process_frame
+	boot.avance(k, t); await get_tree().process_frame; if Gfx.PC: await get_tree().process_frame
+## part de la barre confiee a la ville ou a la circulation
+func _part(a: float, b: float) -> Callable:
+	if boot == null: return Callable()
+	return func(f: float, t: String) -> void: boot.avance(lerpf(a, b, f), t); await get_tree().process_frame
 func _ready() -> void:
 	if OS.get_environment("DZ_R") == "0": RenderingServer.render_loop_enabled = false      # essai sans dessin
 	randomize(); if boot != null: set_process(false); set_process_input(false); set_process_unhandled_input(false)
 	var cv := ConfigFile.new(); cv.load(SAVE); var vq := OS.get_environment("DZ_VILLE"); Carte.choisir(int(vq) if vq != "" else int(cv.get_value("s", "ville", 0)))
-	city = City.new(); add_child(city); city.build(); K = city.K; Gfx.marque("centre"); await _etape(0.62, "حركة المرور والمارة")
-	life = Life.new(); add_child(life); life.setup(city); await _etape(0.70, "الدراجة والسائق")
+	var z := [0.52, 0.62, 0.70, 0.74, 0.80] if Gfx.PC else [0.03, 0.50, 0.66, 0.70, 0.78]      # fin de : fichiers, ville, circulation, moto, interface
+	city = City.new(); add_child(city); city.pas = _part(z[0], z[1]); await city.build(); K = city.K; Gfx.marque("centre"); await _etape(z[1], "حركة المرور والمارة")
+	life = Life.new(); add_child(life); life.pas = _part(z[1], z[2]); await life.setup(city); await _etape(z[2], "الدراجة والسائق")
 	if Carte.VILLE == 1: var dq: Array = K.J.depart; dep = Vector3(dq[0], K.height(dq[0], dq[1]), dq[1]); dep_yaw = dq[2]
 	else: var a0 := K.rocade(-46.0, 1.2); dep = Vector3(a0[0].x, K.height(a0[0].x, a0[0].y), a0[0].y); dep_yaw = atan2(-a0[1].x, -a0[1].y)      # depart : rocade, devant la Grande Poste
-	bike = Bike.new(); bike.city = city; bike.life = life; add_child(bike); bike.build(); bike.crashed.connect(_on_crash); Gfx.marque("moto"); await _etape(0.74, "الضوء والصوت")
+	bike = Bike.new(); bike.city = city; bike.life = life; add_child(bike); bike.build(); bike.crashed.connect(_on_crash); Gfx.marque("moto"); await _etape(z[3], "الضوء والصوت")
 	cam = Camera3D.new(); cam.near = 0.12; cam.far = 9000.0 if Gfx.PC else 3600.0; cam.fov = 62.0; add_child(cam); cam.current = true
 	env = Environment.new(); var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	env.background_mode = Environment.BG_SKY; env.sky = Sky.new(); env.sky.sky_material = PanoramaSkyMaterial.new(); env.sky.radiance_size = Sky.RADIANCE_SIZE_256
@@ -45,7 +50,7 @@ func _ready() -> void:
 	hawma = Hawma.new(); add_child(hawma); hawma.setup(self); var anc := Partie.migre(cf)      # ancienne partie : copie gardee, moto, degats et teintes repris par le mode libre
 	if not anc.is_empty(): _save()
 	for l in find_children("*", "Label3D", true, false): Gfx.police(l)
-	Gfx.marque("interface")
+	Gfx.marque("interface"); await _etape(z[4], "الحومة تاعك")
 	var rt = cf.get_value("s", "papiers", {}); if rt is Dictionary and not rt.is_empty(): garde.pap.retenus_ = rt; garde.pap.ou = "garde"
 	city.index_extra(); quality = clampi(int(cf.get_value("s", "quality" if Gfx.PC else "qualite2", 0 if Gfx.LEGER else 1 if Gfx.WEB and not Gfx.HQ else 2)), 0, 3); soft = clampi(int(cf.get_value("s", "soft", 0)), 0, quality) if Gfx.PC else 0; show_fps = cf.get_value("s", "fps", OS.has_feature("web")); cap_i = clampi(int(cf.get_value("s", "cap2", 1 if Gfx.PC else 0)), 0, CAPS.size() - 1); apply_quality(true); place_bike(dep, dep_yaw); apply_time(); Gfx.marque("quartier")
 	print("Dzair Moto pret en ", Time.get_ticks_msec(), " ms")
@@ -456,14 +461,19 @@ var warm := 0
 func _chauffe() -> void:
 	var im := func(n: int, k: float, t: String):
 		for i in n: _camera(0.016); city.stream(bike.position); boot.avance(k, t); await get_tree().process_frame
-	hud.visible = false; Engine.max_fps = 0; bike.set_light(1.0); await im.call(10, 0.84, "شوارع العاصمة")
+	if hangar == null:      # telephone : pas de garage, la ville prepare ses matieres derriere la barre
+		hud.visible = false; Engine.max_fps = 0
+		for i in 10: await im.call(1, 0.80 + 0.19 * (i + 1) / 10.0, "شوارع العاصمة")
+		warm = 24; _show_world(false); hud.visible = true; boot.termine(); boot = null; set_process(true); set_process_input(true); set_process_unhandled_input(true); print("Dzair Moto affiche en ", Time.get_ticks_msec(), " ms"); return
+	hud.visible = false; Engine.max_fps = 0; bike.set_light(1.0); var n1 := 10 if Gfx.PC else 4; var n2 := 8 if Gfx.PC else 3
+	for i in n1: await im.call(1, lerpf(0.80, 0.87, float(i + 1) / n1), "شوارع العاصمة")
 	var ti := time_i; var ra := rain; time_i = 2; rain = true; meteo.niveau = 2; meteo.I = 1.0; meteo.H = 1.0; meteo.F = 0.9; meteo.C = 1.0; apply_time(); rain_mesh.visible = true; rain_mesh.position = cam.position
-	for i in 8: meteo.tick(0.02); city.tick_lamps(cam.position, -cam.global_transform.basis.z, night * city.courant); await im.call(1, 0.90, "المطر والليل")
-	time_i = ti; rain = ra; meteo.choisit(0, true); apply_time(); bike.set_light(0.35); await im.call(3, 0.93, "المطر والليل"); _show_world(false); warm = 24; hangar.entre(false)
+	for i in n2: meteo.tick(0.02); city.tick_lamps(cam.position, -cam.global_transform.basis.z, night * city.courant); await im.call(1, lerpf(0.87, 0.92, float(i + 1) / n2), "المطر والليل")
+	time_i = ti; rain = ra; meteo.choisit(0, true); apply_time(); bike.set_light(0.35); await im.call(3 if Gfx.PC else 1, 0.93, "المطر والليل"); _show_world(false); warm = 24; hangar.entre(false)
 	var bon := 0; var t0 := Time.get_ticks_msec()
 	for i in 400:
 		var a := Time.get_ticks_usec(); hangar.pose(0.35 if i % 3 == 0 else 1.0); await get_tree().process_frame; var d := (Time.get_ticks_usec() - a) / 1000.0; bon = bon + 1 if d < 55.0 else 0; boot.avance(minf(0.94 + i * 0.002, 0.99), "المرأب")
-		if i > 8 and (bon >= 6 or Time.get_ticks_msec() - t0 > 20000): break
+		if i > 8 and (bon >= 6 or Time.get_ticks_msec() - t0 > (4000 if Gfx.WEB else 20000)): break
 	hangar.entre(film); film = false; hud.visible = true; boot.termine(); boot = null; set_process(true); set_process_input(true); set_process_unhandled_input(true); print("Dzair Moto affiche en ", Time.get_ticks_msec(), " ms")
 func _show_world(on: bool) -> void:
 	for n in [city, life, bike, garde, atelier]: if n.visible != on: n.visible = on

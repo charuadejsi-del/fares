@@ -115,6 +115,9 @@ func _new_car(kind: String) -> Dictionary:
 	return {masse = lo * float(d.L) * 0.5 * (270.0 if not big else 330.0), pw = rng.randf_range(0.82, 1.14), rem = null, tire = null, v = 6.0, pt = 0.0, sep = false, muet = false, dg = 0, sa = 0.0, fre = 0.0, cl = 0, clt = 0.0, tsg = 0.0, perdu = false, bou = false, ep = -1, mot = 0, tv = 0.0, arr = 0.0, moto = false, node = -1, ne = -1, id = cars.size(), pos = Vector3(0, -500, 0), dir = Vector3.FORWARD, wait = 0.0, vmax = rng.randf_range(0.72, 0.85) if big else rng.randf_range(0.85, 1.15), kind = kind, hl = d.L * 0.5, hw = d.hw, r = d.r, spin = 0.0, nm = 0.0, side = 0.0, col = paint(kind), big = big,
 		zf = -float(d.zf), za = float(d.zr), fp = Vector2.ZERO, rp = Vector2.INF, len = d.L, hn = -1, h2 = -1, jx = 0, jw = 0.0, chase = false, e = -1, rev = false, ln = 0, path = PackedVector2Array(), arc = PackedFloat32Array(), i = 0, s = 0.0, stop = 0.0, nrev = false, why = null, bq = -1, bw = 0.0, mw = 0.0, drv = rng.randi() % 997, db = Vector2.RIGHT, tr = 0, jp = PackedVector2Array(), je = -1, jr = false, jl = 0, td = Vector2.RIGHT, gap = 99.0, gv = 0.0, tilt = Basis.IDENTITY, a0 = 0.0,
 		urg = kind in URGENCE, sir = false, fix = false, lat = 0.0, yo = 0.0, yl = 0.0, lt = rng.randf() * 8.0, dive = 0.0, dv = 0.0, rl = 0.0, rv = 0.0, av = 0.0, yp = INF, kick = Vector3.ZERO, kv = Vector3.ZERO, ky = 0.0, stun = 0.0, hon = 0.0, gho = 0.0, fr = rng.randf()}
+var pas := Callable()
+func _pas(f: float, t := "") -> void:
+	if pas.is_valid(): await pas.call(f, t)
 func setup(c: City) -> void:
 	city = c; K = c.K; rng.seed = 11; _lights(); var per := {}; chau = Chaussee.new(); add_child(chau); chau.setup(c)
 	for q in URGENCE:      # un vehicule de chaque service circule normalement ; il sert aussi aux poursuites
@@ -126,10 +129,11 @@ func setup(c: City) -> void:
 			if t.kind != "tract": continue
 			var r := _new_car("trailer"); r.tire = t; r.fix = true; t.rem = r; t.len = 17.0; cars.append(r); per["trailer"] = per.get("trailer", 0) + 1
 	Gfx.marque("chaussee"); for k in ADD: per[k] = per.get(k, 0) + ADD[k]
-	for k in per: mm_car[k] = _fleet(k, per[k]); mm_glow[k] = _mm(glow_mesh(k), per[k], true, false)
+	var nk := 0
+	for k in per: mm_car[k] = _fleet(k, per[k]); mm_glow[k] = _mm(glow_mesh(k), per[k], true, false); nk += 1; await _pas(0.75 * nk / per.size(), "السيارات والطاكسيات")
 	var pc := {}; for k in parc: pc[k] = pc.get(k, 0) + 1
 	for k in pc: mm_park[k] = _fleet(k, PCAP * pc[k]); mm_park[k].append(_mm(glow_mesh(k, false), PCAP * pc[k], false, false))
-	Gfx.marque("vehicules"); _beacons(); _setup_peds(); Gfx.marque("passants"); _setup_drivers(); Gfx.marque("conducteurs")
+	Gfx.marque("vehicules"); _beacons(); await _pas(0.85, "ناس الحومة"); _setup_peds(); await _pas(0.95); Gfx.marque("passants"); _setup_drivers(); Gfx.marque("conducteurs")
 
 func _lod(d: float) -> int: return 0 if d < R0 else 1 if d < R1 else 2 if d < R2 else 3
 ## camera : position et direction ; ce qui est derriere et loin n'est pas dessine

@@ -14,14 +14,25 @@
 <style>
 html,body{margin:0;height:100%;background:#0b0e14;color:#fff;overflow:hidden;font-family:system-ui,"Segoe UI",Tahoma,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none}
 #canvas{display:block;position:fixed;inset:0;width:100%;height:100%;outline:none}
-#cover{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#0b0e14;text-align:center;padding:24px;box-sizing:border-box;z-index:5}
-#cover h1{margin:0;font-size:34px;letter-spacing:.02em}
-#cover h1 span{color:#ffbd42}
-#cover p{margin:0;color:#b9c0cc;font-size:15px;line-height:1.6;max-width:34em}
-#bar{width:min(340px,72vw);height:8px;border-radius:4px;background:#232a36;overflow:hidden}
-#bar i{display:block;height:100%;width:0;background:#ffbd42;transition:width .2s}
-#go{display:none;border:0;border-radius:14px;background:#ffbd42;color:#14171d;font:700 22px system-ui,Tahoma,sans-serif;padding:14px 54px;cursor:pointer}
-#err{color:#ff9d8a;display:none}
+#cover{position:fixed;inset:0;z-index:5;background:#0b0e14 url(cover.jpg) center 55%/cover;transition:opacity .5s;text-align:right}
+#cover::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,14,20,.42),rgba(11,14,20,.30) 45%,rgba(6,8,12,.94) 88%)}
+#cover.fini{opacity:0;pointer-events:none}
+#bas{position:absolute;left:max(24px,env(safe-area-inset-left));right:max(24px,env(safe-area-inset-right));bottom:max(22px,env(safe-area-inset-bottom))}
+#tete{display:flex;align-items:flex-end;justify-content:space-between;direction:ltr;gap:16px}
+#tete h1{margin:0;font-size:clamp(28px,6.2vw,64px);line-height:1;letter-spacing:.01em}
+#tete h1 span{color:#ffbd42}
+#pour{font-size:clamp(26px,5vw,52px);font-weight:800;color:#dcff70;font-variant-numeric:tabular-nums;line-height:1}
+#bar{position:relative;height:9px;border-radius:5px;background:rgba(255,255,255,.17);overflow:hidden;margin:12px 0 10px;direction:ltr}
+#bar i{display:block;height:100%;width:100%;background:#dcff70;transform:scaleX(0);transform-origin:0 50%;transition:transform 7s cubic-bezier(.08,.82,.17,1);will-change:transform}
+#bar b{position:absolute;inset:0;width:28%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);animation:passe 1.5s linear infinite;will-change:transform}
+@keyframes passe{from{transform:translateX(-110%)}to{transform:translateX(420%)}}
+#info{margin:0;font-size:15px;color:#fff}
+#astuces{position:relative;height:1.7em;margin-top:5px;font-size:14px;color:#b9c0cc}
+#astuces span{position:absolute;right:0;left:0;opacity:0;animation:astuce 25s infinite;will-change:opacity}
+@keyframes astuce{0%{opacity:0}2%,18%{opacity:1}20%,100%{opacity:0}}
+#go{display:none;margin-top:12px;border:0;border-radius:14px;background:#ffbd42;color:#14171d;font:700 19px system-ui,Tahoma,sans-serif;padding:12px 40px;cursor:pointer}
+#err{color:#ffb3a3;display:none;margin:0;font-size:15px;line-height:1.7}
+@media (prefers-reduced-motion:reduce){#bar b{animation:none;opacity:0}}
 #turn{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(11,14,20,.96);z-index:9;font-size:20px;text-align:center;padding:24px;box-sizing:border-box}
 </style>
 $GODOT_HEAD_INCLUDE
@@ -29,11 +40,14 @@ $GODOT_HEAD_INCLUDE
 <body>
 <canvas id="canvas" tabindex="0">متصفحك لا يدعم هذه اللعبة.</canvas>
 <div id="cover">
-  <h1>DZAIR <span>MOTO</span></h1>
-  <p id="info">جاري تحميل اللعبة…</p>
-  <div id="bar" role="progressbar" aria-label="التحميل"><i></i></div>
-  <button id="go" type="button">العب</button>
-  <p id="err" role="alert"></p>
+  <div id="bas">
+    <div id="tete"><h1>DZAIR <span>MOTO</span></h1><div id="pour">0%</div></div>
+    <div id="bar" role="progressbar" aria-label="التحميل" aria-valuemin="0" aria-valuemax="100"><i></i><b></b></div>
+    <p id="info">جاري التحميل…</p>
+    <div id="astuces" aria-hidden="true"></div>
+    <p id="err" role="alert"></p>
+    <button id="go" type="button">عاود</button>
+  </div>
 </div>
 <div id="turn">أدر الهاتف إلى الوضع الأفقي للعب</div>
 <script>
@@ -96,7 +110,11 @@ $GODOT_HEAD_INCLUDE
 const CONFIG = $GODOT_CONFIG;
 const $ = (i) => document.getElementById(i);
 const bar = document.querySelector('#bar i');
-const fail = (m) => { $('info').style.display = 'none'; $('bar').style.display = 'none'; $('go').style.display = 'none'; $('err').style.display = 'block'; $('err').textContent = m; $('cover').style.display = 'flex'; };
+const fail = (m) => { window.dzReady = true; for (const k of ['info', 'bar', 'pour', 'astuces', 'go']) $(k).style.display = 'none'; $('err').style.display = 'block'; $('err').textContent = m; $('cover').style.display = 'block'; $('cover').classList.remove('fini'); };
+// une seule barre du debut a la fin : telechargement jusqu'a 55 %, construction de la ville ensuite. Elle est animee par la carte graphique, donc elle bouge meme quand le jeu calcule ; elle glisse un peu plus loin que l'etape atteinte pour ne jamais paraitre figee.
+let part = 0;
+const barre = (k, t) => { part = Math.max(part, Math.min(1, k)); bar.style.transform = 'scaleX(' + Math.min(1, part < 1 ? part + 0.035 : 1).toFixed(3) + ')'; if (part >= 1) bar.style.transitionDuration = '.4s'; const n = Math.round(part * 100); $('pour').textContent = n + '%'; $('bar').setAttribute('aria-valuenow', n); if (t) $('info').textContent = t; };
+['خفف السرعة قبل الرادار: المسموح به ظاهر بجانب العداد', 'الأرض زلقة تحت المطر، ابعد على البرك', 'عند الحاجز خفف، وحبس إذا طلب منك الدركي', 'لمس الشاشة وحرك صبعك باش تدور الكاميرا', 'كي تطيح، السائق ينوض وحدو ويرجع للموتو'].forEach((t, i) => { const e = document.createElement('span'); e.textContent = t; e.style.animationDelay = i * 5 + 's'; $('astuces').append(e); });
 const phone = matchMedia('(pointer: coarse)').matches;
 const orient = () => { $('turn').style.display = phone && innerHeight > innerWidth ? 'flex' : 'none'; };
 addEventListener('resize', orient); orient();
@@ -123,7 +141,7 @@ else {
   if (gl && gl.getExtension('WEBGL_lose_context')) gl.getExtension('WEBGL_lose_context').loseContext();      // rend la memoire du contexte d'essai
   const V = '$GODOT_PROJECT_NAME' && (window.DZ_VERSION || '1');
   let got = 0, tot = window.DZ_SIZE ? window.DZ_SIZE[pack] : 0;
-  const show = () => { const r = tot ? Math.min(1, got / tot) : 0; bar.style.width = r * 100 + '%'; $('info').textContent = 'جاري التحميل… ' + Math.round(got / 1048576) + (tot ? ' / ' + Math.round(tot / 1048576) : '') + ' MB'; };
+  const show = () => { const r = tot ? Math.min(1, got / tot) : 0; barre(r * 0.55); $('info').textContent = 'جاري التحميل…  \u2066' + Math.round(got / 1048576) + (tot ? ' / ' + Math.round(tot / 1048576) : '') + ' MB\u2069'; };
   // Lecture en flux jusqu'en memoire, sans Blob : Safari sur iPhone perd les gros Blob (« The I/O read operation failed »).
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   const part = async (u, donne) => {      // un morceau ; si le reseau coupe, on reprend apres les octets deja recus
@@ -166,14 +184,14 @@ else {
     return pos === out.length ? out.buffer : out.buffer.slice(0, pos);
   };
   Promise.all([load(pack).then((d) => engine.preloadFile(d, 'game.pck')), engine.init(CONFIG.executable)]).then(() => {
-    $('info').textContent = 'اللعبة جاهزة'; bar.style.width = '100%'; $('go').style.display = 'block';
-    const start = async () => {
-      $('go').disabled = true; window.dzDebut = performance.now(); $('info').textContent = 'جاري بناء المدينة…';
-      if (phone) { try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch (e) {} }
-      setTimeout(() => engine.start({ args: ['--main-pack', 'game.pck'].concat(leger ? ['--', '--leger'] : []), canvas: $('canvas') }).then(() => { $('cover').style.display = 'none'; $('canvas').focus(); window.dzReady = true; }, (e) => fail('خطأ: ' + (e.message || e))), 60);
-    };
-    $('go').onclick = start;
-    if (location.search.includes('auto')) start();
+    // la construction demarre toute seule : rien a presser. Le son et le plein ecran arrivent au premier toucher (regle des navigateurs).
+    barre(0.56, 'جاري تشغيل المحرك…'); window.dzDebut = performance.now();
+    let vu = performance.now(); const fini = () => { if (window.dzReady) return; window.dzReady = true; barre(1); $('cover').classList.add('fini'); setTimeout(() => { if ($('cover').classList.contains('fini')) $('cover').style.display = 'none'; }, 550); $('canvas').focus(); };
+    window.dzProgres = (k, t) => { vu = performance.now(); barre(0.58 + 0.42 * k, t ? t + '…' : ''); };
+    window.dzFini = fini;
+    setInterval(() => { if (!window.dzReady && performance.now() - vu > 45000) fini(); }, 3000);      // securite : la barre ne reste jamais bloquee devant le jeu
+    if (phone) addEventListener('touchend', async () => { try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch (e) {} }, { once: true });
+    setTimeout(() => engine.start({ args: ['--main-pack', 'game.pck'].concat(leger ? ['--', '--leger'] : []), canvas: $('canvas') }).catch((e) => fail('خطأ: ' + (e.message || e))), 30);
   }, (e) => { fail('تعذّر التحميل: ' + (e.message || e)); const b = $('go'); b.textContent = 'عاود المحاولة'; b.style.display = 'block'; b.onclick = () => location.reload(); });
 }
 addEventListener('contextmenu', (e) => e.preventDefault());

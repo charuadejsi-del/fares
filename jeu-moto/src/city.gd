@@ -86,9 +86,17 @@ func mm_node(p: Node, mesh: Mesh, buf: PackedFloat32Array, col: bool, cust: bool
 	if far > 0.0: mi.visibility_range_end = far * far_k; mi.set_meta("r0", far)
 	p.add_child(mi); return mi
 
+var pas := Callable()      # ecran de chargement : (part faite 0..1, texte), une image est affichee entre deux etapes
+func _pas(f: float, t := "") -> void:
+	if pas.is_valid(): await pas.call(f, t)
 func build(_sd := 5) -> void:
-	rng.seed = 5; K = Carte.new(); Carte_I = K
-	Gfx.marque("carte"); _materials(); _materials2(); Gfx.marque("matieres"); _units(); Gfx.marque("mobilier")
+	rng.seed = 5
+	if pas.is_valid() and not Gfx.WEB:      # lecture de la carte sur une autre tache : la barre continue de bouger
+		var th := Thread.new(); th.start(func() -> Carte: return Carte.new()); var f := 0.0
+		while th.is_alive(): f = minf(f + 0.008, 0.30); await _pas(f, "خريطة العاصمة")
+		K = th.wait_to_finish()
+	else: await _pas(0.02, "خريطة العاصمة"); K = Carte.new()
+	Carte_I = K; Gfx.marque("carte"); await _pas(0.34, "الطرقات والأرصفة"); _materials(); await _pas(0.40); _materials2(); Gfx.marque("matieres"); await _pas(0.48, "الأشجار والأضواء"); _units(); Gfx.marque("mobilier"); await _pas(0.56, "طلعة مقام الشهيد")
 	var vus := {}
 	for q in K.J.places:
 		if not Centre.dans(Vector2(q.x, q.z)): continue
@@ -98,8 +106,8 @@ func build(_sd := 5) -> void:
 	_mask = Image.create(Carte.TX, Carte.TZ, false, Image.FORMAT_RG8); _mask.fill(Color.BLACK); _mask_t = ImageTexture.create_from_image(_mask); M.loin.set_shader_parameter("charge", _mask_t); M.terre.set_shader_parameter("charge", _mask_t)
 	for q in K.J.get("trous", []): trous[int(q[1]) * 100000 + int(q[0])] = true
 	if Gfx.PC and Carte.VILLE == 0: facades = Facades.new(); add_child(facades); facades.setup(self)
-	hillroad = Hill.new(); add_child(hillroad); hillroad.setup(self); hillroad.build(); Gfx.marque("colline")
-	if Carte.VILLE == 0: _pools(); _sea(); Gfx.marque("arbres"); _far(); Gfx.marque("lointain"); _monuments(); Gfx.marque("monuments"); _port(); _signals(); Gfx.marque("port"); _station(); _superette(); Gfx.marque("station"); _people(); _extra_plants(); Gfx.marque("plantes")
+	hillroad = Hill.new(); add_child(hillroad); hillroad.setup(self); hillroad.build(); Gfx.marque("colline"); await _pas(0.66, "البحر والجبال")
+	if Carte.VILLE == 0: _pools(); _sea(); Gfx.marque("arbres"); await _pas(0.70); _far(); Gfx.marque("lointain"); await _pas(0.82, "البريد المركزي والجامع"); _monuments(); Gfx.marque("monuments"); await _pas(0.88, "المرسى ومحطة البنزين"); _port(); _signals(); Gfx.marque("port"); await _pas(0.92); _station(); _superette(); Gfx.marque("station"); await _pas(0.95); _people(); _extra_plants(); Gfx.marque("plantes")
 	if Centre.en_cours(): Centre.adresses(self); centre = Centre.new(); add_child(centre); centre.setup(self)
 	else: _pools(); _far(); _cirta(); _signals(); _galeries()
 static var Carte_I: Carte

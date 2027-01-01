@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.19-test (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.20-test (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,19 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.20 : barre de chargement sur téléphone et site
+
+Demande : écran gris au lancement de l'application, attente sans rien voir après « العب » sur le site.
+
+| Lot | Contenu | Fichiers |
+|---|---|---|
+| Application | L'image du jeu s'affiche dès l'ouverture, puis l'écran de chargement du PC (pourcentage, étape en cours, conseils adaptés au tactile). La carte est lue sur une autre tâche pour que la barre bouge | `src/boot.gd`, `assets/splash.png`, `project.godot` |
+| Construction | La ville et la circulation rendent la main entre leurs étapes, chacune avance la barre | `src/city.gd`, `src/life.gd`, `src/main.gd` |
+| Site | Une seule barre : téléchargement jusqu'à 55 %, construction ensuite, puis le menu. Plus de bouton à presser : le son et le plein écran arrivent au premier toucher. La barre est animée par la carte graphique, elle bouge même quand le jeu calcule | `web/shell.html`, `web/build.sh` |
+| Icône Android | Fond sombre au lieu du fond par défaut | `assets/icone_*.png`, `export_presets.cfg` |
+
+Essais : chargement complet filmé sur le paquet du téléphone (rendu compatible), dans Chrome et dans WebKitGTK ; panne graphique simulée. Non vérifié : durée réelle et aspect sur un vrai Android et un vrai iPhone.
 
 ## Version 0.19 : téléphone et site allégés
 
