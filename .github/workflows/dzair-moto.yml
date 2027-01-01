@@ -93,6 +93,7 @@ jobs:
           ls -la build/dzair-moto-pc.zip | awk '{printf "TAILLE PC : %.1f Mo\n", $5/1048576}'
 
       - name: Copie allégée pour le site et le téléphone
+        if: ${{ !contains(github.event.head_commit.message, '[pc]') }}      # [pc] : le site et l'application ne bougent pas
         run: |
           python3 -m pip install --quiet pillow --break-system-packages || python3 -m pip install --quiet pillow
           python3 tools/lite.py /tmp/lite
@@ -102,12 +103,14 @@ jobs:
           grep "modeles alleges" /tmp/logs/allege.log || { tail -20 /tmp/logs/allege.log; exit 1; }
 
       - name: Version navigateur
+        if: ${{ !contains(github.event.head_commit.message, '[pc]') }}      # [pc] : le site et l'application ne bougent pas
         run: |
           (cd /tmp/lite && sh web/build.sh $GITHUB_WORKSPACE/jeu-moto/build/site)
           (cd build/site && zip -q -r ../dzair-moto-site.zip .)
           ls -la build/dzair-moto-site.zip | awk '{printf "TAILLE SITE : %.1f Mo\n", $5/1048576}'
 
       - name: Clé de test commune (cache)
+        if: ${{ !contains(github.event.head_commit.message, '[pc]') }}
         id: cle
         uses: actions/cache/restore@v4
         with:
@@ -115,16 +118,18 @@ jobs:
           key: dzair-moto-cle-test-1
 
       - name: Clé de test (une mise à jour s'installe par-dessus l'ancienne)
+        if: ${{ !contains(github.event.head_commit.message, '[pc]') }}      # [pc] : le site et l'application ne bougent pas
         run: |
           if [ -s /tmp/cle/debug.keystore ]; then cp /tmp/cle/debug.keystore /tmp/debug.keystore; else mkdir -p /tmp/cle && cp /tmp/debug.keystore /tmp/cle/; fi
 
       - uses: actions/cache/save@v4
-        if: steps.cle.outputs.cache-hit != 'true'
+        if: ${{ !contains(github.event.head_commit.message, '[pc]') && steps.cle.outputs.cache-hit != 'true' }}
         with:
           path: /tmp/cle
           key: dzair-moto-cle-test-1
 
       - name: APK Android (test)
+        if: ${{ !contains(github.event.head_commit.message, '[pc]') }}      # [pc] : le site et l'application ne bougent pas
         env:
           GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /tmp/debug.keystore
           GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
@@ -196,7 +201,7 @@ jobs:
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
           $d = "$PWD\depot\jeu-moto\tools\setup"
-          & $iscc /Qp "/DDZSRC=$PWD\jeu" "/DDZVER=0.22.${{ github.run_number }}" "/DDZOUT=$PWD\sortie" "$d\dzair-moto.iss"
+          & $iscc /Qp "/DDZSRC=$PWD\jeu" "/DDZVER=0.23.${{ github.run_number }}" "/DDZOUT=$PWD\sortie" "$d\dzair-moto.iss"
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Write-Host "::notice title=Setup::$([math]::Round((Get-Item sortie\DzairMoto-Setup.exe).Length / 1MB)) Mo"
       - name: Essai de l'installateur (installation, ouverture, désinstallation)
@@ -273,7 +278,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release view dzair-moto-test > /dev/null 2>&1 || gh release create dzair-moto-test --prerelease --latest=false --target "$GITHUB_SHA" --title "Dzair Moto, version de test" --notes "Version de test, pas encore validée. PC : DzairMoto-Setup.exe (installateur) ou dzair-moto-pc.zip (sans installation). L'APK validé reste dans dzair-moto-latest."
-          gh release upload dzair-moto-test livrables/DzairMoto-Setup.exe livrables/dzair-moto-pc.zip livrables/dzair-moto-site.zip livrables/dzair-moto.apk --clobber
+          L="livrables/DzairMoto-Setup.exe livrables/dzair-moto-pc.zip"; for f in livrables/dzair-moto-site.zip livrables/dzair-moto.apk; do if [ -f $f ]; then L="$L $f"; fi; done
+          gh release upload dzair-moto-test $L --clobber
           gh release view dzair-moto-test --json assets --jq '.assets[]|.name+" "+(.size|tostring)'
 
       - name: Version finale numérotée

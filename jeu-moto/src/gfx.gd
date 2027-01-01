@@ -10,7 +10,18 @@ static var LEGER: bool = "--leger" in OS.get_cmdline_user_args()
 const POLICE := 60
 static func police(l: Label3D) -> void:
 	if not PC and l.font_size > POLICE: l.pixel_size *= float(l.font_size) / POLICE; l.font_size = POLICE
+## nombres dans une phrase arabe : isoles de gauche a droite, sinon « 12 500 » s'affiche « 500 12 »
+static var _re: RegEx; static var _nb := {}
+static func nombres(t: String) -> String:
+	if _nb.has(t): return _nb[t]
+	if _re == null: _re = RegEx.new(); _re.compile("[-+−]?\\d(?:[\\d  .,:/×-]*\\d)?%?")
+	var ar := false; var chi := false
+	for i in t.length(): var u := t.unicode_at(i); ar = ar or u >= 0x600 and u < 0x700; chi = chi or u >= 48 and u < 58
+	var o := _re.sub(t, "\u2066$0\u2069", true) if ar and chi else t
+	if _nb.size() > 900: _nb.clear()
+	_nb[t] = o; return o
 static func ecrit(c: CanvasItem, f: Font, o: Vector2, t: String, sz: int, col: Color) -> void:
+	t = nombres(t)
 	if PC or sz <= POLICE: c.draw_string(f, o, t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, col); return
 	var b: Transform2D = c.get("B0") if "B0" in c else Transform2D.IDENTITY      # agrandissement general de l'interface
 	c.draw_set_transform_matrix(b * Transform2D(0.0, Vector2.ONE * (float(sz) / POLICE), 0.0, o)); c.draw_string(f, Vector2.ZERO, t, HORIZONTAL_ALIGNMENT_LEFT, -1, POLICE, col); c.draw_set_transform_matrix(b)

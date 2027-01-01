@@ -57,6 +57,8 @@ var skid_f := 0.0; var skid_r := 0.0  # 0 : la roue accroche, 1 : elle glisse
 var rpm := 0.0; var load_e := 0.0; var over := 0.0; var way := 0.0; var dbg := ""; var libre := false      # libre : sans obstacles (mesures)
 var head_light: SpotLight3D
 var glow_mat: StandardMaterial3D
+var couv: Node3D      # couvercle, charniere cote pilote
+func couvercle(k: float) -> void: couv.rotation.x = -1.25 * smoothstep(0.0, 1.0, k)
 var box_case: Node3D
 var spin := 0.0
 var steer_x := Transform3D.IDENTITY
@@ -159,8 +161,8 @@ func build(k := "tmax") -> void:
 	if not Gfx.PC: var sh := Geo.new(); sh.quad(Life.blob(), Vector3(-0.55, 0.025, 1.25), Vector3(0.55, 0.025, 1.25), Vector3(0.55, 0.025, -1.25), Vector3(-0.55, 0.025, -1.25)); sh.node(self, false)
 	# --- caisse de livraison ---
 	box_case = Node3D.new(); box_case.position = D.box; chassis.add_child(box_case); var cg := Geo.new(); var red := mat(Color(0.42, 0.025, 0.02), 0.42); var refl := mat(Color(0.85, 0.85, 0.82), 0.3)
-	cg.box(red, Vector3.ZERO, Vector3(0.42, 0.33, 0.40), Color.WHITE, 1.0, 0.0, true); cg.box(blk, Vector3(0, 0.175, 0), Vector3(0.44, 0.03, 0.42)); cg.box(refl, Vector3(0, -0.12, 0), Vector3(0.425, 0.025, 0.405)); cg.box(blk, Vector3(0, -0.185, 0), Vector3(0.34, 0.05, 0.34), Color.WHITE, 1.0, 0.0, true); cg.node(box_case)
-	var l := Label3D.new(); l.text = "DZAIR"; l.font = load("res://assets/Tajawal-Bold.ttf"); l.font_size = 60; l.pixel_size = 0.0014; l.outline_size = 0; l.position = Vector3(0, 0.03, 0.204); l.shaded = true; box_case.add_child(l); box_case.visible = box_on
+	cg.box(red, Vector3.ZERO, Vector3(0.42, 0.33, 0.40), Color.WHITE, 1.0, 0.0, true); cg.box(blk, Vector3(0, 0.155, 0), Vector3(0.40, 0.01, 0.38)); cg.box(refl, Vector3(0, -0.12, 0), Vector3(0.425, 0.025, 0.405)); cg.box(blk, Vector3(0, -0.185, 0), Vector3(0.34, 0.05, 0.34), Color.WHITE, 1.0, 0.0, true); cg.node(box_case)
+	var l := Label3D.new(); l.text = "DZAIR"; l.font = load("res://assets/Tajawal-Bold.ttf"); l.font_size = 60; l.pixel_size = 0.0014; l.outline_size = 0; l.position = Vector3(0, 0.03, 0.204); l.shaded = true; box_case.add_child(l); couv = Node3D.new(); couv.position = Vector3(0, 0.162, -0.205); box_case.add_child(couv); var cv := Geo.new(); cv.box(blk, Vector3(0, 0.013, 0.205), Vector3(0.44, 0.03, 0.42)); cv.node(couv); box_case.visible = box_on
 	_rider()
 	if deg == null: deg = Degats.new(); deg.bike = self; add_child(deg)
 	deg.charge(); deg.applique(); _couche()
@@ -256,7 +258,7 @@ func _tick(dt: float) -> void:
 		over = maxf(0.0, over + ((absf(slip) - 0.42) * 3.0 if absf(slip) > 0.42 else -2.0) * dt)
 		if absf(slip) > 0.12: v -= amax * absf(sin(slip)) * 0.8 * dt
 		slip = clampf(slip, -0.75, 0.75)
-		if over > 0.55 and sp > 27.8: over = 0.0; fall_dir = 1.0 if lean >= 0.0 else -1.0; hit_force = 6.0; crash(Vector2(vel_dir().x, vel_dir().z) * 0.4, true); return      # perte d'adherence prolongee : chute par glissade
+		if over > 0.55 and sp > seuil(): over = 0.0; fall_dir = 1.0 if lean >= 0.0 else -1.0; hit_force = 6.0; crash(Vector2(vel_dir().x, vel_dir().z) * 0.4, true); return      # perte d'adherence prolongee : chute par glissade
 	else: slip = lerpf(slip, 0.0, 1.0 - exp(-dt * 9.0)); lat = rate * sp; over = 0.0
 	# --- roue arriere : un vrai balancier, il faut garder du gaz ---
 	var tw := in_wheelie and v > 3.5 and in_gas > 0.0 and in_brake <= 0.0; var up := (0.62 + 0.05 * sin(Time.get_ticks_msec() * 0.006)) if tw else 0.0
@@ -313,7 +315,7 @@ func _push(n: Vector2, pen: float, soft := false, cv := Vector2.ZERO, mr := 1.0,
 	if vn <= 0.0: return 0.0
 	hit_force = maxf(hit_force, vn); var Vr := V - cv; deg.choc(n, vn, Vr + n * vn, h0, h1, pas)
 	var f3 := fwd(); var f2 := Vector2(f3.x, f3.z); var side := n.dot(Vector2(-f2.y, f2.x))
-	if vn > 9.5 and not soft and absf(v) > 27.8: crash(n); return vn      # chute seulement au-dessus de 100 km/h
+	if vn > (9.5 if modele != "cuxi" else 8.0) and not soft and absf(v) > seuil(): crash(n); return vn      # chute seulement au-dessus de 100 km/h, 80 en CUXi
 	V += n * vn * 1.12 * mr      # la vitesse normale est rendue a l'obstacle, le reste glisse le long
 	V *= 0.985 if vn < 3.0 else 0.94 if vn < 7.0 else 0.72      # gros choc sans chute : la moto perd beaucoup de vitesse
 	lean_v += clampf(side * vn * 0.55, -3.0, 3.0); zfv += minf(vn * 0.06, 0.5) * absf(n.dot(f2))
@@ -359,17 +361,25 @@ func _collide() -> void:
 				break
 		if fall > 0.0: return
 
+## vitesse a partir de laquelle un choc fait tomber : 100 km/h, 80 km/h pour la CUXi, plus legere
+func seuil() -> float: return 27.8 if modele != "cuxi" else 22.2
 func crash(n: Vector2, glisse := false) -> void:
+	var v0 := absf(v)
 	dbg = " v=%.1f slip=%.2f lean=%.2f steer=%.1f brk=%.1f choc=%.1f gliss=%s" % [v, slip, lean, in_steer, brk, hit_force, hit_force == 6.0]
 	fall = 0.0001; fall_dir = 1.0 if lean >= 0.0 else -1.0; thr = 0.0; brk = 0.0
 	var d := vel_dir() * v; fly = Vector3(d.x * 0.45 + n.x * 2.0, 2.6 + absf(v) * 0.09, d.z * 0.45 + n.y * 2.0); v *= 0.94 if glisse else -0.22; wheelie = 0.0
 	if glisse: fly = Vector3(d.x * 0.90, 0.6, d.z * 0.90)      # il a perdu l'adherence : moto et pilote filent ensemble sur l'enrobe
-	rider.reparent(self, true); rel = Releve.new(self, fly); deg.chute(fall_dir, absf(d.length())); crashed.emit()
+	if Gfx.PC:      # corps physique : il part avec une part de l'elan, bas, sans etre lance au loin
+		var f := d.normalized() if d.length() > 0.5 else fwd(); var h := minf(v0 * 0.34, 9.5) if not glisse else minf(v0 * 0.80, 21.0)
+		fly = f * h + Vector3(n.x, 0, n.y) * (0.8 if not glisse else 0.0) + Vector3.UP * (1.15 + v0 * 0.016 if not glisse else 0.25)
+		rider.reparent(self, true); rel = Releve.new(self, fly); rel.physique(d, n, v0, glisse)
+	else: rider.reparent(self, true); rel = Releve.new(self, fly)
+	deg.chute(fall_dir, absf(d.length())); crashed.emit()
 
 func _tick_fall(dt: float) -> void:
-	var m := 2.4 if rel.et != "glisse" and in_gas > 0.0 else 1.0; dt *= m; fall += dt; rel.tick(dt)      # gaz : on accelere la remise en selle
+	var m := 2.4 if not rel.et in ["glisse", "pantin"] and in_gas > 0.0 else 1.0; dt *= m; fall += dt; rel.tick(dt)      # gaz : on accelere la remise en selle
 	if rel.fini: reset_to(position, yaw)
-	elif rel.et == "glisse" and fall > 14.0: rel.echec = true
+	elif rel.et in ["glisse", "pantin"] and fall > 14.0: rel.echec = true
 
 func _wall_only() -> void:
 	var p := Vector2(position.x, position.z); var hp := city.hillroad.push(p)

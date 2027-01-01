@@ -125,6 +125,12 @@ func _button(id: String, label: String, main := false) -> void:
 	var b = btn[id]; var r := Rect2(b[0] - b[1] / 2, b[1]); var dn := held(id)
 	panel(r, (GOLD if main else Color(INK, 0.82)).darkened(0.15 if dn else 0.0), 16); text(b[0], label, 36 if main else 26, INK if main else Color.WHITE, 1, not main)
 
+var bande := 0.0      # bandes noires de l'accident filme
+func _accident() -> bool:
+	var r: Releve = game.bike.rel; var on: bool = Gfx.PC and mode == "play" and r != null and r.film; bande = move_toward(bande, 1.0 if on else 0.0, 0.07); if bande <= 0.0: return false
+	var h := size.y * 0.11 * smoothstep(0.0, 1.0, bande); draw_rect(Rect2(0, 0, size.x, h), Color.BLACK); draw_rect(Rect2(0, size.y - h, size.x, h), Color.BLACK)
+	if on: text(Vector2(size.x / 2, size.y - h * 0.5), ("حادث" if r.frontal else "زلقت") + "  ·  %d كم/س" % roundi(r.v_choc * 3.6), 26, Color(1, 1, 1, bande), 1, false)
+	return on
 func _draw() -> void:
 	draws += 1
 	if btn.is_empty() or game == null: return
@@ -143,7 +149,7 @@ func _draw() -> void:
 			_button("tow", "القاطرة إلى الورشة (%d دج)" % mini(game.money, Atelier.REMORQUE)); _button("menu", "القائمة الرئيسية"); _button("vis", "قطرات الخوذة: " + ["كاملة", "خفيفة", "بدون"][game.meteo.visiere])
 		"map": _map()
 		"garage": _garage()
-		_: _play()
+		_: if not _accident(): _play()
 
 func _qual() -> void:
 	_button("qual", "جودة: " + game.quality_name()); _button("cap", game.cap_name()); _button("fps", ""); var b = btn.fps

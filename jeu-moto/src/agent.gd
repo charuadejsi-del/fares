@@ -15,6 +15,7 @@ var car = null; var info := {}      # voiture et reperes
 var sans_papier := false            # l'objet echange est dessine par Papiers
 var arme: Node3D; var papier: MeshInstance3D; var lent := 0.0
 static var NUIT := 0.0; var torche: SpotLight3D; var baton: MeshInstance3D      # de nuit : lampe torche, baton lumineux, bandes reflechissantes
+var penche := 0.0                   # 0 debout, 1 accroupi, buste vers l'avant
 var humeur := 0.0                   # decalage propre : deux agents ne bougent jamais ensemble
 
 static func dispo(k := "pol") -> bool: return Gfx.PC and ResourceLoader.exists("res://models/agents/%s.scn" % k)
@@ -97,9 +98,11 @@ func _pose_corps(dt: float) -> void:
 		sk.set_bone_pose_rotation(noms[b], q)
 	sk.set_bone_pose_rotation(0, _q(A, "Racine", 0.0)); var hy: float = lerpf(A.pos[int(fa)].y, M.pos[int(fm)].y, pas_k); var tr := sin(t * 0.31 + humeur * 9.0) * 0.018 * (1.0 - pas_k)
 	if u >= 0.0: hy = _voiture_bassin()
-	sk.set_bone_pose_position(0, Vector3(tr if u < 0.0 else 0.0, hy, 0.0)); _fk()
+	if u < 0.0: hy -= 0.34 * penche
+	sk.set_bone_pose_position(0, Vector3(tr if u < 0.0 else 0.0, hy, -0.10 * penche)); _fk()
 	if u >= 0.0: _voiture_corps()
 	elif pas_k < 0.6: _pieds_sol(hy)
+	if penche > 0.0 and u < 0.0: _turn(bi("Spine"), Quaternion(Vector3.RIGHT, 0.42 * penche)); _turn(bi("Spine1"), Quaternion(Vector3.RIGHT, 0.30 * penche))
 	# geste : le buste accompagne un peu, puis les mains
 	if gk > 0.0 and g0 != "": _geste(smoothstep(0.0, 1.0, gk))
 	if md_k > 0.0: var p := _vers(md_p); _bras("R ", smoothstep(0.0, 1.0, md_k), p + Vector3(0, 0.02, 0.07), Vector3(-0.1, 0.05, -1.0), Vector3(-0.7, -0.6, 0.0), 0.75, Vector3(0.8, -0.8, -0.1))

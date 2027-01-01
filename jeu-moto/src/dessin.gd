@@ -16,6 +16,7 @@ func coupe(t: String, sz: int, w: float) -> String:      # tronque proprement un
 func haut(t: String, sz: int, w: float) -> float: return font.get_multiline_string_size(t, HORIZONTAL_ALIGNMENT_CENTER, w, sz).y if t != "" else 0.0
 func para(r: Rect2, t: String, sz: int, c: Color, al := 1, lignes := -1) -> float:      # al : 0 gauche, 1 centre, 2 droite ; rend la hauteur
 	if t == "": return 0.0
+	t = Gfx.nombres(t)
 	var A: HorizontalAlignment = [HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_CENTER, HORIZONTAL_ALIGNMENT_RIGHT][al]
 	draw_multiline_string(font, r.position + Vector2(0, font.get_ascent(sz)), t, A, r.size.x, sz, lignes, c); return font.get_multiline_string_size(t, A, r.size.x, sz, lignes).y
 var _sb := {}

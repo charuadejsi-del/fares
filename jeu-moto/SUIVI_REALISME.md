@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.22-test (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.23-test (PC ; site et APK : 0.22) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,19 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.23 (PC seulement) : chute physique, police, secours, barrages BRI
+
+Un commit dont le message contient `[pc]` construit et publie la version Windows seule ; le site et l'APK gardent leur version.
+
+- **Chute** (`src/pantin.gd`, `src/releve.gd`) : corps à seize articulations, longueurs et butées, pesanteur, frottement, murs et voitures. Il part de la pose et de la vitesse du choc. À 110 km/h le corps s'arrête à 7 m (15 m de vol calculés avant). La moto se cabre, pivote, glisse. Il se relève depuis la position exacte où il est tombé.
+- **Seuils** : choc au-dessus de 100 km/h, 80 km/h en CUXi. Accident filmé au ralenti depuis le bord de la route, éclats de verre et de plastique.
+- **Police** (`src/volant.gd`) : la voiture a un empattement, un braquage limité, une adhérence ; elle choisit le côté libre, freine avant les virages, fait demi-tour, coupe au plus court. Mesure sur trois poursuites de 60 s : voiture de police à l'intérieur d'une autre voiture 1,9 à 19,5 % du temps avant, 0 à 3,5 % après.
+- **Ambulance** : les voitures mettent le clignotant, serrent à droite, s'arrêtent en douceur et repartent après un temps propre à chacune. À l'arrêt, elles ne glissent plus de côté. Au feu rouge, l'ambulance ralentit avant de passer.
+- **Barrage** : une voiture entre le joueur et la ligne passe d'abord. Avant, l'agent attendait le joueur et la voiture attendait l'agent : la file restait bloquée.
+- **BRI** : un barrage volant apparaît dans une des 406 places possibles du centre, loin du joueur et de préférence sur sa route, puis change de rue. Papiers, puis fouille (`src/fouille.gd`) : descente de la moto, bras levés, palpation, ouverture de la caisse, remontée.
+- **Nombres** : 12 500 دج s'affichait 500 12. Les nombres sont isolés de gauche à droite dans tous les textes.
+- **Non vérifié** : rendu sur la GTX 1650 SUPER, images par seconde, ressenti en conduite.
 
 ## Version 0.22 : plus d'arrêts d'image en conduisant (téléphone et site)
 

@@ -27,7 +27,7 @@ func _pose(T: Transform3D) -> void:
 	var r: Rider = b.rider; r.global_transform = T; r.pole = P.get("pole", Vector3(0.42, 0.75, 0.55)); r.pose(P.hip, P.tilt, 0.0, P.h, P.f, Basis(Vector3.RIGHT, P.reg))
 func _pied() -> void:
 	var q := Vector3(pos.x, b.city.ground_y(pos + Vector3.UP * 0.6), pos.z); pos = q; _pose(Transform3D(Basis(Vector3.UP, yw), q))
-func _couche(x: float) -> void: k_moto = x; b.root.transform = Transform3D(Basis(Vector3.BACK, -b.fall_dir * x * 1.33), Vector3(0, 0.12 * x, 0))
+func _couche(x: float) -> void: k_moto = x; var Q := Transform3D(Basis(Vector3.RIGHT, -cab), Vector3(0, 0, b.FZ) - Basis(Vector3.RIGHT, -cab) * Vector3(0, 0, b.FZ)) if cab > 0.0 else Transform3D.IDENTITY; b.root.transform = Q * Transform3D(Basis(Vector3.BACK, -b.fall_dir * x * 1.33), Vector3(0, 0.12 * x, 0))
 func _monde(p: Vector3) -> Vector3: return b.position + Basis(Vector3.UP, b.yaw) * p
 ## prises pour relever : guidon d'une main, bas de selle de l'autre. Le pilote est du cote ou la moto est tombee.
 func _prises() -> Dictionary:
@@ -38,6 +38,54 @@ func _prises() -> Dictionary:
 ## --- pose : le noeud du pilote est au sol, a l'aplomb de l'endroit ou il finira debout ---
 var clip := {}; var tours := 0.0; var duree := 0.6; var cote := 1.0; var pl := []; var pt := [0.0, 0.0]; var v_marche := 0.0; var fond := 0.3
 func _raccord(d: float) -> void: b.rider.fige(); fond = d; b.rider.fondu_k = 0.0
+## une jambe passe par-dessus la selle ; te va de 0 (debout, mains au guidon) a 1,18 (assis). A l'envers : il descend
+func enjambe() -> void:
+	var x := clampf(te / 1.15, 0.0, 1.0); var S := selle(); var s := 0 if b.fall_dir > 0.0 else 1; var o := 1 - s; var sg := b.fall_dir; var T1 := b.chassis.global_transform.orthonormalized(); var kb := smoothstep(0.10, 0.90, x); var kt := smoothstep(0.0, 0.55, x)
+	P = mix(Pa, S, kb); P.hip = (Pa.hip as Vector3).lerp(S.hip, kb) + Vector3(sg * 0.10 * sin(kb * PI), 0.10 * sin(kb * PI), 0.03 * sin(kb * PI)); P.tilt = lerpf(Pa.tilt, S.tilt, kb) + 0.42 * sin(kb * PI); P.reg = 0.12 * sin(kb * PI)
+	for i in 2: P.h[i] = mix(Pa, S, kt).h[i]
+	var a: Vector3 = Pa.f[s][0]; var e: Vector3 = S.f[s][0]; var c1 := Vector3(sg * 0.30, 0.80, 0.95); var c2 := Vector3(-sg * 0.22, 1.12, 0.80); var u := smoothstep(0.08, 0.92, x); var v1 := a.lerp(c1, u); var v2 := c1.lerp(c2, u); var v3 := c2.lerp(e, u); P.f[s] = [v1.lerp(v2, u).lerp(v2.lerp(v3, u), u), lerpf(0.5 * sin(u * PI), S.f[s][1], u)]
+	var appui: Vector3 = S.f[o][0]; appui = Vector3(sg * 0.36, 0.105, 0.05); P.f[o] = [(Pa.f[o][0] as Vector3).lerp(appui, smoothstep(0.0, 0.22, x)).lerp(S.f[o][0], smoothstep(0.80, 1.0, x)), lerpf(0.0, S.f[o][1], smoothstep(0.80, 1.0, x))]
+	_pose(T1); pos = _sol(T1 * P.hip)
+## --- PC : le pilote est un corps physique, la moto glisse, pivote et se cabre avant de se coucher ---
+var corps: Pantin; var mv := Vector3.ZERO; var wz := 0.0; var cab := 0.0; var cabv := 0.0; var tr := 0.0; var film := false; var v_choc := 0.0; var frontal := false
+func physique(d: Vector3, n: Vector2, v0: float, glissade: bool) -> void:
+	var r: Rider = b.rider; var f := Vector3(d.x, 0, d.z).normalized() if d.length() > 0.5 else b.fwd(); var n3 := Vector3(n.x, 0, n.y); v_choc = v0; film = true; frontal = not glissade
+	var w := Vector3.UP.cross(f) * (2.0 + v0 * 0.055) if frontal else f * (-b.fall_dir * 2.2); w += Vector3.UP * b.fall_dir * (1.4 if frontal else 0.6)
+	corps = Pantin.new(b.city, b.life, Pantin.points(r), fl, w, minf(b.wet, 1.0))
+	if frontal:      # les mains lachent le guidon, les jambes trainent derriere
+		for i in [Pantin.PG, Pantin.PD, Pantin.GG, Pantin.GD]: corps.p[i] += f * 1.4 * Pantin.PAS
+		var vn := maxf(0.0, -d.dot(n3.normalized())) if n3.length() > 0.1 else 0.0; mv = (d + n3.normalized() * vn) * 0.42 + n3.normalized() * vn * 0.10; cabv = clampf(vn * 0.13, 0.0, 3.6); wz = -b.fall_dir * (0.9 + v0 * 0.045)
+	else: mv = d.limit_length(33.0) * 0.72; wz = b.fall_dir * (0.35 + v0 * 0.012)
+	mv.y = 0.0; et = "pantin"; te = 0.0; journal = ["pantin"]
+func _pantin(dt: float) -> void:
+	var r: Rider = b.rider; cabv -= 9.5 * dt; cab = maxf(0.0, cab + cabv * dt); if cab <= 0.0 and cabv < 0.0: cabv = 0.0
+	var frein := (8.4 if frontal else 11.0) * lerpf(1.0, 0.70, minf(b.wet, 1.0)); var L := mv.length(); mv = mv.normalized() * maxf(0.0, L - frein * dt); b.position += mv * dt; b.yaw += wz * dt; wz = move_toward(wz, 0.0, dt * (1.2 + 2.6 * float(L < 1.0)))
+	b.v = mv.length(); b.rotation.y = b.yaw; b.gy = b.city.ground_y(b.position); b.position.y = b.gy; b._wall_only(); _degage(dt)
+	if b.fall > 0.18: b.deg.racle(b.fall_dir, b.v, dt)
+	couche_t += dt * (1.0 if cab < 0.05 else 0.35); _couche(1.0 - exp(-pow(maxf(0.0, couche_t - (0.10 if frontal else 0.0)) * 4.2, 1.6)))
+	b.spin -= dt * 14.0 * maxf(0.0, 1.0 - b.fall * 0.5); b.rwheel.rotation.x = b.spin
+	if te > 3.4: film = false
+	corps.evite = [b.position + Vector3.UP * lerpf(0.55, 0.30, k_moto), b.fwd(), 0.75] if b.fall > 0.32 else null; corps.avance(dt)
+	if corps.choc > 2.6 and te - bruit > 0.16: bruit = te; coup.emit(corps.centre(), corps.choc)
+	pos = Vector3(corps.x[Pantin.BA].x, corps.sol[Pantin.BA], corps.x[Pantin.BA].z); r.global_transform = Transform3D(Basis(Vector3.UP, yw), pos); corps.applique(r)
+	if corps.t > 1.0 and corps.t < 7.0 and corps.x[Pantin.BA].y - corps.sol[Pantin.BA] > 0.42:      # reste sur un capot ou un coffre : il glisse du cote le plus proche
+		for c in b.life._near(pos):
+			var e := corps.x[Pantin.BA] - (c.pos as Vector3); var cr := Vector3(-c.dir.z, 0, c.dir.x); var fe := e.dot(c.dir); var se := e.dot(cr); if absf(fe) > c.hl + 0.9 or absf(se) > c.hw + 0.9 or absf(e.y) > 3.0: continue
+			var n: Vector3 = c.dir * signf(fe) if c.hl - absf(fe) < c.hw - absf(se) else cr * signf(se); corps.pousse(n * 7.5 * dt); corps.calme = 0.0; break
+	if corps.fini() and b.v < 0.2 and te > 1.0 and not film: b.v = 0.0; _du_sol()
+signal coup(p: Vector3, f: float)
+var couche_t := 0.0; var bruit := -1.0
+## le corps est immobile : la capture « se relever » part exactement de la position ou il est tombe
+func _du_sol() -> void:
+	var r: Rider = b.rider; Rider.clips_pilote(); clip = Rider.CLR.ventre if corps.sur_le_ventre() else Rider.CLR.dos
+	r.fondu_k = 1.0; r.global_transform = Transform3D(Basis.IDENTITY, Vector3.ZERO); r.joue(clip, 0.0, Rider.bassin(clip, 0.0)); var q := Pantin.points(r); var dl := q[Pantin.CO] - q[Pantin.BA]; var dm := corps.cap_tete()
+	yw = atan2(-dm.x, -dm.z) - atan2(-dl.x, -dl.z); var h := Basis(Vector3.UP, yw) * q[Pantin.BA]; pos = _sol(Vector3(corps.x[Pantin.BA].x - h.x, corps.sol[Pantin.BA] + 0.2, corps.x[Pantin.BA].z - h.z))
+	r.global_transform = Transform3D(Basis(Vector3.UP, yw), pos); corps.applique(r); _raccord(0.75); _va("leve")
+func _degage(dt: float) -> void:      # la moto couchee ne reste pas dans une voiture
+	for c in b.life._near(b.position) if b.life != null else []:
+		var d: Vector3 = b.position - c.pos; if absf(d.y) > 2.5: continue
+		var r := Vector3(-c.dir.z, 0, c.dir.x); var f := d.dot(c.dir); var s := d.dot(r); var ex: float = c.hl + 0.62 - absf(f); var ey: float = c.hw + 0.62 - absf(s); if ex <= 0.0 or ey <= 0.0: continue
+		var n: Vector3 = c.dir * signf(f) if ex < ey else r * signf(s); b.position += n * minf(minf(ex, ey), 4.0 * dt); var vn := mv.dot(n); if vn < 0.0: mv -= n * vn * 1.15
 func _choisit() -> void:      # projete vite vers l'avant : a plat ventre ; sinon sur le dos
 	Rider.clips_pilote(); clip = Rider.CLR.ventre if Vector2(fl.x, fl.z).length() > 13.0 else Rider.CLR.dos
 	var L := Vector2(fl.x, fl.z).length(); tours = float(clampi(roundi((L - 6.0) / 7.5), 0, 3)); duree = 0.55 + 0.42 * tours; cote = b.fall_dir
@@ -57,6 +105,7 @@ func _appuis(dt: float) -> void:
 func tick(dt: float) -> void:
 	te += dt; var p0 := pos; var r: Rider = b.rider; r.fondu_k = minf(1.0, r.fondu_k + dt / fond)
 	match et:
+		"pantin": _pantin(dt); return
 		"glisse":      # moto et pilote glissent chacun de leur cote et s'arretent a peu pres ensemble
 			if clip.is_empty(): _choisit(); _raccord(0.42)
 			var d := FREIN * lerpf(1.0, 0.72, minf(b.wet, 1.0)); b.v = move_toward(b.v, 0.0, dt * d); b.position += cap * b.v * dt; b.yaw += b.v * 0.012 * dt;      # elle pivote en glissant, sans devier
@@ -97,12 +146,7 @@ func tick(dt: float) -> void:
 			P = _prises(); var ef := sin(clampf(te / 1.3, 0.0, 1.0) * PI); P.tilt += 0.10 * ef; P.reg += 0.12 * ef; _appuis(dt); _pied()
 			if te >= 1.62: _couche(0.0); T0 = b.rider.global_transform; _raccord(0.30); Pa = _dans_moto(); _va("enfourche")
 		"enfourche":      # les mains restent au guidon ; une jambe passe par l'arriere, au-dessus de la selle
-			var x := clampf(te / 1.15, 0.0, 1.0); var S := selle(); var s := 0 if b.fall_dir > 0.0 else 1; var o := 1 - s; var sg := b.fall_dir; var T1 := b.chassis.global_transform.orthonormalized(); var kb := smoothstep(0.10, 0.90, x); var kt := smoothstep(0.0, 0.55, x)
-			P = mix(Pa, S, kb); P.hip = (Pa.hip as Vector3).lerp(S.hip, kb) + Vector3(sg * 0.10 * sin(kb * PI), 0.10 * sin(kb * PI), 0.03 * sin(kb * PI)); P.tilt = lerpf(Pa.tilt, S.tilt, kb) + 0.42 * sin(kb * PI); P.reg = 0.12 * sin(kb * PI)
-			for i in 2: P.h[i] = mix(Pa, S, kt).h[i]
-			var a: Vector3 = Pa.f[s][0]; var e: Vector3 = S.f[s][0]; var c1 := Vector3(sg * 0.30, 0.80, 0.95); var c2 := Vector3(-sg * 0.22, 1.12, 0.80); var u := smoothstep(0.08, 0.92, x); var v1 := a.lerp(c1, u); var v2 := c1.lerp(c2, u); var v3 := c2.lerp(e, u); P.f[s] = [v1.lerp(v2, u).lerp(v2.lerp(v3, u), u), lerpf(0.5 * sin(u * PI), S.f[s][1], u)]
-			var appui: Vector3 = S.f[o][0]; appui = Vector3(sg * 0.36, 0.105, 0.05); P.f[o] = [(Pa.f[o][0] as Vector3).lerp(appui, smoothstep(0.0, 0.22, x)).lerp(S.f[o][0], smoothstep(0.80, 1.0, x)), lerpf(0.0, S.f[o][1], smoothstep(0.80, 1.0, x))]
-			_pose(T1); pos = _sol(T1 * P.hip)
+			enjambe()
 			if te >= 1.18 and r.fondu_k >= 1.0: fini = true
 			return
 	saut = maxf(saut, Vector2(pos.x - p0.x, pos.z - p0.z).length())

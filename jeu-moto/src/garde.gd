@@ -105,31 +105,72 @@ func _place(pp: Vector3) -> void:
 
 # ---------------------------------------------------------------- barrages dans la rue
 func _posts() -> void:
-	var a := FileAccess.get_file_as_bytes(Carte.DIR + "barrages.bin").to_float32_array(); var per := {}; var kinds := ["gend", "gend", "patrol", "bri", "police"]
+	var a := FileAccess.get_file_as_bytes(Carte.DIR + "barrages.bin").to_float32_array(); var kinds := ["gend", "gend", "patrol", "bri", "police"]
 	for i in a.size() / 8:
-		var q := a.slice(i * 8, i * 8 + 8); if not Centre.dans(Vector2(q[3], q[4])): continue
-		var e := int(q[0]); var rev := q[1] > 0.5; var d := Vector3(q[5], 0, q[6]).normalized(); var r := Vector3(-d.z, 0, d.x); var roc := K.etype(e) == 1; var ln := 1 if roc else 0; var px := K.lane(e, rev, ln); var bd := q[7]; var kd: String = kinds[i % kinds.size()]
-		var at := func(x: float, f: float, up := 0.0) -> Vector3: var z := Vector2(q[3], q[4]) + Vector2(r.x, r.z) * x + Vector2(d.x, d.z) * f; return Vector3(z.x, K.height(z.x, z.y) + up, z.y)
-		# vehicules en chicane, poses en travers des files fermees
-		var V := [[3.7, 5.0, 0.62], [12.0, -5.0, -0.62]] if roc else [[px + 5.0, 4.0, -0.62], [bd - 1.25, -10.0, 0.0]]
-		var au := []
-		for v in V:
-			var c := life._new_car(kd); au.append(c); c.v = 0.0; c.fix = true; c.e = -2; c.pos = at.call(v[0], v[1]); c.tilt = Basis.looking_at(d.rotated(Vector3.UP, v[2]), Vector3.UP); c.dir = -c.tilt.z; life.cars.append(c); c.x0 = Transform3D(c.tilt, c.pos)
-		var g := Geo.new(); var L := []
-		for k in 8: L.append([lerpf(15.0 if roc else bd - 0.5, px + 2.15, k / 7.0), -44.0 + k * 3.9]); if roc: L.append([lerpf(2.0, px - 2.15, k / 7.0), -44.0 + k * 3.9])
-		for k in 8: L.append([px + 2.15, -12.5 + k * 4.0]); if roc: L.append([px - 2.15, -12.5 + k * 4.0])
-		if not roc: for k in 10: L.append([maxf(0.15, px - 1.95), -34.0 + k * 5.0])
-		for c in L: _cone(g, at.call(c[0], c[1], 0.01))
-		var nd := Node3D.new(); add_child(nd); g.node(nd, true, 240.0)
-		# panneaux d'approche et STOP
-		for k in 2:
-			var p: Vector3 = at.call(bd + 0.7, [-82.0, -52.0][k], City.CURB); var n := _stand(p, d); _pole(n, 2.6, -0.55); _pole(n, 2.6, 0.55); var pg := Geo.new(); var bl := Color(0.0, 0.12, 0.05) if kd == "gend" else Color(0.01, 0.05, 0.30); pg.box(city.M.paint, Vector3(0, 1.95, 0.0), Vector3(1.62, 1.02, 0.03), Color(0.88, 0.88, 0.85)); pg.box(city.M.paint, Vector3(0, 1.95, 0.012), Vector3(1.52, 0.92, 0.02), bl); pg.node(n, false, 260.0); _lab(n, ["حاجز أمني\nخفف السرعة", "الدرك الوطني\nاستعد للتوقف" if kd == "gend" else "الشرطة\nاستعد للتوقف"][k], Vector3(0, 1.94, 0.03), 60, 0.0046); city.circles.append(Vector3(p.x, p.z, 0.5))
-		var sp: Vector3 = at.call(px + 2.75, -16.5); var sn := _stand(sp, d); _pole(sn, 1.75); var sg := Geo.new(); var rd := StandardMaterial3D.new(); rd.albedo_color = Color(0.70, 0.015, 0.02); rd.roughness = 0.4; var wh := StandardMaterial3D.new(); wh.albedo_color = Color(0.92, 0.92, 0.9); sg.tube(wh, Vector3(0, 1.75, 0), Vector3(0, 1.75, 0.02), 0.40, 0.40, 8); sg.tube(rd, Vector3(0, 1.75, 0.02), Vector3(0, 1.75, 0.03), 0.365, 0.365, 8); sg.box(city.M.metal, Vector3(0, 0.03, 0), Vector3(0.5, 0.06, 0.5), Color(0.1, 0.1, 0.1)); sg.node(sn, false, 200.0); _lab(sn, "STOP\nقف", Vector3(0, 1.74, 0.04), 80, 0.0030); city.circles.append(Vector3(sp.x, sp.z, 0.3))
-		var ty := _ty(kd); var ar := "ak" if kd != "police" and kd != "bri" else "fort"; var ag := []
-		var F := [[px + 2.72, -13.0, true, "", 0.10], [px + 3.3, -5.5, false, ar, 0.35], [(px - 2.9) if roc else bd - 1.6, -2.0 if roc else -16.0, false, ar, -0.3 if roc else 0.4], [(px - 3.4) if roc else px + 3.4, 9.0, false, ar, 2.6]]
-		for w in F: var p: Vector3 = at.call(w[0], w[1]); ag.append({k = ty, g = w[2], arme = w[3], x = Transform3D(Basis.looking_at(-d, Vector3.UP) * Basis(Vector3.UP, w[4]), p), f = rng.randf(), n = null, parti = false, geste = "", vite = 0.8, x0 = p, but = p, tb = 3.0 + rng.randf() * 9.0, act = 0.0}); city.circles.append(Vector3(p.x, p.z, 0.34))
-		var b := {id = i, pos = at.call(px, -12.0), dir = d, r = r, e = e, rev = rev, ln = ln, kind = kd, ag = ag, autos = au, signe = "va", tient = false, t = 0.0, ordre = false, att = 0.0, vu = false, fait = 0.0, lib = 0.0, mg = null, ctl = {}, av = 0.0, large = K.half(e) + 3.5, oblige = false}
-		posts.append(b); life.barr.append(b)
+		var q := a.slice(i * 8, i * 8 + 8); if Centre.dans(Vector2(q[3], q[4])): _batir(i, int(q[0]), q[1] > 0.5, Vector2(q[3], q[4]), Vector3(q[5], 0, q[6]).normalized(), q[7], kinds[i % kinds.size()])
+## construit un barrage ; autos : vehicules deja crees (barrage volant qui change de rue)
+func _batir(i: int, e: int, rev: bool, c0: Vector2, d: Vector3, bd: float, kd: String, autos := [], volant := false) -> Dictionary:
+	var r := Vector3(-d.z, 0, d.x); var roc := K.etype(e) == 1; var ln := 1 if roc else 0; var px := K.lane(e, rev, ln); var n0 := get_child_count()
+	var at := func(x: float, f: float, up := 0.0) -> Vector3: var z := c0 + Vector2(r.x, r.z) * x + Vector2(d.x, d.z) * f; return Vector3(z.x, K.height(z.x, z.y) + up, z.y)
+	# vehicules en chicane, poses en travers des files fermees
+	var V := [[3.7, 5.0, 0.62], [12.0, -5.0, -0.62]] if roc else [[bd - 0.75, 6.5, -0.16], [bd - 0.95, -19.5, 0.0]] if volant else [[px + 5.0, 4.0, -0.62], [bd - 1.25, -10.0, 0.0]]
+	var au := []
+	for v in V:
+		var c = autos[au.size()] if au.size() < autos.size() else life._new_car(kd); var neuve := autos.size() <= au.size(); au.append(c); c.v = 0.0; c.fix = true; c.e = -2; c.pos = at.call(v[0], v[1]); c.tilt = Basis.looking_at(d.rotated(Vector3.UP, v[2]), Vector3.UP); c.dir = -c.tilt.z; c.sir = volant; c.muet = volant
+		if neuve: life.cars.append(c)
+		c.x0 = Transform3D(c.tilt, c.pos)
+	var g := Geo.new(); var L := []
+	for k in 8: L.append([lerpf(15.0 if roc else bd - 0.5, px + 2.15, k / 7.0), -44.0 + k * 3.9]); if roc: L.append([lerpf(2.0, px - 2.15, k / 7.0), -44.0 + k * 3.9])
+	for k in 8: L.append([px + 2.15, -12.5 + k * 4.0]); if roc: L.append([px - 2.15, -12.5 + k * 4.0])
+	if not roc: for k in 10: L.append([maxf(0.15, px - 1.95), -34.0 + k * 5.0])
+	for c in L: _cone(g, at.call(c[0], c[1], 0.01))
+	var nd := Node3D.new(); add_child(nd); g.node(nd, true, 240.0)
+	# panneaux d'approche et STOP
+	for k in 2:
+		var p: Vector3 = at.call(bd + 0.7, [-82.0, -52.0][k], City.CURB); var n := _stand(p, d); _pole(n, 2.6, -0.55); _pole(n, 2.6, 0.55); var pg := Geo.new(); var bl := Color(0.0, 0.12, 0.05) if kd == "gend" else Color(0.01, 0.05, 0.30); pg.box(city.M.paint, Vector3(0, 1.95, 0.0), Vector3(1.62, 1.02, 0.03), Color(0.88, 0.88, 0.85)); pg.box(city.M.paint, Vector3(0, 1.95, 0.012), Vector3(1.52, 0.92, 0.02), bl); pg.node(n, false, 260.0); _lab(n, ["حاجز أمني\nخفف السرعة", "الدرك الوطني\nاستعد للتوقف" if kd == "gend" else "الشرطة\nاستعد للتوقف"][k], Vector3(0, 1.94, 0.03), 60, 0.0046); city.circles.append(Vector3(p.x, p.z, 0.5))
+	var sp: Vector3 = at.call(px + 2.75, -16.5); var sn := _stand(sp, d); _pole(sn, 1.75); var sg := Geo.new(); var rd := StandardMaterial3D.new(); rd.albedo_color = Color(0.70, 0.015, 0.02); rd.roughness = 0.4; var wh := StandardMaterial3D.new(); wh.albedo_color = Color(0.92, 0.92, 0.9); sg.tube(wh, Vector3(0, 1.75, 0), Vector3(0, 1.75, 0.02), 0.40, 0.40, 8); sg.tube(rd, Vector3(0, 1.75, 0.02), Vector3(0, 1.75, 0.03), 0.365, 0.365, 8); sg.box(city.M.metal, Vector3(0, 0.03, 0), Vector3(0.5, 0.06, 0.5), Color(0.1, 0.1, 0.1)); sg.node(sn, false, 200.0); _lab(sn, "STOP\nقف", Vector3(0, 1.74, 0.04), 80, 0.0030); city.circles.append(Vector3(sp.x, sp.z, 0.3))
+	var ty := _ty(kd); var ar := "ak" if kd != "police" and kd != "bri" else "fort"; var ag := []
+	var F := [[px + 2.72, -13.0, true, "", 0.10], [px + 3.3, -5.5, false, ar, 0.35], [(px - 2.9) if roc else bd - 1.6, -2.0 if roc else -16.0, false, ar, -0.3 if roc else 0.4], [(px - 3.4) if roc else px + 3.4, 9.0, false, ar, 2.6]]
+	for w in F:
+		var p: Vector3 = at.call(w[0], w[1]); ag.append({k = ty, g = w[2], arme = w[3], x = Transform3D(Basis.looking_at(-d, Vector3.UP) * Basis(Vector3.UP, w[4]), p), f = rng.randf(), n = null, parti = false, geste = "", vite = 0.8, x0 = p, but = p, tb = 3.0 + rng.randf() * 9.0, act = 0.0})
+		if not volant: city.circles.append(Vector3(p.x, p.z, 0.34))
+	var b := {id = i, pos = at.call(px, -12.0), dir = d, r = r, e = e, rev = rev, ln = ln, kind = kd, ag = ag, autos = au, signe = "va", tient = false, t = 0.0, ordre = false, att = 0.0, vu = false, fait = 0.0, lib = 0.0, mg = null, ctl = {}, av = 0.0, large = K.half(e) + 3.5, oblige = volant, fouille = volant, moi = true, noeuds = get_children().slice(n0) if volant else []}
+	posts.append(b); life.barr.append(b); return b
+## --- barrage volant de la BRI : il apparait dans une rue du centre, loin du joueur et de preference sur sa route, y reste un moment, puis change de rue ---
+var sites: Array = []; var mob: Dictionary = {}; var mob_t := 40.0; var mob_a: Array = []; var mob_n := 0; var fouille: Fouille = null
+func _cherche_sites() -> void:
+	for e in K.elen.size():
+		if K.elen[e] < 78.0 or K.etype(e) in [1, 4] or K.half(e) < 4.1: continue
+		var A := K.edge_pts(e, false); if A[0].distance_to(A[-1]) < K.elen[e] * 0.985 or not Centre.dans(A[A.size() / 2]): continue
+		for rev in [false, true]: if K.permis(e, rev) and not posts.any(func(b): return b.pos.distance_to(Vector3(A[0].x, b.pos.y, A[0].y)) < 120.0): sites.append([e, rev])
+func _tick_mobile(dt: float) -> void:
+	if not Gfx.PC or Carte.VILLE != 0 or not Agent.dispo("pol"): return
+	mob_t -= dt; if mob_t > 0.0: return
+	mob_t = 2.0
+	if not mob.is_empty():
+		mob.age += 2.0; if fouille != null or equipe.any(func(p): return p.post != null and is_same(p.post, mob)) or libres.any(func(p): return p.post != null and is_same(p.post, mob)) or not chase.is_empty(): return
+		var D: float = mob.pos.distance_to(bike.position); if D > 520.0 and mob.age > 40.0 or D > 170.0 and mob.age > 210.0: _enleve_mobile(); mob_t = rng.randf_range(25.0, 70.0)
+		return
+	if sites.is_empty(): _cherche_sites(); if sites.is_empty(): mob_t = 9999.0; return
+	if game.hud.mode != "play" or not chase.is_empty(): return
+	var R := PackedVector3Array(); for k in range(game.r_i, game.route.size()): R.append(game.route[k])
+	var best := []; var bs := -1.0; var p2 := Vector2(bike.position.x, bike.position.z)
+	for k in mini(sites.size(), 240):
+		var z: Array = sites[rng.randi() % sites.size()]; var A := K.edge_pts(z[0], z[1]); var m := A[0].lerp(A[-1], 0.5); var D := m.distance_to(p2); if D < 150.0 or D > 560.0: continue
+		var d2 := (A[-1] - A[0]).normalized(); var n := rng.randf() * 0.6
+		for j in R.size() - 1:
+			var a := Vector2(R[j].x, R[j].z); var c := Vector2(R[j + 1].x, R[j + 1].z); if Geometry2D.get_closest_point_to_segment(m, a, c).distance_to(m) < 4.0 and (c - a).normalized().dot(d2) > 0.8: n += 2.0; break      # sur sa route, dans son sens
+		if n > bs: bs = n; best = [z[0], z[1], m, d2]
+	if best.is_empty(): return
+	mob_n += 1; mob = _batir(100, best[0], best[1], best[2], Vector3(best[3].x, 0, best[3].y), K.half(best[0]), "bri", mob_a, true); mob.age = 0.0; mob_a = mob.autos; for c in mob.autos: life._pose_fixe(c)
+func _enleve_mobile() -> void:
+	for a in mob.ag: if a.n != null: a.n.queue_free()
+	for n in mob.noeuds: if is_instance_valid(n): n.queue_free()
+	for c in mob.autos: c.pos = Vector3(0, -500, 0); c.sir = false
+	for L in [posts, life.barr]:
+		for i in range(L.size() - 1, -1, -1): if is_same(L[i], mob): L.remove_at(i)
+	for c in life.cars: if c.bq == 100: c.bq = -1
+	mob = {}
 func _cone(g: Geo, o: Vector3) -> void:
 	var or_ := Color(0.95, 0.20, 0.02); var wh := Color(0.85, 0.85, 0.82); var m = city.M.paint
 	g.box(m, o + Vector3.UP * 0.02, Vector3(0.36, 0.04, 0.36), Color(0.03, 0.03, 0.03)); g.tube(m, o, o + Vector3.UP * 0.24, 0.15, 0.105, 10, or_); g.tube(m, o + Vector3.UP * 0.24, o + Vector3.UP * 0.42, 0.105, 0.065, 10, wh); g.tube(m, o + Vector3.UP * 0.42, o + Vector3.UP * 0.66, 0.065, 0.022, 10, or_)
@@ -147,12 +188,17 @@ func _tick_posts(dt: float) -> void:
 			b.vu = true; b.av = 0.0; b.ordre = chase.is_empty() and (rng.randf() < 0.45 or b.oblige or pap.a_payer()); b.att = 0.0; game.hud.say("حاجز أمني، خفف السرعة", Color(0.55, 0.78, 1.0), 3.0)
 		if not b.vu: continue
 		if f > 0.0 and f < 42.0 and v > 12.5 and b.t <= 0.0: b.t = 6.0; b.ordre = true; if not game.headless: game.snd.sifflet.play()
-		b.t = maxf(0.0, b.t - dt)
+		b.t = maxf(0.0, b.t - dt); b.moi = true      # une voiture entre lui et la ligne : elle passe d'abord, sinon chacun attend l'autre
+		if b.ctl.is_empty() and fouille == null: for c in life._near(b.pos - b.dir * 10.0): if c.e == b.e and c.rev == b.rev and c.ln == b.ln and not c.fix: var fc: float = (b.pos - c.pos).dot(b.dir); if fc > -2.0 and fc < f - 0.5: b.moi = false; break
 		if b.ordre and f < 34.0 and f > -3.0:
 			b.av += dt; if game.hud.msg_t <= 0.3 and b.ctl.is_empty(): game.hud.say("قف! مراقبة", Color(1.0, 0.75, 0.35), 1.0)
 			if v < 1.0 and f < 16.0:
 				b.att += dt
-				if _controle_poste(b, dt): b.ordre = false; b.lib = 6.0
+				if fouille != null:
+					if fouille.tick(dt): fouille = null; b.ordre = false; b.lib = 8.0; b.fouille = false; fouilles += 1
+				elif _controle_poste(b, dt):
+					if b.fouille and Gfx.PC and b.ag[0].n != null and b.ag[1].n != null: fouille = Fouille.new(self, b)
+					else: b.ordre = false; b.lib = 6.0
 			elif not b.ctl.is_empty() and v > 2.0: b.ctl = {}; b.att = 0.0; pap.coupe()      # il repart avant la fin
 		if f <= -3.0:      # la ligne est franchie
 			b.vu = false; b.fait = 25.0
@@ -191,7 +237,7 @@ func _vie_posts(dt: float) -> void:
 		for c in life._near(b.pos - b.dir * 14.0): if c.e == b.e and c.rev == b.rev: var f: float = (b.pos - c.pos).dot(b.dir) - c.hl; if f > -2.0 and f < sd: sd = f; suiv = c
 		var fm: float = (b.pos - bike.position).dot(b.dir); var moi: bool = fm > -2.0 and fm < sd and absf((b.pos - bike.position).cross(b.dir).y) < 6.0; if moi: sd = fm
 		for i in b.ag.size():
-			var a: Dictionary = b.ag[i]; if a.parti: continue
+			var a: Dictionary = b.ag[i]; if a.parti or a.get("tenu", false): continue
 			if a.n == null:
 				a.n = Agent.new(); add_child(a.n); a.n.batir(_ty(b.kind), a.f); a.n.global_transform = a.x; a.but = a.x0; if a.arme != "" and mm_ar.has(a.arme): a.n.armer(mm_ar[a.arme].mesh)
 			var n: Agent = a.n; var cap: Vector3 = a.x.basis.z * -1.0; var libre := true
@@ -224,12 +270,14 @@ func _remet(b: Dictionary) -> void:      # loin du joueur, le barrage retrouve s
 var chase: Array = []; var trail := PackedVector3Array(); var faute := 0; var ch_t := 0.0; var loin_t := 0.0; var pris_t := 0.0; var arret := 0.0; var stop_ag = null
 var libres: Array = []; var equipe: Array = []; var repliques: Array = []      # patrouilles reparties, patrouilles qui embarquent, phrases dites
 var stop_t := 0.0; var stop_ok := false; var stop_p := Vector3.ZERO; var bouge_t := 0.0; var cause := ""; var ctl := {}; var evades := 0
+var der_p := Vector3.INF
 func _trail() -> void:
-	var p := bike.position; if trail.is_empty() or (chase.is_empty() and equipe.is_empty() and trail[-1].distance_to(p) > 40.0): trail = PackedVector3Array([p]); return
-	if trail[-1].distance_to(p) > 1.5: trail.append(p)
+	var p := bike.position; if trail.is_empty() or (chase.is_empty() and equipe.is_empty() and der_p.distance_to(p) > 40.0): trail = PackedVector3Array([_rue(p)]); der_p = p; return
+	if der_p.distance_to(p) > 1.5: der_p = p; var z := _rue(p); if trail[-1].distance_to(z) > 0.6: trail.append(z)
 	var mx := 260 if equipe.is_empty() else 900
 	if trail.size() > mx:
 		var cut := trail.size() - mx + 40; trail = trail.slice(cut); for q in chase: q.i -= cut
+
 func poursuite(n: int, f: int, b = null) -> void:
 	faute = maxi(faute, f); ch_t = 0.0; loin_t = 0.0; ctl = {}
 	var roc := lim_now == 80; var want: Array = ["gend", "patrol"] if roc else ["police", "patrol"]; if b != null: want = [b.kind, "patrol" if b.kind != "patrol" else "police"]
@@ -280,11 +328,13 @@ func vide() -> void:
 			if a.n != null and is_instance_valid(a.n) and not a.parti: a.n.queue_free()
 			a.n = null; a.parti = false; a.but = a.x0
 		b.ctl = {}; _remet(b)
-func remise() -> void: force = false; colle = 0.0; motif = ""; vide(); chase.clear(); trail = PackedVector3Array(); faute = 0; arret = 0.0; stop_ag = null; pris_t = 0.0; stop_ok = false; stop_t = 0.0; ctl = {}; for b in posts: b.vu = false; b.ordre = false; b.fait = 0.0
+func remise() -> void:
+	if fouille != null: fouille._fin(); fouille = null
+	force = false; colle = 0.0; motif = ""; vide(); chase.clear(); trail = PackedVector3Array(); faute = 0; arret = 0.0; stop_ag = null; pris_t = 0.0; stop_ok = false; stop_t = 0.0; ctl = {}; for b in posts: b.vu = false; b.ordre = false; b.fait = 0.0
 
 ## --- le joueur s'est-il vraiment arrete pour la police ? ---
 func en_controle() -> bool:      # le chronometre de la livraison s'arrete pendant un controle
-	return not ctl.is_empty() or stop_ok and not chase.is_empty() or posts.any(func(b): return not b.ctl.is_empty())
+	return fouille != null or not ctl.is_empty() or stop_ok and not chase.is_empty() or posts.any(func(b): return not b.ctl.is_empty())
 func _attente() -> String:      # feu rouge ou file : ce n'est pas un arret volontaire
 	if not life.pe.is_empty():
 		var e: int = life.pe[0]; var rev: bool = life.pe[1]; var n := K.en[e * 2 + (0 if rev else 1)]; var rest: float = K.elen[e] - life.pe[2]
@@ -360,28 +410,13 @@ func repart(p) -> void:
 	elif faute == 0: fin(false)      # la seconde patrouille reprend aussi sa route
 
 func conduit(q: Dictionary, dt: float, keep: float, gare: bool) -> void:
-	var c = q.c; var gap := 0.0; var n := trail.size(); var pv := absf(bike.v)
-	if n < 2: c.v = move_toward(c.v, 0.0, 8.0 * dt); return
-	q.i = clampi(q.i, 0, n - 2)
-	for j in range(q.i, n - 1): gap += trail[j].distance_to(trail[j + 1])
-	gap += trail[-1].distance_to(bike.position) - q.u; q.ecart = gap - keep; var want := clampf(pv + (gap - keep) * 0.42, 0.0, 39.0); if gap < keep - 2.0: want = 0.0
-	if gare: want = clampf((gap - keep) * 0.75, -1.3, 12.0); if absf(gap - keep) < 0.35: want = 0.0
-	# circulation devant : on deborde du cote libre, sinon on suit
-	var off := 0.0; var fw: Vector3 = c.dir; var r := Vector3(-fw.z, 0, fw.x)
-	for o in life._near(c.pos):
-		if is_same(o, c) or (o.chase and not gare): continue
-		var d: Vector3 = o.pos - c.pos; if absf(d.y) > 3.0: continue
-		var f := d.dot(fw); var s := d.dot(r); if f < 0.0 or f > 10.0 + c.v * 1.1 or absf(s) > 2.2: continue
-		off = -2.5 if s >= 0.0 else 2.5; if f < c.hl + o.hl + 2.5 and absf(s) < c.hw + o.hw + 0.1: want = minf(want, maxf(2.5, o.v)) if want > 0.0 else want
-	if gare: off *= clampf((gap - keep) / 9.0, 0.0, 1.0)
-	q.o = move_toward(q.o, off, dt * 3.2); var v0: float = c.v; c.v = move_toward(c.v, want, (6.5 if want > c.v else 10.0) * dt * (0.55 if gare else 1.0)); c.fre = 0.25 if c.v < v0 - 0.02 or gare and absf(c.v) < 0.1 else maxf(0.0, c.fre - dt); life._caisse(c, (c.v - v0) / maxf(dt, 0.004), dt)
-	var ds: float = c.v * dt; q.u += ds; c.spin = fposmod(c.spin - ds / c.r, TAU)
-	while q.i < n - 2 and q.u > trail[q.i].distance_to(trail[q.i + 1]): q.u -= trail[q.i].distance_to(trail[q.i + 1]); q.i += 1
-	while q.u < 0.0 and q.i > 0: q.i -= 1; q.u += trail[q.i].distance_to(trail[q.i + 1])
-	var a := trail[q.i]; var b := trail[q.i + 1]; var L := maxf(0.01, a.distance_to(b)); var pt := a.lerp(b, clampf(q.u / L, 0.0, 1.0)); var t := trail[mini(n - 1, q.i + 3)] - trail[maxi(0, q.i - 2)]; t.y = 0.0; t = t.normalized() if t.length() > 0.1 else c.dir
-	q.w = lerpf(q.w, q.o, minf(1.0, dt * 4.0)); var tr := Vector3(-t.z, 0, t.x); var F := Vector2(pt.x + tr.x * q.w, pt.z + tr.z * q.w); var F0: Vector2 = c.fp; if F0.distance_to(F) < 6.0: F = F0.move_toward(F0.lerp(F, minf(1.0, dt * 14.0)), maxf(absf(c.v), 0.4 if absf(c.v) > 0.05 else 0.0) * dt * 1.6 + 0.0005)
-	c.fp = F; var wb: float = c.zf + c.za; var rv: Vector2 = (F - c.rp).normalized(); if rv.dot(Vector2(t.x, t.z)) < 0.0: rv = Vector2(t.x, t.z)
-	c.rp = F - rv * wb; c.pos.y = lerpf(c.pos.y, pt.y, 0.3) if absf(c.pos.y - pt.y) > 2.5 else c.pos.y; c.sa = lerpf(c.sa, clampf(rv.angle_to(Vector2(t.x, t.z)), -0.6, 0.6), 0.2); life._pose(c, F, rv)
+	if not q.has("vol"): q.vol = Volant.new(self, q)
+	q.vol.tick(dt, keep, gare)
+## le trace du joueur, ramene sur la chaussee : trottoirs, places et rebonds ne regardent pas la voiture
+func _rue(p: Vector3) -> Vector3:
+	var a := Vector2(p.x, p.z); var A := K.nearest(a, [], p.y); if A.is_empty() or float(A[4]) > 22.0: return p
+	var m := maxf(0.6, K.half(A[0]) - 1.35); if float(A[4]) <= m: return p
+	var z: Vector2 = (A[3] as Vector2) + (a - (A[3] as Vector2)).normalized() * m; return Vector3(z.x, p.y, z.y)
 
 func _tick_chase(dt: float) -> void:
 	for p in equipe.duplicate(): p.tick(dt)
@@ -417,5 +452,7 @@ func _pris() -> void:
 	var f := faute * 2; payer(f); game.hud.say("أوقفتك الشرطة   غرامة %d دج" % f, Color(1.0, 0.5, 0.4), 4.5); arret = 4.2; pris_t = 0.0; faute = 0; if not game.headless: game.snd.sifflet.play()
 	var c = chase[0].c; var r := Vector3(-bike.fwd().z, 0, bike.fwd().x); var p := bike.position + bike.fwd() * 1.3 - r * 1.25; p.y = city.base_y(p); var l := bike.position - p; l.y = 0.0; stop_ag = {k = _ty(c.kind), x = Transform3D(Basis.looking_at(l.normalized(), Vector3.UP), p)}
 
+var fouilles := 0
 func tick(dt: float) -> void:
+	_tick_mobile(dt)
 	kmh = absf(bike.v) * 3.6; _limite(); _trail(); _tick_radars(dt); _tick_posts(dt); _tick_chase(dt); _vie_posts(dt); _place(bike.position)

@@ -114,7 +114,7 @@ func _new_car(kind: String) -> Dictionary:
 	var lo: float = d.L * 0.5
 	return {masse = lo * float(d.L) * 0.5 * (270.0 if not big else 330.0), pw = rng.randf_range(0.82, 1.14), rem = null, tire = null, v = 6.0, pt = 0.0, sep = false, muet = false, dg = 0, sa = 0.0, fre = 0.0, cl = 0, clt = 0.0, tsg = 0.0, perdu = false, bou = false, ep = -1, mot = 0, tv = 0.0, arr = 0.0, moto = false, node = -1, ne = -1, id = cars.size(), pos = Vector3(0, -500, 0), dir = Vector3.FORWARD, wait = 0.0, vmax = rng.randf_range(0.72, 0.85) if big else rng.randf_range(0.85, 1.15), kind = kind, hl = d.L * 0.5, hw = d.hw, r = d.r, spin = 0.0, nm = 0.0, side = 0.0, col = paint(kind), big = big,
 		zf = -float(d.zf), za = float(d.zr), fp = Vector2.ZERO, rp = Vector2.INF, len = d.L, hn = -1, h2 = -1, jx = 0, jw = 0.0, chase = false, e = -1, rev = false, ln = 0, path = PackedVector2Array(), arc = PackedFloat32Array(), i = 0, s = 0.0, stop = 0.0, nrev = false, why = null, bq = -1, bw = 0.0, mw = 0.0, drv = rng.randi() % 997, db = Vector2.RIGHT, tr = 0, jp = PackedVector2Array(), je = -1, jr = false, jl = 0, td = Vector2.RIGHT, gap = 99.0, gv = 0.0, tilt = Basis.IDENTITY, a0 = 0.0,
-		urg = kind in URGENCE, sir = false, fix = false, lat = 0.0, yo = 0.0, yl = 0.0, lt = rng.randf() * 8.0, dive = 0.0, dv = 0.0, rl = 0.0, rv = 0.0, av = 0.0, yp = INF, kick = Vector3.ZERO, kv = Vector3.ZERO, ky = 0.0, stun = 0.0, hon = 0.0, gho = 0.0, fr = rng.randf()}
+		urg = kind in URGENCE, sir = false, fix = false, lat = 0.0, yo = 0.0, yl = 0.0, lt = rng.randf() * 8.0, dive = 0.0, dv = 0.0, rl = 0.0, rv = 0.0, av = 0.0, yp = INF, kick = Vector3.ZERO, kv = Vector3.ZERO, ky = 0.0, stun = 0.0, hon = 0.0, gho = 0.0, cdt = 0.0, cdd = 99.0, cdf = false, fr = rng.randf()}
 var pas := Callable()
 func _pas(f: float, t := "") -> void:
 	if pas.is_valid(): await pas.call(f, t)
@@ -274,6 +274,8 @@ func _on_path(c, jump := false) -> void:
 	if jump or c.rp == Vector2.INF or c.rp.distance_squared_to(F) > wb * wb * 4.0: c.rp = F - t * wb
 	var f: Vector2 = (F - c.rp).normalized(); if f.dot(t) < 0.2: f = t
 	c.rp = F - f * wb; c.sa = lerpf(c.sa, clampf(f.angle_to(t), -0.6, 0.6), 0.25); _pose(c, F, f)
+func _pose_fixe(c) -> void:      # vehicule gare par un barrage : a plat sur la chaussee, dans le sens voulu
+	var u := Vector2(c.dir.x, c.dir.z).normalized(); var p := Vector2(c.pos.x, c.pos.z); c.rp = p - u * c.za; c.fp = p + u * c.zf; c.ky = 0.0; c.kick = Vector3.ZERO; _pose(c, c.fp, u); c.x0 = Transform3D(c.tilt, c.pos)
 ## pose le vehicule sur ses deux essieux : pente et devers exacts, meme pour un bus de 12 m
 func _pose(c, F: Vector2, f: Vector2) -> void:
 	var wb: float = c.zf + c.za; var R: Vector2 = c.rp; var hy: float = c.pos.y; var ru := [c.e, c.ne, c.ep] if c.e >= 0 else []; var y0 := _gy(F, c.e, hy, ru) + chau.releve(F.x, F.y); var y1 := _gy(R, c.e, hy, ru) + chau.releve(R.x, R.y); var u: float = c.za / wb; var p := R.lerp(F, u); var w := Vector2(-f.y, f.x); var m := R.lerp(F, 0.5)
@@ -342,7 +344,7 @@ func rejoin(c) -> void:
 	s += P[A[1]].distance_to(A[3]); if rev: s = K.elen[e] - s
 	if K.drapeau(e, rev) & 1: _out(c); return
 	var v: float = c.v; var rp: Vector2 = c.rp; var fp: Vector2 = c.fp; c.e = e; c.rev = rev; c.ln = 0; _calm(c); _plan(c, 4.0); c.s = clampf(s - 4.0 + c.zf, 0.0, c.stop * 0.98); c.v = v; _on_path(c, true); var t: Vector2 = c.td; c.lat = clampf((fp - c.fp).dot(Vector2(-t.y, t.x)), -5.0, 5.0); c.rp = rp; _on_path(c)
-func _calm(c) -> void: c.sir = false; c.lat = 0.0; c.yo = 0.0; c.yl = 0.0; c.kick = Vector3.ZERO; c.kv = Vector3.ZERO; c.ky = 0.0; c.stun = 0.0; c.wait = 0.0; c.gho = 0.0; c.gap = 99.0; c.dive = 0.0; c.dv = 0.0; c.rl = 0.0; c.rv = 0.0; c.av = 0.0; c.yp = INF; c.lv = 0.0; c.rp = Vector2.INF; c.jw = 0.0; c.bq = -1; c.bw = 0.0; _leave(c)
+func _calm(c) -> void: c.sir = false; c.cdt = 0.0; c.lat = 0.0; c.yo = 0.0; c.yl = 0.0; c.kick = Vector3.ZERO; c.kv = Vector3.ZERO; c.ky = 0.0; c.stun = 0.0; c.wait = 0.0; c.gho = 0.0; c.gap = 99.0; c.dive = 0.0; c.dv = 0.0; c.rl = 0.0; c.rv = 0.0; c.av = 0.0; c.yp = INF; c.lv = 0.0; c.rp = Vector2.INF; c.jw = 0.0; c.bq = -1; c.bw = 0.0; _leave(c)
 func _spawn(c, pp: Vector3, r0: float, r1: float) -> bool:
 	c.dg = 0      # autre voiture : carrosserie saine
 	for t in 8:
@@ -462,6 +464,30 @@ func _tick_sirens(dt: float, pp: Vector3) -> void:
 		if i >= L.size(): continue
 		var c = L[i]; var d: float = c.pos.distance_to(pp); if not is_same(h[1], c): a.stream = loop_wav(SIRENE[c.kind]); a.position = c.pos; a.play(); h[2] = d
 		h[1] = c; a.position = c.pos + Vector3.UP * 2.0; var vr: float = (h[2] - d) / maxf(dt, 0.004); h[2] = d; a.pitch_scale = lerpf(a.pitch_scale, clampf(1.0 + vr / 340.0, 0.86, 1.14), 0.12)      # effet Doppler
+## une sirene approche : par derriere sur la meme chaussee, ou en face dans une rue etroite
+func _cede(c, S: Array, fwd: Vector3, two: bool, N: Array, pp: Vector3) -> void:
+	for q in S:
+		var d: Vector3 = c.pos - q.pos; if absf(d.y) > 3.5: continue
+		var f := d.dot(q.dir); var s := absf(d.cross(q.dir).y); var m: float = q.dir.dot(fwd)
+		if m > 0.5 and f > -(c.hl + q.hl + 1.0) and f < 30.0 + q.v * 3.4 and s < (9.5 if two else 5.0): c.cdf = false
+		elif m < -0.6 and not two and f > -(c.hl + q.hl) and f < 20.0 + q.v * 2.6 and s < 6.0: c.cdf = true
+		else: continue
+		c.cdt = 1.1 + 1.2 * c.fr; c.cdd = maxf(0.0, f); break
+	if c.cdt <= 0.0: return
+	if two:      # plusieurs files : on libere celle de gauche
+		if c.ln < K.nlanes(c.e) - 1 and absf(c.lat) < 0.3 and c.v > 2.0 and c.hn != c.node and c.stop - c.s > 25.0 and _free(c, c.ln + 1, N, pp): _change(c, c.ln + 1)
+		c.yl = 0.35; return
+	c.yl = clampf(K.wide(c.e) * 0.5 - K.lane(c.e, c.rev, c.ln) - c.hw - 0.12, 0.15, 1.5)
+## ambulance, pompiers : au milieu de la chaussee entre les files qui se sont ecartees, un peu plus a gauche si une voiture n'a pas pu bouger
+func _force_passage(c, two: bool, gap: float) -> void:
+	if two: c.yl = -0.5 if gap < 40.0 else 0.0; return
+	var la := K.lane(c.e, c.rev, c.ln); var lim: float = la + maxf(0.0, K.wide(c.e) * 0.5 - c.hw - 0.1); var bloque := false; var file := false; var r := Vector3(-c.dir.z, 0, c.dir.x)
+	for o in _near(c.pos):
+		if is_same(o, c) or o.chase: continue
+		var d: Vector3 = o.pos - c.pos; var f := d.dot(c.dir); if f < -3.0 or f > 42.0 or absf(d.dot(r)) > 4.5 or absf(d.y) > 3.0: continue
+		file = true; if f < 16.0 and f > 0.0 and absf(d.dot(r)) < c.hw + o.hw + 0.25 and o.v < 1.5 and o.dir.dot(c.dir) > 0.5: bloque = true
+	c.yl = -minf(lim, la + (1.15 if bloque and c.v < 5.0 else -0.05)) if file else 0.0
+	if file: c.cdt = -0.5
 ## fait passer un service d'urgence pres du joueur, a tour de role
 func _urgence(pp: Vector3) -> bool:
 	var kd: String = SECOURS[urg_i % SECOURS.size()];      # secours seulement : la police ne sort que pour une raison (garde.gd)
@@ -689,10 +715,8 @@ func tick(dt: float, time: float, pp: Vector3, pv: float) -> void:
 			c.gap = gap; c.gv = gv; c.yl = 0.0
 			if c.wait > 4.0 and pf > -4.0 and pf < 12.0 and absf(pd.cross(fwd).y) < 2.6 and absf(pd.y - pf * c.pt) < 3.0: c.yl = -1.7 if pd.dot(Vector3(-fwd.z, 0, fwd.x)) > 0.0 else 1.7; if c.wait > 6.0: c.gho = 4.0; c.wait = 0.0; c.gap = 99.0; c.stun = 0.0      # la moto bloque la voie : la voiture la contourne
 			var lp := pd.cross(fwd).y; if pv > 1.0 and pf > -5.0 and pf < 30.0 and pd.dot(Vector3(-fwd.z, 0, fwd.x)) < 0.0 and absf(lp) > 0.8 and absf(lp) < 2.4 and absf(pd.y - pf * c.pt) < 2.0 and c.yl == 0.0 and not two: c.yl = 0.34      # la moto remonte la file ou vient en face pres de l'axe : on serre un peu a droite
-			for q in S:      # un vehicule prioritaire arrive derriere : on serre a droite
-				if c.sir: break
-				var d: Vector3 = c.pos - q.pos; var f := d.dot(q.dir); if f > 0.0 and f < 70.0 and absf(d.cross(q.dir).y) < 3.0 and q.dir.dot(fwd) > 0.6: c.yl = 0.9 if ty == 1 else 0.35; tv = minf(tv, want * 0.6)
-			if c.sir and gap < 40.0: c.yl = -1.0
+			if not c.sir and not S.is_empty(): _cede(c, S, fwd, two, N, pp)
+			if c.sir: _force_passage(c, two, gap)
 			c.lt -= dt * 3.0
 			if two and c.lt <= 0.0 and not (cst and K.rond(c.e, c.rev)) and left > (34.0 if c.tr == 0 else 60.0) and c.hn != c.node and c.s > 6.0 and absf(c.lat) < 0.3 and c.stun <= 0.0 and c.v > 2.5:      # changement de voie : depasser, ou se rabattre
 				c.lt = rng.randf_range(1.0, 2.2) if c.sir else rng.randf_range(2.5, 9.0); var ln: int = c.ln % nl; var go := -1
@@ -704,6 +728,15 @@ func tick(dt: float, time: float, pp: Vector3, pv: float) -> void:
 		if c.gap < 62.0: tv = minf(tv, minf(maxf(0.0, (c.gap - 1.0) * (0.9 if c.sir else 0.72)), c.gv * 0.96 + sqrt(maxf(0.0, c.gap - 1.8) * 9.0)))
 		if tv < tq - 0.05: mo = 5 if c.moto else 4; tq = tv
 		if c.yl > 0.36 or c.sir and c.yl > 0.0: tv = minf(tv, want * 0.62)
+		if c.cdt > 0.0:      # il laisse passer l'urgence : clignotant, ecart progressif a droite, arret en douceur, puis un temps avant de repartir
+			c.cdt -= dt; c.clt = maxf(c.clt, 0.5); var croise: bool = c.hn == c.node and c.s > c.stop - 2.0
+			if croise: tv = minf(tv, maxf(5.0, want * 0.6))      # deja dans le carrefour : il le degage d'abord
+			elif ty == 1 or two: tv = minf(tv, maxf(want * 0.62, c.v - 0.22))
+			elif c.cdf and c.cdd > 34.0: tv = minf(tv, maxf(want * 0.45, c.v - 0.22))
+			else: tv = minf(tv, maxf(1.6 if absf(c.yo - c.yl) > 0.12 and c.cdd > 9.0 else 0.0, c.v - 0.30))
+		if c.sir:
+			if c.lit and left < 24.0 and left > -3.0 and c.hn != c.node and City.phase(c.node, c.grp, time) != 0: tv = minf(tv, 5.0 + maxf(0.0, left) * 0.35)      # feu rouge : il ralentit et regarde avant de passer
+			if not two and c.cdt < 0.0: c.cdt += dt; tv = minf(tv, 9.5)      # il remonte une file arretee
 		for b in barr:      # barrage : on se rabat sur la file ouverte, on marque l'arret, on passe un par un
 			if c.sir: continue
 			if b.e != c.e or b.rev != c.rev:      # encore dans la rue d'avant, deja dans la file ouverte : on laisse aussi se rabattre la voiture qui attend
@@ -721,7 +754,7 @@ func tick(dt: float, time: float, pp: Vector3, pv: float) -> void:
 					var fy: float = (b.pos - b.mg[0].pos).dot(b.dir) + b.mg[0].hl + 3.6; if f > fy - 0.6 and f < fy + 40.0: tv = minf(tv, sqrt(maxf(0.0, f - fy) * 4.0))      # une voiture attend de se rabattre : on lui laisse la place
 			if f > -1.0 and f < 40.0 and c.bq != b.id and c.ln == b.ln:
 				tv = minf(tv, sqrt(maxf(0.0, f - 0.8) * 5.0)); if f < 1.8 and c.v < 0.5: c.bw += dt; b.tient = true
-				if c.bw > 0.5 + 0.9 * c.fr and not b.ordre: c.bq = b.id; c.bw = 0.0; b.tient = false
+				if c.bw > 0.5 + 0.9 * c.fr and not (b.ordre and b.moi): c.bq = b.id; c.bw = 0.0; b.tient = false
 		if tv < tq - 0.05: mo = 6; tq = tv
 		var bo = chau.bosses.get(c.e); var av: float = c.s + c.a0 + c.hl - c.zf      # abscisse du pare-chocs dans la rue
 		if bo != null and not c.sir:
@@ -751,7 +784,7 @@ func tick(dt: float, time: float, pp: Vector3, pv: float) -> void:
 		else: c.wait = maxf(0.0, c.wait - dt * 0.7)
 		if c.hon > 0.0:
 			var h0: float = c.hon; c.hon -= dt; if h0 > 0.2 and c.hon <= 0.2 and c.stun > 0.0: klaxon.emit(c.pos)
-		var l0: float = c.lat + c.yo; c.lat = move_toward(c.lat, 0.0, dt * clampf(c.v / 2.5, 0.0, 1.0) * lerpf(0.5, 1.9, clampf(absf(c.lat) * 0.7, 0.0, 1.0)) * (1.5 if c.sir else 1.0)); c.yo = move_toward(c.yo, c.yl, dt * 1.6); c.lv = lerpf(c.get("lv", 0.0), (c.lat + c.yo - l0) / maxf(dt, 0.004), minf(1.0, dt * 5.0))
+		var l0: float = c.lat + c.yo; c.lat = move_toward(c.lat, 0.0, dt * clampf(c.v / 2.5, 0.0, 1.0) * lerpf(0.5, 1.9, clampf(absf(c.lat) * 0.7, 0.0, 1.0)) * (1.5 if c.sir else 1.0)); c.yo = move_toward(c.yo, c.yl, dt * 1.5 * clampf(c.v / 2.4, 0.0, 1.0)); c.lv = lerpf(c.get("lv", 0.0), (c.lat + c.yo - l0) / maxf(dt, 0.004), minf(1.0, dt * 5.0))
 		if c.kv.length_squared() > 0.25 and far2 < 40000.0: _heurte(c)
 		if c.kv != Vector3.ZERO or c.kick != Vector3.ZERO:      # apres un choc : glisse, puis reprend sa place
 			c.kick += c.kv * dt; c.kv *= exp(-dt * 3.6); c.kick = c.kick.limit_length(3.0); if c.kv.length() < 0.05: c.kv = Vector3.ZERO; if c.stun <= 0.0: c.kick = c.kick.move_toward(Vector3.ZERO, dt * 0.8); c.ky = move_toward(c.ky, 0.0, dt * 0.1)

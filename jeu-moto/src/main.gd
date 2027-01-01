@@ -344,7 +344,45 @@ var panne_t := 0.0
 func _panne(dt: float) -> void:
 	panne_t -= dt
 	if bike.deg.mort and panne_t <= 0.0 and absf(bike.v) < 2.0 and atelier.ici < 0: panne_t = 9.0; hud.say("المحرك معطل: اضغط T لطلب القاطرة" if hud.desk else "المحرك معطل: القاطرة في قائمة الاستراحة", Color(1, 0.6, 0.35), 4.0)
+## accident a grande vitesse : ralenti, camera basse au bord de la route, puis retour derriere la moto
+func _ralenti(dt: float) -> float:
+	var r: Releve = bike.rel; r.tr += dt; var k := 0.20 if r.frontal else 0.38
+	if r.tr > (3.3 if r.frontal else 2.6) or r.et != "pantin": r.film = false; acc = {}; cam_pos = Vector3.ZERO; cam_rel = Vector3.INF; return 1.0
+	return 1.0 if headless else lerpf(k, 1.0, smoothstep(0.85, 2.0, r.tr))
+var acc := {}
+## plan fixe qui se place en douceur : fouille, scenes de mission. angle : d'ou l'on regarde, autour du sujet
+var plan := {}
+func _cam_plan(foc: Vector3, angle: float, dist: float, haut: float, fov: float, dt: float) -> void:
+	if plan.is_empty(): plan = {f = foc, a = angle, d = dist, h = haut, v = cam.fov, p = cam.position, k = 0.0}
+	if absf(wrapf(angle - float(plan.a), -PI, PI)) > 1.2 and plan.k >= 1.0: plan.a = angle; plan.f = foc      # autre plan : coupe franche
+	var e := 1.0 - exp(-dt * 2.2); plan.k = minf(1.0, plan.k + dt * 0.9); plan.f = (plan.f as Vector3).lerp(foc, 1.0 - exp(-dt * 4.0)); plan.a = lerp_angle(plan.a, angle, e); plan.d = lerpf(plan.d, dist, e); plan.h = lerpf(plan.h, haut, e)
+	var D: float = plan.d; var o: Vector3 = plan.f; var v := Vector3(sin(plan.a), 0, cos(plan.a))
+	for i in 9:      # un mur ou une voiture : on se rapproche
+		var q := o + v * D * (i + 1) / 9.0; if city.blocked(Vector2(o.x, o.z), Vector2(q.x, q.z)) or _in_car(q + Vector3.UP * plan.h): D *= maxf(0.25, (i - 0.3) / 9.0); break
+	var p := o + v * D + Vector3.UP * (float(plan.h) + (float(plan.d) - D) * 0.35); cam.position = (plan.p as Vector3).lerp(p, smoothstep(0.0, 1.0, plan.k)); cam.look_at(o); cam.fov = lerpf(plan.v, fov, smoothstep(0.0, 1.0, plan.k)); cam.h_offset = 0.0; cam.v_offset = 0.0; cam_pos = Vector3.ZERO
+func charge_nom() -> String:      # ce qu'il transporte, pour l'agent qui ouvre la caisse
+	if hawma != null and hawma.actif: return str(hawma.charge().get("n", ""))
+	return "طلبية" if bike.box_case.visible else ""
+func _cam_accident() -> void:
+	var r: Releve = bike.rel; var c := r.corps.centre() if r.corps != null else bike.position
+	if acc.is_empty():
+		var f := r.mv.normalized() if not r.frontal and r.mv.length() > 1.0 else bike.fwd(); var s := f.cross(Vector3.UP); var o := bike.position; var bon := {}
+		for q in [[2.6, 1.0, 4.6], [2.6, -1.0, 4.6], [5.5, 1.0, 3.2], [5.5, -1.0, 3.2], [0.4, 1.0, 5.2], [0.4, -1.0, 5.2], [3.0, 1.0, 2.4], [3.0, -1.0, 2.4]]:
+			var p := o + f * float(q[0]) * (1.0 if r.frontal else 2.2) + s * float(q[1]) * float(q[2]); var ok := not city.blocked(Vector2(o.x, o.z), Vector2(p.x, p.z))
+			p.y = city.base_y(p) + 0.75; ok = ok and not _in_car(p) and not _in_car(p.lerp(o + Vector3.UP * 0.8, 0.35)); if ok: bon = {p = p, f = f}; break
+		acc = bon if not bon.is_empty() else {p = o - f * 4.5 + Vector3.UP * 2.6, f = f}; acc.v = c
+	acc.v = (acc.v as Vector3).lerp(c.lerp(bike.position + Vector3.UP * 0.5, 0.28), 0.14); var z: float = smoothstep(0.0, 2.4, r.tr)
+	cam.position = (acc.p as Vector3) + (acc.f as Vector3) * 0.7 * z + Vector3.UP * 0.25 * z; cam.look_at(acc.v); cam.fov = lerpf(54.0, 40.0, z) if cam.position.distance_to(acc.v) < 9.0 else lerpf(50.0, 26.0, z)
+	cam.h_offset = randf_range(-0.03, 0.03) * shake; cam.v_offset = randf_range(-0.03, 0.03) * shake; shake = maxf(0.0, shake - 0.03)
+## verre et plastique projetes a l'impact
+func _eclats(p: Vector3, v: Vector3, n := 46) -> void:
+	for k in 2:
+		var q := CPUParticles3D.new(); q.top_level = true; q.one_shot = true; q.explosiveness = 0.97; q.amount = n if k == 0 else n / 3; q.lifetime = 1.8; q.direction = (v.normalized() + Vector3.UP * 0.8).normalized(); q.spread = 62.0; q.initial_velocity_min = 1.5; q.initial_velocity_max = 2.5 + v.length() * 0.22; q.gravity = Vector3(0, -9.8, 0); q.angular_velocity_min = -700.0; q.angular_velocity_max = 700.0; q.scale_amount_min = 0.35; q.scale_amount_max = 1.5
+		var b := BoxMesh.new(); b.size = Vector3(0.022, 0.006, 0.030) if k == 0 else Vector3(0.075, 0.012, 0.050); var m := StandardMaterial3D.new(); m.albedo_color = Color(0.75, 0.80, 0.84) if k == 0 else Color(0.03, 0.03, 0.035); m.roughness = 0.08 if k == 0 else 0.5; m.metallic_specular = 0.9; b.material = m; q.mesh = b; add_child(q); q.global_position = p; q.emitting = true; q.finished.connect(q.queue_free)
 func _on_crash() -> void:
+	if Gfx.PC and not headless and bike.rel != null:
+		acc = {}; if bike.rel.frontal: _eclats(bike.position + bike.fwd() * 0.8 + Vector3.UP * 0.7, bike.rel.fl)
+		bike.rel.coup.connect(func(_p: Vector3, f: float): snd.choc.volume_db = lerpf(-20.0, -6.0, clampf((f - 2.5) / 8.0, 0.0, 1.0)); snd.choc.pitch_scale = randf_range(0.66, 0.82); snd.choc.play())
 	snd.crash.play(); shake = 1.0; hud.say("آي! انتبه للطريق", Color(1, 0.5, 0.4), 2.2); if stage == 1: time_left -= 3.0
 
 ## --- itineraire : calcule sur le vrai plan des rues, refait seulement si le joueur s'en ecarte ---
@@ -494,6 +532,7 @@ func _process(dt: float) -> void:
 	if prep >= 0.0: return
 	if night > 0.5 and not nuit_ok and hud.mode == "play" and not Gfx.PC and not headless: _premiere_nuit(); return
 	dt = minf(dt, 0.05)
+	if bike.rel != null and bike.rel.film and hud.mode == "play": dt *= _ralenti(dt)
 	if hud.mode == "menu":      # le menu couvre tout l'ecran : la ville est calculee une fois (chargement des shaders) puis masquee
 		if hangar != null:
 			if warm < 24: warm += 1; _rest(false); _camera(dt); city.stream(bike.position); return      # sous le voile : la ville prepare ses matieres
@@ -510,6 +549,7 @@ func _process(dt: float) -> void:
 		bike.deg.tick(dt); _camera(dt); return
 	t += dt; city.update_signals(t); city.stream(bike.position); city.tick_trees(cam.position)
 	if hawma.actif and hawma.fige and hud.mode == "play": bike.in_gas = 0.0; bike.in_steer = 0.0; bike.in_wheelie = false; bike.in_brake = 1.0 if absf(bike.v) > 0.3 else 0.0      # dialogue face a face, plein, depart de course
+	elif hud.mode == "play" and garde.fouille != null: bike.in_steer = 0.0; bike.in_brake = 1.0; bike.in_gas = 1.0 if Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_Z) or Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_SPACE) else 0.0      # il est descendu de la moto
 	elif hud.mode == "play" and garde.arret <= 0.0 and not garde.force: _controls()
 	elif garde.arret > 0.0 or garde.force: bike.in_gas = 0.0; bike.in_steer = 0.0; bike.in_brake = 1.0 if absf(bike.v) > 0.3 else 0.0      # controle de police : moto a l'arret
 	else: bike.in_gas = 0.0; bike.in_brake = 0.0; bike.in_steer = 0.0
@@ -682,6 +722,9 @@ func _camera(dt: float) -> void:
 	rain_mesh.position = cam.position
 	if hud.mode == "menu":
 		var a := t * 0.12 + 0.6; cam.position = bike.position + Vector3(sin(a) * 4.2, 1.5, cos(a) * 4.2); cam.look_at(bike.position + Vector3.UP * 0.8); cam.fov = 50; return
+	if Gfx.PC and bike.rel != null and bike.rel.film and not headless: _cam_accident(); return
+	if garde != null and garde.fouille != null and garde.fouille.n >= 1 and not headless: _cam_plan(garde.fouille.foyer(), bike.yaw + (PI - 0.75 * garde.fouille.s if garde.fouille.et != "coffre" else 0.95 * garde.fouille.s), 3.3 if garde.fouille.et != "coffre" else 2.4, 0.45, 44.0, dt); return
+	plan = {}
 	shake = maxf(0.0, shake - dt * 2.4); var sp := clampf(absf(bike.v) / 36.0, 0, 1)
 	orb_t += dt; zoom_v = lerpf(zoom_v, zoom, 1.0 - exp(-dt * 9.0)); cam_acc = lerpf(cam_acc, clampf(bike.acc, -9.0, 6.0), 1.0 - exp(-dt * 3.5))
 	var ctl_on: bool = garde != null and garde.pap.actif() and hud.mode == "play" and cam_mode in [0, 1]; ctl_k = move_toward(ctl_k, 1.0 if ctl_on and orb_t > 0.8 else 0.0, dt * 0.9)      # controle : la camera passe devant pour montrer les mains
@@ -913,8 +956,8 @@ func _chute_ok() -> bool:
 		for c in life.cars: if not c.fix: life._out(c)
 		place_bike(q[1], q[2]); bike.v = q[3]; bike.lean = 0.3 * q[5]; var p0 := bike.position; bike.crash(-Vector2(bike.fwd().x, bike.fwd().z) * (0.4 if q[4] else 1.0), q[4]); var n := 0; var r := bike.rel; var gl := 0.0; var hm := 0.0; var pilote := 0.0
 		while bike.fall > 0.0 and not r.echec and n < 2400:
-			var b0 := bike.position; bike.in_gas = 0.0; bike.tick(d); n += 1; hm = maxf(hm, absf(bike.position.y - city.ground_y(bike.position))); pilote = maxf(pilote, absf(r.pos.y - city.ground_y(r.pos)) if r.et != "glisse" and r.et != "enfourche" else 0.0); if r.et == "glisse": gl += b0.distance_to(bike.position)
-		var arr := bike.position; var ok1: bool = bike.fall <= 0.0 and r.journal == ["glisse", "leve", "marche", "saisit", "redresse", "enfourche"] and r.saut < 0.11 and hm < 0.05 and pilote < 0.05 and bike.rider.get_parent() == bike.chassis and bike.root.rotation.length() < 0.01
+			var b0 := bike.position; bike.in_gas = 0.0; bike.tick(d); n += 1; hm = maxf(hm, absf(bike.position.y - city.ground_y(bike.position))); pilote = maxf(pilote, absf(r.pos.y - city.ground_y(r.pos)) if not r.et in ["glisse", "pantin", "enfourche"] else 0.0); if r.et in ["glisse", "pantin"]: gl += b0.distance_to(bike.position)
+		var arr := bike.position; var ok1: bool = bike.fall <= 0.0 and r.journal.slice(1) == ["leve", "marche", "saisit", "redresse", "enfourche"] and r.saut < 0.11 and hm < 0.05 and pilote < 0.05 and bike.rider.get_parent() == bike.chassis and bike.root.rotation.length() < 0.01
 		for i in 90: bike.in_gas = 1.0; bike.in_steer = 0.0; bike.tick(d)
 		print("SMOKE   ", q[0], " : glisse ", snappedf(gl, 0.1), " m, ", snappedf(n * d, 0.1), " s, pas max ", snappedf(r.saut, 0.01), ", etapes ", r.journal, " echec ", r.echec, " repart a ", snappedf(bike.v * 3.6, 0.1), " km/h apres ", snappedf(arr.distance_to(bike.position), 0.1), " m"); R["M02 " + q[0]] = ok1 and bike.v > 3.0
 	place_bike(plat, ya); bike.v = 12.0; bike.crash(Vector2(1, 0)); for i in 100: bike.tick(d)
