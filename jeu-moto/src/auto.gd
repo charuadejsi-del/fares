@@ -81,6 +81,8 @@ func construit() -> void:
 		for n in b.rider.find_children("*", "GeometryInstance3D", true, false): n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	tab = null
 	if not b.nu and not hd.is_empty() and b.life != null: tab = Tableau.new(self); b.chassis.add_child(tab); for n in tab.find_children("*", "GeometryInstance3D", true, false): n.layers = Reflets.COUCHE
+	if not b.nu and not hd.is_empty(): _pose_balais()
+	gaz_.clear(); if not b.nu and not b.sans_fx and b.deg != null and b.life != null: _pots()
 	code()
 ## phares, feux et clignotants de la circulation, sans la nappe de lumiere au sol : le joueur a un vrai projecteur
 func _halos() -> ArrayMesh:
@@ -93,7 +95,7 @@ func peinture() -> Color: return D.paints[int(b.teintes.get(k, 0)) % D.paints.si
 ## etat de la voiture dans la donnee d'instance (meme codage que life.gd, lu par veh.gdshaderinc)
 func code() -> void:
 	if dedans and plaf == null and not b.nu: plaf = OmniLight3D.new(); plaf.omni_range = 1.7; plaf.omni_attenuation = 0.8; plaf.light_cull_mask = Reflets.COUCHE; plaf.light_specular = 0.25; plaf.light_color = Color(0.94, 0.97, 1.0); plaf.position = oeil() + Vector3(-oeil().x * 0.8, 0.16, -0.05); b.chassis.add_child(plaf)
-	if plaf != null: plaf.visible = dedans; plaf.light_energy = lerpf(0.42, 0.07, clampf(b.nuit, 0.0, 1.0))      # lumiere renvoyee par le toit et les vitres : l'habitacle reste lisible
+	if plaf != null: plaf.visible = dedans; _plafonnier()
 	_teinte(mm)
 	if ms != null: ms.set_instance_custom_data(0, mm.get_instance_custom_data(0))
 	if mv != null: mv.set_instance_custom_data(0, Color(0, Life.NEUTRE.x, Life.NEUTRE.y, 0)); roue_v.basis = Basis(axe_v, -volant)
@@ -102,6 +104,10 @@ func code() -> void:
 		feu_v = Vector3(fe, ph, cl); for q in _mh: if _mh[q] is ShaderMaterial: _mh[q].set_shader_parameter("frein", fe); _mh[q].set_shader_parameter("phare", ph * b.nuit); _mh[q].set_shader_parameter("clign", cl)
 	if not hd.is_empty() and not b.nu and vitre != vitre_v: vitre_v = vitre; var gl_ := matiere("gl", k) as ShaderMaterial; gl_.set_shader_parameter("vitre", Vector4(cote_v, I.seat.z - 0.85, I.seat.z + 0.38, vitre))
 	if halo != null: halo.set_instance_custom_data(0, Color(dg, fe, clig if cl != 0.0 else 0, 0.0))
+## le jour, la lumiere renvoyee par le toit et les vitres ; la nuit, la lueur du compteur sur les mains et le volant
+func _plafonnier() -> void:
+	var n := clampf(b.nuit, 0.0, 1.0); var q: Dictionary = Tableau.CPT.get(k, {}); plaf.light_energy = lerpf(0.42, 0.16, n); plaf.light_color = Color(0.94, 0.97, 1.0).lerp((q.get("t", Color.WHITE) as Color).lerp(Color(0.85, 0.92, 1.0), 0.62), n)
+	plaf.position = (oeil() + Vector3(-oeil().x * 0.8, 0.16, -0.05)).lerp(q.get("c", oeil()) + Vector3(0.0, 0.10, 0.26), n)
 var tab: Tableau = null; var plaf: OmniLight3D = null; var feu_v := Vector3(-1, -1, -1); var vitre_v := -1.0
 func _teinte(mm: MultiMesh) -> void:
 	var c := peinture()
@@ -219,6 +225,7 @@ func calme() -> void: rate = 0.0; dive = 0.0; rl = 0.0; hz = 0.0; dv = 0.0; rv =
 func visuel(dt: float) -> void:
 	vitre_t = maxf(0.0, vitre_t - dt); if vitre_t <= 0.0 and b.vers == Vector3.INF: vitre_but = 0.0
 	vitre = move_toward(vitre, vitre_but, dt * 0.9); ang = fposmod(ang - b.v * cos(b.slip) * dt / float(I.r) * (1.0 - 0.9 * b.brk * b.skid_f), TAU); b.rotation = Vector3(atan(b.slope), b.yaw, atan(roul)); b.root.transform = Transform3D.IDENTITY; b.chassis.transform = Transform3D(Basis(Vector3.BACK, rl) * Basis(Vector3.RIGHT, dive), Vector3(0, hz, 0)); pose(dt); code(); _tete(dt); if tab != null: tab.tick(dt, dedans)
+	_essuie(dt); _echappe()
 
 ## mains sur le volant : chacune tient la jante et part avec elle ; au bout de sa course elle lache, revient en face et reprend, l'autre tient pendant ce temps
 const PRISE := [PI - 0.14, 0.14]      # a neuf heures et quart
@@ -236,6 +243,36 @@ func _jante(dt: float) -> Array:      # pour chaque main : angle sur le cadran, 
 			if rt[1 - i] >= 1.0 and (vif and (haut > 0.95 if monte else haut < -0.28) or not vif and absf(e) > 0.22 and absf(volant) < 0.9): rt[i] = 0.0; rf[i] = w; rb[i] = PRISE[i] + (sg * (-0.05 if monte else 0.80) if vif else 0.0)
 		o.append([w, l])
 	return o
+## essuie-glaces : deux balais qui suivent le galbe de la vitre, et les gouttes disparaissent derriere eux
+var bal: Array = []; var es_t := 0.0; var es_on := false
+func _pose_balais() -> void:
+	bal.clear(); es_t = 0.0; es_on = false; var E: Dictionary = hd.get("essuie", {}); if E.is_empty(): return
+	var g := matiere("gl", k) as ShaderMaterial; g.set_shader_parameter("es_n", Vector3(E.n[0], E.n[1], E.n[2])); g.set_shader_parameter("es_l", Vector2(E.L[0], E.L[1])); g.set_shader_parameter("es_t", -1.0); var m := StandardMaterial3D.new(); m.albedo_color = Color(0.012, 0.012, 0.013); m.roughness = 0.55
+	for i in 2:
+		g.set_shader_parameter("es_p%d" % (i + 1), Vector3(E.p[i][0], E.p[i][1], E.p[i][2])); var n := Node3D.new(); b.chassis.add_child(n); var L: float = E.L[i]
+		for q in [[Vector3(0.011, 0.014, L * 0.80), L * 0.61], [Vector3(0.017, 0.010, L * 0.56), L * 0.28]]: var mi := MeshInstance3D.new(); var bx := BoxMesh.new(); bx.size = q[0]; mi.mesh = bx; mi.material_override = m; mi.position = Vector3(0, 0.006 if q[1] > L * 0.5 else 0.022, -q[1]); mi.layers = Reflets.COUCHE; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(mi)
+		n.visible = false; bal.append(n)
+func _essuie(dt: float) -> void:
+	if bal.is_empty(): return
+	var pl: float = b.life.pluie if b.life != null else 0.0; var v := 1.0 / lerpf(2.4, 1.15, clampf(pl, 0.0, 1.0)); if pl > 0.04 and not b.sec: es_on = true
+	if es_on: var t0 := es_t; es_t += dt * v; if pl <= 0.04 and floorf(es_t) > floorf(t0): es_on = false; es_t = 0.0      # il finit son aller-retour avant de se ranger
+	var g := matiere("gl", k) as ShaderMaterial; g.set_shader_parameter("es_t", fposmod(es_t, 1.0) if es_on else -1.0); g.set_shader_parameter("es_d", 1.0 / v)
+	var E: Dictionary = hd.essuie; var N := Vector3(E.n[0], E.n[1], E.n[2]); var U := Vector3.RIGHT.cross(N).normalized(); var a := 1.62 * 0.5 * (1.0 - cos(TAU * es_t)); var z := a / 1.62 * 9.0; var j := mini(int(z), 8); var fz := z - j
+	for i in 2:
+		var n: Node3D = bal[i]; n.visible = es_on; if not es_on: continue
+		var L: float = E.L[i]; var h0 := lerpf(E.h[i][j][0], E.h[i][j + 1][0], fz); var h1 := lerpf(E.h[i][j][1], E.h[i][j + 1][1], fz); var o := Vector3(E.p[i][0], E.p[i][1], E.p[i][2]); var d := Vector3.RIGHT * cos(a) + U * sin(a); var A := o + d * L * 0.22 + N * (h0 + 0.004); var B := o + d * L + N * (h1 + 0.004); var f := (B - A).normalized(); n.transform = Transform3D(Basis.looking_at(f, N), A - f * L * 0.22)
+## gaz d'echappement : une vapeur legere au ralenti, plus nette a l'acceleration et par temps humide
+const ECH := {rs5 = [-0.56, 0.56], golfr = [-0.50, 0.50], p208 = [0.30], clio5 = [-0.58], symbol = [-0.45], golf2 = [-0.52]}
+var gaz_: Array = []
+func _pots() -> void:
+	gaz_.clear()
+	for x: float in ECH.get(k, []):
+		var q: CPUParticles3D = b.deg._part(18, 0.9, Color(0.62, 0.63, 0.66, 0.10), 0.13, Vector3.ZERO); q.top_level = false; q.local_coords = false; q.position = Vector3(x, 0.28, hl + 0.02); q.direction = Vector3(0, 0.15, 1); q.spread = 14.0; q.gravity = Vector3(0, 0.45, 0); q.initial_velocity_min = 0.5; q.initial_velocity_max = 1.1; q.scale_amount_min = 0.5; q.scale_amount_max = 1.5; if q.get_parent() != null: q.get_parent().remove_child(q)
+		b.chassis.add_child(q); gaz_.append(q)
+func _echappe() -> void:
+	if gaz_.is_empty(): return
+	var w := clampf(0.35 + 0.65 * b.thr + 0.5 * clampf(b.wet, 0.0, 1.0), 0.0, 1.5); var on: bool = not b.sec and not b.deg.mort and not dedans and absf(b.v) < 22.0
+	for q: CPUParticles3D in gaz_: q.emitting = on; q.color = Color(0.62, 0.63, 0.66, 0.085 * w); q.speed_scale = 0.8 + 0.9 * b.thr
 ## la tete du conducteur a son poids : elle part vers l'avant au freinage, vers l'exterieur en virage, et le cou amortit les bosses
 var tete := Vector3.ZERO; var tincl := 0.0
 func _tete(dt: float) -> void:

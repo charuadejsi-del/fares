@@ -87,14 +87,15 @@ func eau(p: Vector3, pente := 0.0) -> Vector3:
 
 ## --- chaque image ---
 func tick(dt: float) -> void:
-	avance(dt); _envoie(); var b: Bike = game.bike; local = eau(b.position, b.slope); b.wet = minf(1.25, local.x * 0.85 + local.y * 0.40); game.life.humide = H
+	avance(dt); _envoie(); var b: Bike = game.bike; local = eau(b.position, b.slope); b.wet = minf(1.25, local.x * 0.85 + local.y * 0.40); game.life.humide = H; game.life.pluie = I * ciel(b.position)
 	game.rain_mesh.visible = I > 0.01
 	if absf(C - c_mis) > 0.08 or (C != c_mis and (C == 0.0 or C == 1.0)): c_mis = C; game.ciel_maj()
 	if game.headless: return
 	_visiere(dt); _reflets(); if pl != null: pl.tick(dt)
 	_projections(dt)
 func _visiere(dt: float) -> void:
-	var dehors_: bool = game.cam_mode != 2; var on: bool = (not dehors_ or Gfx.HQ) and game.hud.mode == "play" and visiere < 2; var ex := ciel(game.cam.position) * I; vis_q = move_toward(vis_q, ex if ex > 0.02 else 0.0, dt * (0.12 if ex > vis_q else 0.05 + 0.012 * absf(game.bike.v))); vis_t += dt * (0.05 + absf(game.bike.v) * 0.05)
+	var dehors_: bool = game.cam_mode != 2; var on: bool = (not dehors_ or Gfx.HQ) and game.hud.mode == "play" and visiere < 2 and (dehors_ or game.bike.auto == null);      # au volant, la pluie est sur le pare-brise, pas sur une visiere
+	var ex := ciel(game.cam.position) * I; vis_q = move_toward(vis_q, ex if ex > 0.02 else 0.0, dt * (0.12 if ex > vis_q else 0.05 + 0.012 * absf(game.bike.v))); vis_t += dt * (0.05 + absf(game.bike.v) * 0.05)
 	voile.visible = on and vis_q > 0.02; if dehors_: vis_q = minf(vis_q, 0.42 * I + 0.02)      # quelques gouttes sur l'objectif en vue exterieure
 	if voile.visible: var m: ShaderMaterial = voile.material; m.set_shader_parameter("q", vis_q); m.set_shader_parameter("t", vis_t); m.set_shader_parameter("forte", [1.0, 0.45, 0.0][visiere] * (0.55 if dehors_ else 1.0)); m.set_shader_parameter("asp", voile.size.aspect())
 

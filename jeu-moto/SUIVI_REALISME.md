@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.37-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.38-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,14 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.38 : pluie, nuit et échappement (PC)
+
+- Essuie-glaces sur les six voitures : deux balais suivent le galbe du pare-brise (mesuré par `tools/pc/essuie.py`, rangé dans `carte/heros.json`), leur rythme suit la pluie, et les gouttes disparaissent derrière eux puis reviennent.
+- Au volant, les gouttes de visière du casque ne s'affichent plus à l'écran.
+- Nuit : la lueur du compteur éclaire les mains et le volant ; la 208 n'avait aucun phare allumé, corrigé.
+- Échappement : vapeur légère au ralenti, plus nette à l'accélération et par temps humide.
+- Pas encore fait : poussière et saleté qui s'accumulent en roulant.
 
 ## Version 0.37 : intérieur des voitures (PC)
 

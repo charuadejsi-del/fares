@@ -648,7 +648,7 @@ func _cogne(c, at: Vector3, k: int) -> void:
 	var d: Vector3 = at - c.pos; var f := d.dot(c.dir); var s := d.dot(c.dir.cross(Vector3.UP)); var z := (0 if s < 0.0 else 1) if f > c.hl - 0.7 else (2 if s < 0.0 else 3) if f < -c.hl + 0.7 else (4 if s < 0.0 else 5)
 	var a: int = (c.dg >> (z * 2)) & 3; if k > a: c.dg += (k - a) << (z * 2)
 
-var humide := 0.0; var hor := 0.0      # humidite de la chaussee, horloge des feux (temps de simulation)
+var pluie := 0.0; var humide := 0.0; var hor := 0.0      # humidite de la chaussee, horloge des feux (temps de simulation)
 ## un gyrophare est-il allume ? la lampe, le halo et le reflet posent la meme question
 static func flash(h: float, fr: float, sd: int) -> bool: var u := fposmod(h * 1.9 + fr + 0.5 * sd, 1.0); return u < 0.09 or (u > 0.16 and u < 0.25)
 var _fr := 0
