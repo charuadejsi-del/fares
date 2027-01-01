@@ -88,7 +88,7 @@ func mm_node(p: Node, mesh: Mesh, buf: PackedFloat32Array, col: bool, cust: bool
 
 func build(_sd := 5) -> void:
 	rng.seed = 5; K = Carte.new(); Carte_I = K
-	_materials(); _materials2(); _units()
+	Gfx.marque("carte"); _materials(); _materials2(); Gfx.marque("matieres"); _units(); Gfx.marque("mobilier")
 	var vus := {}
 	for q in K.J.places:
 		if not Centre.dans(Vector2(q.x, q.z)): continue
@@ -98,8 +98,8 @@ func build(_sd := 5) -> void:
 	_mask = Image.create(Carte.TX, Carte.TZ, false, Image.FORMAT_RG8); _mask.fill(Color.BLACK); _mask_t = ImageTexture.create_from_image(_mask); M.loin.set_shader_parameter("charge", _mask_t); M.terre.set_shader_parameter("charge", _mask_t)
 	for q in K.J.get("trous", []): trous[int(q[1]) * 100000 + int(q[0])] = true
 	if Gfx.PC and Carte.VILLE == 0: facades = Facades.new(); add_child(facades); facades.setup(self)
-	hillroad = Hill.new(); add_child(hillroad); hillroad.setup(self); hillroad.build()
-	if Carte.VILLE == 0: _pools(); _sea(); _far(); _monuments(); _port(); _signals(); _station(); _superette(); _people(); _extra_plants()
+	hillroad = Hill.new(); add_child(hillroad); hillroad.setup(self); hillroad.build(); Gfx.marque("colline")
+	if Carte.VILLE == 0: _pools(); _sea(); Gfx.marque("arbres"); _far(); Gfx.marque("lointain"); _monuments(); Gfx.marque("monuments"); _port(); _signals(); Gfx.marque("port"); _station(); _superette(); Gfx.marque("station"); _people(); _extra_plants(); Gfx.marque("plantes")
 	if Centre.en_cours(): Centre.adresses(self); centre = Centre.new(); add_child(centre); centre.setup(self)
 	else: _pools(); _far(); _cirta(); _signals(); _galeries()
 static var Carte_I: Carte
@@ -460,13 +460,13 @@ func _pools() -> void:
 			var o := []
 			for l in 3:      # complet, moyen, ombre seule des complets
 				if (l != 1 and (not Gfx.PC or k == "palm")): o.append(null); continue
-				var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = U.palm if k == "palm" else _tree_mesh(n, 0 if l == 0 else 1, P[3]); mm.instance_count = 60 if l != 1 else 260; mm.visible_instance_count = 0
+				var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = U.palm if k == "palm" else _tree_mesh(n, 0 if l == 0 else 1, P[3]); mm.instance_count = 60 if l != 1 else 260
 				var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED; mi.custom_aabb = AABB(Vector3(-6000, -20, -4000), Vector3(12000, 250, 8000)); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if l == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON if l == 1 else GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-				add_child(mi); o.append(mm)
+				add_child(mi); Gfx.suit(mm, mi); o.append(mm)
 			L.append(o)
 		pool[k] = L
 	_pool_range()
-var tree_k := 1.0
+var tree_k := 1.0 if Gfx.PC else 0.62
 func _pool_range() -> void:
 	for q in [["rue", U.rue_c], ["grand", U.grand_c], ["pin", U.pin_c], ["palm", U.palm_c]]: _hide(q[1], POOL[q[0]][2] * tree_k - 4.0)
 var _pp := Vector3.INF
@@ -484,7 +484,7 @@ func tick_trees(p: Vector3, force := false) -> void:
 		for i in S.size():
 			var x: Transform3D = S[i]; var d := Vector2(x.origin.x - p.x, x.origin.z - p.z).length(); if d < r1: _put_tree(k, i % nv, d < r0 and Gfx.PC, n, x)
 		for v in nv:
-			for l in 3: if pool[k][v][l] != null: pool[k][v][l].visible_instance_count = n[v][1 if l == 1 else 0]
+			for l in 3: if pool[k][v][l] != null: Gfx.compte(pool[k][v][l], n[v][1 if l == 1 else 0])
 func _put_tree(k: String, v: int, full: bool, n: Array, x: Transform3D) -> void:
 	var L: Array = pool[k][v]
 	if full and n[v][0] < 60: L[0].set_instance_transform(n[v][0], x); L[2].set_instance_transform(n[v][0], x); n[v][0] += 1
@@ -517,7 +517,8 @@ func _far() -> void:
 	var st := int(40.0 / Carte.G); var nx := (Carte.NX - 1) / st + 1; var nz := (Carte.NZ - 1) / st + 1
 	_grid_mesh(nx, nz, func(i, j): return Vector3(Carte.X0 + i * st * Carte.G, K.hp[mini(j * st, Carte.NZ - 1) * Carte.NX + mini(i * st, Carte.NX - 1)], Carte.Z0 + j * st * Carte.G), func(_p): return false)
 	var f := FileAccess.open(Carte.DIR + "relief_loin.bin", FileAccess.READ); var w := f.get_32(); var h := f.get_32(); var rx := float(f.get_32() as int if Carte.VILLE == 1 else -6800); var rz := float(f.get_32() as int if Carte.VILLE == 1 else -5600); var rs := float(f.get_32() if Carte.VILLE == 1 else 56); f.seek(24); var R := f.get_buffer(w * h * 4).to_float32_array()
-	_grid_mesh(w, h, func(i, j): return Vector3(rx + i * rs, R[j * w + i], rz + j * rs), func(p): return p.x > Carte.X0 + 30 and p.x < Carte.X1 - 30 and p.z > Carte.Z0 + 30 and p.z < Carte.Z1 - 30)
+	var pas := 1 if Gfx.PC else 2      # collines du fond : une maille sur deux hors du programme PC
+	_grid_mesh((w - 1) / pas + 1, (h - 1) / pas + 1, func(i, j): return Vector3(rx + i * pas * rs, R[j * pas * w + i * pas], rz + j * pas * rs), func(p): return p.x > Carte.X0 + 30 and p.x < Carte.X1 - 30 and p.z > Carte.Z0 + 30 and p.z < Carte.Z1 - 30)
 func _grid_mesh(nx: int, nz: int, f: Callable, skip: Callable) -> void:
 	var V := PackedVector3Array(); var N := PackedVector3Array(); var I := PackedInt32Array(); V.resize(nx * nz); N.resize(nx * nz)
 	for j in nz: for i in nx: V[j * nx + i] = f.call(i, j)
@@ -647,6 +648,7 @@ func _station() -> void:
 	var g := Geo.new(); var y := 0.03; var x1 := r.end.x + 13.0; var zc := r.get_center().y; var yel := Color(0.80, 0.52, 0.02); var blu := Color(0.02, 0.05, 0.22); var wh := Color(0.75, 0.75, 0.72)
 	g.top(M.road, r.position.x - 1.0, r.position.y - 0.5, x1 + 3.7, r.end.y + 0.5, y + 0.012, 0.34)
 	var s: Node3D = (load("res://models/station/station.glb") as PackedScene).instantiate(); N.add_child(s); s.scale = Vector3.ONE * 1.3; s.rotation.y = PI / 2; s.position = Vector3(r.position.x + 20.5, y + 0.03, zc); s.name = "station"
+	if not Gfx.PC: for m in ([s] + s.find_children("*", "MeshInstance3D", true, false)): if m is MeshInstance3D: m.visibility_range_end = 380.0
 	var bx := Rect2(r.position.x + 12.4, zc - 9.4, 14.6, 18.8); var P := [bx.position, Vector2(bx.end.x, bx.position.y), bx.end, Vector2(bx.position.x, bx.end.y)]; for k in 4: var u: Vector2 = P[k]; var v: Vector2 = P[(k + 1) % 4]; walls.append([W2.call(u), W2.call(v)])
 	var cx := r.end.x - 1.0; var W := 15.0; var D := 10.5; var H := 5.1      # auvent
 	g.box(M.paint, Vector3(cx, y + H + 0.3, zc), Vector3(D, 0.6, W), wh, 1.0, 0.0, true)

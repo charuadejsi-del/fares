@@ -112,6 +112,7 @@ func build() -> void:
 		if not sg.s.is_empty(): sg.node(self, true)
 		a = b
 	_esplanade(); _decor(); _wear()
+	if not Gfx.PC: for m in find_children("*", "GeometryInstance3D", true, false): if m.position == Vector3.ZERO: m.visibility_range_end = 1300.0      # la route de la colline disparait de loin, pas le monument
 
 func _segment(g: Geo, sg: Geo, i: int) -> void:
 	var M := city.M; var j := i + 1; var up := Vector3.UP

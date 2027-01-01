@@ -100,8 +100,8 @@ func _place(pp: Vector3) -> void:
 			if a.arme != "": mm_ar[a.arme].set_instance_transform(w[a.arme], a.x * Transform3D(Basis.looking_at(CANON.normalized(), Vector3.UP), GRIP)); mm_ar[a.arme].set_instance_custom_data(w[a.arme], Color(0, 0, 0, 0)); w[a.arme] += 1
 	if stop_ag != null:
 		var i: int = n[stop_ag.k][0]; if i < 12: n[stop_ag.k][0] = i + 1; mm_ag[stop_ag.k][0].set_instance_transform(i, stop_ag.x); mm_ag[stop_ag.k][0].set_instance_custom_data(i, Color(0.2, 0.0, 0.75, 0.0))
-	for k in mm_ag: for l in 2: mm_ag[k][l].visible_instance_count = n[k][l]
-	for k in mm_ar: mm_ar[k].visible_instance_count = w[k]
+	for k in mm_ag: for l in 2: Gfx.compte(mm_ag[k][l], n[k][l])
+	for k in mm_ar: Gfx.compte(mm_ar[k], w[k])
 
 # ---------------------------------------------------------------- barrages dans la rue
 func _posts() -> void:

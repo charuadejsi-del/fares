@@ -24,11 +24,11 @@ func _ready() -> void:
 	if OS.get_environment("DZ_R") == "0": RenderingServer.render_loop_enabled = false      # essai sans dessin
 	randomize(); if boot != null: set_process(false); set_process_input(false); set_process_unhandled_input(false)
 	var cv := ConfigFile.new(); cv.load(SAVE); var vq := OS.get_environment("DZ_VILLE"); Carte.choisir(int(vq) if vq != "" else int(cv.get_value("s", "ville", 0)))
-	city = City.new(); add_child(city); city.build(); K = city.K; await _etape(0.62, "حركة المرور والمارة")
+	city = City.new(); add_child(city); city.build(); K = city.K; Gfx.marque("centre"); await _etape(0.62, "حركة المرور والمارة")
 	life = Life.new(); add_child(life); life.setup(city); await _etape(0.70, "الدراجة والسائق")
 	if Carte.VILLE == 1: var dq: Array = K.J.depart; dep = Vector3(dq[0], K.height(dq[0], dq[1]), dq[1]); dep_yaw = dq[2]
 	else: var a0 := K.rocade(-46.0, 1.2); dep = Vector3(a0[0].x, K.height(a0[0].x, a0[0].y), a0[0].y); dep_yaw = atan2(-a0[1].x, -a0[1].y)      # depart : rocade, devant la Grande Poste
-	bike = Bike.new(); bike.city = city; bike.life = life; add_child(bike); bike.build(); bike.crashed.connect(_on_crash); await _etape(0.74, "الضوء والصوت")
+	bike = Bike.new(); bike.city = city; bike.life = life; add_child(bike); bike.build(); bike.crashed.connect(_on_crash); Gfx.marque("moto"); await _etape(0.74, "الضوء والصوت")
 	cam = Camera3D.new(); cam.near = 0.12; cam.far = 9000.0 if Gfx.PC else 3600.0; cam.fov = 62.0; add_child(cam); cam.current = true
 	env = Environment.new(); var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	env.background_mode = Environment.BG_SKY; env.sky = Sky.new(); env.sky.sky_material = PanoramaSkyMaterial.new(); env.sky.radiance_size = Sky.RADIANCE_SIZE_256
@@ -44,8 +44,9 @@ func _ready() -> void:
 	bike.repeindre(int(bike.teintes.get(bike.modele, 0))); var mo := str(cf.get_value("s", "moto", "tmax")); bike.chaussure = str(cf.get_value("s", "shoe", "tn")); if Bike.dispo(mo) and Rider.SHOES.has(bike.chaussure) and (mo != "tmax" or bike.chaussure != "tn"): bike.build(mo)
 	hawma = Hawma.new(); add_child(hawma); hawma.setup(self); var anc := Partie.migre(cf)      # ancienne partie : copie gardee, moto, degats et teintes repris par le mode libre
 	if not anc.is_empty(): _save()
+	Gfx.marque("interface")
 	var rt = cf.get_value("s", "papiers", {}); if rt is Dictionary and not rt.is_empty(): garde.pap.retenus_ = rt; garde.pap.ou = "garde"
-	city.index_extra(); quality = clampi(int(cf.get_value("s", "quality", 2)), 0, 3); soft = clampi(int(cf.get_value("s", "soft", 0)), 0, quality) if Gfx.PC else 0; show_fps = cf.get_value("s", "fps", OS.has_feature("web")); cap_i = clampi(int(cf.get_value("s", "cap2", 1 if Gfx.PC else 0)), 0, CAPS.size() - 1); apply_quality(true); place_bike(dep, dep_yaw); apply_time()
+	city.index_extra(); quality = clampi(int(cf.get_value("s", "quality" if Gfx.PC else "qualite2", 0 if Gfx.LEGER else 1 if Gfx.WEB and not Gfx.HQ else 2)), 0, 3); soft = clampi(int(cf.get_value("s", "soft", 0)), 0, quality) if Gfx.PC else 0; show_fps = cf.get_value("s", "fps", OS.has_feature("web")); cap_i = clampi(int(cf.get_value("s", "cap2", 1 if Gfx.PC else 0)), 0, CAPS.size() - 1); apply_quality(true); place_bike(dep, dep_yaw); apply_time(); Gfx.marque("quartier")
 	print("Dzair Moto pret en ", Time.get_ticks_msec(), " ms")
 	if OS.get_environment("DZ_AUDIT") != "":
 		var acc := {}; _audit(self, acc); var ks := acc.keys(); ks.sort_custom(func(a, b): return acc[a].x > acc[b].x)
@@ -53,12 +54,13 @@ func _ready() -> void:
 		get_tree().quit(); return
 	var cas := false; for v in ["DZ_STAT", "DZ_SMOKE", "DZ_SHOT", "DZ_AUDIT"]: cas = cas or OS.get_environment(v) != ""
 	if Gfx.PC and not headless: reflets = Reflets.new(); add_child(reflets); reflets.regle(QUAL_PC[quality].refl)
-	if Gfx.HQ and not headless and not cas: hangar = Hangar.new(); add_child(hangar); hangar.setup(self)
+	if Gfx.HQ and not headless and not cas: hangar = Hangar.new(); add_child(hangar); hangar.setup(self); Gfx.marque("garage")
 	if boot != null: await _chauffe()
 	if Dev.permis() and (not headless or OS.get_environment("DZ_STAT") == "8"): dev = Dev.new(); add_child(dev); dev.init(self)
 	if OS.get_environment("DZ_CAMP") != "": var es := EssaiCampagne.new(); es.g = self; add_child(es); return
 	if OS.get_environment("DZ_STAT") == "8": set_process(false); _dev_ok(); get_tree().quit(); return
 	if OS.has_feature("web"): web_q = str(JavaScriptBridge.eval("location.search"))
+	if web_q.contains("jouer"): await get_tree().create_timer(3.0).timeout; _on_button("start"); auto = web_q.contains("seul")      # essais
 	if OS.get_environment("DZ_STAT") == "2": _tours(); return
 	if OS.get_environment("DZ_STAT") == "3": _trafic(); return
 	if OS.get_environment("DZ_STAT") == "4": set_process(false); hud.mode = "play"; _garde_ok(); get_tree().quit(); return
@@ -71,7 +73,7 @@ func _ready() -> void:
 	if OS.get_environment("DZ_SMOKE") != "": _smoke()
 	elif OS.get_environment("DZ_SHOT") != "": quality = int(OS.get_environment("DZ_Q")) if OS.get_environment("DZ_Q") != "" else 2; apply_quality(true); _shots()
 
-var hangar: Hangar = null; var reflets: Reflets = null; var film := true
+var hangar: Hangar = null; var reflets: Reflets = null; var film := not OS.has_feature("web")
 var web_q := ""
 ## pose la moto quelque part et charge tout de suite la ville autour
 func place_bike(p: Vector3, yaw: float) -> void:
@@ -328,7 +330,7 @@ func _save(ville := -1) -> void:
 	if dev != null and dev.essai: return      # scene de mise au point : la partie enregistree reste intacte
 	var hw: bool = hawma != null and hawma.actif; if hw: hawma.sauve()
 	if not hw: best = maxi(best, money)
-	var cf := ConfigFile.new(); cf.set_value("s", "centre", true); cf.set_value("s", "best", best); cf.set_value("s", "soft", soft); cf.set_value("s", "quality", quality); cf.set_value("s", "fps", show_fps); cf.set_value("s", "papiers", garde.pap.retenus_ if garde != null else {}); cf.set_value("s", "cap2", cap_i); cf.set_value("s", "ville", ville if ville >= 0 else Carte.VILLE); cf.set_value("s", "moto", hawma.garde_libre.moto if hw else bike.modele); cf.set_value("s", "shoe", hawma.garde_libre.shoe if hw else bike.chaussure); cf.set_value("s", "deg", hawma.garde_libre.deg if hw else bike.deg.pack()); cf.set_value("s", "teinte", hawma.garde_libre.teintes if hw else bike.teintes); cf.set_value("s", "vis", meteo.visiere); cf.save(SAVE)
+	var cf := ConfigFile.new(); cf.set_value("s", "centre", true); cf.set_value("s", "best", best); cf.set_value("s", "soft", soft); cf.set_value("s", "quality" if Gfx.PC else "qualite2", quality); cf.set_value("s", "fps", show_fps); cf.set_value("s", "papiers", garde.pap.retenus_ if garde != null else {}); cf.set_value("s", "cap2", cap_i); cf.set_value("s", "ville", ville if ville >= 0 else Carte.VILLE); cf.set_value("s", "moto", hawma.garde_libre.moto if hw else bike.modele); cf.set_value("s", "shoe", hawma.garde_libre.shoe if hw else bike.chaussure); cf.set_value("s", "deg", hawma.garde_libre.deg if hw else bike.deg.pack()); cf.set_value("s", "teinte", hawma.garde_libre.teintes if hw else bike.teintes); cf.set_value("s", "vis", meteo.visiere); cf.save(SAVE)
 
 ## moteur mort : on previent, avec la solution
 var panne_t := 0.0
@@ -383,9 +385,9 @@ func _draw_route() -> void:
 ## Regle de surete : jamais de MSAA en meme temps qu'un tampon 3D intermediaire (resolution reduite, halo, reglages d'image).
 ## Sur Android, Godot perd alors de la memoire graphique a chaque image (godotengine/godot, tickets 124258 et 126228).
 const QUAL := [
-	{name = "منخفضة", scale = 0.60, msaa = 0, sh = 26.0, split = false, atlas = 1024, lod = 4.0, far = 0.60, vue = 230.0, pres = 150.0},
-	{name = "متوسطة", scale = 0.78, msaa = 0, sh = 42.0, split = false, atlas = 2048, lod = 2.0, far = 0.80, vue = 300.0, pres = 170.0},
-	{name = "عالية", scale = 1.0, msaa = 1, sh = 70.0, split = true, atlas = 2048, lod = 1.0, far = 1.0, vue = 380.0, pres = 190.0},
+	{name = "منخفضة", scale = 0.56, msaa = 0, sh = 18.0, split = false, atlas = 1024, lod = 6.0, far = 0.50, vue = 190.0, pres = 120.0},
+	{name = "متوسطة", scale = 0.74, msaa = 0, sh = 38.0, split = false, atlas = 1024, lod = 3.0, far = 0.70, vue = 250.0, pres = 140.0},
+	{name = "عالية", scale = 1.0, msaa = 1, sh = 52.0, split = false, atlas = 2048, lod = 1.6, far = 0.90, vue = 330.0, pres = 170.0},
 	{name = "قصوى", scale = 1.0, msaa = 1, sh = 110.0, split = true, atlas = 4096, lod = 0.7, far = 1.45, vue = 520.0, pres = 230.0}]
 const QUAL_PC := [
 	{name = "منخفضة", scale = 0.66, msaa = 0, sh = 90.0, atlas = 2048, lod = 2.0, far = 0.8, ssr = false, refl = false, vol = false, ssil = false, soft = 1, vue = 560.0, pres = 210.0},
@@ -413,6 +415,7 @@ func apply_quality(buffers: bool) -> void:
 	var Q: Dictionary = QUAL[quality]; var S: Dictionary = QUAL[maxi(0, quality - soft)]; var vp := get_viewport()
 	if buffers:      # change la taille des tampons : seulement au lancement, dans le menu ou en pause
 		var w := DisplayServer.window_get_size(); base_scale = clampf(1080.0 / float(maxi(1, mini(w.x, w.y))), 0.5, 1.0) * float(Q.scale)
+		if Gfx.WEB: base_scale = 1.0; _taille_web([0.55, 0.85, 1.0, 1.35][quality])      # navigateur : la page regle la taille du dessin ; une echelle 3D sous 1 y ralentit (godotengine/godot#119317) et delave les couleurs
 		if base_scale > 0.97: base_scale = 1.0
 		vp.scaling_3d_scale = base_scale; vp.msaa_3d = Viewport.MSAA_2X if Q.msaa > 0 and base_scale == 1.0 else Viewport.MSAA_DISABLED
 		RenderingServer.directional_shadow_atlas_set_size(Q.atlas, true)
@@ -421,10 +424,14 @@ func apply_quality(buffers: bool) -> void:
 func _quality(dt: float) -> void:
 	q_t += dt; q_n += 1; worst = maxf(worst, dt)
 	if q_t < 1.0: return
+	if web_q.contains("mesure"): print("MESURE %.0f img/s  script %.1f ms  appels %d  triangles %d  video %d Mo  qualite %d soft %d taille %.2f" % [q_n / q_t, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576), quality, soft, web_k])
 	fps_now = q_n / q_t; fps_low = 1.0 / maxf(worst, 0.001); q_t = 0.0; q_n = 0; worst = 0.0
 	if hud.mode != "play" or t < 8.0 or auto: slow = 0; return
-	slow = slow + 1 if fps_now < ((90.0 if CAPS[cap_i] == 0 else minf(CAPS[cap_i], 90.0)) * 0.82 if Gfx.PC else 32.0) else maxi(0, slow - 1)      # sous la cible d'images par seconde, la qualite s'allege d'elle-meme
+	slow = slow + 1 if fps_now < ((90.0 if CAPS[cap_i] == 0 else minf(CAPS[cap_i], 90.0)) * 0.82 if Gfx.PC else 38.0 if Gfx.WEB else 32.0) else maxi(0, slow - 1)      # sous la cible d'images par seconde, la qualite s'allege d'elle-meme
 	if slow >= 5 and soft < quality: slow = 0; soft += 1; apply_quality(false)      # allege sans toucher aux tampons
+	elif slow >= 5 and Gfx.WEB and web_k > 0.5: slow = 0; web_k *= 0.8; _taille_web(web_t)
+var web_k := 1.0; var web_t := 1.0
+func _taille_web(k: float) -> void: web_t = k; JavaScriptBridge.eval("window.dzTaille && dzTaille(%.3f)" % (k * web_k))
 var slow := 0
 
 ## limite d'images par seconde : sans elle, la carte graphique tourne a 100 % pour rien

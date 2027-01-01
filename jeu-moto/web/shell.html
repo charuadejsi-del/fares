@@ -87,7 +87,8 @@ addEventListener('resize', orient); orient();
 // densite d'ecran : un iPhone (x3) calculerait 3 millions de points par image ; on plafonne a 1 million sur telephone, 2 sur ordinateur
 let leger = location.search.includes('leger'); try { leger = leger || localStorage.getItem('dzLeger') === '1'; } catch (e) {}
 const VRAI = devicePixelRatio || 1, MAXI = (phone ? 1.0e6 : 2.1e6) * (leger ? 0.55 : 1);
-Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: () => Math.min(VRAI, Math.max(0.6, Math.sqrt(MAXI / Math.max(1, innerWidth * innerHeight)))) });
+let taille = 1; window.dzTaille = (k) => { taille = k; };      // le jeu regle la finesse selon la qualite choisie et la fluidite mesuree
+Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: () => Math.min(VRAI, Math.max(0.6, Math.sqrt(MAXI * taille / Math.max(1, innerWidth * innerHeight)))) });
 // la carte graphique a lache (memoire) : au lieu d'un ecran noir, un message, puis reprise en mode leger
 $('canvas').addEventListener('webglcontextlost', (e) => {
   e.preventDefault(); e.stopImmediatePropagation(); try { localStorage.setItem('dzLeger', '1'); } catch (x) {}
@@ -100,6 +101,7 @@ else {
   // deux paquets : textures ETC2 pour les telephones, S3TC pour les ordinateurs ; compresses (gzip) pour alleger le telechargement
   const gl = document.createElement('canvas').getContext('webgl2');
   const pack = gl && gl.getExtension('WEBGL_compressed_texture_s3tc') && !(phone && gl.getExtension('WEBGL_compressed_texture_etc')) ? 'pc.pck.gz' : 'mobile.pck.gz';
+  if (gl && !gl.getExtension('WEBGL_compressed_texture_s3tc') && !gl.getExtension('WEBGL_compressed_texture_etc')) { fail('هذا المتصفح ما يقراش صور اللعبة. حدّث النظام ولا جرّب متصفح آخر.'); throw new Error('textures'); }
   if (gl && gl.getExtension('WEBGL_lose_context')) gl.getExtension('WEBGL_lose_context').loseContext();      // rend la memoire du contexte d'essai
   const V = '$GODOT_PROJECT_NAME' && (window.DZ_VERSION || '1');
   let got = 0, tot = window.DZ_SIZE ? window.DZ_SIZE[pack] : 0;

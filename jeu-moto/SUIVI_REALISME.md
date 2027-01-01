@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.19-test (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,38 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.19 : téléphone et site allégés
+
+Demande : « خفف نسخة الهاتف و الموقع », site lent à démarrer, écran noir avec le son sur iPhone. Le programme PC garde ses modèles, ses textures et ses réglages.
+
+| Mesure (ici, rendu logiciel) | 0.18 | 0.19 |
+|---|---|---|
+| Téléchargement, téléphone | 87 Mo | 62 Mo |
+| Téléchargement, site sur ordinateur | 158 Mo | 71 Mo |
+| Triangles par image, téléphone, devant la Grande Poste | 1,71 million | 0,57 à 0,68 million |
+| Appels de dessin, téléphone | 842 | 470 à 570 |
+| Programmes graphiques compilés avant le menu | 272 à 276 | 74 à 76 |
+| Scripts par image (natif, réglages du site) | 8,0 ms | 4,7 ms (téléphone 3,1 ms) |
+
+| Lot | Contenu | Fichiers |
+|---|---|---|
+| Écran noir iPhone | WebKit fige l'image quand une texture de rendu est allouée en mémoire modifiable (ticket Godot 126426). La page la réalloue en stockage fixe. Correspond aux symptômes décrits, **à confirmer sur un vrai iPhone** | `web/shell.html` |
+| Démarrage | Quatre programmes « tout allumé » compilés d'avance par matière et jamais utilisés : remplacés par un programme vide. Film du garage non joué sur le site | `web/shell.html`, `src/main.gd` |
+| Densité d'écran | Un million de points au plus sur téléphone, deux sur ordinateur, puis ajustement selon la qualité et la fluidité mesurée | `web/shell.html`, `src/main.gd` |
+| Mémoire graphique pleine | Message et reprise en mode léger au lieu d'un écran noir | `web/shell.html`, `src/gfx.gd` |
+| Modèles fantômes | Un groupe à zéro exemplaire était quand même dessiné une fois en rendu compatible : 290 000 triangles par image. Il est maintenant masqué | `src/gfx.gd` (`compte`, `suit`) |
+| Modèles | Sommets doubles et données inutiles retirés, carrosseries intactes ; passants réduits de moitié ; station en un seul objet ; carte arrondie au centimètre | `tools/allege.gd`, `tools/lite.py` |
+| CUXi sur téléphone | Le modèle manquait alors que l'histoire commence avec elle. CUXi, VMAX, R3 et R15 ajoutées ; un modèle absent est remplacé par le TMAX au lieu d'une panne | `export_presets.cfg`, `src/bike.gd` |
+| APK | Version optimisée au lieu de la version de mise au point, 64 bits seulement : les téléphones 32 bits ne peuvent plus l'installer | `export_presets.cfg`, CI |
+
+Circulation du site : 54 véhicules et 24 modèles sur ordinateur, 30 sur téléphone (avant : 88 et 46).
+
+Essais : WebKitGTK et Chrome (ville, conduite, rotation d'écran, perte du contexte graphique), histoire lancée avec la CUXi sur le paquet du téléphone, `DZ_STAT` 4, 6, 7, 9 sans erreur ; `DZ_SMOKE` complet par la construction automatique.
+Connu : `DZ_STAT=10` signale « contrôle complet après l'accident = false » (la voiture de police ne trouve pas de place et finit le contrôle à la voix). Même résultat avec le code 0.18 : à reprendre.
+Non vérifié : iPhone et Android réels, images par seconde réelles.
+
+Adresse du site : `?mesure` écrit les mesures dans la console, `?jouer` lance le mode libre, `?jouer&seul` le pilote automatique, `?leger` le mode léger.
 
 ## Version 0.18
 

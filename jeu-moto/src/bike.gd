@@ -139,6 +139,7 @@ func _pose_mat(mi: MeshInstance3D, i: int, k: String, n: String, mats: Dictionar
 	mi.set_surface_override_material(i, mats[q])
 
 func build(k := "tmax") -> void:
+	if not dispo(k): k = "tmax"      # modele absent de cette version : la moto de base plutot qu'une panne
 	var box_on: bool = box_case != null and box_case.visible
 	for c in get_children(): if c != deg: remove_child(c); c.queue_free()
 	noeuds.clear(); mats_n.clear()

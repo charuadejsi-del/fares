@@ -21,8 +21,8 @@ func setup(c: City) -> void:
 	mm_b = _mm(g.mesh(), 60, false)
 	var q := QuadMesh.new(); q.size = Vector2(2, 2); q.orientation = PlaneMesh.FACE_Y; var s := ShaderMaterial.new(); s.shader = load("res://shaders/chaussee.gdshader"); s.render_priority = -1; s.set_shader_parameter("tex", City.tx("chaussee")); s.set_shader_parameter("rel", City.tx("chaussee_n")); q.material = s; mm_d = _mm(q, 420, true)
 func _mm(mesh: Mesh, n: int, custom: bool) -> MultiMesh:
-	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = custom; mm.mesh = mesh; mm.instance_count = n; mm.visible_instance_count = 0
-	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.custom_aabb = AABB(Vector3(-6000, -20, -4000), Vector3(12500, 260, 8000)); mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi); return mm
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = custom; mm.mesh = mesh; mm.instance_count = n
+	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.custom_aabb = AABB(Vector3(-6000, -20, -4000), Vector3(12500, 260, 8000)); mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi); Gfx.suit(mm, mi); return mm
 static func _prof(x: float) -> float: var c := cos(clampf(x / DEMI, -1.0, 1.0) * PI * 0.5); return HAUT * c * c
 func _degre(n: int) -> int: return K.adj[n].size()
 func _large(n: int) -> float:
@@ -95,7 +95,7 @@ func tick(dt: float, p: Vector3) -> void:
 			if q[0] == BOSSE:
 				if nb < mm_b.instance_count: mm_b.set_instance_transform(nb, Transform3D(Basis(x * q[4], up, -f), o + up * 0.004)); nb += 1
 			elif nd < mm_d.instance_count: mm_d.set_instance_transform(nd, Transform3D(Basis(x * q[4], up, -f * q[3]), o + up * 0.008)); mm_d.set_instance_custom_data(nd, Color(float(int(q[0]) - 1), q[6], 0, 0)); nd += 1
-	mm_b.visible_instance_count = nb; mm_d.visible_instance_count = nd
+	Gfx.compte(mm_b, nb); Gfx.compte(mm_d, nd)
 func _y(p: Vector2) -> float: return maxf(K.height(p.x, p.y), -1.0)
 func voisins(p: Vector3, r: float) -> Array:      # passages pietons autour d'un point
 	var o := []; var cx := floori(p.x / 64.0); var cz := floori(p.z / 64.0); var vu := {}

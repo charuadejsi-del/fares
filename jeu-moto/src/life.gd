@@ -2,8 +2,8 @@ class_name Life
 extends Node3D
 ## Circulation et passants, renouveles autour du joueur.
 ## nombre de vehicules : programme PC, site sur ordinateur, telephone
-var N_CARS := 116 if Gfx.PC else 88 if Gfx.HQ else 46
-var N_PEDS := 108 if Gfx.PC else 60 if Gfx.HQ else 40
+var N_CARS := 116 if Gfx.PC else 54 if Gfx.HQ else 20 if Gfx.LEGER else 30
+var N_PEDS := 108 if Gfx.PC else 36 if Gfx.HQ else 12 if Gfx.LEGER else 22
 var city: City
 var K: Carte
 var cars: Array = []
@@ -14,24 +14,26 @@ const PAINTS := [Color(0.70, 0.70, 0.68), Color(0.70, 0.70, 0.68), Color(0.68, 0
 const FLEET_L := ["logan", "symbol", "golf4", "taxi", "sav", "logan", "symbol", "vanhool", "rv", "taxi", "golf4", "skoda", "logan", "symbol", "toyota", "taxi", "sav", "symbol", "golf4", "logan", "rv", "skoda", "symbol", "taxi"]
 const FLEET := ["logan", "symbol", "pic", "taxi", "golf4", "sav", "tipo", "p3008", "expert", "vanhool", "symbol", "p106", "logan", "sport", "j5", "golf2", "taxi", "skoda", "jet84", "dyna", "golfr", "symbol", "logan", "tig", "toyota", "passat", "rv", "pic", "jetgli", "taxi", "golf4", "rs5", "renc", "p106", "logan", "may", "symbol", "tipo", "expert", "sav",
 	"p208", "symb2", "clio5", "m800", "coaster", "cliors", "symbol", "fabia", "tract", "logan", "superb", "symb2", "scania", "p208", "clio5", "taxi", "m800"]
+const FLEET_W := ["logan", "symbol", "pic", "taxi", "golf4", "sav", "p208", "vanhool", "symbol", "clio5", "logan", "golf2", "taxi", "skoda", "symb2", "toyota", "tipo", "expert", "rv", "logan", "taxi", "m800", "symbol", "p3008"]      # site sur ordinateur
 const URGENCE := ["police", "patrol", "gend", "ambu", "bri", "pcv1", "pcv5"]
 const ADD := {gend = 4, patrol = 2, bri = 2, police = 2}      # vehicules immobiles des barrages
 const POLICE := ["police", "patrol", "gend", "bri"]      # hors poursuite, elles croisent le joueur mais ne le suivent jamais
 const SECOURS := ["ambu", "pcv1", "ambu", "pcv5"]
 const SIRENE := {police = "sirene_police", patrol = "sirene_police", gend = "sirene_police", ambu = "sirene_ambulance", bri = "sirene_bri", pcv1 = "sirene_ambulance", pcv5 = "sirene_ambulance"}
 const NOMS := {police = "الشرطة", patrol = "الشرطة", gend = "الدرك الوطني", ambu = "الإسعاف", bri = "فرقة BRI", pcv1 = "الحماية المدنية", pcv5 = "الحماية المدنية"}
-const PARK := ["logan", "symbol", "golf4", "sav", "rv", "symbol", "logan"]      # telephone et site
+const PARK := ["logan", "symbol", "golf4", "sav", "symbol", "logan"]      # telephone
+const PARK_W := ["p208", "symb2", "logan", "clio5", "symbol", "golf4", "pic", "logan", "sav"]      # site sur ordinateur
 const PARK_PC := ["p208", "symb2", "clio5", "m800", "fabia", "cliors", "logan", "symbol", "golf4", "pic", "tipo", "p106", "logan", "sav", "golf2", "p3008", "symbol", "expert", "jet84", "skoda"]
-const PCAP := 90             # voitures garees dessinees par modele
+var PCAP := 90 if Gfx.PC else 60             # voitures garees dessinees par modele
 var light_mat: StandardMaterial3D
 var lights: Array = []
 var mm_car := {}          # modele -> [proche, moyen, loin, ombre]
 var mm_glow := {}
 var mm_park := {}
-var R0 := 18.0 if Gfx.PC else 15.0 if Gfx.HQ else 0.0        # distances des modeles : complet, moyen, allege, puis silhouette
-var R1 := 62.0 if Gfx.HQ else 30.0
-var R2 := 130.0 if Gfx.HQ else 75.0
-var RF := 340.0 if Gfx.PC else 300.0 if Gfx.HQ else 220.0
+var R0 := 18.0 if Gfx.PC else 0.0        # distances des modeles : complet, moyen, allege, puis silhouette
+var R1 := 62.0 if Gfx.PC else 26.0 if Gfx.HQ else 15.0
+var R2 := 130.0 if Gfx.PC else 95.0 if Gfx.HQ else 62.0
+var RF := 340.0 if Gfx.PC else 230.0 if Gfx.HQ else 165.0
 
 func _lights() -> void:
 	light_mat = StandardMaterial3D.new(); light_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; light_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; light_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
@@ -92,16 +94,16 @@ func set_night(n: float) -> void:
 	if taxi_mat: taxi_mat.emission_energy_multiplier = 0.2 + 2.2 * n
 
 func _mm(mesh: Mesh, n: int, custom: bool, shadow: bool) -> MultiMesh:
-	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = custom; mm.mesh = mesh; mm.instance_count = n; mm.visible_instance_count = 0
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = custom; mm.mesh = mesh; mm.instance_count = n
 	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.custom_aabb = AABB(Vector3(-6000, -20, -4000), Vector3(12500, 260, 8000)); mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED; mi.layers = Reflets.COUCHE
 	if not shadow: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi); return mm
+	add_child(mi); Gfx.suit(mm, mi); return mm
 var _lows := {}
 func _low(kind: String, m2: ArrayMesh) -> ArrayMesh:      # silhouette lointaine, environ 1200 triangles
 	if not _lows.has(kind): _lows[kind] = Geo.simplify(m2, clampf(1200.0 / maxf(1.0, Geo.tris(m2)), 0.1, 1.0))
 	return _lows[kind]
 func _fleet(kind: String, n: int) -> Array:
-	var m2 := car_mesh(kind, 2); var low := _low(kind, m2); var o := [_mm(car_mesh(kind, 0), n, true, false) if Gfx.HQ else null, _mm(car_mesh(kind, 1), n, true, false), _mm(m2, n, true, false), _mm(low, n, true, false), null]
+	var m2 := car_mesh(kind, 2); var low := _low(kind, m2); var o := [_mm(car_mesh(kind, 0), n, true, false) if Gfx.PC else null, _mm(car_mesh(kind, 1), n, true, false), _mm(m2, n, true, false), _mm(low, n, true, false), null]
 	if Gfx.HQ: o[4] = _mm(low, n, true, true); (get_child(get_child_count() - 1) as MultiMeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY      # ombre des voitures proches : silhouette, invisible a l'ecran
 	return o
 
@@ -118,15 +120,15 @@ func setup(c: City) -> void:
 		if q.begins_with("pcv") and not Gfx.HQ: continue
 		for k in (2 if q == "ambu" and Gfx.HQ else 1): cars.append(_new_car(q)); per[q] = per.get(q, 0) + 1
 	for i in N_CARS - cars.size(): var kind: String = flotte[i % flotte.size()]; cars.append(_new_car(kind)); per[kind] = per.get(kind, 0) + 1
-	if Gfx.HQ:      # chaque tracteur tire sa semi-remorque : elle occupe la route comme un vehicule a part
+	if Gfx.PC:      # chaque tracteur tire sa semi-remorque : elle occupe la route comme un vehicule a part
 		for t in cars.duplicate():
 			if t.kind != "tract": continue
 			var r := _new_car("trailer"); r.tire = t; r.fix = true; t.rem = r; t.len = 17.0; cars.append(r); per["trailer"] = per.get("trailer", 0) + 1
-	for k in ADD: per[k] = per.get(k, 0) + ADD[k]
+	Gfx.marque("chaussee"); for k in ADD: per[k] = per.get(k, 0) + ADD[k]
 	for k in per: mm_car[k] = _fleet(k, per[k]); mm_glow[k] = _mm(glow_mesh(k), per[k], true, false)
 	var pc := {}; for k in parc: pc[k] = pc.get(k, 0) + 1
 	for k in pc: mm_park[k] = _fleet(k, PCAP * pc[k]); mm_park[k].append(_mm(glow_mesh(k, false), PCAP * pc[k], false, false))
-	_beacons(); _setup_peds(); _setup_drivers()
+	Gfx.marque("vehicules"); _beacons(); _setup_peds(); Gfx.marque("passants"); _setup_drivers(); Gfx.marque("conducteurs")
 
 func _lod(d: float) -> int: return 0 if d < R0 else 1 if d < R1 else 2 if d < R2 else 3
 ## camera : position et direction ; ce qui est derriere et loin n'est pas dessine
@@ -158,10 +160,10 @@ func _place_parks(pp: Vector3) -> void:
 			if l < 2 and Gfx.HQ: m[4].set_instance_transform(w[4], q[0]); m[4].set_instance_custom_data(w[4], q[2]); w[4] += 1
 			if d < 90.0 and w[5] < m[5].instance_count: m[5].set_instance_transform(w[5], q[0]); w[5] += 1
 	for k in mm_park:
-		for l in 6: if mm_park[k][l] != null: mm_park[k][l].visible_instance_count = n[k][l]
+		for l in 6: if mm_park[k][l] != null: Gfx.compte(mm_park[k][l], n[k][l])
 var pk_t := 0
-var parc: Array = PARK_PC if Gfx.HQ else PARK
-var flotte: Array = FLEET if Gfx.HQ else FLEET_L
+var parc: Array = PARK_PC if Gfx.PC else PARK_W if Gfx.HQ else PARK
+var flotte: Array = FLEET if Gfx.PC else FLEET_W if Gfx.HQ else FLEET_L
 
 # ---------------------------------------------------------------- circulation
 ## vitesses de croisiere par type de rue (m/s)
@@ -406,16 +408,16 @@ func _place_all(pp: Vector3) -> void:
 		if l < 2 and Gfx.HQ: m[4].set_instance_transform(w[4], x); m[4].set_instance_custom_data(w[4], cu); w[4] += 1
 		if d < 210.0 or l == 3: mm_glow[key].set_instance_transform(w[5], x); mm_glow[key].set_instance_custom_data(w[5], Color(c.dg if Gfx.PC else 0, 1.0 if c.fre > 0.0 else 0.0, c.cl if fposmod(ft * 1.45 + c.fr, 1.0) < 0.55 else 0, 0.0)); w[5] += 1
 	for k in mm_car:
-		for l in 5: if mm_car[k][l] != null: mm_car[k][l].visible_instance_count = n[k][l] if n.has(k) else 0
-		mm_glow[k].visible_instance_count = n[k][5] if n.has(k) else 0
-	mm_beac.visible_instance_count = nb; _place_drivers(pp)
+		for l in 5: if mm_car[k][l] != null: Gfx.compte(mm_car[k][l], n[k][l] if n.has(k) else 0)
+		Gfx.compte(mm_glow[k], n[k][5] if n.has(k) else 0)
+	Gfx.compte(mm_beac, nb); _place_drivers(pp)
 
 # ---------------------------------------------------------------- urgences
 var mm_beac: MultiMesh; var near_lit := []; var omni: Array = []; var horns: Array = []; var urg_t := 7.0; var urg_i := 0; var say_t := 0.0; var alerte := ""
 func _beacons() -> void:
 	var q := QuadMesh.new(); q.size = Vector2(1.5, 1.5); var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; m.albedo_texture = City.tx("glow"); m.vertex_color_use_as_albedo = true; m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED; m.billboard_keep_scale = true; q.material = m
-	mm_beac = MultiMesh.new(); mm_beac.transform_format = MultiMesh.TRANSFORM_3D; mm_beac.use_colors = true; mm_beac.mesh = q; mm_beac.instance_count = 48; mm_beac.visible_instance_count = 0
-	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm_beac; mi.custom_aabb = AABB(Vector3(-6000, -20, -4000), Vector3(12500, 260, 8000)); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED; add_child(mi)
+	mm_beac = MultiMesh.new(); mm_beac.transform_format = MultiMesh.TRANSFORM_3D; mm_beac.use_colors = true; mm_beac.mesh = q; mm_beac.instance_count = 48
+	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm_beac; mi.custom_aabb = AABB(Vector3(-6000, -20, -4000), Vector3(12500, 260, 8000)); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED; add_child(mi); Gfx.suit(mm_beac, mi)
 	for i in (3 if Gfx.PC else 1): var l := OmniLight3D.new(); l.omni_range = 19.0; l.omni_attenuation = 1.2; l.light_color = Color(0.15, 0.38, 1.0); l.shadow_enabled = false; l.visible = false; add_child(l); omni.append(l)
 	for i in (4 if Gfx.PC else 0): var l := SpotLight3D.new(); l.spot_range = 24.0; l.spot_angle = 34.0; l.spot_angle_attenuation = 0.8; l.spot_attenuation = 1.1; l.light_color = Color(1.0, 0.92, 0.78); l.light_specular = 0.25; l.shadow_enabled = false; l.visible = false; add_child(l); spots.append(l)
 	if DisplayServer.get_name() == "headless": return
@@ -791,7 +793,7 @@ func _place_drivers(pp: Vector3) -> void:
 		var k: int = c.drv % mm_drv.size(); if c.urg or c.big: k = [0, 1, 3, 4][c.drv % 4] % mm_drv.size()
 		var l := 0 if d < 330.0 and Gfx.HQ else 1; var i: int = n[k][l]; if i >= 16: continue
 		n[k][l] = i + 1; mm_drv[k][l].set_instance_transform(i, Transform3D(c.tilt, c.pos) * Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * I.sc), I.seat))
-	for k in mm_drv.size(): for l in 2: mm_drv[k][l].visible_instance_count = n[k][l]
+	for k in mm_drv.size(): for l in 2: Gfx.compte(mm_drv[k][l], n[k][l])
 
 ## --- passants : personnages reels animes ---
 const MEN := ["m08", "m02", "m07", "m15", "m05", "m20", "m13", "b07", "m10"]
@@ -955,5 +957,5 @@ func _tick_peds(dt: float, pp: Vector3, pv: float) -> void:
 		p.yaw += clampf(wrapf(y1 - p.yaw, -PI, PI) * 7.0, -3.4, 3.4) * dt; z += p.esq
 		p.pos = Vector3(z.x, maxf(K.height(z.x, z.y), -1.0) + haut, z.y); _put_ped(p, dt, near, pp)
 	for k in mm_ped:
-		for l in 2: mm_ped[k][l].visible_instance_count = _pn[k][l] if _pn.has(k) else 0
+		for l in 2: Gfx.compte(mm_ped[k][l], _pn[k][l] if _pn.has(k) else 0)
 signal touche_p(p: Dictionary, m: Vector2)

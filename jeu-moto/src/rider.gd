@@ -34,6 +34,7 @@ const SHOES := {tn = "Nike TN", nike = "Nike Blazer"}
 var shoes: Array = []
 func _shoes(s: Node3D, k: String) -> void:
 	if k == "": return
+	if not ResourceLoader.exists("res://models/ch_%s_1.glb" % k): k = "tn"      # version telephone : une seule paire
 	var f := "res://models/ch_%s_0.glb" % k; if not Gfx.PC or not ResourceLoader.exists(f): f = "res://models/ch_%s_1.glb" % k
 	if not ResourceLoader.exists(f): return
 	var sc: Node = (load(f) as PackedScene).instantiate(); var me: Mesh; for n in sc.find_children("*", "MeshInstance3D", true, false): me = n.mesh
