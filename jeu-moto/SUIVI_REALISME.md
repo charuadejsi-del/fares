@@ -92,6 +92,7 @@ Demande : écran gris au lancement de l'application, attente sans rien voir apr�
 | Construction | La ville et la circulation rendent la main entre leurs étapes, chacune avance la barre | `src/city.gd`, `src/life.gd`, `src/main.gd` |
 | Site | Une seule barre : téléchargement jusqu'à 55 %, construction ensuite, puis le menu. Plus de bouton à presser : le son et le plein écran arrivent au premier toucher. La barre est animée par la carte graphique, elle bouge même quand le jeu calcule | `web/shell.html`, `web/build.sh` |
 | Icône Android | Fond sombre au lieu du fond par défaut | `assets/icone_*.png`, `export_presets.cfg` |
+| Livraison | Site et APK construits ensemble en quelques minutes. Clé de test gardée d'une construction à l'autre : à partir de cette version, une mise à jour s'installe par-dessus l'ancienne | `.github/workflows/dzair-moto-site.yml`, `dzair-moto.yml` |
 
 Essais : chargement complet filmé sur le paquet du téléphone (rendu compatible), dans Chrome et dans WebKitGTK ; panne graphique simulée. Non vérifié : durée réelle et aspect sur un vrai Android et un vrai iPhone.
 
