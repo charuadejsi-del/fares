@@ -416,11 +416,27 @@ func _panne(dt: float) -> void:
 var vis: Visite = null
 func visite(q: Pnj, avec: bool, f := "", lourd := 0.0, caisse := true) -> bool:
 	if not Gfx.PC or auto: return false
+	if inv.get("n") == q and inv.rep == "E": return false      # il prefere rester en selle
+	if vis is Balade: return vis.et == "libre" and vis.va_voir(q, avec, f, lourd, caisse)
 	if vis != null: return vis.n == q and not vis.retour
+	if joueur_a_pied(): vis = Balade.lance(self, true, q.position); return vis != null and vis.va_voir(q, avec, f, lourd, caisse)
+	if bike.auto != null: return false
 	var t0 := Time.get_ticks_usec(); vis = Visite.essaie(self, q, avec, f, lourd, caisse); vis_ms = maxf(vis_ms, (Time.get_ticks_usec() - t0) / 1000.0); return vis != null
 var vis_ms := 0.0
+## le joueur descend et marche lui-meme (les essais sans ecran gardent l'aller-retour automatique)
+var main_forcee := false
+func joueur_a_pied() -> bool: return Gfx.PC and not auto and (not headless or main_forcee)
+## a l'arret pres de quelqu'un : F pour descendre et aller le voir, E pour rester en selle. Vrai tant qu'il n'a pas choisi.
+var inv := {}
+func invite(q: Pnj) -> bool:
+	if not joueur_a_pied() or vis != null or q == null or q.a == null or hud.mode != "play" or not garde.chase.is_empty() or garde.en_controle(): return false
+	if inv.get("n") != q or t - float(inv.t) > 1.0: inv = {n = q, t = t, rep = ""}
+	inv.t = t; return inv.rep == ""
+func invite_on() -> bool: return not inv.is_empty() and inv.rep == "" and t - float(inv.t) < 0.25 and is_instance_valid(inv.n) and vis == null
+func libre_a_pied() -> bool: return vis is Balade and vis.libre()
 func a_pied() -> void:      # descendre et marcher librement, ou remonter
 	if hud.mode != "play": return
+	if invite_on(): inv.rep = "F"; return
 	if vis is Balade: vis.rentre()
 	elif vis == null: vis = Balade.lance(self)
 func coupe_visite() -> void:
@@ -447,8 +463,8 @@ func _clients(dt: float) -> bool:      # vrai : la remise est en cours, la missi
 		var z: Pnj = clis[i]; var D := z.position.distance_to(bike.position); z.tick(dt, D)
 		if D > 60.0 or clis.size() > 4 and i == 0 and vis == null and not is_same(z, cli): clis.remove_at(i); z.queue_free()
 	if target == null or auto: return false
-	var d := Vector2(bike.position.x - target.pos.x, bike.position.z - target.pos.z).length()
-	if vis != null:
+	var ou_ := vis.pos if libre_a_pied() else bike.position; var d := Vector2(ou_.x - target.pos.x, ou_.z - target.pos.z).length()
+	if vis != null and not libre_a_pied():
 		if vis.retour or not vis.place(): return true
 		if not cli_dit: cli_dit = true; vis.echange("prend" if stage == 0 else "remet", stage == 1); hud.dit(Pnj.nom(cli.qui), (DIT_P if stage == 0 else DIT_R)[randi() % 4], 3.2); return true
 		if vis.occupe() or hud.rep_t > 0.0: return true
@@ -462,6 +478,8 @@ func _clients(dt: float) -> bool:      # vrai : la remise est en cours, la missi
 	if stage == 1: cli.geste = "signe" if d < 45.0 and d > 8.0 else ""
 	if d < 11.0 and bike.fall <= 0.0:
 		if absf(bike.v) < 0.8:
+			if invite(cli): return true
+			if inv.get("n") == cli and inv.rep == "E": inv = {}; cli_dit = false; cli_q = null; cli = null; _reach(); return true      # remise sans descendre
 			if visite(cli, stage == 1, "", 0.0): cli.geste = "" if stage == 1 else "donne"; gps = null; beacon.visible = false; return true
 			return false
 		elif hud.msg_t <= 0.0: hud.say("احبس هنا", Color.WHITE, 0.6)
@@ -745,6 +763,7 @@ var sea_d := 200.0
 func _unhandled_key_input(e: InputEvent) -> void:
 	if not e.pressed or e.echo: return
 	if dev != null and dev.touche((e as InputEventKey).physical_keycode): return
+	if (e as InputEventKey).physical_keycode == KEY_E and hud.mode == "play" and invite_on() and not (hawma.actif and hawma.recit.parle()): inv.rep = "E"; return
 	if Gfx.PC and (e as InputEventKey).physical_keycode == KEY_E and atelier.sert_pompe(): return
 	if hawma.actif and hawma.touche((e as InputEventKey).physical_keycode): return
 	var kc := (e as InputEventKey).physical_keycode; if hud.mode == "map" and kc in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]: hud.pan_carte({KEY_LEFT: Vector2(130, 0), KEY_RIGHT: Vector2(-130, 0), KEY_UP: Vector2(0, 130), KEY_DOWN: Vector2(0, -130)}[kc]); return
@@ -827,7 +846,8 @@ func _controls() -> void:
 	_aide_voie(get_process_delta_time())
 
 func _mission(dt: float) -> void:
-	if Gfx.PC and bike.auto == null and _clients(dt): return      # en voiture, la livraison se fait a la portiere
+	if Gfx.PC and (bike.auto == null or joueur_a_pied()) and _clients(dt): return      # en voiture, E : la livraison se fait a la portiere
+	if vis != null: return
 	if target == null: return
 	beacon.rotation.y += dt; route_t += dt
 	if route_t > 0.3: route_t = 0.0; _follow()

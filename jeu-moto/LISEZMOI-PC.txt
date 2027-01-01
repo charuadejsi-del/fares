@@ -31,6 +31,7 @@ CARTE (touche M) : cliquer sur un lieu, sa fiche donne la distance et la duree, 
 QUALITE (menu ou pause) : 4 niveaux. Si le jeu n'est pas fluide, choisir un niveau plus bas.
 Carte graphique conseillee : compatible Vulkan, 4 Go de memoire ou plus.
 
+NOUVEAU DANS LA 0.46 : plus de claquements en voiture dans les côtes ; dans les missions, F pour descendre et marcher soi-même jusqu'à la personne.
 NOUVEAU DANS LA 0.45 : la même marche réelle dans les missions et les livraisons.
 NOUVEAU DANS LA 0.44 : marcher pour de vrai : mouvements captés sur une personne, pieds posés sur le sol, poids du corps, caméra qui marche avec lui.
 NOUVEAU DANS LA 0.43 : les voitures au téléphone et sur le site (Clio 5, 208, Golf 2, Symbol), frein à main tactile. Au barrage, une vraie file de voitures attend.

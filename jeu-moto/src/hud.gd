@@ -161,7 +161,7 @@ func _replique() -> void:
 	var ra := clampf(rep_t * 3.0, 0.0, 1.0); var s1 := roundi(24 * u); var s2 := roundi(16 * u); var w := maxf(_lg(rep, s1), _lg(qui, s2)) + 58.0 * u; var h := 74.0 * u; var y := size.y - 30.0 * u - h if desk else bas_h + 10.0 * u; if bande > 0.0: y = size.y * 0.89 - h - 14.0
 	gl(Rect2(size.x * 0.5 - w * 0.5, y, w, h), 30.0 * u, 0, ra); text(Vector2(size.x * 0.5, y + 22.0 * u), qui, s2, Color(CIEL, ra), 1, false); text(Vector2(size.x * 0.5, y + 48.0 * u), rep, s1, Color(1, 1, 1, ra), 1, false)
 func _accident() -> bool:
-	var r: Releve = game.bike.rel; var pied: bool = Gfx.PC and mode == "play" and game.vis != null and not game.vis is Balade and not game.hawma.actif; var on: bool = Gfx.PC and mode == "play" and r != null and r.film or pied; bande = move_toward(bande, 1.0 if on else 0.0, 0.07); if bande <= 0.0: return false
+	var r: Releve = game.bike.rel; var pied: bool = Gfx.PC and mode == "play" and game.vis != null and not (game.vis is Balade and game.vis.et != "face") and not game.hawma.actif; var on: bool = Gfx.PC and mode == "play" and r != null and r.film or pied; bande = move_toward(bande, 1.0 if on else 0.0, 0.07); if bande <= 0.0: return false
 	var h := size.y * 0.11 * smoothstep(0.0, 1.0, bande); draw_rect(Rect2(0, 0, size.x, h), Color.BLACK); draw_rect(Rect2(0, size.y - h, size.x, h), Color.BLACK)
 	if pied: _replique(); return true
 	if on: text(Vector2(size.x / 2, size.y - h * 0.5), ("حادث" if r.frontal else "زلقت") + "  ·  %d كم/س" % roundi(r.v_choc * 3.6), 26, Color(1, 1, 1, bande), 1, false)
@@ -510,7 +510,9 @@ func _jeu_layout() -> void:
 func _jeu() -> void:
 	if blanc > 0.0: draw_rect(plein(), Color(1, 1, 1, blanc * blanc))      # sortie du garage : l'oeil s'habitue au jour
 	_gyro(); _mini(); _coin(); _carte_haut(); _poursuite(); _banner()
-	if not game.vis is Balade: _compteur()      # a pied, pas de compteur
+	if game.vis is Balade: _guide(game.vis.guide())
+	else: _compteur()      # a pied, pas de compteur
+	if Gfx.PC and game.invite_on(): _invitation()
 	if desk: _touches_clavier()
 	else: _touch_buttons()
 	for i in pops.size():
@@ -650,6 +652,22 @@ func _touches_clavier() -> void:
 	var wx := 0.0; for q in L: wx = maxf(wx, _lg(q[1], 16) + maxf(36.0, _lg(q[0], 15) + 20.0) + 10.0)
 	for i in L.size():
 		var q: Array = L[L.size() - 1 - i]; var y := size.y - 47.0 - i * 43.0; var a := 1.0 if i < n else a2; var kw := maxf(36.0, _lg(q[0], 15) + 20.0); gl(Rect2(26.0 + wx - kw, y - 17.0, kw, 34.0), 12.0, 0, a); text(Vector2(26.0 + wx - kw * 0.5, y), q[0], 15, Color(1, 1, 1, a), 1, false); text(Vector2(26.0 + wx - kw - 10.0, y), q[1], 16, Color(1, 1, 1, a), 2)
+## a l'arret pres de quelqu'un : deux touches ; a pied : ou aller
+func _puce(y: float, L: Array) -> void:      # L : [touche, phrase]
+	var w := 0.0; for q in L: w += _lg(q[1], roundi(20 * u)) + 62.0 * u + (maxf(0.0, _lg(q[0], roundi(17 * u)) - 16.0 * u) if q[0] != "" else -38.0 * u)
+	w += 26.0 * u * (L.size() - 1) + 26.0 * u; gl(Rect2(size.x * 0.5 - w * 0.5, y, w, 50.0 * u), 25.0 * u); var x := size.x * 0.5 + w * 0.5 - 20.0 * u
+	for q in L:
+		if q[0] != "": var kw := maxf(34.0 * u, _lg(q[0], roundi(17 * u)) + 18.0 * u); draw_style_box(_boite_touche(), Rect2(x - kw, y + 9.0 * u, kw, 32.0 * u)); text(Vector2(x - kw * 0.5, y + 25.0 * u), q[0], roundi(17 * u), NUIT, 1, false); x -= kw + 10.0 * u
+		text(Vector2(x, y + 25.0 * u), q[1], roundi(20 * u), Color.WHITE, 2, false); x -= _lg(q[1], roundi(20 * u)) + 26.0 * u
+var _bt_s: StyleBoxFlat = null
+func _boite_touche() -> StyleBoxFlat:
+	if _bt_s == null: _bt_s = StyleBoxFlat.new(); _bt_s.bg_color = LIME
+	_bt_s.set_corner_radius_all(roundi(9 * u)); return _bt_s
+func _man() -> bool: return Gfx.PC and not Input.get_connected_joypads().is_empty()
+func _invitation() -> void: _puce(size.y * 0.70, [["مثلث" if _man() else "F", "اهبط وروح لـ " + Pnj.nom(game.inv.n.qui)], ["X" if _man() else "E", "ابقى راكب"]])
+func _guide(G: Array) -> void:
+	if G.is_empty(): return
+	_puce(size.y * 0.80, [[("مثلث" if _man() else "F") if G[0] == "F" else "", str(G[1]) + ("   %d م" % roundi(G[2]) if G[2] > 2.5 else "")]])
 func _touch_buttons() -> void:
 	for q in [["left", "v_gauche"], ["right", "v_droite"]]: var r := _bt(q[0], btn[q[0]][1], Verre.VERRE); ic(q[1], r.get_center(), 46.0 * u)
 	var g := _bt("gas", btn.gas[1], Verre.CITRON, 0.94); text(g.get_center(), "غاز", roundi(31 * u), NUIT, 1, false); g = _bt("brake", btn.brake[1], Verre.ROUGE); text(g.get_center(), "فرامل", roundi(22 * u), Color.WHITE, 1, false); g = _bt("wheelie", btn.wheelie[1], Verre.VERRE); text(g.get_center(), "فران" if game.bike.auto != null else "ويلي", roundi(19 * u), Color.WHITE, 1, false); g = _bt("horn", btn.horn[1], Verre.VERRE); ic("klaxon", g.get_center(), 31.0 * u)

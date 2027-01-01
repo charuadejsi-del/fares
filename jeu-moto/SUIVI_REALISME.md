@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.45-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.46-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,15 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.46 : plus de claquements en voiture, missions à pied par le joueur (PC)
+
+- **Claquements et secousses en voiture** : corrigé. Une côte régulière comptait comme un choc de suspension, toutes les demi-secondes. Seules les vraies irrégularités travaillent maintenant la suspension, qui ne reste plus écrasée en montée. Mesure sur 220 rues à 60 km/h : 159 claquements avant, 6 après ; suspension en butée 6,9 % du temps avant, 0 % après.
+- **Missions et livraisons à pied** : à l'arrêt près de la personne, le joueur choisit. F (Triangle) : il descend et marche lui-même jusqu'à elle ; le plan de cinéma ne dure que le temps de la discussion. E (Croix) : il reste en selle et la remise se fait comme sur téléphone. Une flèche et une phrase indiquent où aller ; le colis se prend et se range dans la caisse de la moto. Remonter sans avoir parlé relance le choix.
+- On peut aussi arriver à pied : en marche libre, s'approcher de la personne suffit. Les livraisons du mode libre marchent aussi en voiture.
+- L'écran ne s'efface plus quand on marche pendant la campagne. La caméra ne part plus vers la mer pendant la descente de la moto.
+
+Contrôle par script : deux livraisons libres en moto, une en voiture, trois en service, missions p01 et p02 jouées à pied (p03 jusqu'à la recherche), annulation comprise, sans erreur. Images de l'invitation, de la descente et de la marche. Rien n'a été joué au clavier.
 
 ## Version 0.45 : la même marche dans les missions (PC)
 

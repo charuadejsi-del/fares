@@ -32,7 +32,7 @@ func _input(e: InputEvent) -> void:
 			elif mode == "play": _touche(KEY_E)
 		JOY_BUTTON_B: _touche((KEY_N if not g.hawma.marques.ici.is_empty() else KEY_B) if mode == "play" else KEY_ESCAPE)
 		JOY_BUTTON_X: if mode == "play": _touche(KEY_C)
-		JOY_BUTTON_Y: if mode in ["play", "tel"]: _touche(KEY_TAB if mode == "tel" or g.hawma.actif else KEY_F)
+		JOY_BUTTON_Y: if mode in ["play", "tel"]: _touche(KEY_F if mode == "play" and (g.invite_on() or g.vis is Balade) else KEY_TAB if mode == "tel" or g.hawma.actif else KEY_F)
 		JOY_BUTTON_LEFT_STICK: if mode == "play": _touche(KEY_R)
 		JOY_BUTTON_RIGHT_STICK:
 			if g.hawma.actif and mode == "play": _touche(KEY_F)      # en campagne, Triangle ouvre le telephone

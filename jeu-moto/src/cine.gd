@@ -91,6 +91,7 @@ func arrete() -> void:
 func tick(dt: float) -> void:
 	if not X.is_empty(): _echange(dt)
 	rentre(dt)
+	if h.game.vis is Balade and h.game.vis.et != "face": on = false; k = move_toward(k, 0.0, dt * 2.6); h.game.hud.modulate.a = 1.0 - k; return      # il marche lui-meme : l'ecran reste complet
 	if h.game.vis != null: on = false; k = move_toward(k, 1.0, dt * 2.6); h.game.hud.modulate.a = 1.0 - k; return      # a pied : la visite a ses propres plans
 	var n: Pnj = null; var et: String = h.S[0] if not h.M.is_empty() and not h.S.is_empty() else ""
 	if et in ["dit", "choix", "remet", "prend", "moi", "diag"] or not X.is_empty() or h.st.has("vient"):

@@ -218,6 +218,7 @@ func _pose(u: float, w: float) -> void:
 	else: b.v = -n; b.slip = -atan2(-w, -u) if n > 0.3 else 0.0
 
 ## les quatre roues posent la voiture ; la caisse suit avec un temps de retard
+var vsol := 0.0
 func _suspend(dt: float, ay: float) -> void:
 	var f := b.fwd(); var s := Vector3(-f.z, 0, f.x); var sp := absf(b.v); var c := b.position; var nv := PackedFloat32Array([0, 0, 0, 0]); var j := 0; var k1 := 1.0 - exp(-dt * 28.0)
 	for z: float in [-b.FZ, -b.RZ]:
@@ -225,14 +226,15 @@ func _suspend(dt: float, ay: float) -> void:
 	var m0 := (sol[0] + sol[1] + sol[2] + sol[3]) * 0.25; var m1 := (nv[0] + nv[1] + nv[2] + nv[3]) * 0.25; var L: float = b.EMP
 	var t0 := (sol[0] + sol[1] - sol[2] - sol[3]) * 0.5 / L; var t1 := (nv[0] + nv[1] - nv[2] - nv[3]) * 0.5 / L; var r0 := (sol[1] + sol[3] - sol[0] - sol[2]) * 0.5 / (2.0 * voie); var r1 := (nv[1] + nv[3] - nv[0] - nv[2]) * 0.5 / (2.0 * voie)
 	sol = nv; b.slope = clampf(t1, -0.4, 0.4); roul = clampf(r1, -0.35, 0.35); b.position.y = m1
-	if absf(m1 - m0) < 0.4: hz -= (m1 - m0) * 0.75; dive -= (t1 - t0) * 0.75; rl -= (r1 - r0) * 0.75      # la roue monte d'abord, la caisse ensuite
-	var sec := absf(m1 - m0) / maxf(dt, 0.004); if sec > 0.9 and sp > 7.0: b.secousse = maxf(b.secousse, clampf((sec - 0.7) * 0.5, 0.0, 1.0))
+	var vs := (m1 - m0) / maxf(dt, 0.004); vsol = lerpf(vsol, vs, 1.0 - exp(-dt * 24.0))      # une cote reguliere souleve toute la voiture : seules les vraies bosses travaillent la suspension
+	if absf(m1 - m0) < 0.4: hz -= (vs - vsol) * dt * 0.75; dive -= (t1 - t0) * 0.75; rl -= (r1 - r0) * 0.75      # la roue monte d'abord, la caisse ensuite
+	var sec := absf(vs - vsol); if sec > 0.8 and sp > 7.0: b.secousse = maxf(b.secousse, clampf((sec - 0.5) * 0.6, 0.0, 1.0))
 	b.secousse = maxf(0.0, b.secousse - dt * 1.8); var h := minf(dt, 0.034); var so: float = D.sou
 	if sp > 5.0 and randf() < dt * 1.2: hv += randf_range(-0.10, 0.10) * minf(1.0, sp / 18.0); rv += randf_range(-0.05, 0.05)      # raccords et plaques
 	dv += ((clampf(b.acc * 0.0050 * so, -0.058, 0.038) - dive) * 72.0 - dv * 5.6) * h; rv += ((clampf(ay * 0.0060 * so, -0.066, 0.066) - rl) * 70.0 - rv * 5.8) * h; hv += (-hz * 105.0 - hv * 7.0) * h
 	dive = clampf(dive + dv * h, -0.085, 0.075); rl = clampf(rl + rv * h, -0.095, 0.095); hz = clampf(hz + hv * h, -0.07, 0.07); b.zf = -hz; b.zr = -hz; b.curb = b.city.ground_y(b.position + Vector3.UP * 0.35) - b.city.base_y(b.position + Vector3.UP * 0.35)
 func pose_sol() -> void:      # remise en place immediate
-	rate = 0.0; dv = 0.0; dive = 0.0; rv = 0.0; rl = 0.0; hv = 0.0; hz = 0.0; ar = false; ar_t = 0.0; hb = 0.0; fy_ = 0.0; fr_ = 0.0; gl = 0.0; rap = 1; passe = 0.0; braq = 0.0; b.steer = 0.0; var f := b.fwd(); var s := Vector3(-f.z, 0, f.x); var j := 0
+	vsol = 0.0; rate = 0.0; dv = 0.0; dive = 0.0; rv = 0.0; rl = 0.0; hv = 0.0; hz = 0.0; ar = false; ar_t = 0.0; hb = 0.0; fy_ = 0.0; fr_ = 0.0; gl = 0.0; rap = 1; passe = 0.0; braq = 0.0; b.steer = 0.0; var f := b.fwd(); var s := Vector3(-f.z, 0, f.x); var j := 0
 	for z: float in [-b.FZ, -b.RZ]: for x: float in [-voie, voie]: sol[j] = b.city.ground_y(b.position + f * z + s * x + Vector3.UP * 0.35); j += 1
 	_suspend(0.001, 0.0); visuel(0.0)
 ## oeil du conducteur, dans le repere de la caisse
@@ -247,7 +249,7 @@ func _salit(dt: float) -> void:
 	s = minf(1.0, s + km * (0.45 if gr else 0.055) * (1.0 - s * 0.5)) if pl < 0.1 else move_toward(s, 0.22, dt * 0.006 * pl + km * 0.03)
 	SALE[k] = s; if absf(s - crasse_v) < 0.004: return
 	crasse_v = s; for q in _mh: if _mh[q] is ShaderMaterial: _mh[q].set_shader_parameter("crasse", smoothstep(0.03, 1.0, s))
-func calme() -> void: rate = 0.0; dive = 0.0; rl = 0.0; hz = 0.0; dv = 0.0; rv = 0.0; hv = 0.0; roul = 0.0; braq = 0.0; b.slope = 0.0; ar = false; hb = 0.0; fy_ = 0.0; fr_ = 0.0; gl = 0.0
+func calme() -> void: vsol = 0.0; rate = 0.0; dive = 0.0; rl = 0.0; hz = 0.0; dv = 0.0; rv = 0.0; hv = 0.0; roul = 0.0; braq = 0.0; b.slope = 0.0; ar = false; hb = 0.0; fy_ = 0.0; fr_ = 0.0; gl = 0.0
 func visuel(dt: float) -> void:
 	vitre_t = maxf(0.0, vitre_t - dt); if vitre_t <= 0.0 and b.vers == Vector3.INF: vitre_but = 0.0
 	vitre = move_toward(vitre, vitre_but, dt * 0.9); ang = fposmod(ang - b.v * cos(b.slip) * dt / float(I.r) * (1.0 - 0.9 * b.brk * b.skid_f), TAU); b.rotation = Vector3(atan(b.slope), b.yaw, atan(roul)); b.root.transform = Transform3D.IDENTITY; b.chassis.transform = Transform3D(Basis(Vector3.BACK, rl) * Basis(Vector3.RIGHT, dive), Vector3(0, hz, 0)); pose(dt); code(); _tete(dt); if tab != null: tab.tick(dt, dedans)

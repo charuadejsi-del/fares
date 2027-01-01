@@ -4,15 +4,16 @@ extends Visite
 ## La porte s'ouvre vraiment, un pied sort apres l'autre, la tete passe sous le toit. A pied : marche, course, camera libre, murs, voitures et passants solides.
 const MARCHE := 1.50; const COURSE := 3.45; const RAYON := 0.30; const LAISSE := 140.0; const OUVERT := 1.12
 var auto := false; var lx := 0.5; var lz := 1.1; var P0 := {}; var cy := 0.0; var psi1 := 0.0; var ouv := 0.0; var mv := false; var ec := 1.0; var aide_t := 1.2; var of := Vector3.ZERO; var oc := 3.2; var ferme := false
-static func lance(jeu: Node) -> Balade:
+static func lance(jeu: Node, demande := false, vers := Vector3.INF) -> Balade:      # demande : il a choisi de descendre voir quelqu'un, meme si on lui parle encore
 	var b_: Bike = jeu.bike; var h_ = jeu.hawma
 	if not Gfx.PC or jeu.vis != null or jeu.auto or jeu.hud.mode != "play" or b_.fall > 0.0 or b_.rider == null or not b_.rider.visible: return null
 	if absf(b_.v) > 0.8: jeu.hud.say("حبّس باش تهبط", Color(1, 0.8, 0.45), 1.6); return null
-	if not jeu.garde.chase.is_empty() or jeu.garde.en_controle() or h_.actif and (h_.fige or h_.cine.on or h_.recit.parle()): return null
+	if not jeu.garde.chase.is_empty() or jeu.garde.en_controle() or h_.actif and (h_.fige or not demande and (h_.cine.on or h_.recit.parle())): return null
 	var v := Balade.new(jeu, null); v.auto = b_.auto != null; v.prox = jeu.life.cars.filter(func(c_): return c_.pos.distance_squared_to(b_.position) < 900.0); var ok := false
 	if v.auto: v.lx = b_.auto.hw; v.lz = b_.auto.hl; v.s = -1.0; var p := v._dehors(); ok = not v._dans_auto(p) and not jeu.garde.mur(b_.position, p) and absf(p.y - b_.position.y) < 0.6
 	else:
-		for z: float in [-1.0, 1.0]: v.s = z; var p := v._monte_pt(); if not v._dans_auto(p) and not jeu.garde.mur(b_.position, p): ok = true; break
+		var c1 := -1.0 if vers == Vector3.INF or b_.fwd().cross(Vector3.UP).dot(vers - b_.position) < 0.0 else 1.0      # du cote de la personne qu'il va voir
+		for z: float in [c1, -c1]: v.s = z; var p := v._monte_pt(); if not v._dans_auto(p) and not jeu.garde.mur(b_.position, p): ok = true; break
 	if not ok: jeu.hud.say("ما كاش بلاصة باش تهبط هنا", Color(1, 0.8, 0.45), 1.8); return null
 	v._commence(); return v
 func _base() -> Transform3D: return Transform3D(Basis(Vector3.UP, b.yaw), b.position)
@@ -24,7 +25,7 @@ func _commence() -> void:
 		ec = float(b.auto.I.sc); var A: Dictionary = b.auto.der; var X_ := _base().affine_inverse() * b.chassis.global_transform.orthonormalized(); P0 = {hip = X_ * (A.hip * ec), tilt = A.tilt, h = [], f = []}
 		for i in 2: P0.h.append([X_ * (A.h[i][0] * ec), X_.basis * (A.h[i][1] as Vector3), X_.basis * (A.h[i][2] as Vector3), A.h[i][3]]); P0.f.append([X_ * (A.f[i][0] * ec), A.f[i][1]])
 		r.reparent(b, true); b.auto.dedans = false; pos = _dehors(); psi1 = 0.9; et = "sort"; te = 0.0; _son("choc", -26.0)
-	else: file = [["descend"], ["libre"]]; _suivant()
+	else: pos = _monte_pt(); yaw = b.yaw; file = [["descend"], ["libre"]]; _suivant()
 ## x : 0 assis au volant, 1 debout dehors
 func _portiere(x: float) -> void:
 	var Z := _base(); var S: Vector3 = P0.hip; var w := -lx; var out := Z.affine_inverse() * _dehors(); var hinge: Array = b.auto.hd.get("porte", {}).get("ch", [-lx + 0.05, 0.0, S.z - 0.85]); var long: float = b.auto.hd.get("porte", {}).get("L", 1.1)
@@ -56,11 +57,55 @@ func rentre() -> void:
 		else: z = z2
 	if Vector2(pos.x - b.position.x, pos.z - b.position.z).length() > 4.6 + lz: g.hud.say("قرّب للطوموبيل باش تركب" if auto else "قرّب للموطو باش تركب", Color(1, 0.8, 0.45), 1.8); return
 	prox = g.life.cars.filter(func(c_): return c_.pos.distance_squared_to(pos) < 900.0 and c_.v < 1.0); var L := _chemin(pos, z); if L.is_empty(): L = [z]
-	retour = true; file = [["marche", L]]; if not auto: file.append_array([["tourne"], ["remonte"]])
+	retour = true
+	if ou == "pilote" and not auto: var q := _caisse_pt(); var L2 := _chemin(pos, q); file = [["marche", L2 if not L2.is_empty() else [q]], ["coffre", "range"], ["marche", [z]]]      # le colis d'abord dans la caisse
+	else: file = [["marche", L]]; if ou == "pilote": ou = ""; _son("choc", -24.0)
+	if not auto: file.append_array([["tourne"], ["remonte"]])
 	else: file.append(["entre"])
 	mv = false; _suivant()
-func repart() -> void: pass      # les missions attendent simplement qu'il remonte
-func place() -> bool: return false
+## ---- une mission : il va voir quelqu'un lui-meme, parle, echange, et revient par ses propres moyens ----
+var doit := false; var fl: MeshInstance3D = null      # le colis est encore dans la caisse ; fleche au-dessus du but
+func va_voir(q: Pnj, avec: bool, f := "", lourd := 0.0, box := true) -> bool:
+	if retour or q == null or q.a == null: return false
+	if n == q and is_instance_valid(colis): return true
+	n = q; salut = false; X = {}; h = g.hawma if g.hawma != null and g.hawma.actif else null; caisse = caisse or box; var kd := Colis.genre(f, lourd); tz = Colis.TAILLE[kd]; if is_instance_valid(colis): colis.queue_free()
+	colis = MeshInstance3D.new(); colis.mesh = Colis.modele(kd, f.contains("édicament") or f.contains("sirop")); colis.top_level = true; colis.visible = false; g.add_child(colis); ou = ""
+	if n.colis != null: nc = n.colis.position; n.pose_colis(); ou = "pnj"; n.geste = "donne"
+	doit = avec; return true
+func repart() -> void:
+	if retour or n == null or et != "face" or not X.is_empty(): return
+	retour = true; n.regard = b.position; if n.a != null: n.a.main_d = Vector3.INF; n.a.parle = false
+	if ou != "pnj": n.geste = "salut"
+	g.plan = {}; cy = yaw; g.orb = 0.0; g.orp = 0.0; of = Vector3.ZERO; cl = 1.0; file = [["libre"]]; _suivant()
+func place() -> bool: return et == "face" and te > 0.5
+func libre() -> bool: return et == "libre" and n == null and not retour
+func _pres() -> bool: return Vector2(pos.x - b.position.x, pos.z - b.position.z).length() < (1.5 + lz if auto else 2.4)
+## ce que l'ecran lui dit : [touche, phrase, distance]
+func guide() -> Array:
+	if et != "libre": return []
+	var eng := "للطوموبيل" if auto else "للموطو"
+	if doit: return ["", "جيب السلعة من " + ("الطوموبيل" if auto else "الصندوق"), pos.distance_to(b.position)]
+	if n != null and not retour: return ["", "روح لـ " + Pnj.nom(n.qui), pos.distance_to(n.position)]
+	if _pres(): return ["F", "اركب", -1.0]
+	return ["", "ارجع " + eng, pos.distance_to(b.position)] if retour else []
+func _fleche(dt: float) -> void:
+	var but: Vector3 = b.position + Vector3.UP * (2.15 if auto else 1.95) if doit or retour else n.position + Vector3.UP * 2.15 if n != null else Vector3.INF; var vu := et == "libre" and but != Vector3.INF and Vector2(but.x - pos.x, but.z - pos.z).length() > 2.6
+	if fl == null and vu: fl = MeshInstance3D.new(); var pm := PrismMesh.new(); pm.size = Vector3(0.30, 0.24, 0.07); fl.mesh = pm; var mt := StandardMaterial3D.new(); mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mt.albedo_color = Color(0.863, 1.0, 0.439); fl.material_override = mt; fl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; fl.top_level = true; g.add_child(fl)
+	if fl != null: fl.visible = vu; if vu: fl.global_transform = Transform3D(Basis(Vector3.UP, tps * 1.6) * Basis(Vector3.BACK, PI), but + Vector3.UP * (0.10 * sin(tps * 3.2)))
+## le but est atteint a pied : la caisse pour prendre le colis, la personne pour lui parler
+func _arrive() -> void:
+	if doit and _pres():
+		if auto: doit = false; ou = "pilote"; c = Vector3(0, 1.10, -0.335); pk = 0.0; _son("pick"); return
+		prox = g.life.cars.filter(func(c_): return c_.pos.distance_squared_to(pos) < 900.0); doit = false; var q := _caisse_pt(); var L := _chemin(pos, q); if L.is_empty(): L = [q]
+		file = [["marche", L], ["coffre", "prend"], ["libre"]]; mv = false; _suivant(); return
+	if n == null or retour or doit: return
+	var d := pos - n.position; d.y = 0.0; if d.length() > 1.85: return
+	prox = g.life.cars.filter(func(c_): return c_.pos.distance_squared_to(pos) < 900.0)
+	for a: float in [0.0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3, 1.9, -1.9]:      # a un metre, en face, sans personne ni voiture a cet endroit
+		var w := n.position + d.normalized().rotated(Vector3.UP, a) * ECART; w.y = g.city.ground_y(w + Vector3.UP * 0.5)
+		if Pnj.prise(w, n, 0.70) or _dans_auto(w) or g.garde.mur(n.position, w): continue
+		file = [["marche", [w]], ["face"]]; mv = false; _suivant(); return
+	file = [["face"]]; mv = false; _suivant()
 func _suivant() -> void:
 	if file.is_empty() and et in ["remonte", "entre"]: _fin(); return
 	super()
@@ -68,6 +113,8 @@ func _suivant() -> void:
 	elif et == "entre": psi1 = wrapf(yaw - b.yaw, -PI, PI); m.pl.clear(); _raccord(0.3)
 func _fin() -> void:
 	super(); _porte(0.0); if ps != null: ps.queue_free(); ps = null
+	if fl != null: fl.queue_free(); fl = null
+	g.orb = 0.0; g.orp = 0.0
 	if auto and is_instance_valid(r) and b.auto != null: r.transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * float(b.auto.I.sc)), Vector3.ZERO); r.fondu_k = 1.0; b.auto.pose(0.0)
 func _porte(o: float) -> void: ouv = o; if b.auto != null: b.auto.ouvre_porte(o * OUVERT)
 func _sur_moto(a: Vector3, z: Vector3) -> bool:
@@ -90,7 +137,12 @@ func _chemin(a: Vector3, z: Vector3) -> Array:
 	return best
 func tick(dt: float) -> bool:
 	if fini: return true
-	if b.fall > 0.0 or not is_instance_valid(r) or r != b.rider or not r.is_inside_tree(): fini = true; _porte(0.0); return true
+	if n != null and not is_instance_valid(n): n = null; X = {}; if et == "face": retour = true; file = [["libre"]]; _suivant()
+	if b.fall > 0.0 or not is_instance_valid(r) or r != b.rider or not r.is_inside_tree():
+		fini = true; _porte(0.0); if is_instance_valid(colis): colis.queue_free()
+		if fl != null: fl.queue_free(); fl = null
+		return true
+	if n != null: n.regard = pos
 	te += dt; tps += dt; b.v = 0.0; if auto: b.auto.dedans = false
 	else:
 		if caisse: b.box_case.visible = true
@@ -114,8 +166,11 @@ func tick(dt: float) -> bool:
 		"tourne":
 			var p := b.position + Basis(Vector3.UP, b.yaw) * Vector3(0, 0, -0.05); var e_ := _vise(p, dt, 4.2); m.pos = pos; m.yw = yaw; var mn: Array = m._prises().h; mn[0 if s > 0.0 else 1] = REPOS[0 if s > 0.0 else 1]; _debout(dt, mn if te > 0.25 else REPOS, 0.06 if te > 0.25 else -0.12, -0.1); ok = te > 0.75 and e_ < 0.07 or te > 3.0
 		"marche": ok = _marche(dt)
-		"libre": _flane(dt)
-	if ok: _suivant()
+		"coffre": ok = _coffre(dt)
+		"face": _face(dt)
+		"libre": _flane(dt); _arrive()
+	if not fini and is_instance_valid(colis): _objet(dt)
+	_fleche(dt); if ok: _suivant()
 	return fini
 ## ---- a pied, au clavier ou a la manette ----
 func _flane(dt: float) -> void:
@@ -126,7 +181,7 @@ func _flane(dt: float) -> void:
 		mch = Marcheur.new(r); mch.pas = _pas; mch.prend(yaw)
 	elif not mv: mch.prend(yaw)
 	mv = true; ec_ = 0.0; mch.yaw = yaw; var vue := cy + float(g.orb); var d := Basis(Vector3.UP, vue) * Vector3(e.x, 0, -e.y)
-	var dep := mch.avance(dt, d if L > 0.08 else Vector3.ZERO, lerpf(0.55, 1.0, L) * (COURSE if court else MARCHE), pente); yaw = mch.yaw; al = mch.v
+	var dep := mch.avance(dt, d if L > 0.08 else Vector3.ZERO, lerpf(0.55, 1.0, L) * ((2.5 if ou == "pilote" else COURSE) if court else MARCHE), pente); yaw = mch.yaw; al = mch.v
 	var q := _bute(pos, pos + dep); var pa := Vector2(q.x - pos.x, q.z - pos.z).length(); var y0 := pos.y
 	if dt > 0.0 and dep.length() > 0.004 and pa < dep.length() * 0.55:      # un obstacle l'arrete
 		if al > 2.2 and not g.headless: _son("choc", -24.0)
@@ -134,8 +189,9 @@ func _flane(dt: float) -> void:
 	pos = q; _sol(dt); if dt > 0.0 and pa > 0.002: pente = lerpf(pente, clampf((pos.y - y0) / pa, -0.5, 0.5), 1.0 - exp(-dt * 5.0))
 	_coudoie(dt); var rx := wrapf((atan2(-d.x, -d.z) if L > 0.08 else vue) - yaw, -PI, PI); if absf(rx) > 1.9: rx = 0.0      # il regarde ou il va ; a l'arret, ce que regarde le joueur
 	mch.pose(dt, pa, _T(), _h, Vector2(rx, 0.0 if L > 0.08 else -float(g.orp) * 0.6))
+	pk = move_toward(pk, 1.0 if ou == "pilote" else 0.0, dt * 3.0); if ou == "pilote": c = c.lerp(Vector3(0, 1.10 + mch.bal.y * 0.8, -0.335), 1.0 - exp(-dt * 7.0))
+	_mains(dt, _bords(c) if ou == "pilote" else REPOS, 14.0); if pk > 0.0: r.mains(H, smoothstep(0.0, 1.0, pk))
 	aide_t -= dt
-	if aide_t <= 0.0 and g.hud.msg_t <= 0.0 and Vector2(pos.x - b.position.x, pos.z - b.position.z).length() < 2.6 + lz: aide_t = 6.0; g.hud.say("F  اركب      Shift  اجري", Color(0.75, 0.9, 1.0), 2.2)
 var pente := 0.0; var ec_ := 0.0; var essai := Callable(); var coud_t := 0.0
 func _h(p: Vector3) -> float: return g.city.ground_y(p + Vector3.UP * 0.5)
 ## un passant heurte en courant perd l'equilibre ; en marchant, on se frole de l'epaule
@@ -186,11 +242,12 @@ func _bute(p0: Vector3, p1: Vector3) -> Vector3:
 		if aide_t < 4.0: aide_t = 8.0; g.hud.say("بعدت بزاف على المركبة تاعك", Color(1, 0.8, 0.45), 2.2)
 		return p0
 	return q
-func _vise_cam() -> Vector3: return b.position.lerp(pos, 0.6) + Vector3.UP * 1.42 if et in ["sort", "entre", "descend", "remonte", "tourne"] else pos + Vector3.UP * 1.50
+func _vise_cam() -> Vector3: return b.position.lerp(pos, 0.6) + Vector3.UP * 1.42 if et in ["sort", "entre", "descend", "remonte", "tourne", "coffre"] else pos + Vector3.UP * 1.50
 var cl := 0.0; var cw := 0.0; var bob := Vector3.ZERO; var vy := 0.0; var cp := 0.0
 ## la camera marche avec lui : derriere l'epaule, elle suit ses virages des que la souris se repose, porte un peu de son pas, recule quand il court
 func filme(cam: Camera3D, dt: float) -> void:
 	if fini: return
+	if et == "face": super(cam, dt); return      # seulement quand il parle a quelqu'un : un cadre pour les deux
 	var lb := et == "libre"; cl = move_toward(cl, 1.0 if lb or et == "marche" else 0.0, dt * 1.6); var k := smoothstep(0.0, 1.0, cl); var co := smoothstep(1.9, 3.4, al) * k
 	var o := _vise_cam(); if of == Vector3.ZERO or of.distance_to(o) > 6.0: of = o
 	var s1 := 1.0 - exp(-dt * lerpf(9.0, 13.0, k)); of = Vector3(lerpf(of.x, o.x, s1), lerpf(of.y, o.y, 1.0 - exp(-dt * 6.5)), lerpf(of.z, o.z, s1))
