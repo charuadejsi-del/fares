@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.38-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.39-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,17 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.39 : le véhicule va droit, la scène n'est plus dérangée, on descend vraiment de la moto
+
+Retour du joueur : « مينداك سيارة ولا موطو دور قلايلا وحدها », « كي نكون في مهمة مينداك طومبيا تخرج تدرونجيني », « هبطة تاع موطو و طلعة ريقلها ».
+
+- **Elle ne tourne plus toute seule (PC)** : trois causes trouvées à la lecture du code. L'aide qui remettait le véhicule dans l'axe de la rue quand on lâchait le guidon est retirée (à un carrefour, elle choisissait parfois une autre rue). Après un choc, la direction ne tire d'un côté que si elle est très abîmée, et trois fois moins. Zone morte du stick de la manette : 10 % → 17 %.
+- **Scènes de mission** : pendant qu'on parle, qu'on marche vers quelqu'un ou qu'on échange un colis, aucune voiture ne force le passage ; elles s'arrêtent plus loin et ne klaxonnent pas.
+- **Sortie de rue** : une voiture qui va couper la route du joueur estime qui arrive le premier et le laisse passer, sauf si elle a le temps de dégager.
+- **Descendre et monter** : geste refait. Il pousse la béquille du pied gauche, la moto penche, il se lève, le poids passe sur la jambe d'appui, l'autre se plie et passe derrière au ras de la selle, puis il finit debout à 67 cm de la moto (avant : 1,30 m, il était projeté sur le côté), déjà tourné vers l'endroit où il va. La caisse remonte quand il se lève et s'enfonce quand il s'assoit. Même geste pour la fouille de la BRI et après une chute.
+
+Contrôle : syntaxe seulement, à la demande du joueur (il teste lui-même). Le nouveau geste n'a pas été revu en image.
 
 ## Version 0.38 : pluie, nuit et échappement (PC)
 

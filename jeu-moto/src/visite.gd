@@ -27,7 +27,7 @@ static func essaie(jeu: Node, q: Pnj, avec: bool, f := "", lourd := 0.0, box := 
 			v._pars(avec, L, f, lourd, box); return v
 	return null
 func _init(jeu: Node, q: Pnj) -> void: g = jeu; b = g.bike; r = b.rider; n = q; h = g.hawma if g.hawma != null and g.hawma.actif else null
-func _monte_pt() -> Vector3: var p := b.position + Basis(Vector3.UP, b.yaw) * Vector3(s * 1.30, 0, -0.05); p.y = g.city.ground_y(p + Vector3.UP * 0.6); return p
+func _monte_pt() -> Vector3: var p := b.position + Basis(Vector3.UP, b.yaw) * Vector3(s * 0.67, 0, 0.03); p.y = g.city.ground_y(p + Vector3.UP * 0.6); return p
 func _caisse_pt() -> Vector3: var p := b.position + Basis(Vector3.UP, b.yaw) * Vector3(s * 0.72, 0, float(b.D.box.z)); p.y = g.city.ground_y(p + Vector3.UP * 0.6); return p
 func _sur_moto(a: Vector3, z: Vector3) -> bool:
 	var f := b.fwd() * 0.95; var q := Geometry2D.get_closest_points_between_segments(Vector2(a.x, a.z), Vector2(z.x, z.z), Vector2(b.position.x - f.x, b.position.z - f.z), Vector2(b.position.x + f.x, b.position.z + f.z)); return q[0].distance_to(q[1]) < 0.58
@@ -75,7 +75,7 @@ func _chemin(a: Vector3, z: Vector3) -> Array:
 func _pars(avec: bool, L: Array, f: String, lourd: float, box: bool) -> void:
 	Rider.clips_pilote(); caisse = box; var kd := Colis.genre(f, lourd); tz = Colis.TAILLE[kd]; colis = MeshInstance3D.new(); colis.mesh = Colis.modele(kd, f.contains("édicament") or f.contains("sirop")); colis.top_level = true; colis.visible = false; g.add_child(colis)
 	if n.colis != null: nc = n.colis.position; n.pose_colis(); ou = "pnj"; n.geste = "donne"      # il l'attendait, le colis dans les mains
-	m = Releve.new(b, Vector3.ZERO); m.et = "visite"; b.fall_dir = s; m.k_moto = 0.0
+	ch_y = b.chassis.position.y; m = Releve.new(b, Vector3.ZERO); m.et = "visite"; b.fall_dir = s; m.k_moto = 0.0
 	file = [["descend"]]; if avec: file.append_array([["marche", [_caisse_pt()]], ["coffre", "prend"]])
 	file.append_array([["marche", L], ["face"]]); _suivant()
 func _suivant() -> void:
@@ -83,12 +83,23 @@ func _suivant() -> void:
 	var q: Array = file.pop_front(); et = q[0]; te = 0.0; journal.append(et)
 	match et:
 		"descend":
-			r.reparent(b, true); m.pos = m._sol(_monte_pt()); m.yw = b.yaw + s * PI * 0.5; m.P = m._prises(); m.T0 = Transform3D(Basis(Vector3.UP, m.yw), m.pos); m.Pa = m._dans_moto(); _raccord(0.35)
+			r.reparent(b, true); var z0 := m._sol(_monte_pt()); var de0 := -s * 1.15      # il finit debout, deja tourne vers l'endroit ou il va
+			if not file.is_empty() and file[0][0] == "marche":
+				for p_: Vector3 in file[0][1]:
+					var dd := p_ - z0; if Vector2(dd.x, dd.z).length() > 0.45: var an := wrapf(atan2(-dd.x, -dd.z) - b.yaw, -PI, PI); de0 = -s * 1.25 if absf(an) > 2.3 else clampf(an, -1.25, 1.25); break
+			m.pos = z0; m.yw = b.yaw + de0; m.T0 = Transform3D(Basis(Vector3.UP, m.yw), z0); m.P = _droit(); m.Pa = m._dans_moto(); xm = 1.0; _raccord(0.35)
 		"marche": ca = s * (-1.0 if retour else 1.0); ch = q[1]; k = 0; al = 0.0; ph = 0.0; long0 = _reste(0.0); _raccord(0.35)
 		"coffre": sens = q[1]; _raccord(0.40); m.pl.clear()
 		"face": _raccord(0.45); m.pl.clear()
 		"tourne": _raccord(0.40); m.pl.clear()
-		"remonte": m.pos = pos; m.yw = yaw; m.T0 = _T(); m.Pa = m._dans_moto(); r.fondu_k = 1.0; m.fond = 0.3
+		"remonte": m.pos = pos; m.yw = yaw; m.T0 = _T(); m.Pa = m._dans_moto(); xm = 0.0; r.fondu_k = 1.0; m.fond = 0.3
+var xm := 1.0; var res_y := 0.0; var res_v := 0.0; var ch_y := 0.0      # avancement de l'enjambement, suspension qui se detend
+func _droit() -> Dictionary: return {hip = Vector3(0, 0.915, 0), tilt = -0.12, h = REPOS.duplicate(true), f = [[Vector3(-0.125, 0.10, 0.03), 0.0], [Vector3(0.125, 0.10, -0.03), 0.0]], reg = 0.04, pole = Vector3(0.20, 0.35, 0.9)}
+## la moto : bequille a gauche, et la caisse remonte quand il se leve, s'enfonce quand il s'assoit
+func _moto(dt: float) -> void:
+	bq = smoothstep(0.12, 0.48, te) if et == "descend" else 1.0 - smoothstep(1.72, 2.12, te) if et == "remonte" else 1.0
+	var poids := smoothstep(0.70, 0.90, xm) if et in ["descend", "remonte"] else 0.0; var h_ := minf(dt, 0.033); res_v += ((0.026 * (1.0 - poids) - res_y) * 190.0 - res_v * 10.0) * h_; res_y += res_v * h_
+	b.root.transform = Transform3D(Basis(Vector3.BACK, 0.10 * bq), Vector3.ZERO); b.chassis.position.y = ch_y + res_y
 func _raccord(d: float) -> void: r.fige(); r.fondu_k = 0.0; m.fond = d
 func place() -> bool: return et == "face" and te > 0.5
 func occupe() -> bool: return not X.is_empty()
@@ -219,19 +230,19 @@ func tick(dt: float) -> bool:
 		return true
 	if _presse() and et != "face": dt *= 2.0
 	te += dt; tps += dt; b.v = 0.0; if caisse: b.box_case.visible = true
-	bq = move_toward(bq, 0.0 if et in ["descend", "remonte"] else 1.0, dt * 2.6); b.root.transform = Transform3D(Basis(Vector3.BACK, 0.10 * smoothstep(0.0, 1.0, bq)), Vector3.ZERO)      # sur la bequille
+	_moto(dt)
 	if n != null: n.regard = pos if et != "descend" and not (retour and te > 1.0 and file.size() < 3) else b.position
 	var ok := false
 	match et:
 		"descend":
-			m.te = 1.18 * (1.0 - clampf(te / 1.35, 0.0, 1.0)); r.fondu_k = minf(1.0, r.fondu_k + dt / m.fond); m.enjambe(); ok = te >= 1.35
-			if ok: pos = m.pos; yaw = m.yw; m.P = m._prises(); r.fondu_k = 1.0; m._pose(_T())      # meme pose, exprimee dans son propre repere : aucun a-coup
+			xm = 1.0 - clampf((te - 0.44) / 1.80, 0.0, 1.0); m.beq = clampf((te - 0.05) / 0.42, 0.0, 1.0); r.fondu_k = minf(1.0, r.fondu_k + dt / m.fond); m.enjambe(xm); ok = te >= 2.24
+			if ok: pos = m.T0.origin; yaw = m.yw; m.pos = pos; m.beq = 0.0; m.P = _droit(); r.fondu_k = 1.0; m._pose(_T())      # meme pose, exprimee dans son propre repere : aucun a-coup
 		"marche": ok = _marche(dt)
 		"coffre": ok = _coffre(dt)
 		"face": _face(dt)
 		"tourne":
-			var p := b.position + Basis(Vector3.UP, b.yaw) * Vector3(0, 0, -0.05); var ec := _vise(p, dt, 4.2); m.pos = pos; m.yw = yaw; var pr: Dictionary = m._prises(); _debout(dt, pr.h if te > 0.25 else REPOS, 0.10 if te > 0.25 else -0.12, -0.1); ok = te > 0.75 and ec < 0.07 or te > 3.0
-		"remonte": m.te = minf(te, 1.18); r.fondu_k = minf(1.0, r.fondu_k + dt / m.fond); m.enjambe(); ok = te >= 1.25
+			var p := b.position + Basis(Vector3.UP, b.yaw) * Vector3(0, 0, -0.05); var ec := _vise(p, dt, 4.2); m.pos = pos; m.yw = yaw; var pr: Dictionary = m._prises(); var mn: Array = pr.h; mn[0 if s > 0.0 else 1] = REPOS[0 if s > 0.0 else 1]; _debout(dt, mn if te > 0.25 else REPOS, 0.06 if te > 0.25 else -0.12, -0.1); ok = te > 0.75 and ec < 0.07 or te > 3.0
+		"remonte": xm = clampf(te / 1.85, 0.0, 1.0); m.beq = clampf((te - 1.74) / 0.40, 0.0, 1.0); r.fondu_k = minf(1.0, r.fondu_k + dt / m.fond); m.enjambe(xm); ok = te >= 2.18
 	if not fini: _objet(dt)
 	if ok: _suivant()
 	return fini

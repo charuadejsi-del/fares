@@ -31,6 +31,7 @@ CARTE (touche M) : cliquer sur un lieu, sa fiche donne la distance et la duree, 
 QUALITE (menu ou pause) : 4 niveaux. Si le jeu n'est pas fluide, choisir un niveau plus bas.
 Carte graphique conseillee : compatible Vulkan, 4 Go de memoire ou plus.
 
+NOUVEAU DANS LA 0.39 : 0.39 : la moto et la voiture ne tournent plus toutes seules ; voitures calmes pendant les scenes de mission ; descente et montee de moto refaites
 NOUVEAU DANS LA 0.38 : essuie-glaces, lueur du compteur la nuit, phares de la 208, echappement.
 NOUVEAU DANS LA 0.37 : compteurs vivants et GPS dans les voitures, volant de la Symbol refait.
 NOUVEAU DANS LA 0.36 : voitures plus vraies (pneus, vitres, phares, feux, plaques, reflets).

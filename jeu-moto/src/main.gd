@@ -413,6 +413,7 @@ var vis_ms := 0.0
 func coupe_visite() -> void:
 	if vis != null: vis.coupe(); vis = null
 func _a_pied(dt: float) -> void:
+	life.scene = vis != null or hawma.actif and absf(bike.v) < 2.0 and (hawma.fige or hawma.cine.on or hawma.recit.parle())
 	life.gens.clear(); life.a_terre = Gfx.PC and bike.fall > 0.0 and bike.rel != null; if life.a_terre: life.gens.append(bike.rel.pos)
 	for z in renverses: if z.et != "marche": life.gens.append(z.pos)
 	life.debout.clear(); for z: Pnj in Pnj.tous: life.debout.append(z.ici())
@@ -790,6 +791,7 @@ func _pad(b: int) -> bool: return not headless and not Input.get_connected_joypa
 
 ## guidon relache dans une rue : la moto se remet doucement dans l'axe
 func _aide_voie(dt: float) -> void:
+	if Gfx.PC: return      # au PC, le vehicule ne tourne que si le joueur tourne
 	if auto or bike.fall > 0.0 or absf(bike.in_steer) > 0.05 or bike.v < 5.0 or bike.wheelie > 0.05 or absf(bike.slip) > 0.1: return
 	var A := K.nearest(Vector2(bike.position.x, bike.position.z), [], bike.position.y); if A.is_empty() or A[4] > K.half(A[0]) + 1.0: return
 	var d: Vector2 = A[6]; var f := bike.fwd(); if d.dot(Vector2(f.x, f.z)) < 0.0: d = -d
@@ -803,7 +805,7 @@ func _controls() -> void:
 	bike.in_steer = (1.0 if hud.held("right") or k.call(KEY_RIGHT, KEY_D) else 0.0) - (1.0 if hud.held("left") or k.call(KEY_LEFT, KEY_A) else 0.0)
 	bike.in_wheelie = hud.held("wheelie") or Input.is_physical_key_pressed(KEY_SPACE) or _pad(JOY_BUTTON_RIGHT_SHOULDER)
 	# manette : gachettes et stick
-	bike.in_gas = maxf(bike.in_gas, _axis(JOY_AXIS_TRIGGER_RIGHT, 0.05)); bike.in_brake = maxf(bike.in_brake, _axis(JOY_AXIS_TRIGGER_LEFT, 0.05)); var sx := _axis(JOY_AXIS_LEFT_X, 0.10); bike.in_steer = clampf(bike.in_steer + signf(sx) * pow(absf(sx), 1.35 if bike.auto == null else 1.7), -1.0, 1.0)
+	bike.in_gas = maxf(bike.in_gas, _axis(JOY_AXIS_TRIGGER_RIGHT, 0.05)); bike.in_brake = maxf(bike.in_brake, _axis(JOY_AXIS_TRIGGER_LEFT, 0.05)); var sx := _axis(JOY_AXIS_LEFT_X, 0.17 if Gfx.PC else 0.10); bike.in_steer = clampf(bike.in_steer + signf(sx) * pow(absf(sx), 1.35 if bike.auto == null else 1.7), -1.0, 1.0)
 	var jx := Vector2(_axis(JOY_AXIS_RIGHT_X), _axis(JOY_AXIS_RIGHT_Y)); if jx != Vector2.ZERO: orbit(jx * 14.0)
 	_aide_voie(get_process_delta_time())
 

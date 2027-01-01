@@ -20,8 +20,8 @@ func _entre() -> void:
 	match et:
 		"ordre": A.geste = "montre"; _parle("طفّي الموتور وانزل من فضلك، تفتيش", 2.6)
 		"descend":
-			r.reparent(b, true); m.pos = m._sol(b.position + Basis(Vector3.UP, b.yaw) * Vector3(s * 1.30, 0, -0.05)); m.yw = b.yaw + s * PI * 0.5; m.P = m._prises(); m.T0 = Transform3D(Basis(Vector3.UP, m.yw), m.pos); m.Pa = m._dans_moto(); r.fige(); r.fondu_k = 0.0; m.fond = 0.35
-		"recule": m.P = m._prises(); r.fondu_k = 1.0; m._pose(m.T0); r.fige(); r.fondu_k = 0.0; m.fond = 0.5; m.P = m._prises(); yaw = m.yw; pos = m.pos; _parle("ارفع يديك خويا، دقيقة برك", 2.4)
+			r.reparent(b, true); m.pos = m._sol(b.position + Basis(Vector3.UP, b.yaw) * Vector3(s * 0.67, 0, 0.03)); m.yw = b.yaw + s * PI * 0.5; m.P = m._prises(); m.T0 = Transform3D(Basis(Vector3.UP, m.yw), m.pos); m.Pa = m._dans_moto(); r.fige(); r.fondu_k = 0.0; m.fond = 0.35
+		"recule": m.P = m._prises(); r.fondu_k = 1.0; m._pose(m.T0); r.fige(); r.fondu_k = 0.0; m.fond = 0.5; m.P = m._prises(); yaw = m.yw; pos = m.T0.origin; m.pos = pos; m.beq = 0.0; _parle("ارفع يديك خويا، دقيقة برك", 2.4)
 		"approche": A.geste = ""; C.geste = ""
 		"palpe": A.n.geste = ""; A.n.regard = Vector3.INF; _parle("عندك كاش حاجة في جيوبك؟", 2.2)
 		"coffre":
@@ -59,9 +59,9 @@ func tick(dt: float) -> bool:
 	match et:
 		"ordre": _va(A, b.position + b.fwd() * 1.9 + cote * 1.5, b.position, dt); _va(C, arr - b.fwd() * 0.9, b.position, dt); ok = te > 2.2
 		"descend":
-			_va(A, b.position + b.fwd() * 2.0 + cote * 1.9, r.global_position, dt); _va(C, arr, b.position, dt); m.te = 1.18 * (1.0 - clampf(te / 1.35, 0.0, 1.0)); r.fondu_k = minf(1.0, r.fondu_k + dt / m.fond); m.enjambe(); ok = te >= 1.35
+			_va(A, b.position + b.fwd() * 2.0 + cote * 1.9, r.global_position, dt); _va(C, arr, b.position, dt); m.beq = clampf((te - 0.05) / 0.42, 0.0, 1.0); r.fondu_k = minf(1.0, r.fondu_k + dt / m.fond); m.enjambe(1.0 - (te - 0.44) / 1.80); ok = te >= 2.24
 		"recule":      # il lache la moto, recule d'un pas et se tourne vers l'agent
-			var x := smoothstep(0.0, 1.0, te / 1.5); pos = m.pos + cote * 0.45 * x; pos.y = g.city.ground_y(pos + Vector3.UP * 0.5); yaw = lerp_angle(m.yw, b.yaw, x); _debout(dt); _va(A, pos + b.fwd() * 1.5, pos, dt); _va(C, arr, b.position, dt); ok = te > 1.7
+			var x := smoothstep(0.0, 1.0, te / 1.5); pos = m.pos + cote * 0.72 * x; pos.y = g.city.ground_y(pos + Vector3.UP * 0.5); yaw = lerp_angle(m.yw, b.yaw, x); _debout(dt); _va(A, pos + b.fwd() * 1.5, pos, dt); _va(C, arr, b.position, dt); ok = te > 1.7
 		"approche": _debout(dt); ok = _va(A, face, pos, dt) or te > 6.0; _va(C, arr, b.position, dt)
 		"palpe":
 			_debout(dt); _va(A, face, pos, dt); _va(C, arr, b.position, dt); var u := clampf(te / 6.2, 0.0, 1.0) * (PALPE.size() - 1); var i := mini(int(u), PALPE.size() - 2); var f := smoothstep(0.0, 1.0, u - i); var q := []
@@ -73,14 +73,14 @@ func tick(dt: float) -> bool:
 			C.n.main_d = c + X.basis * (o + Vector3(0.13, 0, 0)) if te < 3.5 else Vector3.INF; C.n.main_g = c + X.basis * (o + Vector3(-0.13, 0, 0)) if te < 3.5 else Vector3.INF; ok = te > 4.1
 		"verdict": _debout(dt); _va(A, pos + b.fwd() * 1.35, pos, dt); _va(C, C.x0, b.position, dt); ok = te > 2.7
 		"revient":
-			var x := smoothstep(0.0, 1.0, te / 1.4); var z := b.position + Basis(Vector3.UP, b.yaw) * Vector3(s * 1.30, 0, -0.05); pos = pos.lerp(z, minf(1.0, dt * 4.0 * x + 0.001)) if te < 1.4 else z; pos.y = g.city.ground_y(pos + Vector3.UP * 0.5); yaw = lerp_angle(yaw, b.yaw + s * PI * 0.5, minf(1.0, dt * 5.0)); m.pos = pos; m.yw = yaw
+			var x := smoothstep(0.0, 1.0, te / 1.4); var z := b.position + Basis(Vector3.UP, b.yaw) * Vector3(s * 0.67, 0, 0.03); pos = pos.lerp(z, minf(1.0, dt * 4.0 * x + 0.001)) if te < 1.4 else z; pos.y = g.city.ground_y(pos + Vector3.UP * 0.5); yaw = lerp_angle(yaw, b.yaw + s * PI * 0.5, minf(1.0, dt * 5.0)); m.pos = pos; m.yw = yaw
 			if te < 1.0: _debout(dt)
 			else:
 				if te - dt < 1.0: r.fige(); r.fondu_k = 0.0; m.fond = 0.5
 				m.P = m._prises(); r.fondu_k = minf(1.0, r.fondu_k + dt / m.fond); m._pose(_corps())
 			_va(A, A.x0, b.position, dt); _va(C, C.x0, b.position, dt); ok = te > 1.7
 		"enfourche":
-			m.te = minf(te, 1.18); r.fondu_k = minf(1.0, r.fondu_k + dt / m.fond); m.enjambe(); _va(A, A.x0, b.position, dt); _va(C, C.x0, b.position, dt); ok = te >= 1.25
+			m.beq = clampf((te - 1.74) / 0.40, 0.0, 1.0); r.fondu_k = minf(1.0, r.fondu_k + dt / m.fond); m.enjambe(te / 1.85); _va(A, A.x0, b.position, dt); _va(C, C.x0, b.position, dt); ok = te >= 2.18
 	if ok: _entre()
 	return fini
 func _fin() -> void:

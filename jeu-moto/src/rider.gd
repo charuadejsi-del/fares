@@ -70,13 +70,15 @@ func _s(p: Vector3) -> Vector3: return Vector3(-p.x, p.y, -p.z)
 static func prise(a: Vector3, k: int) -> Array:
 	var ax := Vector3(-a.x, a.y, -a.z).normalized() * (1.0 if k == 0 else -1.0); var fwd := ax.cross(Vector3.UP).normalized(); if fwd.z < 0.0: fwd = -fwd
 	var fx := (fwd * 0.93 - Vector3.UP * 0.34).normalized(); var fy := (-Vector3.UP + fx * fx.dot(Vector3.UP)).normalized(); return [Vector3(-fx.x, fx.y, -fx.z), Vector3(-fy.x, fy.y, -fy.z)]
+var genoux := []; var hanche := Vector3.ZERO      # enjambement : un pole par genou, bascule du bassin
 var coude := Vector3(0.80, -0.75, -0.25)      # ou pointe le coude
 ## hip : bassin ; tilt : buste vers l'avant ; gl, gr : poignees [centre, axe] ; ft : chevilles ; look : regard
 func pose(hip: Vector3, tilt: float, roll: float, hands: Array, ft: Array, look: Basis) -> void:
 	for i in rest.size(): sk.set_bone_pose_rotation(i, rest[i].basis.get_rotation_quaternion()); sk.set_bone_pose_position(i, rest[i].origin)
 	sk.set_bone_pose_position(0, _s(hip)); _fk()
 	var X := Vector3.RIGHT; var Z := Vector3.BACK      # +X : pencher vers l'avant (+Z du squelette)
-	_turn(bi("Pelvis"), Quaternion(X, -0.22 + tilt * 0.3)); _turn(bi("Spine"), Quaternion(X, 0.20 + tilt * 0.35) * Quaternion(Z, roll * 0.3))
+	_turn(bi("Pelvis"), Quaternion(X, -0.22 + tilt * 0.3)); if hanche != Vector3.ZERO: _turn(bi("Pelvis"), Quaternion(Vector3.UP, hanche.y) * Quaternion(Z, hanche.z))
+	_turn(bi("Spine"), Quaternion(X, 0.20 + tilt * 0.35) * Quaternion(Z, roll * 0.3))
 	_turn(bi("Spine1"), Quaternion(X, 0.12 + tilt * 0.25) * Quaternion(Z, roll * 0.3)); _turn(bi("Spine2"), Quaternion(X, 0.06 + tilt * 0.10)); _turn(bi("Neck"), Quaternion(X, -0.06 - tilt * 0.45))
 	# tete : regard horizontal
 	var hd := bi("Head"); var lb := Basis(Vector3(look.x.x, look.x.y, -look.x.z), Vector3(-look.y.x, look.y.y, -look.y.z), Vector3(-look.z.x, -look.z.y, look.z.z)) if false else Basis(Vector3.UP, PI) * look * Basis(Vector3.UP, -PI)
@@ -94,8 +96,8 @@ func pose(hip: Vector3, tilt: float, roll: float, hands: Array, ft: Array, look:
 			for j in 3: var b := bi(S + "Finger%d%s" % [f, ["", "1", "2"][j]]); sk.set_bone_pose_rotation(b, sk.get_bone_pose_rotation(b) * Quaternion(Vector3.BACK, [0.78, 1.15, 0.80][j] * serre))
 		for j in 3: var b := bi(S + "Finger0" + ["", "1", "2"][j]); sk.set_bone_pose_rotation(b, sk.get_bone_pose_rotation(b) * Quaternion(Vector3.BACK, [0.25, 0.35, 0.45][j]))
 		# jambes
-		_limb(bi(S + "Thigh"), bi(S + "Calf"), bi(S + "Foot"), _s(ft[k][0]), Vector3((pole.x + (ecart.x if k == 0 else ecart.y)) * sg, pole.y, pole.z))      # le genou s'ouvre du cote du virage
-		var fr := _rest_global(bi(S + "Foot")).basis; _set_global_basis(bi(S + "Foot"), Basis(Vector3.UP, 0.12 * sg) * Basis(X, ft[k][1]) * fr); _fk(bi(S + "Foot"))
+		_limb(bi(S + "Thigh"), bi(S + "Calf"), bi(S + "Foot"), _s(ft[k][0]), Vector3((pole.x + (ecart.x if k == 0 else ecart.y)) * sg, pole.y, pole.z) if genoux.is_empty() else Vector3(genoux[k].x * sg, genoux[k].y, genoux[k].z))      # le genou s'ouvre du cote du virage
+		var fr := _rest_global(bi(S + "Foot")).basis; _set_global_basis(bi(S + "Foot"), Basis(Vector3.UP, 0.12 * sg + (float(ft[k][2]) if ft[k].size() > 2 else 0.0)) * Basis(X, ft[k][1]) * fr); _fk(bi(S + "Foot"))
 	if fondu_k < 1.0: _fondre()
 	_habille()
 ## pose seulement les mains par-dessus une marche enregistree : porter un colis, montrer du doigt

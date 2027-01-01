@@ -726,13 +726,20 @@ func tick(dt: float, time: float, pp: Vector3, pv: float) -> void:
 				if f > 0.0 and f < 46.0 and not is_same(o, c) and not is_same(o.tire, c) and absf(dx * fwd.z - dz * fwd.x) < hx + o.hw * maxf(absf(fwd.dot(o.dir)), 0.8) + o.hl * 0.8 * sqrt(maxf(0.0, 1.0 - pow(fwd.dot(o.dir), 2.0))) and (fwd.dot(o.dir) > -0.4 or f < 9.0 and absf(dx * fwd.z - dz * fwd.x) < c.hw + o.hw - 0.1):
 					var g1: float = f - c.hl - lerpf(o.hw, o.hl, absf(fwd.dot(o.dir))) + 0.1 + maxf(0.0, o.v - c.v) * 0.5; if g1 < gap: gap = g1; gv = o.v * maxf(0.0, fwd.dot(o.dir))
 			var pd := pp - Vector3(c.pos); var pf := pd.dot(fwd)
-			if c.gho <= 0.0 and pf > 0.0 and pf < (62.0 if c.sir else 40.0) and absf(pd.cross(fwd).y) < (c.hw + 1.55 if a_terre else 1.6 if two else 1.45) + gab.x and absf(pd.y - pf * c.pt) < 2.6 + 0.06 * pf:
-				var g2: float = pf - c.hl - (2.6 if a_terre else 1.9) - gab.y; if g2 < gap: c.moto = true; gap = g2; gv = pv * maxf(0.0, fwd.dot(pfw))
-				if g2 < 5.0 and c.v > 3.0 and pv < 2.0 and c.hon <= 0.0 and rng.randf() < 0.05: c.hon = 6.0; klaxon.emit(c.pos)
+			if scene and c.gho > 0.0 and pf > c.hl + 2.4: c.gho = 0.0; c.yl = 0.0
+			if c.gho <= 0.0 and pf > 0.0 and pf < (62.0 if c.sir else 40.0) and absf(pd.cross(fwd).y) < (c.hw + 1.55 if a_terre else c.hw + 1.25 if scene else 1.6 if two else 1.45) + gab.x and absf(pd.y - pf * c.pt) < 2.6 + 0.06 * pf:
+				var g2: float = pf - c.hl - (3.6 if scene else 2.6 if a_terre else 1.9) - gab.y; if g2 < gap: c.moto = true; gap = g2; gv = pv * maxf(0.0, fwd.dot(pfw))
+				if not scene and g2 < 5.0 and c.v > 3.0 and pv < 2.0 and c.hon <= 0.0 and rng.randf() < 0.05: c.hon = 6.0; klaxon.emit(c.pos)
 			for z: Vector3 in gens:      # quelqu'un a pied sur la chaussee : on s'arrete, puis on le contourne au pas
 				var dg := z - Vector3(c.pos); var fg := dg.dot(fwd); if c.gho > 0.0 or fg < 0.0 or fg > 32.0 or absf(dg.cross(fwd).y) > c.hw + 0.55 or absf(dg.y - fg * c.pt) > 2.4: continue
-				if fg - c.hl - 1.8 < gap: gap = fg - c.hl - 1.8; gv = 0.0
-				if c.wait > 45.0 and fg < 12.0: c.gho = 4.0; c.wait = 0.0; gap = 99.0
+				var me := 3.2 if scene else 1.8; if fg - c.hl - me < gap: gap = fg - c.hl - me; gv = 0.0
+				if c.wait > 45.0 and fg < 12.0 and not scene: c.gho = 4.0; c.wait = 0.0; gap = 99.0
+			if pv > 3.0 and c.gho <= 0.0 and not c.sir and absf(pd.y) < 3.0:      # le joueur va couper sa route : elle le laisse passer au lieu de sortir devant lui
+				var den: float = fwd.x * pfw.z - fwd.z * pfw.x
+				if absf(den) > 0.35:
+					var da: float = (pd.x * pfw.z - pd.z * pfw.x) / den; var dj: float = (pd.x * fwd.z - pd.z * fwd.x) / den      # distance au point de croisement, pour elle et pour lui
+					if da > c.hl + 0.4 and da < 42.0 and dj > 0.0 and dj < pv * 3.4 + 3.0 and (da + c.hl + 1.4) / maxf(c.v + 1.5, 4.0) > dj / pv - 0.45:
+						var g5: float = da - c.hl - 1.6 - gab.x; if g5 < gap: gap = g5; gv = 0.0; c.moto = true
 			if c.turn > 0.2 and left < 26.0:
 				var A: Vector2 = c.fp; var ds := 0.0
 				for k in 3:
@@ -745,7 +752,7 @@ func tick(dt: float, time: float, pp: Vector3, pv: float) -> void:
 						var g3: float = ds + f - (c.hl - c.zf) - o.hl; if g3 < gap: gap = g3; gv = o.v * maxf(0.0, u.dot(Vector2(o.dir.x, o.dir.z)))
 					ds += L; A = B
 			c.gap = gap; c.gv = gv; c.yl = 0.0
-			if c.wait > 4.0 and not a_terre and pf > -4.0 and pf < 12.0 and absf(pd.cross(fwd).y) < 2.6 and absf(pd.y - pf * c.pt) < 3.0: c.yl = -1.7 if pd.dot(Vector3(-fwd.z, 0, fwd.x)) > 0.0 else 1.7; if c.wait > 6.0: c.gho = 4.0; c.wait = 0.0; c.gap = 99.0; c.stun = 0.0      # la moto bloque la voie : la voiture la contourne
+			if c.wait > 4.0 and not a_terre and not scene and pf > -4.0 and pf < 12.0 and absf(pd.cross(fwd).y) < 2.6 and absf(pd.y - pf * c.pt) < 3.0: c.yl = -1.7 if pd.dot(Vector3(-fwd.z, 0, fwd.x)) > 0.0 else 1.7; if c.wait > 6.0: c.gho = 4.0; c.wait = 0.0; c.gap = 99.0; c.stun = 0.0      # la moto bloque la voie : la voiture la contourne
 			var lp := pd.cross(fwd).y; if pv > 1.0 and pf > -5.0 and pf < 30.0 and pd.dot(Vector3(-fwd.z, 0, fwd.x)) < 0.0 and absf(lp) > 0.8 and absf(lp) < 2.4 and absf(pd.y - pf * c.pt) < 2.0 and c.yl == 0.0 and not two: c.yl = 0.34      # la moto remonte la file ou vient en face pres de l'axe : on serre un peu a droite
 			if not c.sir and not S.is_empty(): _cede(c, S, fwd, two, N, pp)
 			if c.sir: _force_passage(c, two, gap)
@@ -812,7 +819,7 @@ func tick(dt: float, time: float, pp: Vector3, pv: float) -> void:
 		_caisse(c, (c.v - v0) / maxf(dt, 0.004), dt)
 		if c.v < 0.3 and c.gap < 2.0:
 			c.wait += dt
-			if c.wait > 24.0 and not c.sir and (far2 > 8000.0 or (view != Vector3.ZERO and far2 > 700.0 and (c.pos - pp).dot(view) < 0.0)): _out(c); c.wait = 0.0; continue      # bouchon sans issue, hors de vue
+			if c.wait > (7.0 if scene else 24.0) and not c.sir and (far2 > 8000.0 or (view != Vector3.ZERO and far2 > 700.0 and (c.pos - pp).dot(view) < 0.0)): _out(c); c.wait = 0.0; continue      # bouchon sans issue, hors de vue
 		else: c.wait = maxf(0.0, c.wait - dt * 0.7)
 		if c.hon > 0.0:
 			var h0: float = c.hon; c.hon -= dt; if h0 > 0.2 and c.hon <= 0.2 and c.stun > 0.0: klaxon.emit(c.pos)
@@ -1056,6 +1063,7 @@ func accident(o: Vector3) -> void:
 		elif rng.randf() < 0.8: p.et = 1; p.tp = rng.randf_range(6.0, 15.0); p.cap = atan2(d.x, d.y) if not p.idle else p.cap; if p.idle: p.yaw = atan2(d.x, d.y)
 var gab := Vector2.ZERO      # encombrement du joueur en plus d'une moto : demi-largeur, demi-longueur (voiture)
 var affluence := 1.0; var passants := 1.0      # part des voitures et des pietons dehors a cette heure (temps.gd)
+var scene := false      # le joueur est arrete dans une scene de mission : les voitures attendent a distance, aucune ne force le passage
 var a_terre := false      # le pilote ou sa moto sont couches sur la chaussee : aucune voiture ne force le passage
 var gens: Array = []      # pilote a pied, passants a terre
 var debout: Array = []      # habitants des missions et pilote a pied : aucun passant ne les traverse

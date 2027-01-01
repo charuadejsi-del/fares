@@ -24,7 +24,7 @@ static func mix(a: Dictionary, c: Dictionary, x: float) -> Dictionary:
 		h.append([a.h[s][0].lerp(c.h[s][0], x), a.h[s][1].normalized().lerp(c.h[s][1].normalized(), x), a.h[s][2].normalized().lerp(c.h[s][2].normalized(), x), lerpf(a.h[s][3], c.h[s][3], x)]); f.append([a.f[s][0].lerp(c.f[s][0], x), lerpf(a.f[s][1], c.f[s][1], x)])
 	var o := Vector3(0.42, 0.75, 0.55); return {hip = a.hip.lerp(c.hip, x), tilt = lerpf(a.tilt, c.tilt, x), h = h, f = f, reg = lerpf(a.reg, c.reg, x), pole = (a.get("pole", o) as Vector3).lerp(c.get("pole", o), x)}
 func _pose(T: Transform3D) -> void:
-	var r: Rider = b.rider; r.global_transform = T; r.pole = P.get("pole", Vector3(0.42, 0.75, 0.55)); r.pose(P.hip, P.tilt, 0.0, P.h, P.f, Basis(Vector3.RIGHT, P.reg))
+	var r: Rider = b.rider; r.global_transform = T; r.pole = P.get("pole", Vector3(0.42, 0.75, 0.55)); r.genoux = P.get("genoux", []); r.hanche = P.get("hanche", Vector3.ZERO); r.pose(P.hip, P.tilt, P.get("roul", 0.0), P.h, P.f, Basis(Vector3.RIGHT, P.reg)); r.genoux = []; r.hanche = Vector3.ZERO
 func _pied() -> void:
 	var q := Vector3(pos.x, b.city.ground_y(pos + Vector3.UP * 0.6), pos.z); pos = q; _pose(Transform3D(Basis(Vector3.UP, yw), q))
 func _couche(x: float) -> void: k_moto = x; var Q := Transform3D(Basis(Vector3.RIGHT, -cab), Vector3(0, 0, b.FZ) - Basis(Vector3.RIGHT, -cab) * Vector3(0, 0, b.FZ)) if cab > 0.0 else Transform3D.IDENTITY; b.root.transform = Q * Transform3D(Basis(Vector3.BACK, -b.fall_dir * x * 1.33), Vector3(0, 0.12 * x, 0))
@@ -38,14 +38,54 @@ func _prises() -> Dictionary:
 ## --- pose : le noeud du pilote est au sol, a l'aplomb de l'endroit ou il finira debout ---
 var clip := {}; var tours := 0.0; var duree := 0.6; var cote := 1.0; var pl := []; var pt := [0.0, 0.0]; var v_marche := 0.0; var fond := 0.3
 func _raccord(d: float) -> void: b.rider.fige(); fond = d; b.rider.fondu_k = 0.0
-## une jambe passe par-dessus la selle ; te va de 0 (debout, mains au guidon) a 1,18 (assis). A l'envers : il descend
-func enjambe() -> void:
-	var x := clampf(te / 1.15, 0.0, 1.0); var S := selle(); var s := 0 if b.fall_dir > 0.0 else 1; var o := 1 - s; var sg := b.fall_dir; var T1 := b.chassis.global_transform.orthonormalized(); var kb := smoothstep(0.10, 0.90, x); var kt := smoothstep(0.0, 0.55, x)
-	P = mix(Pa, S, kb); P.hip = (Pa.hip as Vector3).lerp(S.hip, kb) + Vector3(sg * 0.10 * sin(kb * PI), 0.10 * sin(kb * PI), 0.03 * sin(kb * PI)); P.tilt = lerpf(Pa.tilt, S.tilt, kb) + 0.42 * sin(kb * PI); P.reg = 0.12 * sin(kb * PI)
-	for i in 2: P.h[i] = mix(Pa, S, kt).h[i]
-	var a: Vector3 = Pa.f[s][0]; var e: Vector3 = S.f[s][0]; var c1 := Vector3(sg * 0.30, 0.80, 0.95); var c2 := Vector3(-sg * 0.22, 1.12, 0.80); var u := smoothstep(0.08, 0.92, x); var v1 := a.lerp(c1, u); var v2 := c1.lerp(c2, u); var v3 := c2.lerp(e, u); P.f[s] = [v1.lerp(v2, u).lerp(v2.lerp(v3, u), u), lerpf(0.5 * sin(u * PI), S.f[s][1], u)]
-	var appui: Vector3 = S.f[o][0]; appui = Vector3(sg * 0.36, 0.105, 0.05); P.f[o] = [(Pa.f[o][0] as Vector3).lerp(appui, smoothstep(0.0, 0.22, x)).lerp(S.f[o][0], smoothstep(0.80, 1.0, x)), lerpf(0.0, S.f[o][1], smoothstep(0.80, 1.0, x))]
-	_pose(T1); pos = _sol(T1 * P.hip)
+## ---- monter et descendre ----
+## x : 0 debout a cote, mains libres ; 1 assis. Le poids passe d'abord sur la jambe d'appui, le bassin se decale au-dessus du pied, puis l'autre jambe
+## se plie et passe derriere, au ras de la selle (devant la caisse si elle est montee). Un pied plante ne glisse jamais ; il ne bouge que par un pas.
+var beq := 0.0      # 0 a 1 : le pied gauche pousse la bequille
+func _base() -> Transform3D: return Transform3D(Basis(Vector3.UP, b.yaw), b.position)
+static func _cle(K: Array, x: float):      # courbe douce a travers des poses datees, arret net aux deux bouts
+	var i := 0
+	while i < K.size() - 2 and x > float(K[i + 1][0]): i += 1
+	var p: Array = K[i]; var q: Array = K[i + 1]; var d: float = q[0] - p[0]; var u := clampf((x - float(p[0])) / d, 0.0, 1.0); var m0 = p[1] * 0.0; var m1 = p[1] * 0.0
+	if i > 0: m0 = (q[1] - K[i - 1][1]) / (float(q[0]) - float(K[i - 1][0]))
+	if i + 2 < K.size(): m1 = (K[i + 2][1] - p[1]) / (float(K[i + 2][0]) - float(p[0]))
+	var u2 := u * u; var u3 := u2 * u; return p[1] * (2.0 * u3 - 3.0 * u2 + 1.0) + m0 * (d * (u3 - 2.0 * u2 + u)) + q[1] * (3.0 * u2 - 2.0 * u3) + m1 * (d * (u3 - u2))
+static func _bosse(x: float, a: float, z: float) -> float: return sin(clampf((x - a) / (z - a), 0.0, 1.0) * PI)
+static func _un_pas(a: Vector3, z: Vector3, u: float, h: float) -> Vector3: return a.lerp(z, smoothstep(0.0, 1.0, u)) + Vector3.UP * h * sin(clampf(u, 0.0, 1.0) * PI)
+static func _main(a: Array, z: Array, u: float) -> Array: return [(a[0] as Vector3).lerp(z[0], u), (a[1] as Vector3).normalized().lerp((z[1] as Vector3).normalized(), u), (a[2] as Vector3).normalized().lerp((z[2] as Vector3).normalized(), u), lerpf(a[3], z[3], u)]
+func _a_plat(Z: Transform3D, p: Vector3) -> Vector3: var w := Z * p; w.y = b.city.ground_y(w + Vector3.UP * 0.6) + 0.105; return Z.affine_inverse() * w
+static func _repere(a: Dictionary, X: Transform3D) -> Dictionary:
+	var h := []; var f := []; var Q := X.basis
+	for s in 2: h.append([X * (a.h[s][0] as Vector3), Q * (a.h[s][1] as Vector3), Q * (a.h[s][2] as Vector3), a.h[s][3]]); f.append([X * (a.f[s][0] as Vector3), a.f[s][1]])
+	return {hip = X * (a.hip as Vector3), tilt = a.tilt, h = h, f = f, reg = a.reg, pole = a.get("pole", Vector3(0.42, 0.75, 0.55))}
+func enjambe(x: float) -> void:
+	x = clampf(x, 0.0, 1.0); var Z := _base(); var S := _repere(selle(), Z.affine_inverse() * b.chassis.global_transform.orthonormalized()); var sg := b.fall_dir; var s := 0 if sg > 0.0 else 1; var o := 1 - s      # s : jambe qui passe, o : jambe d'appui
+	var hs: Vector3 = S.hip; var hz := hs.z; var psi0 := wrapf(T0.basis.get_euler().y - b.yaw, -PI, PI); var psi := psi0 * (1.0 - smoothstep(0.03, 0.36, x)) + sg * 0.10 * _bosse(x, 0.34, 0.72)
+	var zc := hz + (0.16 if b.box_case.visible else 0.36); var yc := maxf(hs.y + 0.17, 1.05); var A := _a_plat(Z, Vector3(sg * 0.35, 0, hz - 0.12)); var B1 := _a_plat(Z, Vector3(sg * 0.56, 0, hz + 0.16))
+	# bassin, buste, bascule
+	var hip: Vector3 = _cle([[0.0, Pa.hip], [0.16, Vector3(sg * 0.52, 0.900, hz - 0.06)], [0.34, Vector3(sg * 0.37, 0.880, hz - 0.08)], [0.50, Vector3(sg * 0.30, 0.945, hz - 0.11)], [0.62, Vector3(sg * 0.22, 0.960, hz - 0.11)], [0.76, Vector3(sg * 0.09, maxf(hs.y + 0.07, 0.95), hz - 0.05)], [0.91, Vector3(hs.x, hs.y - 0.020, hz + 0.004)], [1.0, hs]], x)
+	var tilt: float = _cle([[0.0, float(Pa.tilt)], [0.16, 0.16], [0.34, 0.38], [0.50, 0.56], [0.62, 0.50], [0.76, lerpf(0.32, S.tilt, 0.6)], [0.91, float(S.tilt) + 0.05], [1.0, float(S.tilt)]], x)
+	var hr: float = sg * float(_cle([[0.0, 0.0], [0.34, -0.05], [0.50, 0.34], [0.62, 0.36], [0.76, 0.12], [0.91, 0.0], [1.0, 0.0]], x))
+	# pied d'appui : un pas vers la moto, il porte tout le poids pendant le passage, puis rejoint sa place
+	var fo := [Vector3.ZERO, 0.0, 0.0]; var fs := [Vector3.ZERO, 0.0, 0.0]; var u1 := clampf((x - 0.03) / 0.13, 0.0, 1.0); var u2 := clampf((x - 0.86) / 0.12, 0.0, 1.0); var fin: Vector3 = S.f[o][0]; var tal := _bosse(x, 0.42, 0.80)
+	fo[0] = _un_pas(Pa.f[o][0], A, u1, 0.06) if u2 <= 0.0 else _un_pas(A, fin, u2, 0.045); fo[0] += Vector3.UP * 0.035 * tal; fo[1] = lerpf(float(Pa.f[o][1]), 0.0, u1) + 0.35 * sin(u1 * PI) + 0.30 * tal + lerpf(0.0, float(S.f[o][1]), u2) + 0.20 * sin(u2 * PI); fo[2] = psi0 * (1.0 - smoothstep(0.03, 0.16, x)) - psi
+	# jambe qui passe
+	var v1 := clampf((x - 0.15) / 0.14, 0.0, 1.0); var fz: Vector3 = S.f[s][0]; var fa: float = S.f[s][1]
+	if x <= 0.34: fs[0] = _un_pas(Pa.f[s][0], B1, v1, 0.06); fs[1] = lerpf(float(Pa.f[s][1]), 0.0, v1) + 0.35 * sin(v1 * PI)
+	else:
+		fs[0] = _cle([[0.34, B1], [0.45, Vector3(sg * 0.43, 0.48, zc + 0.15)], [0.55, Vector3(sg * 0.12, yc, zc)], [0.66, Vector3(-sg * 0.20, yc - 0.10, zc - 0.08)], [0.81, fz]], x)
+		fs[1] = _cle([[0.34, 0.0], [0.45, 0.85], [0.58, 0.95], [0.73, 0.45], [0.83, fa]], x)
+	fs[2] = psi0 * (1.0 - smoothstep(0.15, 0.29, x)) - psi * (1.0 - smoothstep(0.34, 0.45, x))
+	if beq > 0.0 and x > 0.96: var g0: Array = fs if s == 0 else fo; g0[0] += Vector3(0.05, 0.05, 0.17) * sin(beq * PI)
+	# mains : la plus proche tient la poignee du debut a la fin, l'autre s'appuie sur la selle ou le reservoir pendant que la jambe passe
+	var sport: bool = (b.D.pole as Vector3).y < 0.5; var app := [Vector3(sg * 0.05, hs.y + (0.05 if sport else -0.04), hz - 0.37), Vector3(-sg * 0.25, -0.30, -1.0), Vector3(0, -1, 0.25), 0.22]
+	var H := [[], []]; H[o] = _main(Pa.h[o], S.h[o], smoothstep(0.02, 0.17, x)); H[s] = _main(_main(Pa.h[s], app, smoothstep(0.05, 0.24, x)), S.h[s], smoothstep(0.62, 0.82, x))
+	var G := [Vector3.ZERO, Vector3.ZERO]; var pa_: Vector3 = Pa.get("pole", Vector3(0.20, 0.35, 0.9)); var droit := Vector3(0.20, 0.25, 0.95); var base := pa_.lerp(droit, smoothstep(0.04, 0.20, x)); G[o] = base.lerp(S.pole, smoothstep(0.80, 0.98, x)); G[s] = base.lerp(Vector3(1.0, 0.42, 0.20), smoothstep(0.35, 0.50, x)).lerp(S.pole, smoothstep(0.66, 0.86, x))
+	# tout passe dans le repere du corps, qui pivote de l'un a l'autre
+	var R := Basis(Vector3.UP, -psi); var F := [fs, fo] if s == 0 else [fo, fs]
+	for i in 2: F[i][0] = R * (F[i][0] as Vector3); H[i] = [R * (H[i][0] as Vector3), R * (H[i][1] as Vector3), R * (H[i][2] as Vector3), H[i][3]]
+	P = {hip = R * hip, tilt = tilt, h = H, f = F, reg = lerpf(Pa.reg, S.reg, smoothstep(0.1, 0.9, x)) + 0.10 * _bosse(x, 0.1, 0.8), pole = S.pole, genoux = G, hanche = Vector3(0, 0, hr), roul = -hr * 0.9}
+	_pose(Z * Transform3D(Basis(Vector3.UP, psi), Vector3.ZERO)); pos = _sol(Z * hip)
 ## --- PC : le pilote est un corps physique, la moto glisse, pivote et se cabre avant de se coucher ---
 var corps: Pantin; var mv := Vector3.ZERO; var wz := 0.0; var cab := 0.0; var cabv := 0.0; var tr := 0.0; var film := false; var v_choc := 0.0; var frontal := false
 func physique(d: Vector3, n: Vector2, v0: float, glissade: bool) -> void:
@@ -166,19 +206,16 @@ func tick(dt: float) -> void:
 			P = _prises(); var ef := sin(clampf(te / 1.3, 0.0, 1.0) * PI); P.tilt += 0.10 * ef; P.reg += 0.12 * ef; _appuis(dt); _pied()
 			if te >= 1.62: _couche(0.0); T0 = b.rider.global_transform; Pa = _dans_moto(); b.rider.fondu_k = 1.0; _va("enfourche")      # meme pose, repere de la moto : aucun a-coup
 		"enfourche":      # les mains restent au guidon ; une jambe passe par l'arriere, au-dessus de la selle
-			enjambe()
-			if te >= 1.18 and r.fondu_k >= 1.0: fini = true
+			enjambe(te / 1.85)
+			if te >= 1.90 and r.fondu_k >= 1.0: fini = true
 			return
 	saut = maxf(saut, Vector2(pos.x - p0.x, pos.z - p0.z).length())
 var loin0 := 0.0; var Pa := {}
 func _reste(L: float) -> float:
 	var s := L if L > 0.0 else (pos.distance_to(ch[k]) if k < ch.size() else 0.0); for i in range(k + 1, ch.size()): s += ch[i - 1].distance_to(ch[i])
 	return s
-## la pose courante, exprimee dans le repere de la moto redressee
-func _dans_moto() -> Dictionary:
-	var X := b.chassis.global_transform.orthonormalized().affine_inverse() * T0; var Q := X.basis; var h := []; var f := []
-	for s in 2: h.append([X * (P.h[s][0] as Vector3), Q * (P.h[s][1] as Vector3), Q * (P.h[s][2] as Vector3), P.h[s][3]]); f.append([X * (P.f[s][0] as Vector3), P.f[s][1]])
-	return {hip = X * (P.hip as Vector3), tilt = P.tilt, h = h, f = f, reg = P.reg, pole = P.get("pole", Vector3(0.42, 0.75, 0.55))}
+## la pose courante, exprimee dans le repere de la moto (cap et sol, sans la bequille)
+func _dans_moto() -> Dictionary: return _repere(P, _base().affine_inverse() * T0)
 func _tourne(c: Vector3, dt: float, vit: float) -> float:
 	var d := c - pos; if Vector2(d.x, d.z).length() < 0.05: return 0.0
 	var e := wrapf(atan2(-d.x, -d.z) - yw, -PI, PI); yw += clampf(e, -vit * dt, vit * dt); return absf(e)

@@ -119,7 +119,7 @@ func racle(cote: float, v: float, dt: float) -> void:
 ## traduit l'etat en effets et l'envoie aux matieres
 func maj() -> void:
 	var S := etat(); var f := g("fourche"); var gd := g("guidon"); var sg := 1.0 if float(S.get("sens", 1.0)) >= 0.0 else -1.0
-	tire = sg * (0.055 * smoothstep(0.2, 1.0, f) + 0.025 * smoothstep(0.3, 1.0, gd)); k_frein = 1.0 - 0.28 * smoothstep(0.25, 1.0, g("jante_av")) - 0.16 * smoothstep(0.3, 1.0, f) - 0.10 * smoothstep(0.4, 1.0, gd)
+	tire = sg * (0.018 * smoothstep(0.65, 1.0, f) + 0.007 * smoothstep(0.75, 1.0, gd)) if Gfx.PC else sg * (0.055 * smoothstep(0.2, 1.0, f) + 0.025 * smoothstep(0.3, 1.0, gd)); k_frein = 1.0 - 0.28 * smoothstep(0.25, 1.0, g("jante_av")) - 0.16 * smoothstep(0.3, 1.0, f) - 0.10 * smoothstep(0.4, 1.0, gd)
 	k_moteur = 1.0 - 0.45 * smoothstep(0.45, 1.0, g("moteur")); mort = g("moteur") >= 1.0; voile_av = smoothstep(0.25, 1.0, g("jante_av")); voile_ar = smoothstep(0.25, 1.0, g("jante_ar"))
 func phare(z: String) -> float:      # part de lumiere restante d'une optique
 	var a := g(z); return 0.0 if a >= 0.9 else 1.0 - 0.75 * smoothstep(0.25, 0.9, a)

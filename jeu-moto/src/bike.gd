@@ -312,7 +312,7 @@ func _tick(dt: float) -> void:
 	curb = lerpf(curb, nc, 1.0 - exp(-dt * 26.0)); gy = ng + curb
 	# --- relief de la chaussee : chaque roue passe a son tour sur le dos d'ane ou dans le trou
 	var ha: float = life.chau.releve(position.x + f.x * 0.66, position.z + f.z * 0.66); var hb: float = life.chau.releve(position.x - f.x * 0.66, position.z - f.z * 0.66); var kh := clampf(sp / 7.0, 0.35, 2.4)
-	if ha != rel_a: zfv += clampf(ha - rel_a, -0.05, 0.05) * 11.0 * kh; if ha < -0.02 and rel_a >= -0.02 and sp > 9.0: lean_v += randf_range(-0.5, 0.5) * minf(1.0, sp / 22.0); secousse = maxf(secousse, minf(1.0, sp / 20.0))
+	if ha != rel_a: zfv += clampf(ha - rel_a, -0.05, 0.05) * 11.0 * kh; if ha < -0.02 and rel_a >= -0.02 and sp > 9.0: lean_v += randf_range(-0.12, 0.12) * minf(1.0, sp / 22.0); secousse = maxf(secousse, minf(1.0, sp / 20.0))
 	if hb != rel_b: zrv += clampf(hb - rel_b, -0.05, 0.05) * 10.0 * kh
 	if ha > 0.03 and sp > 9.0: secousse = maxf(secousse, minf(1.0, (sp - 6.0) / 14.0)); v -= signf(v) * minf(absf(v), (sp - 9.0) * 0.45 * dt * 4.0)      # un dos d'ane pris vite casse l'elan
 	rel_a = ha; rel_b = hb; rel_m = lerpf(rel_m, (ha + hb) * 0.5, 1.0 - exp(-dt * 30.0)); secousse = maxf(0.0, secousse - dt * 1.8)
