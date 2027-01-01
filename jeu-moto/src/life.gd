@@ -239,6 +239,8 @@ func _next(c) -> void:      # rue suivante et raccord
 		if K.rond(c.e, c.rev): w = (0.35 + rng.randf()) * (0.8 if K.rond(e, rev) else 1.5 if ty in [1, 2, 7] else 0.9)      # giratoire : on sort, on ne tourne pas en rond
 		var dr := K.drapeau(e, rev); if dr & 1: w *= 0.00001      # bout de la rocade : on sort avant
 		if c.big and not dr & 2: w *= 0.0003
+		if not c.big:
+			for b in barr: if b.e == e and b.rev == rev and b.get("nq", 9) < 5: w *= 10.0      # un barrage presque vide attire la circulation des rues voisines
 		if w > bw: bw = w; best = e; r1 = rev; c.tr = tr
 	if best < 0:      # impasse : demi-tour
 		if (cst or Centre.en_cours()) and not K.permis(c.e, not c.rev): c.perdu = true
@@ -322,6 +324,7 @@ func _set_on(c, e: int, rev: bool, s: float, ln: int, pp: Vector3, dmin: float) 
 		if bad: break
 		if is_same(o, c) or o.e == -1: continue
 		var dx: float = o.pos.x - q.x; var dz: float = o.pos.z - q.z; var r2 := dx * dx + dz * dz; var mm: float = m + o.hl
+		if en_file: mm = c.hl + o.hl + 1.2 if c.dir.dot(o.dir) > 0.5 else 3.4      # dans la file, pare-chocs contre pare-chocs
 		if absf(o.pos.y - q.y) > 2.6 + 0.1 * sqrt(r2): continue      # autre etage
 		if r2 < mm * mm: bad = true; break
 		if r2 > 3600.0 or c.dir.dot(o.dir) < 0.5 or absf(dx * c.dir.z - dz * c.dir.x) > 2.2: continue
@@ -508,7 +511,8 @@ func _files(dt: float, pp: Vector3) -> void:
 	file_t -= dt; if file_t > 0.0 or barr.is_empty(): return
 	file_t = 0.7; var quota := int(cars.size() * affluence)
 	for b in barr:
-		var D: float = pp.distance_to(b.pos); if D > 340.0 or D < 12.0: continue
+		var D: float = pp.distance_to(b.pos); b.dj = D if D < 340.0 else 0.0
+		if D > 340.0 or D < 12.0: continue
 		if not b.has("s_"):
 			var p := Vector2(b.pos.x, b.pos.z); var A := K.nearest(p, [], b.pos.y); if A.is_empty() or A[0] != b.e: b.s_ = -1.0
 			else:
@@ -519,6 +523,7 @@ func _files(dt: float, pp: Vector3) -> void:
 		for c in cars:
 			if c.e != b.e or c.rev != b.rev or c.fix: continue
 			var f: float = (b.pos - c.pos).dot(b.dir); if f > -4.0 and f < 110.0: n += 1; if f < 70.0: der = maxf(der, f + c.hl)
+		b.nq = n      # peu de monde : l'agent prend son temps ; longue file : il fait passer vite
 		if n >= clampi(roundi(2.0 + 4.0 * affluence), 2, 6): continue
 		var loin := D > 150.0; var c = null; var bd := 62500.0      # une voiture en reserve, ou la plus eloignee, hors de vue
 		for i in mini(quota, cars.size()):
@@ -526,7 +531,7 @@ func _files(dt: float, pp: Vector3) -> void:
 			if o.e == -1: c = o; break
 			var d2: float = o.pos.distance_squared_to(pp); if d2 > bd and (view == Vector3.ZERO or (o.pos - pp).dot(view) < 0.0 or d2 > 90000.0): bd = d2; c = o
 		if c == null: return
-		var s0: float = b.s_ - (der + c.hl + 4.6 if loin else 78.0 + 30.0 * rng.randf()); if s0 < 6.0: continue
+		var s0: float = b.s_ - (der + c.hl + 2.4 if loin else 78.0 + 30.0 * rng.randf()); if s0 < 6.0: continue
 		if c.e >= 0: _out(c)
 		en_file = loin; var ok := _set_on(c, b.e, b.rev, s0, b.ln, pp, 46.0); en_file = false
 		if ok:
@@ -830,7 +835,12 @@ func tick(dt: float, time: float, pp: Vector3, pv: float) -> void:
 			if c.lit and left < 24.0 and left > -3.0 and c.hn != c.node and City.phase(c.node, c.grp, time) != 0: tv = minf(tv, 5.0 + maxf(0.0, left) * 0.35)      # feu rouge : il ralentit et regarde avant de passer
 			if not two and c.cdt < 0.0: c.cdt += dt; tv = minf(tv, 9.5)      # il remonte une file arretee
 		for b in barr:      # barrage : on se rabat sur la file ouverte, on marque l'arret, on passe un par un
-			if c.sir: continue
+			if c.sir:      # une ambulance est laissee passer : elle remonte la file au pas, puis se glisse entre les vehicules du barrage
+				if b.e == c.e and b.rev == c.rev:
+					var fa: float = (b.pos - c.pos).dot(b.dir) - c.hl
+					if fa > -32.0 and fa < 70.0: tv = minf(tv, 5.0 + maxf(0.0, fa - 8.0) * 0.22)
+					if fa > -32.0 and fa < 4.0: c.yl = K.lane(b.e, b.rev, b.ln) - K.lane(c.e, c.rev, c.ln)
+				continue
 			if b.e != c.e or b.rev != c.rev:      # encore dans la rue d'avant, deja dans la file ouverte : on laisse aussi se rabattre la voiture qui attend
 				if b.mg != null and _fr - b.mg[1] < 24:
 					var dq: Vector3 = b.pos - c.pos; var fq: float = dq.dot(b.dir) - c.hl; var fz: float = (b.pos - b.mg[0].pos).dot(b.dir) + b.mg[0].hl + 3.6
@@ -847,7 +857,7 @@ func tick(dt: float, time: float, pp: Vector3, pv: float) -> void:
 					var fy: float = (b.pos - b.mg[0].pos).dot(b.dir) + b.mg[0].hl + 3.6; if f > fy - 0.6 and f < fy + 40.0: tv = minf(tv, sqrt(maxf(0.0, f - fy) * 4.0))      # une voiture attend de se rabattre : on lui laisse la place
 			if f > -1.0 and f < 40.0 and c.bq != b.id and c.ln == b.ln:
 				tv = minf(tv, sqrt(maxf(0.0, f - 0.8) * 5.0)); if f < 1.8 and c.v < 0.5: c.bw += dt; b.tient = true
-				if c.bw > 0.5 + 0.9 * c.fr and not (b.ordre and b.moi): c.bq = b.id; c.bw = 0.0; b.tient = false
+				if c.bw > 0.5 + 0.9 * c.fr + (1.3 + 3.2 * c.fr) * clampf(1.0 - (b.get("nq", 9) - 1) / 5.0, 0.0, 1.0) and not (b.ordre and b.moi) and not (b.get("dj", 0.0) > 95.0 and b.get("nq", 9) < 7): c.bq = b.id; c.bw = 0.0; b.tient = false
 		if c.e < 0: continue      # elle vient de quitter la rue, hors de vue
 		if tv < tq - 0.05: mo = 6; tq = tv
 		var bo = chau.bosses.get(c.e); var av: float = c.s + c.a0 + c.hl - c.zf      # abscisse du pare-chocs dans la rue

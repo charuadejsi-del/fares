@@ -25,7 +25,11 @@ const PIECES := {opt_g = "الفار اليسار", opt_d = "الفار اليم
 ## resistance d'une voiture, en m/s de choc : debut des degats, piece detruite. Le moteur, derriere la traverse et le radiateur, ne souffre que d'un choc frontal violent
 const SEUIL := {opt_g = [5.5, 13.0], opt_d = [5.5, 13.0], nez = [3.5, 21.0], arriere = [3.5, 21.0], coque_g = [3.5, 20.0], coque_d = [3.5, 20.0], feu = [5.5, 13.0], jante_av = [9.0, 24.0], jante_ar = [9.0, 24.0], fourche = [9.5, 25.0], moteur = [11.0, 25.0]}
 const LIEN := {jante_av = [["fourche", 0.80]], nez = [["moteur", 0.55], ["fourche", 0.35]], opt_g = [["fourche", 0.30]], opt_d = [["fourche", 0.30]]}
-static func dispo(k: String) -> bool: return AUTOS.has(k) and Gfx.PC and ResourceLoader.exists("res://models/%s_0.glb" % k)
+static func dispo(k: String) -> bool:      # PC : les six ; site et telephone : celles dont le modele moyen ou leger est dans le paquet
+	return AUTOS.has(k) and (ResourceLoader.exists("res://models/%s_0.glb" % k) if Gfx.PC else not k in ["golfr", "rs5"] and (ResourceLoader.exists("res://models/%s_1.glb" % k) or ResourceLoader.exists("res://models/%s_2.glb" % k)))
+static func premiere() -> String:
+	for k in ORDRE: if dispo(k): return k
+	return ""
 
 var b: Bike; var k := ""; var D: Dictionary; var I: Dictionary; var hl := 2.1; var hw := 0.86; var voie := 0.74
 var mm: MultiMesh; var halo: MultiMesh; var ms: MultiMesh; var mv: MultiMesh      # voiture, halos des feux, ombre, volant
@@ -69,7 +73,7 @@ static func instance(m: Mesh, parent: Node3D, ombre := true) -> MultiMesh:
 	parent.add_child(mi); return q
 func construit() -> void:
 	var f := "res://models/h_%s.glb" % k; hd = {}; mv = null; ms = null
-	if ResourceLoader.exists(f):
+	if Gfx.PC and ResourceLoader.exists(f):
 		hd = fiche(k); mm = instance(modele(f, k), b.root, false); ms = instance(Veh.mesh(k, 1), b.root); (b.root.get_child(b.root.get_child_count() - 1) as MultiMeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY      # l'ombre vient du modele moyen
 		if ResourceLoader.exists("res://models/hv_%s.glb" % k) and hd.get("volant", []).size() == 3: roue_v = Node3D.new(); b.chassis.add_child(roue_v); mv = instance(modele("res://models/hv_%s.glb" % k, k), roue_v, false); axe_v = Vector3(hd.axe[0], hd.axe[1], hd.axe[2]).normalized(); cen_v = Vector3(hd.volant[0], hd.volant[1], hd.volant[2]); roue_v.position = cen_v; _propre(mv.mesh); ray_v = clampf(mv.mesh.get_aabb().size.x * 0.5 - 0.014, 0.15, 0.21)
 		porte_n = null; mpo = null
@@ -77,7 +81,7 @@ func construit() -> void:
 	else: mm = instance(Veh.mesh(k, 0), b.root)
 	b.glow_mat = StandardMaterial3D.new(); b.box_case = Node3D.new(); b.box_case.position = Vector3(0, 0.9, hl - 0.4); b.chassis.add_child(b.box_case); b.couv = Node3D.new(); b.box_case.add_child(b.couv); b.box_case.visible = false
 	if not b.nu:
-		var L := SpotLight3D.new(); L.position = Vector3(0, 0.70, -hl - 0.05); L.rotation.x = -0.075; L.spot_range = 78.0; L.spot_angle = 40.0; L.spot_attenuation = 0.9; L.light_energy = 0.0; L.light_color = Color(1, 0.95, 0.86); L.shadow_enabled = true; b.chassis.add_child(L); b.head_light = L
+		var L := SpotLight3D.new(); L.position = Vector3(0, 0.70, -hl - 0.05); L.rotation.x = -0.075; L.spot_range = 78.0; L.spot_angle = 40.0; L.spot_attenuation = 0.9; L.light_energy = 0.0; L.light_color = Color(1, 0.95, 0.86); L.shadow_enabled = Gfx.PC; b.chassis.add_child(L); b.head_light = L
 		if b.life != null: halo = instance(_halos(), b.root, false)
 		b._rider(); (b.rider as Rider).helmet.visible = false; b.rider.scale = Vector3.ONE * float(I.sc)
 		for n in b.rider.find_children("*", "GeometryInstance3D", true, false): n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -300,6 +304,7 @@ var tete := Vector3.ZERO; var tincl := 0.0
 func _tete(dt: float) -> void:
 	var k1 := 1.0 - exp(-dt * 6.5); tete = tete.lerp(Vector3(clampf(-b.lat * 0.0052, -0.055, 0.055), clampf(-hz * 0.55, -0.03, 0.03), clampf(b.acc * 0.0042, -0.045, 0.030)), k1); tincl = lerpf(tincl, clampf(b.lat * 0.0042, -0.045, 0.045), k1)
 func vue(orb: float, orp: float) -> Transform3D:      # regard du conducteur : dans le virage, et l'horizon tenu a moitie par le cou
+	if hd.is_empty(): return Transform3D(Basis(Vector3.BACK, -rl * 0.5) * Basis(Vector3.UP, clampf(orb, -2.6, 2.6)) * Basis(Vector3.RIGHT, -0.05 - dive * 0.6 - clampf(orp, -0.7, 0.6)), Vector3(0, 1.22, -hl * 0.50))      # modele leger, sans habitacle : vue du capot
 	var v := smoothstep(2.0, 9.0, absf(b.v)); return Transform3D(Basis(Vector3.BACK, -rl * 0.5 + tincl * 0.35) * Basis(Vector3.UP, clampf(orb - braq * 0.34 * v + b.slip * 0.45 * v, -2.6, 2.6)) * Basis(Vector3.RIGHT, -0.115 - dive * 0.6 - clampf(orp, -0.7, 0.6)), oeil() + tete + Vector3(0, 0, -0.06))
 ## conducteur : assis, mains sur le volant qu'il tourne, pieds aux pedales
 func pose(dt: float) -> void:

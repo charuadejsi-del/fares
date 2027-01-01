@@ -31,6 +31,7 @@ CARTE (touche M) : cliquer sur un lieu, sa fiche donne la distance et la duree, 
 QUALITE (menu ou pause) : 4 niveaux. Si le jeu n'est pas fluide, choisir un niveau plus bas.
 Carte graphique conseillee : compatible Vulkan, 4 Go de memoire ou plus.
 
+NOUVEAU DANS LA 0.43 : les voitures au téléphone et sur le site (Clio 5, 208, Golf 2, Symbol), frein à main tactile. Au barrage, une vraie file de voitures attend.
 NOUVEAU DANS LA 0.42 : 0.42 : touche F pour sortir de la voiture ou descendre de la moto et marcher librement ; la porte s'ouvre vraiment
 NOUVEAU DANS LA 0.41 : 0.41 : retroviseurs reels dans la voiture (reglables dans la pause), poussiere qui se depose et lavage a l'atelier
 NOUVEAU DANS LA 0.40 : 0.40 : la police ne vous rentre plus dedans, barrages avec une vraie file ; physique des gens : bouscules ils titubent et se rattrapent, renverses ils roulent sur le capot ; masses reelles ; marche plus naturelle

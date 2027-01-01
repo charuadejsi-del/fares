@@ -195,7 +195,7 @@ func _hg_layout() -> void:
 	var H: Hangar = game.hangar; var s := size / ech
 	if not H.visible and game.warm < 24 or H.visible and H.etat != "choix" and H.ui < 0.5: return      # garage pas encore affiche : les boutons sont la quand meme
 	var x := s.x - 34.0; var L: Array = game.gamme(); L.reverse()
-	if Auto.dispo("golfr"): btn.cat_moto = [Vector2(s.x / 2 + 62, 112), Vector2(120, 42)]; btn.cat_auto = [Vector2(s.x / 2 - 62, 112), Vector2(120, 42)]
+	if Auto.premiere() != "": btn.cat_moto = [Vector2(s.x / 2 + 62, 112), Vector2(120, 42)]; btn.cat_auto = [Vector2(s.x / 2 - 62, 112), Vector2(120, 42)]
 	for k in L: var w := _lg(court(k), 19) + 34.0; btn["m_" + k] = [Vector2(x - w / 2, 48), Vector2(w, 42)]; x -= w + 3.0
 	for i in game.bike.D.paints.size(): btn["c_%d" % i] = [Vector2(62 + i * 48, s.y - 54 if desk else 264.0), 17.0]
 	btn.histoire = [Vector2(s.x / 2, s.y - 62), Vector2(330, 74)]; btn.start = [Vector2(s.x / 2 - 262, s.y - 62), Vector2(170, 52)]
@@ -251,7 +251,7 @@ func _hg() -> void:
 		var st = btn.histoire; var r := Rect2(st[0] - st[1] / 2, st[1]); var ho := r.has_point(get_local_mouse_position() / ech); gl(r.grow(2.0 if ho else 0.0), 38, Verre.CITRON, a); text(st[0] - Vector2(0, 9), "ولد الحومة", 32, Color(NUIT, a), 1, false); text(st[0] + Vector2(0, 21), "كمّل القصة" if btn.has("neuve") else "ابدا القصة", 16, Color(NUIT, 0.8 * a), 1, false)
 		for k in ["start", "neuve"]: if btn.has(k): var q = btn[k]; gl(Rect2(q[0] - q[1] / 2, q[1]), 26, 0, a); _pil(k, "تجوال حر" if k == "start" else ("متأكد؟ اضغط ثاني" if sur_t > 0.0 else "لعبة جديدة"), a, k == "neuve" and sur_t > 0.0, 18)
 		if game.best > 0: text(Vector2(s.x / 2, s.y - 118), "أفضل رصيد: %d دج" % game.best, 18, Color(1, 1, 1, 0.8 * a))
-		text(Vector2(s.x / 2, s.y - 14), "اسحب للتدوير   العجلة: تقريب   الأسهم: تغيير المركبة" if desk else "اسحب بصبعك باش تدور الموتو", 14, Color(1, 1, 1, 0.6 * a))
+		text(Vector2(s.x / 2, s.y - 14), "اسحب للتدوير   العجلة: تقريب   الأسهم: تغيير المركبة" if desk else "اسحب بصبعك باش تدور الطوموبيل" if game.bike.auto != null else "اسحب بصبعك باش تدور الموتو", 14, Color(1, 1, 1, 0.6 * a))
 		if cred:
 			var c := Rect2(34, maxf(8.0, s.y - 546), minf(840.0, s.x - 68), 442); panel(c, Color(INK, 0.94), 30)
 			for i in CREDITS.size(): text(Vector2(c.end.x - 26, c.position.y + 36 + i * 38), CREDITS[i], 26 if i == 0 else 18, LIME if i == 0 else Color.WHITE, 2, false)
@@ -650,7 +650,7 @@ func _touches_clavier() -> void:
 		var q: Array = L[L.size() - 1 - i]; var y := size.y - 47.0 - i * 43.0; var a := 1.0 if i < n else a2; var kw := maxf(36.0, _lg(q[0], 15) + 20.0); gl(Rect2(26.0 + wx - kw, y - 17.0, kw, 34.0), 12.0, 0, a); text(Vector2(26.0 + wx - kw * 0.5, y), q[0], 15, Color(1, 1, 1, a), 1, false); text(Vector2(26.0 + wx - kw - 10.0, y), q[1], 16, Color(1, 1, 1, a), 2)
 func _touch_buttons() -> void:
 	for q in [["left", "v_gauche"], ["right", "v_droite"]]: var r := _bt(q[0], btn[q[0]][1], Verre.VERRE); ic(q[1], r.get_center(), 46.0 * u)
-	var g := _bt("gas", btn.gas[1], Verre.CITRON, 0.94); text(g.get_center(), "غاز", roundi(31 * u), NUIT, 1, false); g = _bt("brake", btn.brake[1], Verre.ROUGE); text(g.get_center(), "فرامل", roundi(22 * u), Color.WHITE, 1, false); g = _bt("wheelie", btn.wheelie[1], Verre.VERRE); text(g.get_center(), "ويلي", roundi(19 * u), Color.WHITE, 1, false); g = _bt("horn", btn.horn[1], Verre.VERRE); ic("klaxon", g.get_center(), 31.0 * u)
+	var g := _bt("gas", btn.gas[1], Verre.CITRON, 0.94); text(g.get_center(), "غاز", roundi(31 * u), NUIT, 1, false); g = _bt("brake", btn.brake[1], Verre.ROUGE); text(g.get_center(), "فرامل", roundi(22 * u), Color.WHITE, 1, false); g = _bt("wheelie", btn.wheelie[1], Verre.VERRE); text(g.get_center(), "فران" if game.bike.auto != null else "ويلي", roundi(19 * u), Color.WHITE, 1, false); g = _bt("horn", btn.horn[1], Verre.VERRE); ic("klaxon", g.get_center(), 31.0 * u)
 
 ## bandeau d'entree dans un quartier
 var ban = null; var ban_t := 0.0

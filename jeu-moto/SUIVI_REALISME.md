@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.42-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.43-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,16 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.43 : les voitures au téléphone et sur le site
+
+- **Quatre voitures au garage** du téléphone, de l'APK et du site : Clio 5, Peugeot 208, Golf 2 et Symbol. Golf R et RS5 restent au PC (modèles trop lourds). Choix « سيارات / موتوات » comme sur PC, couleurs comprises.
+- **Modèles moyens (`*_1`)** ajoutés aux paquets du téléphone : +1,1 Mo pour le site, moins de 2 Mo pour l'APK. La circulation garde ses modèles légers.
+- **Commandes tactiles** : le bouton « ويلي » devient « فران » (frein à main) en voiture et n'accélère plus tout seul. Caméra intérieure remplacée par une vue du capot : l'habitacle détaillé est réservé au PC.
+- **Le site et l'APK rattrapent le PC** : ils étaient restés à la 0.31. Conduite, drift, moteur, 100 000 DA au départ, circulation, police et barrages sont ceux des versions 0.32 à 0.42, sauf ce qui demande les modèles du PC (habitacle, miroirs, marche à pied, gestes de montée).
+- **Barrages (PC aussi)** : une vraie file attend à chaque barrage quand le joueur arrive. Elle se pose pare-chocs contre pare-chocs tant qu'il est loin, l'agent prend plus de temps quand il y a peu de monde, et les rues voisines y envoient leurs voitures. L'ambulance remonte la file au pas puis passe entre les véhicules du barrage, sans les traverser. File moyenne mesurée à l'arrivée du joueur sur les trois barrages à une voie par sens : de 0,1, 0,4 et 1,2 voitures à 1,8, 1,8 et 4,6.
+
+Contrôle : paquet du téléphone lancé en rendu compatible, garage des quatre voitures en images, 150 s de conduite automatique en Clio 5 sans erreur de script. Aucun essai sur un vrai téléphone.
 
 ## Version 0.42 : sortir de la voiture et marcher
 

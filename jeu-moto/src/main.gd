@@ -274,7 +274,7 @@ func _touche_pieton(p: Dictionary, m: Vector2) -> void:      # contact avec un p
 func _on_button(id: String) -> void:
 	if hud.mode == "garage": atelier.action(id); return
 	if id.begins_with("m_"): _moto(0, id.substr(2)); return
-	if id.begins_with("cat_"): if (bike.auto != null) != (id == "cat_auto"): _moto(0, dernier[id.substr(4)])
+	if id.begins_with("cat_"): if (bike.auto != null) != (id == "cat_auto"): _moto(0, dernier[id.substr(4)] if Bike.dispo(dernier[id.substr(4)]) else Auto.premiere() if id == "cat_auto" else "tmax")
 	if id.begins_with("cat_"): return
 	if id.begins_with("c_"): bike.repeindre(int(id.substr(2))); _save(); return
 	if id.length() == 2 and id[0] in "qfvr" and id[1].is_valid_int():      # reglages de la pause : chaque choix a son bouton
@@ -817,7 +817,7 @@ var places: Places
 func gaz_voulu() -> bool: return hud.held("gas") or Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_W) or _axis(JOY_AXIS_TRIGGER_RIGHT, 0.05) > 0.3
 func _controls() -> void:
 	var k := func(a, b): return Input.is_physical_key_pressed(a) or Input.is_physical_key_pressed(b)
-	bike.in_gas = 1.0 if hud.held("gas") or hud.held("wheelie") or k.call(KEY_UP, KEY_W) else 0.0
+	bike.in_gas = 1.0 if hud.held("gas") or hud.held("wheelie") and bike.auto == null or k.call(KEY_UP, KEY_W) else 0.0
 	bike.in_brake = 1.0 if hud.held("brake") or k.call(KEY_DOWN, KEY_S) else 0.0
 	bike.in_steer = (1.0 if hud.held("right") or k.call(KEY_RIGHT, KEY_D) else 0.0) - (1.0 if hud.held("left") or k.call(KEY_LEFT, KEY_A) else 0.0)
 	bike.in_wheelie = hud.held("wheelie") or Input.is_physical_key_pressed(KEY_SPACE) or _pad(JOY_BUTTON_RIGHT_SHOULDER)
