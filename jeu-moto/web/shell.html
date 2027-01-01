@@ -13,7 +13,7 @@
 <title>Dzair Moto</title>
 <style>
 html,body{margin:0;height:100%;background:#0b0e14;color:#fff;overflow:hidden;font-family:system-ui,"Segoe UI",Tahoma,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none}
-#canvas{display:block;position:fixed;inset:0;width:100%;height:100%;outline:none}
+#canvas{display:block;position:fixed;left:0;top:0;right:auto;bottom:auto;width:100%;height:100%;outline:none}
 #cover{position:fixed;inset:0;z-index:5;background:#0b0e14 url(cover.jpg) center 55%/cover;transition:opacity .5s;text-align:right}
 #cover::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,14,20,.42),rgba(11,14,20,.30) 45%,rgba(6,8,12,.94) 88%)}
 #cover.fini{opacity:0;pointer-events:none}
@@ -33,7 +33,8 @@ html,body{margin:0;height:100%;background:#0b0e14;color:#fff;overflow:hidden;fon
 #go{display:none;margin-top:12px;border:0;border-radius:14px;background:#ffbd42;color:#14171d;font:700 19px system-ui,Tahoma,sans-serif;padding:12px 40px;cursor:pointer}
 #err{color:#ffb3a3;display:none;margin:0;font-size:15px;line-height:1.7}
 @media (prefers-reduced-motion:reduce){#bar b{animation:none;opacity:0}}
-#turn{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(11,14,20,.96);z-index:9;font-size:20px;text-align:center;padding:24px;box-sizing:border-box}
+#turn{position:fixed;left:50%;top:max(18px,env(safe-area-inset-top));transform:translateX(-50%);display:none;z-index:9;pointer-events:none;background:rgba(11,14,20,.86);border:1px solid rgba(220,255,112,.55);border-radius:22px;padding:9px 18px;font-size:15px;white-space:nowrap;box-sizing:border-box}
+#bz{position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 </style>
 $GODOT_HEAD_INCLUDE
 </head>
@@ -49,7 +50,7 @@ $GODOT_HEAD_INCLUDE
     <button id="go" type="button">عاود</button>
   </div>
 </div>
-<div id="turn">أدر الهاتف إلى الوضع الأفقي للعب</div>
+<div id="turn">اللعبة بالعرض: ميّل التيليفون</div><div id="bz"></div>
 <script>
 // A la creation de chaque matiere, Godot compile d'avance quatre programmes « tout allume » (avec lightmap) que ce jeu n'utilise jamais :
 // 171 programmes sur 276, et les plus lourds. On les remplace par un programme vide ; ceux qui dessinent vraiment sont compiles normalement.
@@ -115,9 +116,22 @@ const fail = (m) => { window.dzReady = true; for (const k of ['info', 'bar', 'po
 let part = 0;
 const barre = (k, t) => { part = Math.max(part, Math.min(1, k)); bar.style.transform = 'scaleX(' + Math.min(1, part < 1 ? part + 0.035 : 1).toFixed(3) + ')'; if (part >= 1) bar.style.transitionDuration = '.4s'; const n = Math.round(part * 100); $('pour').textContent = n + '%'; $('bar').setAttribute('aria-valuenow', n); if (t) $('info').textContent = t; };
 ['خفف السرعة قبل الرادار: المسموح به ظاهر بجانب العداد', 'الأرض زلقة تحت المطر، ابعد على البرك', 'عند الحاجز خفف، وحبس إذا طلب منك الدركي', 'لمس الشاشة وحرك صبعك باش تدور الكاميرا', 'كي تطيح، السائق ينوض وحدو ويرجع للموتو'].forEach((t, i) => { const e = document.createElement('span'); e.textContent = t; e.style.animationDelay = i * 5 + 's'; $('astuces').append(e); });
-const phone = matchMedia('(pointer: coarse)').matches;
-const orient = () => { $('turn').style.display = phone && innerHeight > innerWidth ? 'flex' : 'none'; };
-addEventListener('resize', orient); orient();
+const phone = window.dzDoigt = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && Math.min(screen.width, screen.height) < 820);
+// Le jeu se joue a l'horizontale. Telephone garde debout (rotation bloquee, lien ouvert dans Messenger, Instagram ou WhatsApp) : au lieu de bloquer l'ecran,
+// l'image est tournee d'un quart de tour et les touches avec elle. Le moteur demande la taille et la place des doigts a ces fonctions (voir web/build.sh).
+let tourne = null;
+const ecran = window.dzEcran = () => {
+  const t = phone && innerHeight > innerWidth * 1.02;
+  if (t !== tourne) { tourne = t; const c = $('canvas'); c.style.transformOrigin = '0 0'; $('turn').style.display = t ? 'block' : 'none'; if (t && window.dzReady) setTimeout(() => { $('turn').style.display = 'none'; }, 6000); }
+  const x = t ? 'translateX(' + innerWidth + 'px) rotate(90deg)' : 'none'; if ($('canvas').dataset.x !== x) { $('canvas').dataset.x = x; $('canvas').style.transform = x; }
+  return t ? [innerHeight, innerWidth] : [innerWidth, innerHeight];
+};
+window.dzPose = (e, c) => { const [l, h] = ecran(); return [(tourne ? e.clientY : e.clientX) * c.width / l, (tourne ? innerWidth - e.clientX : e.clientY) * c.height / h]; };
+window.dzMarges = () => {      // encoche et barre du bas, en parts de l'image : gauche, haut, droite, bas
+  const [l, h] = ecran(), q = getComputedStyle($('bz')), f = (k) => parseFloat(q['padding' + k]) || 0, [a, b, c, d] = window.DZ_INSETS || [f('Top'), f('Right'), f('Bottom'), f('Left')];
+  return (tourne ? [a / l, b / h, c / l, d / h] : [d / l, a / h, b / l, c / h]).map((x) => x.toFixed(4)).join(',');
+};
+addEventListener('resize', ecran); ecran();
 // densite d'ecran : un iPhone (x3) calculerait 3 millions de points par image ; on plafonne a 1 million sur telephone, 2 sur ordinateur
 let leger = location.search.includes('leger'); try { leger = leger || localStorage.getItem('dzLeger') === '1'; } catch (e) {}
 const VRAI = devicePixelRatio || 1, MAXI = (phone ? 1.0e6 : 2.1e6) * (leger ? 0.55 : 1);
@@ -130,6 +144,11 @@ $('canvas').addEventListener('webglcontextlost', (e) => {
   fail('ذاكرة الرسوم في الهاتف امتلأت. اضغط باش يرجع اللعب بالوضع الخفيف.'); $('err').insertAdjacentHTML('beforeend', '<br><small dir="ltr" style="opacity:.65"></small>');
   $('err').querySelector('small').textContent = [(navigator.userAgent.match(/OS [\d_]+|Android [\d.]+|Windows NT [\d.]+/) || ['?'])[0], Math.round((performance.now() - (window.dzDebut || 0)) / 1000) + 's', 'T' + m(G.tex) + ' B' + m(G.tamp) + ' P' + G.prog, $('canvas').width + 'x' + $('canvas').height, window.dzEtat || 'menu', leger ? 'L' : 'N'].join(' · '); const b = $('go'); b.disabled = false; b.textContent = 'كمّل بالوضع الخفيف'; b.style.display = 'block'; b.onclick = () => { location.search = '?leger'; };
 });
+const arrete = (m) => {
+  if (!/out of memory|memory access|unreachable|RuntimeError|Cannot enlarge/i.test(m)) return;
+  fail('اللعبة حبست: ذاكرة التيليفون عمرت.'); const b = $('go'); b.textContent = 'كمّل بالوضع الخفيف'; b.style.display = 'block'; b.onclick = () => { try { localStorage.setItem('dzLeger', '1'); } catch (x) {} location.search = '?leger'; };
+};
+addEventListener('error', (e) => arrete(String(e.message) + ' ' + (e.error && e.error.name)));
 const miss = Engine.getMissingFeatures({ threads: false });
 if (miss.length) fail('هذا المتصفح لا يدعم WebGL 2. جرّب Chrome محدّثاً.');
 else {
@@ -186,11 +205,19 @@ else {
   Promise.all([load(pack).then((d) => engine.preloadFile(d, 'game.pck')), engine.init(CONFIG.executable)]).then(() => {
     // la construction demarre toute seule : rien a presser. Le son et le plein ecran arrivent au premier toucher (regle des navigateurs).
     barre(0.56, 'جاري تشغيل المحرك…'); window.dzDebut = performance.now();
-    let vu = performance.now(); const fini = () => { if (window.dzReady) return; window.dzReady = true; barre(1); $('cover').classList.add('fini'); setTimeout(() => { if ($('cover').classList.contains('fini')) $('cover').style.display = 'none'; }, 550); $('canvas').focus(); };
-    window.dzProgres = (k, t) => { vu = performance.now(); barre(0.58 + 0.42 * k, t ? t + '…' : ''); };
+    let arret = 0; const fini = () => { if (window.dzReady) return; window.dzReady = true; $('go').style.display = 'none'; barre(1); if (tourne) setTimeout(() => { $('turn').style.display = 'none'; }, 6000); $('cover').classList.add('fini'); setTimeout(() => { if ($('cover').classList.contains('fini')) $('cover').style.display = 'none'; }, 550); $('canvas').focus(); };
+    window.dzProgres = (k, t) => { arret = 0; barre(0.58 + 0.42 * k, t ? t + '…' : ''); };
     window.dzFini = fini;
-    setInterval(() => { if (!window.dzReady && performance.now() - vu > 45000) fini(); }, 3000);      // securite : la barre ne reste jamais bloquee devant le jeu
-    if (phone) addEventListener('touchend', async () => { try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch (e) {} }, { once: true });
+    // la barre ne s'efface que lorsque le garage et ses boutons sont affiches (dzFini). Page quittee ou ecran eteint : le temps ne compte pas.
+    setInterval(() => {
+      arret = window.dzReady || document.hidden ? 0 : arret + 3; if (arret !== 60 || leger) return;
+      $('info').textContent = 'التيليفون ثقيل شوية… استنّى ولا جرّب الوضع الخفيف'; const b = $('go'); b.textContent = 'الوضع الخفيف'; b.style.display = 'block'; b.onclick = () => { try { localStorage.setItem('dzLeger', '1'); } catch (x) {} location.search = '?leger'; };
+    }, 3000);
+    let fois = 0; const plein = async () => {      // plein ecran et horizontal au toucher ; certains navigateurs refusent le premier essai
+      if (document.fullscreenElement || ++fois > 4) return removeEventListener('touchend', plein);
+      try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); removeEventListener('touchend', plein); await screen.orientation.lock('landscape'); } catch (e) {}
+    };
+    if (phone) addEventListener('touchend', plein);
     setTimeout(() => engine.start({ args: ['--main-pack', 'game.pck'].concat(leger ? ['--', '--leger'] : []), canvas: $('canvas') }).catch((e) => fail('خطأ: ' + (e.message || e))), 30);
   }, (e) => { fail('تعذّر التحميل: ' + (e.message || e)); const b = $('go'); b.textContent = 'عاود المحاولة'; b.style.display = 'block'; b.onclick = () => location.reload(); });
 }

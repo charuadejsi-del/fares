@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.26-test (PC ; site et APK : 0.22) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.26.1-test (PC, site et APK) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,22 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.26.1 : garage et boutons du menu sur tous les téléphones (site et APK)
+
+Demande : « des fois le garage sa affiche pas … et les buton de jouer aussi … sera dapete pour chaque telephon meme la apk ».
+
+Deux causes reproduites sur le site publié (0.22), dans Chrome en téléphone simulé :
+
+| Cause | Correction | Fichiers |
+|---|---|---|
+| Page quittée pendant le chargement, ou téléphone lent : l'écran de chargement s'effaçait seul après 45 s, le jeu n'était pas prêt (ciel vide, ni garage ni boutons, pendant environ 40 s dans l'essai) | Le voile ne s'efface que lorsque le garage et ses boutons sont affichés. Après une minute d'attente réelle, un bouton « mode léger » est proposé. Une préparation interrompue ne bloque plus l'entrée du garage | `web/shell.html`, `src/boot.gd`, `src/main.gd` (`affiche`) |
+| Téléphone tenu debout (rotation bloquée, lien ouvert dans Messenger, Instagram…) : un message couvrait le garage et les boutons sans fin | L'image est tournée d'un quart de tour, les touches aussi. Le plein écran horizontal est demandé à nouveau si le premier toucher est refusé | `web/shell.html`, `web/build.sh` |
+
+Aussi : tout l'affichage se range hors de l'encoche et de la barre du bas (site et APK), la taille des boutons suit l'écran, le nom de la moto ne touche plus la liste des motos, le garage apparaît déjà éclairé, et les boutons restent affichés quand on change de moto (`src/hud.gd`, `src/hangar.gd`).
+
+Essais (Chrome, téléphone simulé, rendu logiciel) : 16 tailles d'écran de 320x454 à 1024x768, dont 4 debout et 5 avec encoche : 0 bouton coupé, 0 chevauchement, le toucher choisit la bonne moto 16 fois sur 16 ; départ en balade libre depuis un téléphone debout. Page quittée 70 s pendant le chargement : voile resté en place, puis garage et boutons. Charge en ville sur téléphone comparée à 0.22 (médianes) : triangles +7 %, appels de dessin +2 %, mémoire graphique +2 %. Corrigé en même temps, présent depuis 0.22 au moins : le plein d'essence ne finissait jamais (la moto retenue arrêtait aussi le remplissage) ; essai sur 9 pompes, plein terminé, payé et moto libérée 9 fois sur 9.
+Non vérifié : vrai iPhone, vrai Android, et l'APK n'a pas été lancé (même code d'affichage que le site ; la lecture de l'encoche par Android n'est pas essayée).
 
 ## Version 0.26 (PC seulement) : giratoires, front de mer, places, voitures hors des trottoirs
 

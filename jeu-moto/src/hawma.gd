@@ -732,13 +732,13 @@ func _livraison(dt: float) -> void:
 
 ## ---------------------------------------------------------------- carburant, limites du secteur, clavier
 func _essence(dt: float) -> void:
-	var m: String = bike.modele; var q := float(P.d.essence.get(m, 1.0)); var v := absf(bike.shown); if fige or bike.fall > 0.0: return
+	var m: String = bike.modele; var q := float(P.d.essence.get(m, 1.0)); var v := absf(bike.shown); if plein: _plein(dt, m); return      # avant le test suivant : pendant le plein, la moto est retenue (fige)
+	if fige or bike.fall > 0.0: return
 	var conso: float = Partie.CONSO[m] / 100000.0 * Partie.ACCELERE; var eff := 0.55 + 0.75 * bike.load_e + 0.35 * pow(v / maxf(10.0, bike.VMAX), 2.0); P.d.km = float(P.d.km) + v * dt / 1000.0; P.d.usure[m] = minf(1.0, float(P.d.usure.get(m, 0.2)) + v * dt * 0.0000028); P.d.sale[m] = minf(1.0, float(P.d.sale.get(m, 0.1)) + v * dt * (0.0000045 + 0.00002 * game.meteo.H))
 	q = maxf(0.0, q - v * dt * conso * eff - dt * 0.00012); P.d.essence[m] = q; bike.sec = q <= 0.0; bike.usure = float(P.d.usure[m])
 	if q <= 0.0 and v < 1.0: sec_t -= dt
 	if q <= 0.0 and v < 1.0 and sec_t <= 0.0: sec_t = 10.0; game.hud.say("خلاص ليسانس: اضغط T للقاطرة أو عيّط لجارك من التيليفون", Color(1, 0.6, 0.35), 4.0)
 	if a_la_pompe() and Partie.RESERVOIR[m] - q > 0.15 and not plein and game.hud.msg_t <= 0.0 and M.is_empty(): game.hud.say("اضغط E باش تعمّر", Hud.GOLD, 1.0)
-	if plein: _plein(dt, m)
 var sec_t := 0.0; var plein := false; var plein_n := 0.0
 func a_la_pompe() -> bool: return actif and arrete() and loin(game.atelier.pompe_pres(bike.position)) < 7.0
 func _plein(dt: float, m: String) -> void:

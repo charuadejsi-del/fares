@@ -299,7 +299,7 @@ func _moto(d: int, k := "") -> void:
 	var L := Bike.ORDRE.filter(func(q): return Bike.dispo(q)); if L.size() < 2 and k == "": return
 	var m: String = k if k != "" else L[posmod(L.find(bike.modele) + d, L.size())]; if m == bike.modele: return
 	bike.build(m); _save()
-	if hangar != null and hangar.visible: hangar.entre(false); hangar.voile = 0.35
+	if hangar != null and hangar.visible: var u := hangar.ui; hangar.entre(false); hangar.voile = 0.35; hangar.ui = u
 ## campagne : nouvelle partie devant la maison des parents, ou reprise au dernier endroit sur
 func campagne(neuve: bool) -> void:
 	if hangar != null and hangar.visible: hangar.quitte()
@@ -595,7 +595,7 @@ func _chauffe() -> void:
 		for i in 3: await im.call(1, 0.92 + 0.01 * i, "شوارع العاصمة")
 		warm = 24; _show_world(false); hangar.entre(false); bike.rider.visible = true; hangar.jour.light_energy = 1.0; bike.set_light(1.0)
 		for i in 4: hangar.pose(0.35 if i == 0 else 1.0); boot.avance(0.95 + 0.01 * i, "المرأب"); await get_tree().process_frame
-		hangar.entre(false); film = false; hud.visible = true; boot.termine(); boot = null; set_process(true); set_process_input(true); set_process_unhandled_input(true); print("Dzair Moto affiche en ", Time.get_ticks_msec(), " ms"); return
+		film = false; await affiche(); return
 	hud.visible = false; Engine.max_fps = 0; bike.set_light(1.0); var n1 := 10 if Gfx.PC else 4; var n2 := 8 if Gfx.PC else 3
 	for i in n1: await im.call(1, lerpf(0.80, 0.87, float(i + 1) / n1), "شوارع العاصمة")
 	var ti := time_i; var ra := rain; time_i = 2; rain = true; meteo.niveau = 2; meteo.I = 1.0; meteo.H = 1.0; meteo.F = 0.9; meteo.C = 1.0; apply_time(); rain_mesh.visible = true; rain_mesh.position = cam.position
@@ -605,7 +605,15 @@ func _chauffe() -> void:
 	for i in 400:
 		var a := Time.get_ticks_usec(); hangar.pose(0.35 if i % 3 == 0 else 1.0); await get_tree().process_frame; var d := (Time.get_ticks_usec() - a) / 1000.0; bon = bon + 1 if d < 55.0 else 0; boot.avance(minf(0.94 + i * 0.002, 0.99), "المرأب")
 		if i > 8 and (bon >= 6 or Time.get_ticks_msec() - t0 > (4000 if Gfx.WEB else 20000)): break
-	hangar.entre(film); film = false; hud.visible = true; boot.termine(); boot = null; set_process(true); set_process_input(true); set_process_unhandled_input(true); print("Dzair Moto affiche en ", Time.get_ticks_msec(), " ms")
+	await affiche()
+## le garage et ses boutons d'abord, le voile s'efface ensuite : jamais l'inverse
+func affiche() -> void:
+	if boot == null: return
+	film = film and Gfx.PC; var b := boot; boot = null; warm = 24; _show_world(false); hangar.entre(film); hud.visible = true; set_process(true); set_process_input(true); set_process_unhandled_input(true)
+	if not film:
+		hangar.pose(1.0); hangar.ui = 1.0; bike.set_light(0.35)
+		for i in 2: await get_tree().process_frame
+	film = false; b.termine(); print("Dzair Moto affiche en ", Time.get_ticks_msec(), " ms")
 ## telephone et site, premiere nuit de la partie : le phare change les programmes de rendu, ils se preparent sous un voile au lieu de figer la route
 var prep := -1.0; var nuit_ok := false
 func _premiere_nuit() -> void:

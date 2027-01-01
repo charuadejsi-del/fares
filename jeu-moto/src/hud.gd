@@ -14,7 +14,7 @@ var pops: Array = []        # [texte, age]
 var draws := 0              # nombre de dessins, verifie par le test automatique
 var btn := {}
 ## ordinateur (programme Windows ou navigateur de bureau) : pas de boutons tactiles a l'ecran
-var desk: bool = Gfx.PC or OS.has_feature("windows") or (OS.has_feature("web") and str(JavaScriptBridge.eval("matchMedia('(pointer: coarse)').matches ? 'doigt' : 'souris'")) != "doigt")
+var desk: bool = Gfx.PC or OS.has_feature("windows") or (OS.has_feature("web") and str(JavaScriptBridge.eval("window.dzDoigt || matchMedia('(pointer: coarse)').matches ? 'doigt' : 'souris'")) != "doigt")
 var hint := 14.0
 const KEYS := "الأسهم: القيادة    الفأرة: الكاميرا    العجلة: تقريب    V: عرض الدراجة    R: إعادة للطريق    T: القاطرة    C: زاوية    مسافة: ويلي    M: الخريطة    H: المنبه    Esc: استراحة"
 const KEYS_H := "الأسهم: القيادة    J: خدمة توصيل    N: مهمة    E: اهدر    B: خدمة    I: إشارة    Tab: التيليفون    M: الخريطة    R: للطريق    T: القاطرة    C: الكاميرا    مسافة: ويلي    Esc: استراحة"
@@ -30,7 +30,7 @@ func _ready() -> void:
 
 func layout() -> void:
 	var s := size; btn = {}
-	ech = 1.34 if mode == "menu" and not desk and game != null and game.hangar != null else 1.0; B0 = Transform2D(0.0, Vector2.ONE * ech, 0.0, Vector2.ZERO)      # garage au doigt : boutons et textes plus grands
+	ech = clampf(minf(s.x / 950.0, s.y / 530.0), 0.8, 1.34) if mode == "menu" and not desk and game != null and game.hangar != null else 1.0; B0 = Transform2D(0.0, Vector2.ONE * ech, 0.0, Vector2.ZERO)      # garage au doigt : boutons et textes plus grands
 	if mode == "menu" and game != null and game.hangar != null: _hg_layout()
 	elif mode == "menu":
 		var y := s.y * 0.525
@@ -51,7 +51,7 @@ func layout() -> void:
 			btn.erase("time"); btn.erase("rain")
 			if not game.hawma.M.is_empty(): btn.abandon = [s / 2 + Vector2(0, 22), Vector2(340, 58)]
 	else:
-		if mode == "map": btn.map = [Vector2(s.x - 54, 54), 32.0]; btn.zcp = [Vector2(s.x - 54, s.y * 0.5 - 38), 28.0]; btn.zcm = [Vector2(s.x - 54, s.y * 0.5 + 38), 28.0]; return
+		if mode == "map": var xm := s.x - 54 - bords.z; btn.map = [Vector2(xm, 54 + bords.y), 32.0]; btn.zcp = [Vector2(xm, s.y * 0.5 - 38), 28.0]; btn.zcm = [Vector2(xm, s.y * 0.5 + 38), 28.0]; return
 		btn.map = [Vector2(112, 112), 88.0]; if game != null and game.atelier != null and game.atelier.ici >= 0: btn.garage = [Vector2(s.x / 2, s.y * 0.62), Vector2(360, 62)]
 		if desk: btn.cam = [Vector2(s.x - 132, 54), 32.0]; btn.pause = [Vector2(s.x - 54, 54), 32.0]; return
 		btn.left = [Vector2(118, s.y - 128), 78.0]; btn.right = [Vector2(296, s.y - 128), 78.0]
@@ -60,8 +60,24 @@ func layout() -> void:
 		btn.cam = [Vector2(s.x - 132, 54), 32.0]; btn.pause = [Vector2(s.x - 54, 54), 32.0]
 
 var ech := 1.0; var B0 := Transform2D.IDENTITY
+## bords de l'ecran a eviter (encoche, coins arrondis, barre du bas) : gauche, haut, droite, bas ; tout l'affichage se range a l'interieur
+var bords := Vector4.ZERO; var bords_t := 0.0; var ecran := Vector2(1280, 720)
+func _bords(e: Vector2) -> Vector4:
+	var q := Vector4.ZERO
+	if Gfx.WEB:
+		var L := str(JavaScriptBridge.eval("window.dzMarges ? dzMarges() : '0,0,0,0'")).split_floats(",")
+		if L.size() == 4: q = Vector4(L[0], L[1], L[2], L[3])
+	elif OS.has_feature("mobile"):
+		var w := Vector2(DisplayServer.window_get_size()); var z := Rect2(DisplayServer.get_display_safe_area())
+		if w.x > 0.0 and z.size.x > 0.0: q = Vector4(z.position.x / w.x, z.position.y / w.y, (w.x - z.end.x) / w.x, (w.y - z.end.y) / w.y)
+	return q.clamp(Vector4.ZERO, Vector4.ONE * 0.12) * Vector4(e.x, e.y, e.x, e.y)
+func plein() -> Rect2: return Rect2(-position, ecran)      # tout l'ecran, bords compris
+func _place(dt: float) -> void:
+	var e := get_viewport_rect().size; bords_t -= dt
+	if not Gfx.PC and (bords_t <= 0.0 or e != ecran): bords = _bords(e); bords_t = 1.0
+	ecran = e; var b := Vector4.ZERO if mode == "map" else bords; position = Vector2(b.x, b.y); size = e - Vector2(b.x + b.z, b.y + b.w)
 func _hit(p: Vector2) -> String:
-	p /= ech
+	p = (p - position) / ech
 	for k in btn:
 		var b = btn[k]
 		if b[1] is Vector2: if Rect2(b[0] - b[1] / 2, b[1]).grow(8).has_point(p): return k
@@ -90,6 +106,11 @@ func _input(e: InputEvent) -> void:
 		if touches.get(e.index, "") in ["left", "right", ""] and id in ["left", "right"]: touches[e.index] = id
 		elif not desk and mode == "play" and touches.get(e.index, "-") == "": game.orbit(e.relative, 1.5)
 
+## essais : place de chaque bouton, en parts de l'ecran
+func rapport() -> String:
+	var t := mode
+	for k in btn: var b = btn[k]; var d: Vector2 = b[1] if b[1] is Vector2 else Vector2.ONE * b[1] * 2.0; var r := Rect2((b[0] - d / 2) * ech + position, d * ech); t += "|%s,%.4f,%.4f,%.4f,%.4f" % [k, r.position.x / ecran.x, r.position.y / ecran.y, r.end.x / ecran.x, r.end.y / ecran.y]
+	return t
 func held(id: String) -> bool:
 	return touches.values().has(id)
 
@@ -106,7 +127,8 @@ func pop(t: String) -> void:
 
 func _process(dt: float) -> void:
 	flash = maxf(0.0, flash - dt * 4.5); if mode == "play": blanc = maxf(0.0, blanc - dt * 1.1)
-	msg_t -= dt; rep_t -= dt; sur_t -= dt; size = get_viewport_rect().size; layout()
+	msg_t -= dt; rep_t -= dt; sur_t -= dt; _place(dt); layout()
+	if Gfx.WEB and game.web_q.contains("mesure"): JavaScriptBridge.eval("window.dzMenu='%s';window.dzMoto='%s'" % [rapport(), game.bike.modele])
 	if mode == "play": hint = maxf(0.0, hint - dt)
 	for q in pops: q[1] += dt
 	while not pops.is_empty() and pops[0][1] > 1.6: pops.pop_front()
@@ -137,16 +159,16 @@ func _accident() -> bool:
 	return on
 func _draw() -> void:
 	draws += 1
-	if btn.is_empty() or game == null: return
+	if game == null or btn.is_empty() and (mode != "menu" or game.hangar == null): return
 	if game.prep >= 0.0:      # la nuit se prepare
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.012, 0.014, 0.018)); text(size / 2 - Vector2(0, 20), "الليل راه طايح على العاصمة", 40, Color.WHITE); panel(Rect2(size.x / 2 - 130, size.y / 2 + 34, 260, 5), Color(1, 1, 1, 0.14), 2); panel(Rect2(size.x / 2 - 130, size.y / 2 + 34, maxf(5.0, 260 * game.prep), 5), LIME, 2); return
+		draw_rect(plein(), Color(0.012, 0.014, 0.018)); text(size / 2 - Vector2(0, 20), "الليل راه طايح على العاصمة", 40, Color.WHITE); panel(Rect2(size.x / 2 - 130, size.y / 2 + 34, 260, 5), Color(1, 1, 1, 0.14), 2); panel(Rect2(size.x / 2 - 130, size.y / 2 + 34, maxf(5.0, 260 * game.prep), 5), LIME, 2); return
 	match mode:
 		"menu":
 			if game.hangar != null: draw_set_transform_matrix(B0); _hg(); draw_set_transform_matrix(Transform2D.IDENTITY)
 			else: _menu()
 		"pause":
-			if fond != null: draw_texture_rect(fond, Rect2(Vector2.ZERO, size), false)
-			draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.03, 0.05, 0.66)); text(Vector2(size.x / 2, size.y / 2 - 180), "استراحة", 60, Color.WHITE)
+			if fond != null: draw_texture_rect(fond, plein(), false)
+			draw_rect(plein(), Color(0.02, 0.03, 0.05, 0.66)); text(Vector2(size.x / 2, size.y / 2 - 180), "استراحة", 60, Color.WHITE)
 			_button("resume", "تابع", true); _qual()
 			if btn.has("time"): _button("time", game.time_name()); _button("rain", "مطر: " + game.meteo.nom())
 			if btn.has("abandon"): _button("abandon", "حبّس المهمة: " + game.hawma.M.t)
@@ -166,7 +188,7 @@ var blanc := 0.0
 func _lg(t: String, sz: int) -> float: return font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
 func _hg_layout() -> void:
 	var H: Hangar = game.hangar; var s := size / ech
-	if not H.visible or H.etat != "choix" and H.ui < 0.5: return
+	if not H.visible and game.warm < 24 or H.visible and H.etat != "choix" and H.ui < 0.5: return      # garage pas encore affiche : les boutons sont la quand meme
 	var x := s.x - 34.0; var L: Array = Bike.ORDRE.filter(func(q): return Bike.dispo(q)); L.reverse()
 	for k in L: var w := _lg(COURT[k], 19) + 34.0; btn["m_" + k] = [Vector2(x - w / 2, 48), Vector2(w, 42)]; x -= w + 3.0
 	for i in game.bike.D.paints.size(): btn["c_%d" % i] = [Vector2(62 + i * 48, s.y - 54 if desk else 264.0), 17.0]
@@ -185,18 +207,21 @@ func _pil(id: String, t: String, a: float, on := false, sz := 19) -> void:
 func _barre(p: Vector2, n: String, v: float, a: float) -> void:
 	text(p, n, 17, Color(1, 1, 1, 0.72 * a), 0, true); var r := Rect2(p + Vector2(92, -4), Vector2(190, 6)); panel(r, Color(1, 1, 1, 0.16 * a), 3); panel(Rect2(r.position, Vector2(maxf(6.0, r.size.x * clampf(v, 0.0, 1.0)), 6)), Color(LIME, a), 3)
 func _hg() -> void:
-	var H: Hangar = game.hangar; var s := size / ech
-	if not H.visible:      # la ville se prepare
-		draw_rect(Rect2(Vector2.ZERO, s), Color(0.012, 0.014, 0.018)); text(s / 2 - Vector2(0, 26), "DZAIR MOTO", 54, Color.WHITE); var k := clampf(game.warm / 24.0, 0.05, 1.0); panel(Rect2(s.x / 2 - 130, s.y / 2 + 34, 260, 5), Color(1, 1, 1, 0.14), 2); panel(Rect2(s.x / 2 - 130, s.y / 2 + 34, 260 * k, 5), LIME, 2); return
-	if H.voile > 0.0: draw_rect(Rect2(Vector2.ZERO, s), Color(0.012, 0.014, 0.018, H.voile))
+	var H: Hangar = game.hangar; var s := size / ech; var F := Rect2(-position / ech, ecran / ech)
+	if not H.visible: draw_rect(F, Color(0.012, 0.014, 0.018))
+	if not H.visible and game.warm < 24:      # la ville se prepare
+		text(s / 2 - Vector2(0, 26), "DZAIR MOTO", 54, Color.WHITE); var k := clampf(game.warm / 24.0, 0.05, 1.0); panel(Rect2(s.x / 2 - 130, s.y / 2 + 34, 260, 5), Color(1, 1, 1, 0.14), 2); panel(Rect2(s.x / 2 - 130, s.y / 2 + 34, 260 * k, 5), LIME, 2); return
+	if H.voile > 0.0: draw_rect(F, Color(0.012, 0.014, 0.018, H.voile))
 	if H.etat == "intro" and H.t < Hangar.ENTREE - 1.2: text(Vector2(s.x / 2, s.y - 34), "اضغط لتخطي المشهد", 18, Color(1, 1, 1, 0.55 * smoothstep(1.2, 2.0, H.t)))
-	var a: float = H.ui
+	var a: float = H.ui if H.visible else 1.0
 	if a > 0.01:
 		var B: Bike = game.bike; var D: Dictionary = B.D
-		var g := PackedVector2Array([Vector2.ZERO, Vector2(s.x, 0), Vector2(s.x, 150), Vector2(0, 150)]); draw_polygon(g, PackedColorArray([Color(INK, 0.62 * a), Color(INK, 0.62 * a), Color(INK, 0), Color(INK, 0)]))
-		g = PackedVector2Array([Vector2(0, s.y - 170), Vector2(s.x, s.y - 170), s, Vector2(0, s.y)]); draw_polygon(g, PackedColorArray([Color(INK, 0), Color(INK, 0), Color(INK, 0.66 * a), Color(INK, 0.66 * a)]))
+		var g := PackedVector2Array([F.position, Vector2(F.end.x, F.position.y), Vector2(F.end.x, 150), Vector2(F.position.x, 150)]); draw_polygon(g, PackedColorArray([Color(INK, 0.62 * a), Color(INK, 0.62 * a), Color(INK, 0), Color(INK, 0)]))
+		g = PackedVector2Array([Vector2(F.position.x, s.y - 170), Vector2(F.end.x, s.y - 170), F.end, Vector2(F.position.x, F.end.y)]); draw_polygon(g, PackedColorArray([Color(INK, 0), Color(INK, 0), Color(INK, 0.66 * a), Color(INK, 0.66 * a)]))
+		var nx := s.x; for k in btn: if k.begins_with("m_"): nx = minf(nx, btn[k][0].x - btn[k][1].x / 2)
+		var nz := int(minf(50.0, 50.0 * (nx - 66.0) / maxf(_lg(D.nom, 50), 1.0)))      # le nom ne touche jamais le choix des motos
 		text(Vector2(36, 36), "ALGER   /   GARAGE 03", 15, Color(LIME, a), 0, true)
-		draw_set_transform_matrix(B0 * Transform2D(Vector2(1, 0), Vector2(-0.18, 1), Vector2(38, 78))); text(Vector2.ZERO, D.nom, 50, Color(1, 1, 1, a), 0, true); draw_set_transform_matrix(B0)
+		draw_set_transform_matrix(B0 * Transform2D(Vector2(1, 0), Vector2(-0.18, 1), Vector2(38, 78))); text(Vector2.ZERO, D.nom, nz, Color(1, 1, 1, a), 0, true); draw_set_transform_matrix(B0)
 		_barre(Vector2(38, 132), "السرعة", D.vmax / 64.0, a); _barre(Vector2(38, 160), "التسارع", D.f / D.m / 11.1, a); _barre(Vector2(38, 188), "الرشاقة", (D.inc - 30.0) / 21.0 * lerpf(1.0, 0.75, (D.m - 165.0) / 223.0), a)
 		text(Vector2(38, 218), "السرعة القصوى في اللعبة: %d كم/س" % roundi(D.vmax * 3.6), 17, Color(1, 1, 1, 0.72 * a), 0, true)
 		if not btn.has("start"): return
@@ -220,9 +245,9 @@ func _hg() -> void:
 		if game.best > 0: text(Vector2(s.x / 2, s.y - 118), "أفضل رصيد: %d دج" % game.best, 18, Color(1, 1, 1, 0.8 * a))
 		text(Vector2(s.x / 2, s.y - 14), "اسحب للتدوير   العجلة: تقريب   الأسهم: تغيير الدراجة" if desk else "اسحب بصبعك باش تدور الموتو", 14, Color(1, 1, 1, 0.6 * a))
 		if cred:
-			var c := Rect2(34, s.y - 546, 840, 442); panel(c, Color(INK, 0.94), 22)
+			var c := Rect2(34, maxf(8.0, s.y - 546), minf(840.0, s.x - 68), 442); panel(c, Color(INK, 0.94), 22)
 			for i in CREDITS.size(): text(Vector2(c.end.x - 26, c.position.y + 36 + i * 38), CREDITS[i], 26 if i == 0 else 18, LIME if i == 0 else Color.WHITE, 2, false)
-	if blanc > 0.0: draw_rect(Rect2(Vector2.ZERO, s), Color(1, 1, 1, blanc))
+	if blanc > 0.0: draw_rect(F, Color(1, 1, 1, blanc))
 func _menu() -> void:
 	var k := maxf(size.x / 1280.0, size.y / 853.0); var d := Vector2(1280, 853) * k
 	draw_texture_rect(cover, Rect2((size - d) * Vector2(0.5, 0.55), d), false)
@@ -242,7 +267,7 @@ func _ring(p: Vector2, r: float, dn: bool, c := Color.WHITE) -> void:
 	draw_circle(p, r, Color(INK, 0.62 if dn else 0.36)); draw_arc(p, r, 0, TAU, 48, Color(c, 0.95 if dn else 0.55), 3.0, true)
 
 func _play() -> void:
-	if blanc > 0.0: draw_rect(Rect2(Vector2.ZERO, size), Color(1, 1, 1, blanc * blanc))      # sortie du garage : l'oeil s'habitue au jour
+	if blanc > 0.0: draw_rect(plein(), Color(1, 1, 1, blanc * blanc))      # sortie du garage : l'oeil s'habitue au jour
 	var b: Bike = game.bike
 	if game.show_fps: text(Vector2(size.x - 344, 98), "%d FPS   min %d   %d%%" % [roundi(game.fps_now), roundi(game.fps_low), roundi(game.base_scale * 100)], 19, Color(1, 1, 1, 0.85), 0)
 	_banner()
@@ -298,7 +323,7 @@ func _play() -> void:
 	_replique()
 	if btn.has("garage"): _button("garage", "ادخل الورشة" + ("   (G)" if desk else ""), true)
 	_etat()
-	if flash > 0.0: draw_rect(Rect2(Vector2.ZERO, size), Color(1, 1, 1, flash * flash * 0.30))
+	if flash > 0.0: draw_rect(plein(), Color(1, 1, 1, flash * flash * 0.30))
 	if msg_t > 0.0:
 		var al := clampf(msg_t * 2.0, 0, 1); var fs := int(42.0 * minf(1.0, (size.x - 80.0) / maxf(1.0, font.get_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 42).x))); text(Vector2(size.x / 2, size.y * 0.26), msg, fs, Color(msg_c, al))      # une phrase longue reste entiere a l'ecran
 

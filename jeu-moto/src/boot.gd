@@ -1,7 +1,7 @@
 extends CanvasLayer
 ## Ecran de chargement : visible des la premiere image. Il lit les modeles et les textures sur plusieurs taches, laisse le jeu se construire
 ## etape par etape, prepare les effets de la carte graphique derriere le voile, puis s'efface quand les images s'enchainent bien.
-var k := 0.0; var vu := 0.0; var txt := ""; var tps := 0.0; var fin := -1.0; var image: Texture2D; var toile: Control; var f1: Font; var garde_: Array = []
+var k := 0.0; var vu := 0.0; var txt := ""; var tps := 0.0; var fin := -1.0; var image: Texture2D; var toile: Control; var f1: Font; var garde_: Array = []; var jeu: Node; var fige_n := 0; var fige_t := 0.0
 const ASTUCES_TEL := ["خفف السرعة قبل الرادار: المسموح به ظاهر بجانب العداد", "الأرض زلقة تحت المطر، ابعد على البرك", "عند الحاجز خفف، وحبس إذا طلب منك الدركي", "لمس الشاشة وحرك صبعك باش تدور الكاميرا", "كي تطيح، السائق ينوض وحدو ويرجع للموتو"]
 const ASTUCES := ["R : ترجع الدراجة إلى الطريق إذا علقت", "V : عرض الدراجة من كل الزوايا", "خفف السرعة قبل الرادار، المسموح به ظاهر بجانب العداد", "عند الحاجز: خفف وتوقف إذا طلب منك الدركي", "الفأرة تدير الكاميرا حول الدراجة", "تحت المطر: الأرض زلقة، ابتعد عن البرك"]
 func _ready() -> void:
@@ -25,8 +25,9 @@ func _ready() -> void:
 			att.erase(p); ok += 1; if s == ResourceLoader.THREAD_LOAD_LOADED: garde_.append(ResourceLoader.load_threaded_get(p))
 		avance(0.02 + 0.50 * ok / maxf(L.size(), 1.0), "السيارات والدراجات والمباني"); await _images(1)
 	# 2. la ville se construit, main.gd rend la main entre les etapes
-	var m: Node = (load("res://main.tscn") as PackedScene).instantiate(); m.boot = self; get_tree().root.add_child(m); get_tree().current_scene = m
+	var m: Node = (load("res://main.tscn") as PackedScene).instantiate(); m.boot = self; jeu = m; get_tree().root.add_child(m); get_tree().current_scene = m
 func avance(q: float, t := "") -> void:
+	fige_n = 0; fige_t = 0.0
 	k = maxf(k, q); if t != "": txt = t
 	if Gfx.WEB: JavaScriptBridge.eval("window.dzProgres && dzProgres(%.3f, '%s')" % [k, txt])
 func _images(n: int) -> void: for i in n: await get_tree().process_frame
@@ -36,6 +37,8 @@ func termine() -> void:
 	if Gfx.WEB: JavaScriptBridge.eval("window.dzFini && dzFini()"); queue_free()
 func _process(dt: float) -> void:
 	if toile == null: return
+	if k >= 0.80 and fin < 0.0 and is_instance_valid(jeu):      # securite : une preparation qui n'avance plus ne bloque jamais l'entree du garage
+		fige_n += 1; fige_t += minf(dt, 0.5); if fige_n > 300 and fige_t > 15.0: fige_n = -100000; push_warning("preparation interrompue"); jeu.affiche()
 	dt = minf(dt, 0.05 if Gfx.PC else 0.16); tps += dt; vu = lerpf(vu, k, 1.0 - exp(-dt * 6.0)); if fin >= 0.0: fin += dt * 1.6
 	if fin >= 1.0: queue_free(); return
 	toile.modulate.a = 1.0 - smoothstep(0.0, 1.0, maxf(fin, 0.0)); toile.queue_redraw()

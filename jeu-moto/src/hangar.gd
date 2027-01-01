@@ -110,7 +110,7 @@ func _pose_moto(z: float) -> void:
 var yaw_p := 0.0
 func entre(intro: bool) -> void:
 	visible = true; jeu.sun.visible = false; jeu.cam.environment = env; jeu.bike.visible = true; jeu.bike.v = 0.0; jeu.bike.steer = 0.0; jeu.bike.lean = 0.0; jeu.bike.pitch = 0.0; jeu.bike.wheelie = 0.0; jeu.bike.box_case.visible = false; yaw_p = 0.0; jeu.bike._visual(0.0); jeu.bike.rider.visible = false; volet.position.y = 0.0; dehors.emission_energy_multiplier = 0.0; jour.light_energy = 0.0; montre()
-	etat = "intro" if intro else "choix"; t = 0.0; ui = 0.0; voile = 1.0; auto = true; _eclaire(0.0 if intro else 1.0); jeu.bike.set_light(0.0 if intro else 0.35)
+	etat = "intro" if intro else "choix"; t = 0.0; ui = 0.0; voile = 1.0; jeu.hud.blanc = 0.0; auto = true; _eclaire(0.0 if intro else 1.0); jeu.bike.set_light(0.0 if intro else 0.35)
 	if sonde != null: sonde.visible = false; sonde.visible = true
 	if intro: jeu.snd.neon.play()
 func quitte() -> void:
@@ -156,7 +156,7 @@ func tick(dt: float) -> void:
 				if sonde != null and not bip.has("so"): bip.so = true; sonde.visible = false; sonde.visible = true
 			if t >= ENTREE: etat = "choix"; jeu.bike.set_light(0.35); bip.erase("dem")
 		"choix":
-			voile = maxf(0.0, voile - dt * 2.5); ui = minf(1.0, ui + dt * 3.0); var O := _orb(); _cam(O[0], O[1], f)
+			var dr := minf(jeu.get_process_delta_time(), 0.25); voile = maxf(0.0, voile - dr * 2.5); ui = minf(1.0, ui + dr * 3.0); var O := _orb(); _cam(O[0], O[1], f)
 		"sortie":
 			ui = maxf(0.0, ui - dt * 5.0); var o := smoothstep(0.0, 1.35, t); volet.position.y = 3.36 * o; dehors.emission_energy_multiplier = 5.5 * o; jour.light_energy = 14.0 * o
 			if t > 1.15: moto_v += 6.5 * dt; moto_x += moto_v * dt; jeu.bike.v = moto_v
