@@ -2,7 +2,11 @@ extends Node3D
 ## Dzair Moto - boucle de jeu, livraisons, camera, lumiere, sons.
 var city: City; var life: Life; var bike: Bike; var hud: Hud; var garde: Garde
 var cam: Camera3D; var sun: DirectionalLight3D; var env: Environment; var rain_mesh: MeshInstance3D
-var time_i := 1; var rain := false; var night := 0.0
+var temps: Temps = null      # PC : horloge continue
+var time_i := 1:
+	set(v):
+		time_i = v; if temps != null and Temps.ecrit: temps.regle(Temps.REP[v])
+var rain := false; var night := 0.0
 var t := 0.0
 var money := 0; var best := 0; var done := 0
 var stage := 0; var target = null; var from_i := -1; var time_left := 0.0; var time_tot := 0.0
@@ -53,7 +57,9 @@ func _ready() -> void:
 	for l in find_children("*", "Label3D", true, false): Gfx.police(l)
 	Gfx.marque("interface"); await _etape(z[4], "الحومة تاعك")
 	var rt = cf.get_value("s", "papiers", {}); if rt is Dictionary and not rt.is_empty(): garde.pap.retenus_ = rt; garde.pap.ou = "garde"
-	city.index_extra(); quality = clampi(int(cf.get_value("s", "quality" if Gfx.PC else "qualite2", 0 if Gfx.LEGER else 1 if Gfx.WEB and not Gfx.HQ else 2)), 0, 3); soft = clampi(int(cf.get_value("s", "soft", 0)), 0, quality) if Gfx.PC else 0; show_fps = cf.get_value("s", "fps", OS.has_feature("web")); cap_i = clampi(int(cf.get_value("s", "cap2", 1 if Gfx.PC else 0)), 0, CAPS.size() - 1); apply_quality(true); place_bike(dep, dep_yaw); apply_time(); Gfx.marque("quartier")
+	city.index_extra(); quality = clampi(int(cf.get_value("s", "quality" if Gfx.PC else "qualite2", 0 if Gfx.LEGER else 1 if Gfx.WEB and not Gfx.HQ else 2)), 0, 3); soft = clampi(int(cf.get_value("s", "soft", 0)), 0, quality) if Gfx.PC else 0; show_fps = cf.get_value("s", "fps", OS.has_feature("web")); cap_i = clampi(int(cf.get_value("s", "cap2", 1 if Gfx.PC else 0)), 0, CAPS.size() - 1); apply_quality(true); place_bike(dep, dep_yaw)
+	if Gfx.PC: temps = Temps.new(self); temps.regle(float(cf.get_value("s", "h24", 9.0))); temps.tick(0.0)
+	apply_time(); Gfx.marque("quartier")
 	print("Dzair Moto pret en ", Time.get_ticks_msec(), " ms")
 	if OS.get_environment("DZ_AUDIT") != "":
 		var acc := {}; _audit(self, acc); var ks := acc.keys(); ks.sort_custom(func(a, b): return acc[a].x > acc[b].x)
@@ -111,13 +117,14 @@ func _in_car(q: Vector3) -> bool:
 		if absf(d.dot(c.dir)) < c.hl + 0.45 and absf(d.dot(c.dir.cross(Vector3.UP))) < c.hw + 0.45: return true
 	return false
 
-func time_name() -> String: return ["نهار", "غروب", "ليل"][time_i]
+func time_name() -> String: return temps.texte() + "  " + temps.moment() if temps != null else ["نهار", "غروب", "ليل"][time_i]
 
 ## heure et ciel. La couverture nuageuse (meteo.C) melange les deux ciels sans coupure
 func apply_time() -> void:
 	_ciel(true); if reflets != null: reflets.refais()
 func ciel_maj() -> void: _ciel(false)
 func _ciel(neuf: bool) -> void:
+	if temps != null: temps.applique(neuf); return
 	var nu: float = meteo.C
 	var T = [
 		{sky = "sky_day", d = Vector3(-0.72, -0.62, 0), c = Color(1.0, 0.92, 0.78), e = 1.6, a = 1.18, fog = Color(0.74, 0.80, 0.86), fd = 0.0005, n = 0.0},
@@ -270,8 +277,8 @@ func _on_button(id: String) -> void:
 			campagne(id == "neuve")
 		"abandon": hud.mode = "play"; hawma.abandonne()
 		"tel": if hawma.actif and hawma.tel != null and vis == null: hawma.tel.bascule()
-		"time": time_i = (time_i + 1) % 3; apply_time()
-		"rain": meteo.choisit(meteo.niveau + 1, hud.mode == "menu"); if hud.mode == "menu": apply_time()
+		"time": if not Gfx.PC: time_i = (time_i + 1) % 3; apply_time()
+		"rain": if not Gfx.PC: meteo.choisit(meteo.niveau + 1, hud.mode == "menu"); if hud.mode == "menu": apply_time()
 		"vis": meteo.visiere = (meteo.visiere + 1) % 3; _save()
 		"pause": pause_game()
 		"resume": hud.mode = "play"
@@ -304,7 +311,9 @@ func _moto(d: int, k := "") -> void:
 func campagne(neuve: bool) -> void:
 	if hangar != null and hangar.visible: hangar.quitte()
 	if hangar != null: _show_world(true); film = false
+	meteo.auto = meteo_auto()
 	cam_mode = 0; orb = 0.0; orp = 0.0; zoom = 1.0; done = 0; from_i = -1; gps = null; target = null; hud.mode = "play"; hawma.ouvre(neuve or not Partie.existe()); coins_node.visible = false
+func meteo_auto() -> bool: return Gfx.PC and OS.get_environment("DZ_STAT") + OS.get_environment("DZ_SMOKE") + OS.get_environment("DZ_SHOT") == ""
 func start_game() -> void:
 	coupe_visite(); for z in clis: z.queue_free()
 	clis.clear(); cli = null; cli_q = null
@@ -313,6 +322,7 @@ func start_game() -> void:
 	if hawma != null and hawma.actif: hawma.ferme()
 	if hangar != null and hangar.visible: hangar.quitte()
 	if hangar != null: _show_world(true); film = false
+	if not meteo.auto and meteo_auto(): meteo.auto = true; meteo.choisit(0)      # il fait beau au depart ; la suite vient toute seule
 	cam_mode = 0; orb = 0.0; orp = 0.0; zoom = 1.0
 	money = 0; done = 0; from_i = -1; gps = null; target = null; coin_off.clear(); hud.mode = "play"; place_bike(dep, dep_yaw); new_pickup(true)
 
@@ -368,7 +378,8 @@ func _save(ville := -1) -> void:
 	if dev != null and dev.essai: return      # scene de mise au point : la partie enregistree reste intacte
 	var hw: bool = hawma != null and hawma.actif; if hw: hawma.sauve()
 	if not hw: best = maxi(best, money)
-	var cf := ConfigFile.new(); cf.set_value("s", "centre", true); cf.set_value("s", "best", best); cf.set_value("s", "soft", soft); cf.set_value("s", "quality" if Gfx.PC else "qualite2", quality); cf.set_value("s", "fps", show_fps); cf.set_value("s", "papiers", garde.pap.retenus_ if garde != null else {}); cf.set_value("s", "cap2", cap_i); cf.set_value("s", "ville", ville if ville >= 0 else Carte.VILLE); cf.set_value("s", "moto", hawma.garde_libre.moto if hw else bike.modele); cf.set_value("s", "shoe", hawma.garde_libre.shoe if hw else bike.chaussure); cf.set_value("s", "deg", hawma.garde_libre.deg if hw else bike.deg.pack()); cf.set_value("s", "teinte", hawma.garde_libre.teintes if hw else bike.teintes); cf.set_value("s", "vis", meteo.visiere); cf.save(SAVE)
+	var cf := ConfigFile.new(); cf.set_value("s", "centre", true); cf.set_value("s", "best", best); cf.set_value("s", "soft", soft); cf.set_value("s", "quality" if Gfx.PC else "qualite2", quality); cf.set_value("s", "fps", show_fps); if temps != null: cf.set_value("s", "h24", temps.h)
+	cf.set_value("s", "papiers", garde.pap.retenus_ if garde != null else {}); cf.set_value("s", "cap2", cap_i); cf.set_value("s", "ville", ville if ville >= 0 else Carte.VILLE); cf.set_value("s", "moto", hawma.garde_libre.moto if hw else bike.modele); cf.set_value("s", "shoe", hawma.garde_libre.shoe if hw else bike.chaussure); cf.set_value("s", "deg", hawma.garde_libre.deg if hw else bike.deg.pack()); cf.set_value("s", "teinte", hawma.garde_libre.teintes if hw else bike.teintes); cf.set_value("s", "vis", meteo.visiere); cf.save(SAVE)
 
 ## moteur mort : on previent, avec la solution
 var panne_t := 0.0
@@ -425,6 +436,7 @@ func _clients(dt: float) -> bool:      # vrai : la remise est en cours, la missi
 		return true
 	return false
 func _vie_tel(dt: float) -> void:
+	if temps != null: temps.tick(dt)
 	t += dt; city.update_signals(t); city.stream(bike.position); city.tick_trees(cam.position); bike.in_gas = 0.0; bike.in_steer = 0.0; bike.in_wheelie = false; bike.in_brake = 1.0 if absf(bike.v) > 0.3 else 0.0
 	var n := ceili(dt / 0.0167)
 	for i in n: bike.tick(dt / n)
@@ -598,9 +610,10 @@ func _chauffe() -> void:
 		film = false; await affiche(); return
 	hud.visible = false; Engine.max_fps = 0; bike.set_light(1.0); var n1 := 10 if Gfx.PC else 4; var n2 := 8 if Gfx.PC else 3
 	for i in n1: await im.call(1, lerpf(0.80, 0.87, float(i + 1) / n1), "شوارع العاصمة")
-	var ti := time_i; var ra := rain; time_i = 2; rain = true; meteo.niveau = 2; meteo.I = 1.0; meteo.H = 1.0; meteo.F = 0.9; meteo.C = 1.0; apply_time(); rain_mesh.visible = true; rain_mesh.position = cam.position
+	var ti := time_i; var h0 := temps.h if temps != null else 0.0; var ra := rain; time_i = 2; rain = true; meteo.niveau = 2; meteo.I = 1.0; meteo.H = 1.0; meteo.F = 0.9; meteo.C = 1.0; apply_time(); rain_mesh.visible = true; rain_mesh.position = cam.position
 	for i in n2: meteo.tick(0.02); city.tick_lamps(cam.position, -cam.global_transform.basis.z, night * city.courant); await im.call(1, lerpf(0.87, 0.92, float(i + 1) / n2), "المطر والليل")
-	time_i = ti; rain = ra; meteo.choisit(0, true); apply_time(); bike.set_light(0.35); await im.call(3 if Gfx.PC else 1, 0.93, "المطر والليل"); _show_world(false); warm = 24; hangar.entre(false)
+	time_i = ti; rain = ra; meteo.choisit(0, true); if temps != null: temps.regle(h0)
+	apply_time(); bike.set_light(0.35); await im.call(3 if Gfx.PC else 1, 0.93, "المطر والليل"); _show_world(false); warm = 24; hangar.entre(false)
 	var bon := 0; var t0 := Time.get_ticks_msec()
 	for i in 400:
 		var a := Time.get_ticks_usec(); hangar.pose(0.35 if i % 3 == 0 else 1.0); await get_tree().process_frame; var d := (Time.get_ticks_usec() - a) / 1000.0; bon = bon + 1 if d < 55.0 else 0; boot.avance(minf(0.94 + i * 0.002, 0.99), "المرأب")
@@ -647,7 +660,7 @@ func _process(dt: float) -> void:
 	if hud.mode == "pause" or hud.mode == "map" or hud.mode == "tel": return
 	if hud.mode == "garage":      # a l'atelier : tout est fige, on tourne autour de la moto
 		bike.deg.tick(dt); _camera(dt); return
-	t += dt; city.update_signals(t); city.stream(bike.position); city.tick_trees(cam.position)
+	t += dt; city.update_signals(t); city.stream(bike.position); city.tick_trees(cam.position); if temps != null: temps.tick(dt)
 	if (hawma.actif and hawma.fige or vis != null) and hud.mode == "play": bike.in_gas = 0.0; bike.in_steer = 0.0; bike.in_wheelie = false; bike.in_brake = 1.0 if absf(bike.v) > 0.3 else 0.0      # dialogue face a face, plein, depart de course
 	elif hud.mode == "play" and garde.fouille != null: bike.in_steer = 0.0; bike.in_brake = 1.0 if absf(bike.v) > 0.3 else 0.0; bike.in_gas = 1.0 if Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_Z) or Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_SPACE) else 0.0      # il est descendu de la moto
 	elif hud.mode == "play" and garde.arret <= 0.0 and not garde.force: _controls()
@@ -667,7 +680,7 @@ func _process(dt: float) -> void:
 	life.alerte = ""
 	if hud.mode == "play" and hawma.actif: hawma.tick(dt); garde.tick(dt); _zone(dt); atelier.tick(); _panne(dt)
 	elif hud.mode == "play": _mission(dt); _coin(dt); _bonus(dt); garde.tick(dt); _zone(dt); atelier.tick(); _panne(dt)
-	_bouscule(dt); _renverses(dt); _a_pied(dt)
+	_bouscule(dt); _renverses(dt); _a_pied(dt); atelier.vit(dt)
 	if hud.mode == "play": places.tick(dt)
 	_camera(dt); _tel(dt); meteo.tick(dt)
 	if reflets != null: reflets.mouille = meteo.H > 0.08; reflets.tick(bike.position, bike.vel_dir() * bike.v, dt)
@@ -698,6 +711,7 @@ var sea_d := 200.0
 func _unhandled_key_input(e: InputEvent) -> void:
 	if not e.pressed or e.echo: return
 	if dev != null and dev.touche((e as InputEventKey).physical_keycode): return
+	if Gfx.PC and (e as InputEventKey).physical_keycode == KEY_E and atelier.sert_pompe(): return
 	if hawma.actif and hawma.touche((e as InputEventKey).physical_keycode): return
 	var kc := (e as InputEventKey).physical_keycode; if hud.mode == "map" and kc in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]: hud.pan_carte({KEY_LEFT: Vector2(130, 0), KEY_RIGHT: Vector2(-130, 0), KEY_UP: Vector2(0, 130), KEY_DOWN: Vector2(0, -130)}[kc]); return
 	match (e as InputEventKey).physical_keycode:

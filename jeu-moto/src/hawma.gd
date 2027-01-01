@@ -52,7 +52,8 @@ func ouvre(neuve: bool) -> void:
 	if neuve: P.d = Partie.neuf()
 	P.jeu = null; _note_libre()
 	actif = true; game.money = int(P.d.cash); P.jeu = game; bike.deg.unpack(P.d.deg); bike.teintes = {}; for k in P.d.teinte: bike.teintes[k] = int(P.d.teinte[k])
-	bike.chaussure = str(P.d.chaussure); monte(str(P.d.moto)); game.time_i = clampi(int(P.d.heure), 0, 2); game.apply_time(); game.target = null; game.gps = null; game.done = 0; game.stage = 0; bike.box_case.visible = false
+	bike.chaussure = str(P.d.chaussure); monte(str(P.d.moto)); game.time_i = clampi(int(P.d.heure), 0, 2); if game.temps != null: game.temps.regle(float(P.d.get("h24", [8.5, 18.4, 21.75][clampi(int(P.d.heure), 0, 2)]))); vie.cale()
+	game.apply_time(); game.target = null; game.gps = null; game.done = 0; game.stage = 0; bike.box_case.visible = false
 	vie.P = P; tel.P = P; applique_param(); var p := game.dep as Vector3; var y: float = game.dep_yaw; var q: Array = P.d.pos
 	if q.size() == 4 and Centre.dans(Vector2(q[0], q[2])): p = Vector3(q[0], q[1], q[2]); y = q[3]
 	else: var z := devant(lieu("maison").pos, 26.0); p = z[0]; y = z[1]      # nouvelle partie, ou position perdue : devant la maison des parents
@@ -67,7 +68,7 @@ func ferme() -> void:      # retour au menu : la campagne est ecrite, l'etat du 
 	bike.deg.unpack(garde_libre.deg); bike.teintes = garde_libre.teintes; bike.chaussure = garde_libre.shoe; bike.build(garde_libre.moto); garde_libre = {}
 func sauve(force := false) -> void:
 	if not actif: return
-	P.d.cash = game.money; P.d.moto = bike.modele; P.d.deg = bike.deg.pack(); P.d.teinte = bike.teintes.duplicate(); P.d.chaussure = bike.chaussure; P.d.heure = game.time_i
+	P.d.cash = game.money; P.d.moto = bike.modele; P.d.deg = bike.deg.pack(); P.d.teinte = bike.teintes.duplicate(); P.d.chaussure = bike.chaussure; P.d.heure = game.time_i; if game.temps != null: P.d.h24 = snappedf(game.temps.h, 0.001)
 	if bike.fall <= 0.0 and game.garde.chase.is_empty() and Centre.dans3(bike.position) and (force or absf(bike.v) < 30.0): P.d.pos = [snappedf(bike.position.x, 0.01), snappedf(bike.position.y, 0.01), snappedf(bike.position.z, 0.01), snappedf(bike.yaw, 0.001)]
 	P.sauve()
 func monte(m: String) -> void:      # change de moto : la jauge, l'usure et les degats sont propres a chacune
@@ -225,7 +226,10 @@ func _pas(n: int, reprise := false) -> void:
 		"sonnerie": _sonnerie_debut()
 		"meteo": game.meteo.choisit(int(S[1])); _suite()
 		"heure":
-			if game.time_i != int(S[1]): recit.fondu(1.0, 3.0, ["في الصباح", "في المغرب", "في الليل"][int(S[1])]); st.heure = true
+			if game.temps != null:
+				if game.time_i != int(S[1]): game.temps.file(Temps.REP[int(S[1])]); st.file = true; game.hud.say(["الوقت يجري... حتى للصباح", "الوقت يجري... حتى للمغرب", "الوقت يجري... حتى لليل"][int(S[1])], Hud.GOLD, 3.0)
+				else: _suite()
+			elif game.time_i != int(S[1]): recit.fondu(1.0, 3.0, ["في الصباح", "في المغرب", "في الليل"][int(S[1])]); st.heure = true
 			else: _suite()
 		"casse": bike.deg.abime(S[1], float(S[2]), Vector3(0.2, 0.6, 0), Vector3.RIGHT); _suite()
 		"travaux": _travaux_debut()
@@ -442,7 +446,10 @@ func tick(dt: float) -> void:
 				else: _diag_menu()
 		"photo": _photo(dt)
 		"sonnerie": _sonnerie(dt)
-		"heure": if recit.voile >= 1.0 and st.has("heure"): st.erase("heure"); heure(int(S[1])); recit.fondu(0.0, 1.4); _suite()
+		"heure":
+			if st.has("file"):
+				if game.temps.vers < 0.0: st.erase("file"); P.d.heure = game.time_i; _suite()
+			elif recit.voile >= 1.0 and st.has("heure"): st.erase("heure"); heure(int(S[1])); recit.fondu(0.0, 1.4); _suite()
 		"atelier":
 			var D: Degats = bike.deg; if S[1] is String and D.liste().is_empty() and not D.usee() or S[1] is Array and S[1].all(func(z): return D.g(z) <= 0.02): _suite()
 		"controle": _controle(dt)

@@ -44,9 +44,19 @@ func nom() -> String: return ["لا", "خفيف", "قوي", "متقلب"][niveau
 func avance(dt: float) -> void:
 	hor += dt; reste += dt
 	while reste >= PAS - 0.00001: reste -= PAS; _pas(PAS)
+## PC : le temps qu'il fait change tout seul. Les nuages montent en une minute, l'averse forcit, faiblit et s'arrete ; la chaussee seche ensuite.
+var auto := false; var front := 330.0; var onde := 1.0; var onde_b := 1.0; var onde_t := 0.0; var voile_b := 0.0; var voile_t := 0.0
+func _front(d: float) -> void:
+	if not (game.hawma != null and game.hawma.actif):      # campagne : les previsions du telephone decident (vie.gd) ; mode libre : au hasard
+		front -= d
+		if front <= 0.0: var n := (2 if rng.randf() < 0.42 else 1) if niveau == 0 else (0 if rng.randf() < 0.78 else 3 - niveau); choisit(clampi(n, 0, 2)); front = rng.randf_range(420.0, 900.0) if niveau == 0 else rng.randf_range(170.0, 380.0)
+	onde_t -= d; if onde_t <= 0.0: onde_t = rng.randf_range(30.0, 85.0); onde_b = rng.randf_range(0.5, 1.0) if rng.randf() > 0.20 else 0.14
+	voile_t -= d; if voile_t <= 0.0: voile_t = rng.randf_range(60.0, 160.0); voile_b = rng.randf_range(0.0, 0.30) if rng.randf() > 0.35 else 0.0      # quelques nuages par beau temps
+	onde = move_toward(onde, onde_b, d * 0.022); cible = NIV[mini(niveau, 2)] * onde
 func _pas(d: float) -> void:
-	if niveau == 3: duree -= d; if duree <= 0.0: duree = rng.randf_range(60.0, 150.0); cible = NIV[(NIV.find(cible) + rng.randi_range(1, 2)) % 3]; game.rain = cible > 0.0
-	C = move_toward(C, 1.0 if cible > 0.0 else 0.0, d * 0.055); I = move_toward(I, cible if C > 0.45 else 0.0, d * 0.07)      # les nuages d'abord, la pluie ensuite
+	if auto: _front(d)
+	elif niveau == 3: duree -= d; if duree <= 0.0: duree = rng.randf_range(60.0, 150.0); cible = NIV[(NIV.find(cible) + rng.randi_range(1, 2)) % 3]; game.rain = cible > 0.0
+	var vn := 1.0 if not auto else 0.30 if not (game.hawma != null and game.hawma.actif and not game.hawma.M.is_empty()) else 0.7; C = move_toward(C, 1.0 if cible > 0.0 else voile_b if auto else 0.0, d * 0.055 * vn); I = move_toward(I, cible if C > 0.45 else 0.0, d * 0.07 * vn)      # les nuages d'abord, la pluie ensuite
 	var hm := smoothstep(0.0, 0.45, I); var sec := (0.0085 if game.time_i < 2 else 0.0055) * (1.0 - 0.6 * C)
 	if hm > H: H = minf(hm, H + d * (0.012 + 0.075 * I))
 	else: H = maxf(hm, H - d * sec * (0.35 if F > 0.25 else 1.0))      # tant qu'il reste des flaques, la chaussee seche lentement

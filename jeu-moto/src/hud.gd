@@ -47,9 +47,9 @@ func layout() -> void:
 	elif mode == "tel": return
 	elif mode == "pause":
 		btn.resume = [s / 2 + Vector2(0, -70), Vector2(340, 78)]; btn.time = [s / 2 + Vector2(-88, 22), Vector2(164, 66)]; btn.rain = [s / 2 + Vector2(88, 22), Vector2(164, 66)]; btn.qual = [s / 2 + Vector2(-88, 98), Vector2(164, 66)]; btn.cap = [s / 2 + Vector2(62, 98), Vector2(124, 66)]; btn.fps = [s / 2 + Vector2(150, 98), Vector2(44, 66)]; btn.tow = [s / 2 + Vector2(0, 170), Vector2(340, 58)]; btn.menu = [s / 2 + Vector2(0, 238), Vector2(340, 58)]; btn.vis = [s / 2 + Vector2(0, 298), Vector2(340, 42)]
-		if game.hawma.actif:      # campagne : l'heure et la meteo suivent la partie ; on peut abandonner la mission en cours
+		if game.hawma.actif or Gfx.PC:      # PC : l'horloge et le ciel avancent seuls ; campagne : l'heure et la meteo suivent la partie ; on peut abandonner la mission en cours
 			btn.erase("time"); btn.erase("rain")
-			if not game.hawma.M.is_empty(): btn.abandon = [s / 2 + Vector2(0, 22), Vector2(340, 58)]
+			if game.hawma.actif and not game.hawma.M.is_empty(): btn.abandon = [s / 2 + Vector2(0, 22), Vector2(340, 58)]
 	else:
 		if mode == "map": var xm := s.x - 54 - bords.z; btn.map = [Vector2(xm, 54 + bords.y), 32.0]; btn.zcp = [Vector2(xm, s.y * 0.5 - 38), 28.0]; btn.zcm = [Vector2(xm, s.y * 0.5 + 38), 28.0]; return
 		btn.map = [Vector2(112, 112), 88.0]; if game != null and game.atelier != null and game.atelier.ici >= 0: btn.garage = [Vector2(s.x / 2, s.y * 0.62), Vector2(360, 62)]
@@ -115,7 +115,7 @@ func held(id: String) -> bool:
 	return touches.values().has(id)
 
 var qui := ""; var rep := ""; var rep_t := 0.0      # replique sous-titree
-const FRP := {"السلام عليكم، مراقبة عادية": "Bonjour, contrôle de routine", "ورّيني أوراق الموتو من فضلك": "Montrez-moi les papiers de la moto, s’il vous plaît", "صحّيت، تقدر تروح. ربي يحفظك": "Merci, vous pouvez y aller. Que Dieu vous garde", "السلام عليكم، حبّس على اليمين من فضلك": "Bonjour, rangez-vous à droite s’il vous plaît", "السلام عليكم، شرطة المرور": "Bonjour, police de la circulation", "السلام عليكم، الدرك الوطني": "Bonjour, Gendarmerie nationale"}
+const FRP := {"السلام عليكم، نعمّرلك كامل؟": "Bonjour, je vous fais le plein ?", "مرحبا بيك خويا، نعمّرو؟": "Bienvenue, on fait le plein ?", "أهلا، حبّس المحرك ونعمّرلك": "Bonjour, coupez le moteur, je vous sers", "صحّيت خويا، طريق السلامة": "Merci mon frère, bonne route", "يعطيك الصحة، بالسلامة": "Merci, au revoir", "بارك الله فيك، رد بالك على روحك": "Merci, prenez soin de vous", "خليها عليا هذي المرة": "C’est pour moi cette fois", "السلام عليكم، مراقبة عادية": "Bonjour, contrôle de routine", "ورّيني أوراق الموتو من فضلك": "Montrez-moi les papiers de la moto, s’il vous plaît", "صحّيت، تقدر تروح. ربي يحفظك": "Merci, vous pouvez y aller. Que Dieu vous garde", "السلام عليكم، حبّس على اليمين من فضلك": "Bonjour, rangez-vous à droite s’il vous plaît", "السلام عليكم، شرطة المرور": "Bonjour, police de la circulation", "السلام عليكم، الدرك الوطني": "Bonjour, Gendarmerie nationale"}
 func dit(q: String, t: String, d: float) -> void:
 	if game != null and game.hawma != null and game.hawma.actif:
 		if t != "": game.hawma.recit.dit(q, t, FRP.get(t, "Vous êtes en infraction, voici le procès-verbal" if t.contains("مخالفة") else "Vous pouvez y aller. Que Dieu vous garde" if t.contains("تروح") else ""), false, d)
@@ -170,7 +170,7 @@ func _draw() -> void:
 			if fond != null: draw_texture_rect(fond, plein(), false)
 			draw_rect(plein(), Color(0.02, 0.03, 0.05, 0.66)); text(Vector2(size.x / 2, size.y / 2 - 180), "استراحة", 60, Color.WHITE)
 			_button("resume", "تابع", true); _qual()
-			if btn.has("time"): _button("time", game.time_name()); _button("rain", "مطر: " + game.meteo.nom())
+			if btn.has("time") and btn.has("rain"): _button("time", game.time_name()); _button("rain", "مطر: " + game.meteo.nom())
 			if btn.has("abandon"): _button("abandon", "حبّس المهمة: " + game.hawma.M.t)
 			_button("tow", "القاطرة إلى الورشة (%d دج)" % mini(game.money, Atelier.REMORQUE)); _button("menu", "القائمة الرئيسية"); _button("vis", "قطرات الخوذة: " + ["كاملة", "خفيفة", "بدون"][game.meteo.visiere])
 		"map": _map()
@@ -197,8 +197,8 @@ func _hg_layout() -> void:
 	x = s.x - 34.0
 	for q in ([["rc", 44.0], ["zp", 44.0], ["zm", 44.0], ["rot", 92.0]] if desk else []): btn[q[0]] = [Vector2(x - q[1] / 2, s.y - 54), Vector2(q[1], 42)]; x -= q[1] + 3.0
 	var y := 122.0
-	for k in ["shoe", "time", "rain", "qual", "cap", "cred"]: btn[k] = [Vector2(s.x - 118, y), Vector2(168, 40)]; y += 48.0
-	btn.fps = [Vector2(s.x - 226, 122.0 + 48.0 * 4), Vector2(40, 40)]
+	for k in (["shoe", "qual", "cap", "cred"] if Gfx.PC else ["shoe", "time", "rain", "qual", "cap", "cred"]): btn[k] = [Vector2(s.x - 118, y), Vector2(168, 40)]; y += 48.0
+	btn.fps = [Vector2(s.x - 226, btn.cap[0].y), Vector2(40, 40)]
 func _pil(id: String, t: String, a: float, on := false, sz := 19) -> void:
 	if not btn.has(id): return
 	var b = btn[id]; var r := Rect2(b[0] - b[1] / 2, b[1]); var ho := r.has_point(get_local_mouse_position() / ech); var c := LIME if on else Color(1, 1, 1, 0.16 if ho else 0.0)
@@ -236,7 +236,7 @@ func _hg() -> void:
 		# outils de vue
 		if desk: var w: float = s.x - 34.0 - (btn.rot[0].x - btn.rot[1].x / 2); panel(Rect2(s.x - 34 - w - 5, s.y - 80, w + 10, 52), Color(NUIT, 0.87 * a), 26); _pil("rot", "دوران", a, H.auto); _pil("zm", "−", a, false, 26); _pil("zp", "+", a, false, 26); _pil("rc", "", a); draw_arc(btn.rc[0], 7.0, 0, TAU, 28, Color(1, 1, 1, a), 2.0, true)
 		# reglages
-		for k in ["shoe", "time", "rain", "qual", "cap", "cred", "fps"]: var b = btn[k]; panel(Rect2(b[0] - b[1] / 2, b[1]), Color(NUIT, 0.72 * a), 20)
+		for k in ["shoe", "time", "rain", "qual", "cap", "cred", "fps"]: if btn.has(k): var b = btn[k]; panel(Rect2(b[0] - b[1] / 2, b[1]), Color(NUIT, 0.72 * a), 20)
 		_pil("shoe", "الحذاء: " + {tn = "TN", nike = "Blazer"}[B.chaussure], a, false, 17); _pil("time", game.time_name(), a, false, 17); _pil("rain", "مطر: " + game.meteo.nom(), a, false, 17); _pil("qual", "جودة: " + game.quality_name(), a, false, 17); _pil("cap", game.cap_name(), a, false, 17); _pil("cred", "المصادر", a, cred, 17); _pil("fps", "", a)
 		var f = btn.fps; for i in 3: draw_rect(Rect2(f[0] + Vector2(-11 + i * 8, 8 - i * 6), Vector2(5, 5 + i * 6)), Color(LIME if game.show_fps else Color(1, 1, 1, 0.55), a))
 		# depart
@@ -304,6 +304,7 @@ func _play() -> void:
 		if game.stage == 1:
 			var tl: float = game.time_left; text(Vector2(r.position.x + 20, 57), "%d:%02d" % [int(tl) / 60, int(tl) % 60], 40, Color(1, 0.3, 0.22) if tl < 10 else Color.WHITE, 0, false)
 	panel(Rect2(size.x - 344, 30, 166, 48), Color(INK, 0.72)); text(Vector2(size.x - 196, 54), "%d دج" % game.money, 30, GOLD, 2, false)
+	if game.temps != null: _horloge()
 	if game.hawma.actif: _vie()
 	for i in pops.size():
 		var q = pops[i]; text(Vector2(size.x / 2, size.y - 190 - i * 36 - q[1] * 22.0), q[0], 30, Color(GOLD, clampf(1.7 - q[1], 0.0, 1.0)))
@@ -405,6 +406,12 @@ func _adresses(v: Rect2) -> void:
 	if su != null and _km() <= 0.95: var w := font.get_string_size(su.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 22.0; var p := _on_map(su.pos); panel(Rect2(p.x - w / 2, p.y - 36, w, 28), Color(INK, 0.94), 8); text(Vector2(p.x, p.y - 22), su.name, 18, Color.WHITE)
 func _pastille(p: Vector2, c: Color, r: float, t := "") -> void: draw_circle(p, r + 2.0, INK); draw_circle(p, r, c); if t != "": text(p + Vector2(0, 1), t, int(r * 1.9), INK, 1, false)
 ## campagne : niveau, titre, jauge de carburant, raccourcis
+func _horloge() -> void:      # l'heure du jeu, avec le soleil ou la lune
+	var T: Temps = game.temps; var s := T.texte(); var r := Rect2(212, 30, 112, 40); panel(r, Color(INK, 0.72), 12); var c := r.position + Vector2(22, 20)
+	if T.el > -4.0:
+		var k := Color(1.0, 0.82, 0.36).lerp(Color(1.0, 0.50, 0.24), smoothstep(14.0, 0.0, T.el)); draw_circle(c, 6.5, k); for i in 8: var a := i * PI / 4; draw_line(c + Vector2(cos(a), sin(a)) * 9.0, c + Vector2(cos(a), sin(a)) * 12.0, k, 2.0, true)
+	else: draw_circle(c, 9.0, Color(0.86, 0.90, 1.0)); draw_circle(c + Vector2(4.5, -3.0), 8.0, INK)
+	text(Vector2(r.end.x - 12, 50), s, 25, GOLD if T.vers >= 0.0 else Color.WHITE, 2, false)
 func _vie() -> void:
 	var W: Hawma = game.hawma; var Q: Partie = W.P; var n := Q.niveau(); var x := size.x - 344.0; panel(Rect2(x, 84, 166, 34), Color(INK, 0.66), 10); text(Vector2(x + 156, 97), Q.titre(n)[1], 15, Color.WHITE, 2, false); text(Vector2(x + 10, 97), "م%d" % n, 15, GOLD, 0, false)
 	var a := Partie.palier(n); var b := Partie.palier(n + 1); panel(Rect2(x + 10, 109, 146, 4), Color(1, 1, 1, 0.18), 2); panel(Rect2(x + 10, 109, maxf(4.0, 146.0 * clampf((int(Q.d.xp) - a) / float(maxi(1, b - a)), 0.0, 1.0)), 4), GOLD, 2)

@@ -114,7 +114,7 @@ func _new_car(kind: String) -> Dictionary:
 	var lo: float = d.L * 0.5
 	return {masse = lo * float(d.L) * 0.5 * (270.0 if not big else 330.0), pw = rng.randf_range(0.82, 1.14), rem = null, tire = null, v = 6.0, pt = 0.0, sep = false, muet = false, dg = 0, sa = 0.0, fre = 0.0, cl = 0, clt = 0.0, tsg = 0.0, perdu = false, bou = false, ep = -1, mot = 0, tv = 0.0, arr = 0.0, moto = false, node = -1, ne = -1, id = cars.size(), pos = Vector3(0, -500, 0), dir = Vector3.FORWARD, wait = 0.0, vmax = rng.randf_range(0.72, 0.85) if big else rng.randf_range(0.85, 1.15), kind = kind, hl = d.L * 0.5, hw = d.hw, r = d.r, spin = 0.0, nm = 0.0, side = 0.0, col = paint(kind), big = big,
 		zf = -float(d.zf), za = float(d.zr), fp = Vector2.ZERO, rp = Vector2.INF, len = d.L, hn = -1, h2 = -1, jx = 0, jw = 0.0, chase = false, e = -1, rev = false, ln = 0, path = PackedVector2Array(), arc = PackedFloat32Array(), i = 0, s = 0.0, stop = 0.0, nrev = false, why = null, bq = -1, bw = 0.0, mw = 0.0, drv = rng.randi() % 997, db = Vector2.RIGHT, tr = 0, jp = PackedVector2Array(), je = -1, jr = false, jl = 0, td = Vector2.RIGHT, gap = 99.0, gv = 0.0, tilt = Basis.IDENTITY, a0 = 0.0,
-		urg = kind in URGENCE, sir = false, fix = false, lat = 0.0, yo = 0.0, yl = 0.0, lt = rng.randf() * 8.0, dive = 0.0, dv = 0.0, rl = 0.0, rv = 0.0, av = 0.0, yp = INF, kick = Vector3.ZERO, kv = Vector3.ZERO, ky = 0.0, stun = 0.0, hon = 0.0, gho = 0.0, cdt = 0.0, cdd = 99.0, cdf = false, fr = rng.randf()}
+		urg = kind in URGENCE, sir = false, fix = false, lat = 0.0, yo = 0.0, yl = 0.0, lt = rng.randf() * 8.0, dive = 0.0, hz = 0.0, hv = 0.0, py = INF, vy = 0.0, dr = 0.0, dv = 0.0, rl = 0.0, rv = 0.0, av = 0.0, yp = INF, kick = Vector3.ZERO, kv = Vector3.ZERO, ky = 0.0, stun = 0.0, hon = 0.0, gho = 0.0, cdt = 0.0, cdd = 99.0, cdf = false, fr = rng.randf()}
 var pas := Callable()
 func _pas(f: float, t := "") -> void:
 	if pas.is_valid(): await pas.call(f, t)
@@ -149,7 +149,7 @@ func _tile_parks(t) -> Array:
 	for i in a.size() / 8:
 		var k := i * 8; var kind: String = parc[int(a[k + 7] * 9973.0) % parc.size()]; var q := RandomNumberGenerator.new(); q.seed = int(a[k + 7] * 1e6); var col: Color = PAINTS[q.randi() % PAINTS.size()]
 		if kind == "sav" and q.randf() < 0.6: col = PAINTS[0]
-		o.append([Transform3D(Basis(Vector3.UP, a[k + 3]) * Basis(Vector3.RIGHT, a[k + 4]) * Basis(Vector3.BACK, a[k + 5]), Vector3(a[k], a[k + 1], a[k + 2])), kind, Color(q.randf() * TAU, col.r, col.g, col.b) if not Gfx.PC else Color(q.randf() * TAU, minf(col.r, 0.998) + (32.0 if q.randf() < 0.7 else q.randf_range(24.0, 40.0)), minf(col.g, 0.998), minf(col.b, 0.998) + clampf(roundf(Veh.INFO[_base(kind)].L * 5.0), 0.0, 63.0))])
+		o.append([Transform3D(Basis(Vector3.UP, a[k + 3]) * Basis(Vector3.RIGHT, a[k + 4]) * Basis(Vector3.BACK, a[k + 5]), Vector3(a[k], a[k + 1], a[k + 2])), kind, Color(q.randf() * TAU, col.r, col.g, col.b) if not Gfx.PC else Color(q.randf() * TAU, minf(col.r, 0.998) + (32.0 if q.randf() < 0.7 else roundf(q.randf_range(24.0, 40.0))) + NEUTRE.x, minf(col.g, 0.998) + NEUTRE.y, minf(col.b, 0.998) + clampf(roundf(Veh.INFO[_base(kind)].L * 5.0), 0.0, 63.0))])
 	pk[key] = o; return o
 func _place_parks(pp: Vector3) -> void:
 	var n := {}; for k in mm_park: n[k] = [0, 0, 0, 0, 0, 0]
@@ -279,8 +279,8 @@ func _pose_fixe(c) -> void:      # vehicule gare par un barrage : a plat sur la 
 ## pose le vehicule sur ses deux essieux : pente et devers exacts, meme pour un bus de 12 m
 func _pose(c, F: Vector2, f: Vector2) -> void:
 	var wb: float = c.zf + c.za; var R: Vector2 = c.rp; var hy: float = c.pos.y; var ru := [c.e, c.ne, c.ep] if c.e >= 0 else []; var y0 := _gy(F, c.e, hy, ru) + chau.releve(F.x, F.y); var y1 := _gy(R, c.e, hy, ru) + chau.releve(R.x, R.y); var u: float = c.za / wb; var p := R.lerp(F, u); var w := Vector2(-f.y, f.x); var m := R.lerp(F, 0.5)
-	var ro := clampf((_gy(m + w * 0.7, c.e, hy, ru) - _gy(m - w * 0.7, c.e, hy, ru)) / 1.4, -0.12, 0.12); var fw := Vector3(f.x, (y0 - y1) / wb, f.y).normalized().rotated(Vector3.UP, -c.ky); c.pos = Vector3(p.x, lerpf(y1, y0, u), p.y) + c.kick
-	c.tilt = Basis.looking_at(fw, Vector3.UP) * Basis(Vector3.BACK, ro + c.rl) * Basis(Vector3.RIGHT, c.dive); c.dir = Vector3(f.x, 0, f.y).rotated(Vector3.UP, -c.ky); c.pt = (y0 - y1) / wb
+	var ro := clampf((_gy(m + w * 0.7, c.e, hy, ru) - _gy(m - w * 0.7, c.e, hy, ru)) / 1.4, -0.12, 0.12); var fw := Vector3(f.x, (y0 - y1) / wb, f.y).normalized().rotated(Vector3.UP, -c.ky - c.dr); c.pos = Vector3(p.x, lerpf(y1, y0, u), p.y) + c.kick
+	c.tilt = Basis.looking_at(fw, Vector3.UP) * Basis(Vector3.BACK, ro + c.rl) * Basis(Vector3.RIGHT, c.dive); c.dir = Vector3(f.x, 0, f.y).rotated(Vector3.UP, -c.ky - c.dr); c.pt = (y0 - y1) / wb
 func _gy(p: Vector2, e: int, y := 0.0, rues := []) -> float:
 	if not K.tab.is_empty(): var d := K.tablier(p.x, y, p.y, 3.5, rues); return d[0] if not d.is_empty() else K.height(p.x, p.y)
 	return city.hillroad.proj(p, false)[3] if K.etype(e) == 4 and city.hillroad.owns(p) else maxf(K.height(p.x, p.y), -1.0)
@@ -344,7 +344,7 @@ func rejoin(c) -> void:
 	s += P[A[1]].distance_to(A[3]); if rev: s = K.elen[e] - s
 	if K.drapeau(e, rev) & 1: _out(c); return
 	var v: float = c.v; var rp: Vector2 = c.rp; var fp: Vector2 = c.fp; c.e = e; c.rev = rev; c.ln = 0; _calm(c); _plan(c, 4.0); c.s = clampf(s - 4.0 + c.zf, 0.0, c.stop * 0.98); c.v = v; _on_path(c, true); var t: Vector2 = c.td; c.lat = clampf((fp - c.fp).dot(Vector2(-t.y, t.x)), -5.0, 5.0); c.rp = rp; _on_path(c)
-func _calm(c) -> void: c.sir = false; c.cdt = 0.0; c.lat = 0.0; c.yo = 0.0; c.yl = 0.0; c.kick = Vector3.ZERO; c.kv = Vector3.ZERO; c.ky = 0.0; c.stun = 0.0; c.wait = 0.0; c.gho = 0.0; c.gap = 99.0; c.dive = 0.0; c.dv = 0.0; c.rl = 0.0; c.rv = 0.0; c.av = 0.0; c.yp = INF; c.lv = 0.0; c.rp = Vector2.INF; c.jw = 0.0; c.bq = -1; c.bw = 0.0; _leave(c)
+func _calm(c) -> void: c.sir = false; c.cdt = 0.0; c.lat = 0.0; c.yo = 0.0; c.yl = 0.0; c.kick = Vector3.ZERO; c.kv = Vector3.ZERO; c.ky = 0.0; c.stun = 0.0; c.wait = 0.0; c.gho = 0.0; c.gap = 99.0; c.hz = 0.0; c.hv = 0.0; c.py = INF; c.dr = 0.0; c.dive = 0.0; c.dv = 0.0; c.rl = 0.0; c.rv = 0.0; c.av = 0.0; c.yp = INF; c.lv = 0.0; c.rp = Vector2.INF; c.jw = 0.0; c.bq = -1; c.bw = 0.0; _leave(c)
 func _spawn(c, pp: Vector3, r0: float, r1: float) -> bool:
 	c.dg = 0      # autre voiture : carrosserie saine
 	for t in 8:
@@ -383,12 +383,18 @@ func populate(pp: Vector3) -> void:
 	var k := 0
 	for c in cars:      # un tiers tout pres du joueur : la rue est vivante des la premiere seconde
 		if c.fix: continue
-		k += 1; if k % 3 != 0 or not _spawn(c, pp, 13.0, 110.0): _spawn(c, pp, 20.0, RF * 0.9)
-	for p in peds: _spawn_ped(p, pp, 6.0, 120.0)
+		k += 1; if k > cars.size() * affluence and not c.kind in POLICE: continue
+		if k % 3 != 0 or not _spawn(c, pp, 13.0, 110.0): _spawn(c, pp, 20.0, RF * 0.9)
+	for j in int(peds.size() * passants): _spawn_ped(peds[j], pp, 6.0, 120.0)
 	urg_t = rng.randf_range(80.0, 150.0); _place_all(pp); _place_parks(pp); _tick_peds(0.0, pp, 0.0)
 
 ## donnees d'instance : angle des roues et degats, peinture et braquage, longueur
-func _cu(c) -> Color: return Color(c.spin, c.col.r, c.col.g, c.col.b) if not Gfx.PC else Color(c.spin + TAU * c.dg, minf(c.col.r, 0.998) + clampf(roundf(32.0 + c.sa / 0.62 * 32.0), 0.0, 63.0), minf(c.col.g, 0.998), minf(c.col.b, 0.998) + clampf(roundf(c.hl * 10.0), 0.0, 63.0))
+## sur ordinateur, y et z portent aussi la plongee, le roulis et le debattement de la caisse (veh.gdshaderinc : les roues, elles, restent au sol)
+const NEUTRE := Vector2(128.0 * 64.0, 128.0 + 64.0 * 256.0)
+func _cus(c) -> Color:
+	var q := _cu(c); return Color(q.r, q.g - NEUTRE.x + 64.0 * clampf(roundf(128.0 + c.dive / 0.10 * 127.0), 0.0, 255.0), q.b - NEUTRE.y + clampf(roundf(128.0 + c.rl / 0.12 * 127.0), 0.0, 255.0) + 256.0 * clampf(roundf(64.0 + c.hz / 0.08 * 63.0), 0.0, 127.0), q.a)
+func xr(c) -> Transform3D: return Transform3D(c.tilt * (Basis(Vector3.BACK, c.rl) * Basis(Vector3.RIGHT, c.dive)).inverse(), c.pos)      # repere des roues
+func _cu(c) -> Color: return Color(c.spin, c.col.r, c.col.g, c.col.b) if not Gfx.PC else Color(c.spin + TAU * c.dg, minf(c.col.r, 0.998) + clampf(roundf(32.0 + c.sa / 0.62 * 32.0), 0.0, 63.0) + NEUTRE.x, minf(c.col.g, 0.998) + NEUTRE.y, minf(c.col.b, 0.998) + clampf(roundf(c.hl * 10.0), 0.0, 63.0))
 ## semi-remorque : le pivot suit la sellette du tracteur, les essieux suivent le pivot
 func _attele(r) -> void:
 	var c = r.tire; if c.e < 0 or c.pos.y < -400.0: r.e = -1; r.pos = Vector3(0, -500, 0); r.rp = Vector2.INF; return
@@ -409,10 +415,10 @@ func _place_all(pp: Vector3) -> void:
 					if not flash(hor, c.fr, sd) or nb >= mm_beac.instance_count: continue
 					mm_beac.set_instance_transform(nb, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * (1.0 + d * 0.006)), c.pos + c.tilt * Vector3(B.x * (1.0 if sd else -1.0), B.y + 0.03, B.z))); mm_beac.set_instance_color(nb, Color(0.12, 0.35, 1.0) * hot if c.kind != "ambu" or sd else Color(1.0, 0.10, 0.06) * hot); nb += 1
 		if not _seen(c.pos, pp, d): continue
-		var x := Transform3D(c.tilt, c.pos); var l := _lod(d); var key: String = c.kind; if not n.has(key): n[key] = [0, 0, 0, 0, 0, 0]
-		var w: Array = n[key]; var m: Array = mm_car[key]; var cu := _cu(c)
-		if not c.sep: m[l].set_instance_transform(w[l], x); m[l].set_instance_custom_data(w[l], cu); w[l] += 1
-		if l < 2 and Gfx.HQ: m[4].set_instance_transform(w[4], x); m[4].set_instance_custom_data(w[4], cu); w[4] += 1
+		var x := Transform3D(c.tilt, c.pos + Vector3.UP * c.hz); var xw := xr(c) if Gfx.PC else x; var l := _lod(d); var key: String = c.kind; if not n.has(key): n[key] = [0, 0, 0, 0, 0, 0]
+		var w: Array = n[key]; var m: Array = mm_car[key]; var cu := _cus(c) if Gfx.PC else _cu(c)
+		if not c.sep: m[l].set_instance_transform(w[l], xw); m[l].set_instance_custom_data(w[l], cu); w[l] += 1
+		if l < 2 and Gfx.HQ: m[4].set_instance_transform(w[4], xw); m[4].set_instance_custom_data(w[4], cu); w[4] += 1
 		if d < 210.0 or l == 3: mm_glow[key].set_instance_transform(w[5], x); mm_glow[key].set_instance_custom_data(w[5], Color(c.dg if Gfx.PC else 0, 1.0 if c.fre > 0.0 else 0.0, c.cl if fposmod(ft * 1.45 + c.fr, 1.0) < 0.55 else 0, 0.0)); w[5] += 1
 	for k in mm_car:
 		for l in 5: if mm_car[k][l] != null: Gfx.compte(mm_car[k][l], n[k][l] if n.has(k) else 0)
@@ -596,8 +602,22 @@ var garde: Node = null
 ## suspension : la caisse plonge au freinage, se cabre a la reprise, prend du roulis en virage, puis revient avec un leger rebond
 func _caisse(c, a: float, dt: float) -> void:
 	var h := minf(dt, 0.034); var ang := atan2(-c.dir.x, -c.dir.z); var yr := 0.0 if c.yp == INF else clampf(wrapf(ang - c.yp, -PI, PI) / maxf(dt, 0.004), -1.6, 1.6); c.yp = ang; var m := 0.6 if c.big else 1.0
-	var tp := clampf(a * 0.0046, -0.030, 0.017) * m; var tr := clampf(c.v * yr * 0.0058, -0.036, 0.036) * (1.25 if c.big else 1.0); var k := 46.0 if c.big else 74.0; var z := 0.62 * sqrt(k)
-	c.dv += ((tp - c.dive) * k - c.dv * z) * h; c.dive = clampf(c.dive + c.dv * h, -0.05, 0.045); c.rv += ((tr - c.rl) * k - c.rv * z) * h; c.rl = clampf(c.rl + c.rv * h, -0.06, 0.06)
+	var pc := Gfx.PC; var la: float = c.v * yr      # transfert de charge : la caisse plonge au freinage, se cabre a la reprise, penche vers l'exterieur du virage
+	var tp := (clampf(a * 0.0078, -0.064, 0.036) if pc else clampf(a * 0.0046, -0.030, 0.017)) * m; var tr := (clampf(la * 0.0105, -0.078, 0.078) if pc else clampf(la * 0.0058, -0.036, 0.036)) * (1.25 if c.big else 1.0); var k := 46.0 if c.big else 74.0; var z := (0.50 if pc else 0.62) * sqrt(k)
+	c.dv += ((tp - c.dive) * k - c.dv * z) * h; c.dive = clampf(c.dive + c.dv * h, -0.085 if pc else -0.05, 0.06 if pc else 0.045); c.rv += ((tr - c.rl) * k - c.rv * z) * h; c.rl = clampf(c.rl + c.rv * h, -0.105 if pc else -0.06, 0.105 if pc else 0.06)
+	if not pc: return
+	var y: float = c.pos.y; if c.py == INF or absf(y - c.py) > 0.7: c.py = y; c.vy = 0.0
+	var vy := clampf((y - c.py) / maxf(dt, 0.004), -5.0, 5.0); var ay := clampf((vy - c.vy) / maxf(dt, 0.004), -22.0, 22.0); c.py = y; c.vy = vy      # dos d'ane, cassure de pente : la roue monte d'abord, la caisse suit
+	c.hv += (-ay * 0.55 - c.hz * k * 1.5 - c.hv * z * 1.25) * h; c.hz = clampf(c.hz + c.hv * h, -0.065, 0.055)
+	var ci := clampf(-la * (0.0035 + 0.017 * humide) * (2.0 if c.chase else 1.0), -0.17, 0.17) if c.v > 4.0 else 0.0      # l'arriere glisse vers l'exterieur, surtout sous la pluie
+	if a < -5.0 and humide > 0.3 and c.v > 5.0: ci += 0.045 * humide * sin(hor * 5.5 + c.fr * 20.0)      # freinage appuye sur chaussee mouillee : elle se dandine
+	c.dr = lerpf(c.dr, ci, 1.0 - exp(-dt * 3.2))
+## voiture de barrage heurtee : elle recule un peu, tangue sur ses ressorts et garde sa place
+func _secoue(c, dt: float) -> void:
+	if not c.has("x0") or c.e != -2 or c.chase or absf(c.v) > 0.05: return
+	if c.kv.length_squared() < 0.0025 and absf(c.dv) + absf(c.rv) + absf(c.dive) + absf(c.rl) < 0.0006: c.kv = Vector3.ZERO; return
+	c.kick = (c.kick + Vector3(c.kv.x, 0, c.kv.z) * dt).limit_length(0.8); c.kv *= exp(-dt * 7.0); var h := minf(dt, 0.034); c.dv += (-c.dive * 74.0 - c.dv * 4.6) * h; c.dive = clampf(c.dive + c.dv * h, -0.08, 0.06); c.rv += (-c.rl * 74.0 - c.rv * 4.6) * h; c.rl = clampf(c.rl + c.rv * h, -0.10, 0.10)
+	var X: Transform3D = c.x0; c.pos = X.origin + c.kick; c.tilt = X.basis * Basis(Vector3.BACK, c.rl) * Basis(Vector3.RIGHT, c.dive)
 func bump(c, n: Vector3, vn: float, at := Vector3.INF) -> void:
 	if vn < 1.2: return
 	var sec := minf(vn, 14.0) * (0.010 if c.big else 0.026); c.rv += n.dot(c.dir.cross(Vector3.UP)) * sec; c.dv += n.dot(c.dir) * sec      # le choc secoue la caisse sur ses ressorts
@@ -661,12 +681,18 @@ func tick(dt: float, time: float, pp: Vector3, pv: float) -> void:
 		else: cells[k] = [c]
 	var S := cars.filter(func(q): return q.sir and (q.e >= 0 or q.chase))
 	var dt0 := dt
+	var quota := int(cars.size() * affluence)      # la nuit et l'apres-midi, moins de voitures ; celles en trop quittent la rue hors de vue
 	for i in cars.size():
-		var c = cars[i]; if c.fix: continue
+		var c = cars[i]
+		if c.fix:
+			if Gfx.PC: _secoue(c, dt0)
+			continue
 		dt = dt0
 		var far2: float = (c.pos.x - pp.x) * (c.pos.x - pp.x) + (c.pos.z - pp.z) * (c.pos.z - pp.z)
+		if i >= quota and c.e >= 0 and (far2 > 24000.0 or far2 > 3600.0 and (view == Vector3.ZERO or (c.pos.x - pp.x) * view.x + (c.pos.z - pp.z) * view.z < 0.0)) and not c.sir and not c.chase and not c.kind in POLICE: _out(c); continue      # hors de vue
 		if c.e < 0 or far2 > RF * RF * 1.9 or (far2 > RF * RF * 0.62 and view != Vector3.ZERO and (c.pos.x - pp.x) * view.x + (c.pos.z - pp.z) * view.z < 0.0 and not c.sir):
-			if spawned < 2 and (_fr + i) % 3 == 0: spawned += 1; _spawn(c, pp, RF * 0.42, RF * 0.98)
+			if i >= quota and not c.sir and not c.chase and not c.kind in POLICE: if c.e >= 0: _out(c)
+			elif spawned < 2 and (_fr + i) % 3 == 0: spawned += 1; _spawn(c, pp, RF * 0.42, RF * 0.98)
 			if c.e < 0: continue
 		if far2 > 19000.0 and dt0 > 0.0:
 			if (_fr + i) % 2: continue
@@ -835,7 +861,7 @@ func _place_drivers(pp: Vector3) -> void:
 		var I: Dictionary = Veh.INFO[_base(c.kind)]; if not I.has("seat"): continue
 		var k: int = c.drv % mm_drv.size(); if c.urg or c.big: k = [0, 1, 3, 4][c.drv % 4] % mm_drv.size()
 		var l := 0 if d < 330.0 and Gfx.HQ else 1; var i: int = n[k][l]; if i >= 16: continue
-		n[k][l] = i + 1; mm_drv[k][l].set_instance_transform(i, Transform3D(c.tilt, c.pos) * Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * I.sc), I.seat))
+		n[k][l] = i + 1; mm_drv[k][l].set_instance_transform(i, Transform3D(c.tilt, c.pos + Vector3.UP * c.hz) * Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * I.sc), I.seat))
 	for k in mm_drv.size(): for l in 2: Gfx.compte(mm_drv[k][l], n[k][l])
 
 ## --- passants : personnages reels animes ---
@@ -950,7 +976,11 @@ func _tick_peds(dt: float, pp: Vector3, pv: float) -> void:
 	for j in peds.size():
 		var p = peds[j]; if p.et == 9: continue      # renverse : il est joue par un vrai squelette (renverse.gd)
 		var near: float = Vector2(p.pos.x - pp.x, p.pos.z - pp.z).length()
+		if j >= int(peds.size() * passants) and p.pos.y > -400.0 and (near > 75.0 or near > 28.0 and (view == Vector3.ZERO or (p.pos - pp).dot(view) < 0.0)): p.pos = Vector3(0, -500, 0); p.lp = []; p.b = 0; continue      # il est rentre chez lui, hors de vue
 		if near > lim or (p.b == 0 and p.lp.is_empty()):
+			if j >= int(peds.size() * passants):
+				if p.pos.y > -400.0: p.pos = Vector3(0, -500, 0); p.lp = []; p.b = 0
+				continue
 			if sp >= 2 or (_fr + j) % 5 != 0: continue
 			sp += 1
 			if not _spawn_ped(p, pp, 45.0, lim - 5.0): continue
@@ -1013,6 +1043,7 @@ func accident(o: Vector3) -> void:
 		if L < 5.0 and p.et == 0:
 			var q := _sur_loop(p, fposmod(p.s + 1.0, p.lp[3]), p.off) - Vector2(p.pos.x, p.pos.z); p.pan = rng.randf_range(1.6, 3.0); p.d = 1.0 if q.dot(d) > 0.0 else -1.0
 		elif rng.randf() < 0.8: p.et = 1; p.tp = rng.randf_range(6.0, 15.0); p.cap = atan2(d.x, d.y) if not p.idle else p.cap; if p.idle: p.yaw = atan2(d.x, d.y)
+var affluence := 1.0; var passants := 1.0      # part des voitures et des pietons dehors a cette heure (temps.gd)
 var a_terre := false      # le pilote ou sa moto sont couches sur la chaussee : aucune voiture ne force le passage
 var gens: Array = []      # pilote a pied, passants a terre
 signal touche_p(p: Dictionary, m: Vector2)

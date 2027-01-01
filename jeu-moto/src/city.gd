@@ -648,6 +648,7 @@ func _pic(t: String, rough := 0.5) -> StandardMaterial3D:
 ## station-service : boutique ancienne (modele), auvent, pompes et totem ; cour ouverte sur la rue
 
 ## station-service Naftal : cote port de la rocade, avant la porte du port
+var distrib: Array[Pompe] = []      # PC : distributeurs dont le pistolet se decroche
 func _station() -> void:
 	var A := K.rocade(1235.0, -57.0) if not Centre.en_cours() else [Vector2(-2885, -1607), Vector2(0, 1)]; var bx3 := Vector3(-A[1].y, 0, A[1].x); var N := Node3D.new(); N.transform = Transform3D(Basis(bx3, Vector3.UP, bx3.cross(Vector3.UP)), Vector3(A[0].x, 0, A[0].y)); add_child(N); var T2 := N.transform
 	var W2 := func(q: Vector2) -> Vector2: var w := T2 * Vector3(q.x, 0, q.y); return Vector2(w.x, w.z)
@@ -672,10 +673,11 @@ func _station() -> void:
 			for sd in [-1.0, 1.0]:
 				var n := Vector3(0, 0, sd); var rt := Vector3(sd, 0, 0); var o: Vector3 = p + n * 0.256
 				g.quad(pa, o - rt * 0.36 + Vector3(0, 1.08, 0), o + rt * 0.36 + Vector3(0, 1.08, 0), o + rt * 0.36 + Vector3(0, 1.66, 0), o - rt * 0.36 + Vector3(0, 1.66, 0)); g.quad(pb, o - rt * 0.36 + Vector3(0, 0.12, 0), o + rt * 0.36 + Vector3(0, 0.12, 0), o + rt * 0.36 + Vector3(0, 1.02, 0), o - rt * 0.36 + Vector3(0, 1.02, 0))
+			C2.call(p.x, p.z, 0.55)
+			if Gfx.PC: var di := Pompe.new(); N.add_child(di); di.position = p; di.monte(0.39, 0.256, 1.22, 1.545, 0.55, 0.58); di.sol = y + 0.19; distrib.append(di); continue      # pistolet mobile (pompe.gd)
 			var hp := p + Vector3(0.40, 1.35, 0)      # pistolet et tuyau
 			g.box(M.paint, hp + Vector3(0.05, -0.05, 0), Vector3(0.09, 0.26, 0.07), blk); var last := hp + Vector3(0.05, 0.05, 0)
 			for k in range(1, 11): var t := k / 10.0; var nx := hp + Vector3(0.06 + 0.10 * sin(t * PI), 0.05 - 1.05 * sin(t * PI) + 0.35 * t, 0.16 * t); g.tube(M.paint, last, nx, 0.016, 0.016, 7, blk, Vector2.ONE, false); last = nx
-			C2.call(p.x, p.z, 0.55)
 	# marquage, arbres et voitures de la cour
 	for k in 6: g.top(M.mark, r.position.x + 1.0, r.position.y + 3.0 + k * 2.7, r.position.x + 6.0, r.position.y + 3.1 + k * 2.7, y + 0.03, 0.6, Color(0.6, 0.59, 0.55))
 	# totem

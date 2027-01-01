@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.26.1-test (PC, site et APK) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.27-test (PC ; site et APK restent en 0.26.1) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,20 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.27 (PC seulement) : pompe à essence, heure et météo automatiques, soleil sans éclats
+
+| Sujet | Changement | Fichiers |
+|---|---|---|
+| Pompe | Le plein restait bloqué sur « Plein en cours ». Cause : l'écran figé pendant le plein arrêtait aussi le calcul du carburant. Corrigé (déjà dans la 0.26.1) | `src/hawma.gd` |
+| Pompiste | Il vient, prend le pistolet, le porte jusqu'au réservoir, dévisse le bouchon, sert, raccroche, encaisse et rend la main. Tuyau souple, compteur de la pompe qui tourne, paiement de la main à la main. E : arrêter avant la fin ; Espace : plus vite. Valable en campagne et en mode libre | `src/plein.gd`, `src/pompe.gd`, `src/pnj.gd` |
+| Pompes et panneaux d'atelier | Plusieurs étaient posés sur la chaussée : replacés sur le trottoir d'après la bordure réellement construite | `src/atelier.gd`, `tools/carte/bords.gd` |
+| Heure | L'horloge du jeu avance seule (une journée dure 48 minutes), le ciel et la lumière suivent sans saut. Les boutons jour et nuit disparaissent du garage et de la pause | `src/temps.gd`, `shaders/sky_temps.gdshader` |
+| Météo | En mode libre, le temps change seul, par montées et descentes lentes. En campagne, il suit la météo du téléphone. Le bouton pluie disparaît | `src/meteo.gd` |
+| Voitures (première passe) | Caisse sur ses ressorts : elle plonge au freinage, s'incline en virage ; patrouille qui dérive un peu ; cônes de chantier qui se renversent. Suite en 0.28 | `src/life.gd`, `src/cones.gd`, `shaders/veh.gdshaderinc` |
+| Soleil | Plus de reflet ponctuel du soleil sur les carrosseries et la route, disque et halo adoucis | `src/temps.gd`, `shaders/sky_temps.gdshader` |
+
+Essais (sans carte graphique) : 18 pleins sur 18 menés au bout en campagne, durée médiane 33 s ; 47 sur 48 en mode libre avant le dernier réglage de position, le refus venait d'une voiture garée contre la pompe ; deux heures de météo simulées, plus grand écart en 0,1 s : 0,0057 ; une journée complète simulée sans saut ; partie automatique complète. Non vérifié : rendu et fluidité sur la GTX 1650 SUPER.
 
 ## Version 0.26.1 : garage et boutons du menu sur tous les téléphones (site et APK)
 

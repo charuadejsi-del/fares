@@ -123,8 +123,11 @@ func _batir(i: int, e: int, rev: bool, c0: Vector2, d: Vector3, bd: float, kd: S
 	for k in 8: L.append([lerpf(15.0 if roc else bd - 0.5, px + 2.15, k / 7.0), -44.0 + k * 3.9]); if roc: L.append([lerpf(2.0, px - 2.15, k / 7.0), -44.0 + k * 3.9])
 	for k in 8: L.append([px + 2.15, -12.5 + k * 4.0]); if roc: L.append([px - 2.15, -12.5 + k * 4.0])
 	if not roc: for k in 10: L.append([maxf(0.15, px - 1.95), -34.0 + k * 5.0])
-	for c in L: _cone(g, at.call(c[0], c[1], 0.01))
-	var nd := Node3D.new(); add_child(nd); g.node(nd, true, 240.0)
+	var cs: Cones = null
+	if Gfx.PC: cs = Cones.new(); add_child(cs); cs.pose(self, L.map(func(c): return at.call(c[0], c[1], 0.01)))
+	else:
+		for c in L: _cone(g, at.call(c[0], c[1], 0.01))
+		var nd := Node3D.new(); add_child(nd); g.node(nd, true, 240.0)
 	# panneaux d'approche et STOP
 	for k in 2:
 		var p: Vector3 = at.call(bd + 0.7, [-82.0, -52.0][k], City.CURB); var n := _stand(p, d); _pole(n, 2.6, -0.55); _pole(n, 2.6, 0.55); var pg := Geo.new(); var bl := Color(0.0, 0.12, 0.05) if kd == "gend" else Color(0.01, 0.05, 0.30); pg.box(city.M.paint, Vector3(0, 1.95, 0.0), Vector3(1.62, 1.02, 0.03), Color(0.88, 0.88, 0.85)); pg.box(city.M.paint, Vector3(0, 1.95, 0.012), Vector3(1.52, 0.92, 0.02), bl); pg.node(n, false, 260.0); _lab(n, ["حاجز أمني\nخفف السرعة", "الدرك الوطني\nاستعد للتوقف" if kd == "gend" else "الشرطة\nاستعد للتوقف"][k], Vector3(0, 1.94, 0.03), 60, 0.0046); city.circles.append(Vector3(p.x, p.z, 0.5))
@@ -134,7 +137,7 @@ func _batir(i: int, e: int, rev: bool, c0: Vector2, d: Vector3, bd: float, kd: S
 	for w in F:
 		var p: Vector3 = at.call(w[0], w[1]); ag.append({k = ty, g = w[2], arme = w[3], x = Transform3D(Basis.looking_at(-d, Vector3.UP) * Basis(Vector3.UP, w[4]), p), f = rng.randf(), n = null, parti = false, geste = "", vite = 0.8, x0 = p, but = p, tb = 3.0 + rng.randf() * 9.0, act = 0.0})
 		if not volant: city.circles.append(Vector3(p.x, p.z, 0.34))
-	var b := {id = i, pos = at.call(px, -12.0), dir = d, r = r, e = e, rev = rev, ln = ln, kind = kd, ag = ag, autos = au, signe = "va", tient = false, t = 0.0, ordre = false, att = 0.0, vu = false, fait = 0.0, lib = 0.0, mg = null, ctl = {}, av = 0.0, large = K.half(e) + 3.5, oblige = volant, fouille = volant, moi = true, noeuds = get_children().slice(n0) if volant else []}
+	var b := {id = i, pos = at.call(px, -12.0), dir = d, r = r, e = e, rev = rev, ln = ln, kind = kd, ag = ag, autos = au, signe = "va", tient = false, t = 0.0, ordre = false, att = 0.0, vu = false, fait = 0.0, lib = 0.0, mg = null, ctl = {}, av = 0.0, large = K.half(e) + 3.5, oblige = volant, fouille = volant, moi = true, noeuds = get_children().slice(n0) if volant else [], cones = cs}
 	posts.append(b); life.barr.append(b); return b
 ## --- barrage volant de la BRI : il apparait dans une rue du centre, loin du joueur et de preference sur sa route, y reste un moment, puis change de rue ---
 var sites: Array = []; var mob: Dictionary = {}; var mob_t := 40.0; var mob_a: Array = []; var mob_n := 0; var fouille: Fouille = null
@@ -178,6 +181,8 @@ func _cone(g: Geo, o: Vector3) -> void:
 func _tick_posts(dt: float) -> void:
 	var p := bike.position; var v := absf(bike.v)
 	for b in posts:
+		if b.cones != null:
+			b.cones.tick(dt); if b.cones.touches > 0 and b.pos.distance_to(p) > 170.0: b.cones.touches = 0; b.cones.remet()
 		b.fait = maxf(0.0, b.fait - dt); b.lib = maxf(0.0, b.lib - dt); b.signe = "stop" if b.tient or b.ordre else "va"
 		var d: Vector3 = b.pos - p; var f := d.dot(b.dir)
 		if absf(f) > 130.0 or absf(d.cross(b.dir).y) > b.large or absf(d.y) > 4.0:      # une rue voisine ou un pont ne compte pas

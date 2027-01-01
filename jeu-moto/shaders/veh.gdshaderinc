@@ -19,7 +19,7 @@ float zone(vec3 p) {
 	float o = max(max(av * g * float(vd & 3), av * (1.0 - g) * float((vd >> 2) & 3)), max(ar * g * float((vd >> 4) & 3), ar * (1.0 - g) * float((vd >> 6) & 3))); o = max(o, fl * (p.x < 0.0 ? float((vd >> 8) & 3) : float((vd >> 10) & 3)));
 	return o / 3.0 * smoothstep(1.15, 0.85, p.y) * smoothstep(0.12, 0.25, p.y);
 }
-void froisse(inout vec3 v, vec3 n) { float k = zone(v); if (k > 0.0) { float b = vno(v.zy * 5.0 + v.x * 3.0) * 0.7 + vno(v.xy * 11.0) * 0.3; v -= normalize(vec3(sign(v.x) * 0.5, 0.0, v.z / vl)) * k * k * 0.16 * b; v.y -= k * k * 0.03 * b; } }
+void froisse(inout vec3 v, vec3 n) { float k = zone(v); if (k > 0.0) { float b = vno(v.zy * 5.0 + v.x * 3.0) * 0.7 + vno(v.xy * 11.0) * 0.3; v -= normalize(vec3(sign(v.x) * 0.5, 0.0, v.z / vl)) * k * k * 0.24 * b; v.y -= k * k * 0.045 * b; } }
 // x : peinture rapee, y : tole ou plastique nu
 vec2 rape() {
 	float k = zone(vp); if (k <= 0.0) return vec2(0.0);
@@ -60,8 +60,14 @@ float perles(vec3 p, vec3 n, out float eauv) {
 #else
 #define PERLES(cc, rr)
 #endif
+// la caisse bouge sur ses ressorts (plongee, roulis, debattement), les roues restent sur la chaussee ; y porte la plongee, z le roulis et le debattement
+void caisse(inout vec3 v, inout vec3 n, float y, float z) {
+	float di = (floor(y / 64.0) - 128.0) / 127.0 * 0.10; float rl = (mod(z, 256.0) - 128.0) / 127.0 * 0.12; float he = (floor(z / 256.0) - 64.0) / 63.0 * 0.08; if (abs(di) + abs(rl) + abs(he) < 0.0004) return;
+	float c = cos(di), s = sin(di); v.yz = vec2(v.y * c - v.z * s, v.y * s + v.z * c); n.yz = vec2(n.y * c - n.z * s, n.y * s + n.z * c);
+	c = cos(rl); s = sin(rl); v.xy = vec2(v.x * c - v.y * s, v.x * s + v.y * c); n.xy = vec2(n.x * c - n.y * s, n.x * s + n.y * c); v.y += he;
+}
 #if ETAT
-#define DECODE(roue) float br_ = (floor(INSTANCE_CUSTOM.y) - 32.0) / 32.0 * 0.62; paint = fract(INSTANCE_CUSTOM.yzw); vd = int(INSTANCE_CUSTOM.x / 6.2831853 + 0.0001); vl = max(floor(INSTANCE_CUSTOM.w) * 0.1, 1.5); vp = VERTEX; vn = NORMAL; if (roue && UV2.x > 0.01) vd = 0; if (vd > 0) froisse(VERTEX, NORMAL); if (roue) wheel(VERTEX, NORMAL, UV2, INSTANCE_CUSTOM.x, br_)
+#define DECODE(roue) float cy_ = floor(INSTANCE_CUSTOM.y); float cz_ = floor(INSTANCE_CUSTOM.z); float br_ = (mod(cy_, 64.0) - 32.0) / 32.0 * 0.62; paint = fract(INSTANCE_CUSTOM.yzw); vd = int(INSTANCE_CUSTOM.x / 6.2831853 + 0.0001); vl = max(floor(INSTANCE_CUSTOM.w) * 0.1, 1.5); vp = VERTEX; vn = NORMAL; if (roue && UV2.x > 0.01) vd = 0; if (vd > 0) froisse(VERTEX, NORMAL); if (!(roue && UV2.x > 0.01)) caisse(VERTEX, NORMAL, cy_, cz_); if (roue) wheel(VERTEX, NORMAL, UV2, INSTANCE_CUSTOM.x, br_)
 #define RAPE(c, r, ct, nu) if (vd > 0) { vec2 u_ = rape(); c = mix(c, mix(vec3(0.30), nu, u_.y), u_.x * 0.9); r = mix(r, 0.75, u_.x); ct *= 1.0 - u_.x; }
 #else
 #define DECODE(roue) paint = INSTANCE_CUSTOM.yzw; if (roue) wheel(VERTEX, NORMAL, UV2, INSTANCE_CUSTOM.x, 0.0)

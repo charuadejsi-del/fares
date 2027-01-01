@@ -8,8 +8,10 @@ const ASSUR := {tiers = ["ضد الغير", "Au tiers", 900, 7], tous = ["ضد �
 const CASQUES := {noir = ["كاسك أكحل", "Casque noir", 0, Color(0.020, 0.021, 0.024)], blanc = ["كاسك أبيض", "Casque blanc", 1800, Color(0.62, 0.62, 0.60)], rouge = ["كاسك أحمر", "Casque rouge", 2200, Color(0.42, 0.02, 0.02)], vert = ["كاسك أخضر", "Casque vert", 2200, Color(0.02, 0.26, 0.10)], bleu = ["كاسك أزرق", "Casque bleu", 2200, Color(0.03, 0.10, 0.42)]}
 var h: Node; var P: Partie; var commandes: Array = []; var rng := RandomNumberGenerator.new(); var avis_t := 30.0
 func _init(H: Node) -> void: h = H; P = H.P; rng.randomize()
-func moment() -> String: return ["الصباح", "المغرب", "الليل"][clampi(int(P.d.heure), 0, 2)]
-func montre() -> String: var t: float = [8.0, 17.5, 21.0][clampi(int(P.d.heure), 0, 2)] + [9.0, 3.0, 5.0][clampi(int(P.d.heure), 0, 2)] * clampf(float(P.d.temps) / DUREE, 0.0, 0.99); return "%02d:%02d" % [int(t) % 24, int(fposmod(t, 1.0) * 60.0)]
+func moment() -> String: return h.game.temps.moment() if h.game.temps != null else ["الصباح", "المغرب", "الليل"][clampi(int(P.d.heure), 0, 2)]
+func montre() -> String:
+	if h.game.temps != null: return h.game.temps.texte()
+	var t: float = [8.0, 17.5, 21.0][clampi(int(P.d.heure), 0, 2)] + [9.0, 3.0, 5.0][clampi(int(P.d.heure), 0, 2)] * clampf(float(P.d.temps) / DUREE, 0.0, 0.99); return "%02d:%02d" % [int(t) % 24, int(fposmod(t, 1.0) * 60.0)]
 func tick(dt: float) -> void:
 	P.d.temps = float(P.d.temps) + dt
 	if bool(P.d.param.vie):
@@ -19,7 +21,20 @@ func tick(dt: float) -> void:
 			if float(P.d.fatigue) > 0.75: h.recit.dit("moi", "عييت... قهوة ولا نرقد", "Je fatigue… un café ou un lit", false, 2.6)
 			elif float(P.d.faim) > 0.75: h.recit.dit("moi", "الجوع! وين ناكل؟", "J’ai faim ! Où manger ?", false, 2.6)
 		P.d.fatigue = minf(1.0, float(P.d.fatigue) + dt / 2600.0); P.d.faim = minf(1.0, float(P.d.faim) + dt / 2000.0)
+	if h.game.temps != null: _horloge(); return
 	if float(P.d.temps) > DUREE and h.M.is_empty() and h.libre.is_empty() and h.arrete() and h.game.garde.chase.is_empty() and not h.recit.parle() and h.recit.choix.is_empty() and not h.plein: avance()      # le temps passe quand la moto est arretee, jamais en pleine rue
+## PC : le nouveau jour commence a 6 h ; le temps qu'il fait change a 6 h, 14 h et 20 h, hors mission
+var hp := -1.0
+func cale() -> void: hp = h.game.temps.h
+func _horloge() -> void:
+	var x: float = h.game.temps.h; if hp < 0.0: hp = x
+	if x == hp: return
+	var de := hp; hp = x; P.d.heure = h.game.time_i
+	for q: float in [6.0, 14.0, 20.0]:
+		if not (q > de and q <= x if x > de else q > de or q <= x): continue
+		if q == 6.0: _nouveau_jour(); h.game.hud.say("صباح جديد، اليوم %d" % int(P.d.jour), Hud.GOLD, 3.0)
+		P.d.prev.pop_front(); while P.d.prev.size() < 4: P.d.prev.append([0, 0, 0, 1, 1, 2][rng.randi() % 6])
+		if h.M.is_empty(): h.game.meteo.choisit(int(P.d.prev[0]))
 func avance() -> void:
 	P.d.temps = 0.0; var n := int(P.d.heure) + 1
 	if n > 2: n = 0; _nouveau_jour()
@@ -27,7 +42,8 @@ func avance() -> void:
 	_change(n, ["في الصباح", "في المغرب", "في الليل"][n])
 func _change(n: int, t: String) -> void:
 	h.recit.fondu(1.0, 3.0, t); P.d.heure = n; if not h.game.headless: await h.get_tree().create_timer(0.55).timeout
-	if h.actif: h.heure(n); h.game.meteo.choisit(int(P.d.prev[0])); h.recit.fondu(0.0, 1.2); h.sauve()
+	if h.actif: h.heure(n); if h.game.temps != null and n == 0: h.game.temps.regle(7.3); hp = 7.3; h.game.apply_time()
+	if h.actif: h.game.meteo.choisit(int(P.d.prev[0])); h.recit.fondu(0.0, 1.2); h.sauve()
 func dort() -> void:      # nuit complete : on se reveille reposé, le lendemain matin
 	P.d.fatigue = 0.0; P.d.temps = 0.0; _nouveau_jour(); P.d.prev.pop_front(); P.d.prev.append([0, 0, 1, 2][rng.randi() % 4]); _change(0, "صباح جديد، اليوم %d" % int(P.d.jour))
 func _nouveau_jour() -> void:

@@ -31,6 +31,8 @@ CARTE (touche M) : cliquer sur un quartier pour y aller, la ligne jaune montre l
 QUALITE (menu ou pause) : 4 niveaux. Si le jeu n'est pas fluide, choisir un niveau plus bas.
 Carte graphique conseillee : compatible Vulkan, 4 Go de memoire ou plus.
 
+NOUVEAU DANS LA 0.27 : l'heure et la meteo changent toutes seules, comme dans la vraie vie (plus de bouton jour, nuit ou pluie).
+Essence : s'arreter devant une pompe et appuyer sur E, le pompiste s'occupe de tout. E : arreter le plein, Espace : plus vite.
 NOUVEAU DANS LA 0.14 : campagne « ولد الحومة » a Alger-Centre (bouton du milieu au garage). Tab : telephone et ses 17 applications,
 E : parler, faire le plein, I : demander un indice, 1 2 3 : choisir une reponse. « تجوال حر » garde le mode libre.
 NOUVEAU DANS LA 0.13 : garage, 4 motos et 12 vehicules de plus, logos sur toutes les voitures, vraie pluie avec eclaboussures et orage,
