@@ -205,7 +205,7 @@ static func _repere(x: Vector3, y: Vector3) -> Basis: var a := x.normalized(); v
 func reset_to(p: Vector3, y: float) -> void:
 	position = p; yaw = y; v = 0.0; shown = 0.0; slip = 0.0; lean = 0.0; wheelie = 0.0; pitch = 0.0; slope = 0.0; fall = 0.0; bump = 0.0; bump_v = 0.0; thr = 0.0; brk = 0.0; rel = null; lean_v = 0.0; wheel_v = 0.0; acc = 0.0; lat = 0.0; zf = 0.0; zfv = 0.0; zr = 0.0; zrv = 0.0; skid_f = 0.0; skid_r = 0.0; over = 0.0; gy = city.ground_y(p); curb = gy - city.base_y(p); position.y = gy; rotation = Vector3(0, yaw, 0)
 	root.transform = Transform3D.IDENTITY; chassis.transform = Transform3D.IDENTITY; if rider.get_parent() != chassis: rider.reparent(chassis, false)
-	rider.transform = Transform3D.IDENTITY; pose_rider(0.0)
+	rider.transform = Transform3D.IDENTITY; rider.fondu_k = 1.0; pose_rider(0.0)      # remis en selle avant la fin du relevage : il ne garde rien de sa pose au sol
 
 var curb := 0.0; var edge := 0.0
 func fwd() -> Vector3: return Vector3(-sin(yaw), 0, -cos(yaw))
@@ -323,9 +323,9 @@ func _push(n: Vector2, pen: float, soft := false, cv := Vector2.ZERO, mr := 1.0,
 	lean_v += clampf(side * vn * 0.55, -3.0, 3.0); zfv += minf(vn * 0.06, 0.5) * absf(n.dot(f2))
 	var sg := signf(v) if absf(v) > 0.1 else 1.0; var nv := V.length()
 	if V.dot(f2) * sg < -0.2: v = V.dot(f2); slip = 0.0; return vn      # rebond en arriere
-	if nv > 0.8:
+	if nv > 0.8 or nv > 0.004 and absf(v) < 1.5:      # a l'arret contre un mur, une voiture ou une barriere : il se degage le long au lieu de rester colle
 		var ty := atan2(-V.x * sg, -V.y * sg); yaw = lerp_angle(yaw, ty, 0.30 if mr > 0.95 else 0.12); slip = clampf(wrapf(ty - yaw, -PI, PI), -0.35, 0.35) * 0.6
-	v = nv * sg if nv > 0.15 else 0.0
+	v = nv * sg if nv > (0.15 if thr < 0.05 and in_brake <= 0.0 else 0.004) else 0.0
 	return vn
 
 func _collide() -> void:

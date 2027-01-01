@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.25-test (PC ; site et APK : 0.22) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.25.1-test (PC ; site et APK : 0.22) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,15 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.25.1 (PC seulement) : la moto repart toujours
+
+- **Moto bloquée après être remonté en mission** : défaut de la 0.25. Le verrou posé pendant la marche (`hawma.fige`) n'était jamais levé. Il ne dépend plus que de la présence du pilote à pied. Essai : gaz ouverts après chaque remontée dans p03, p04, p07 : 6 départs bloqués sur 6 avant, 0 sur 6 après ; puis 13 départs sans blocage dans p05, p06, p08, p10, p13, p28, r02, s02, s10, s31.
+- **Moto collée à un mur, une voiture garée ou une barrière** (arrêt au bord après un barrage ou une poursuite) : la vitesse était remise à zéro à chaque contact. Elle glisse maintenant le long de l'obstacle. Essai sur 516 départs collés : 34 bloqués avant, 0 après.
+- **Filet de sécurité** (`hawma._deverrouille`) : gaz ouverts plus de 1,2 s alors que rien à l'écran n'explique l'arrêt, la moto est libérée.
+- **Pilote couché dans la moto après une chute** : remis en selle avant la fin du relevage, il gardait sa pose au sol (`bike.reset_to`). Reproduit (écart de 1,8 m avec la pose de conduite), corrigé (0,01 m).
+- **Départ après contrôle**, sans affichage : 11 contrôles aux barrages (dont 6 fouilles) et 5 arrêts après poursuite, la moto repart à chaque fois. Les barrages ont été essayés avant la correction du verrou de mission, qui ne les touche pas.
+- Non vérifié : rendu réel sur la GTX 1650 SUPER.
 
 ## Version 0.25 (PC seulement) : les missions se jouent à pied
 

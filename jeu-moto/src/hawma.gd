@@ -398,7 +398,8 @@ func tick(dt: float) -> void:
 		game.hud.say("وصلت: " + game.gps.name, Hud.GOLD); game.gps = null
 		if game.target == null: game.route = PackedVector3Array(); game.route_node.mesh = null
 		else: game._reroute()
-	if game.vis != null and not M.is_empty() and S[0] == "controle": game.vis.repart(); fige = true; return
+	_deverrouille(dt)
+	if game.vis != null and not M.is_empty() and S[0] == "controle": game.vis.repart(); return      # main.gd retient la moto tant qu'il est a pied : fige ne doit pas lui survivre
 	if not M.is_empty() and not echec and S[0] == "controle": _controle(dt); return      # l'etape suit le controle lui-meme
 	if not guichet.is_empty(): _guichet(dt); return
 	if game.garde.en_controle() or echec: return
@@ -406,7 +407,8 @@ func tick(dt: float) -> void:
 	if game.vis != null:      # a pied : la suite attend qu'il soit remonte en selle
 		if M.is_empty() and libre.is_empty() and not recit.parle(): game.vis.repart()
 		if not M.is_empty() and not st.has("vient") and not st.has("joint") and (not S[0] in PARLE or S[0] == "tel"):
-			game.vis.repart(); fige = true; if S[0] != "tel": return
+			game.vis.repart()
+			if S[0] != "tel": return
 		if M.is_empty() and libre.is_empty(): return
 	if M.is_empty(): _entre_missions(dt); return
 	st.t += dt; var c := charge()
@@ -771,6 +773,12 @@ func _guichet(dt: float) -> void:
 		if not n.arrive and guichet.t < 12.0: return
 		guichet.la = true; p.ouvre(n.a, guichet.s, "الشرطي", "السلام عليكم", 0, func(x: String): n.geste = x)
 	if p.tick(dt): n.geste = ""; n.regard = Vector3.INF; n.va(trottoir(bike.position)[0]); _guichet_fin(); sauve()
+## filet de securite : gaz ouverts, moto retenue, et rien a l'ecran ne l'explique (ni parole, ni choix, ni controle, ni scene) : elle repart
+var verrou_t := 0.0; var verrous := 0
+func _deverrouille(dt: float) -> void:
+	var scene: bool = recit.parle() or not recit.choix.is_empty() or recit.voile_but > 0.0 or not cine.X.is_empty() or game.vis != null or game.garde.en_controle() or not guichet.is_empty() or plein or echec or st.has("vient") or M.is_empty() == false and S[0] in ["diag", "ordre", "achat", "defi", "course", "atelier"]
+	verrou_t = verrou_t + dt if fige and not scene and absf(bike.v) < 0.3 and game.gaz_voulu() else 0.0
+	if verrou_t > 1.2: verrou_t = 0.0; verrous += 1; fige = false; print("Dzair Moto : moto liberee, etape ", "-" if M.is_empty() else "%s %d %s" % [M.id, i, S[0]])
 func _guichet_fin() -> void: guichet = {}; fige = false
 func sert() -> void:
 	if srv == "fo" and game.garde.pap.a_payer() and guichet.is_empty(): _guichet_debut(); return

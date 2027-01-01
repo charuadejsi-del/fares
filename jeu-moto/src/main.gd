@@ -640,7 +640,7 @@ func _process(dt: float) -> void:
 		bike.deg.tick(dt); _camera(dt); return
 	t += dt; city.update_signals(t); city.stream(bike.position); city.tick_trees(cam.position)
 	if (hawma.actif and hawma.fige or vis != null) and hud.mode == "play": bike.in_gas = 0.0; bike.in_steer = 0.0; bike.in_wheelie = false; bike.in_brake = 1.0 if absf(bike.v) > 0.3 else 0.0      # dialogue face a face, plein, depart de course
-	elif hud.mode == "play" and garde.fouille != null: bike.in_steer = 0.0; bike.in_brake = 1.0; bike.in_gas = 1.0 if Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_Z) or Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_SPACE) else 0.0      # il est descendu de la moto
+	elif hud.mode == "play" and garde.fouille != null: bike.in_steer = 0.0; bike.in_brake = 1.0 if absf(bike.v) > 0.3 else 0.0; bike.in_gas = 1.0 if Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_Z) or Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_SPACE) else 0.0      # il est descendu de la moto
 	elif hud.mode == "play" and garde.arret <= 0.0 and not garde.force: _controls()
 	elif garde.arret > 0.0 or garde.force: bike.in_gas = 0.0; bike.in_steer = 0.0; bike.in_brake = 1.0 if absf(bike.v) > 0.3 else 0.0      # controle de police : moto a l'arret
 	else: bike.in_gas = 0.0; bike.in_brake = 0.0; bike.in_steer = 0.0
@@ -751,6 +751,7 @@ func _aide_voie(dt: float) -> void:
 	var A := K.nearest(Vector2(bike.position.x, bike.position.z), [], bike.position.y); if A.is_empty() or A[4] > K.half(A[0]) + 1.0: return
 	var d: Vector2 = A[6]; var f := bike.fwd(); if d.dot(Vector2(f.x, f.z)) < 0.0: d = -d
 	var e := wrapf(atan2(-d.x, -d.y) - bike.yaw, -PI, PI); if absf(e) < 0.26: bike.yaw += clampf(e * 1.5, -0.22, 0.22) * dt * smoothstep(5.0, 9.0, bike.v)
+func gaz_voulu() -> bool: return hud.held("gas") or Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_W) or _axis(JOY_AXIS_TRIGGER_RIGHT, 0.05) > 0.3
 func _controls() -> void:
 	var k := func(a, b): return Input.is_physical_key_pressed(a) or Input.is_physical_key_pressed(b)
 	bike.in_gas = 1.0 if hud.held("gas") or hud.held("wheelie") or k.call(KEY_UP, KEY_W) else 0.0
