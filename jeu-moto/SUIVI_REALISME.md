@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.29-test (PC, site et APK) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.30-test (PC, site et APK) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,17 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.30 : heure et météo automatiques aussi sur le téléphone et le site
+
+| Sujet | Changement | Fichiers |
+|---|---|---|
+| Heure | Le téléphone et le site ont la même horloge que le PC : une journée en 48 minutes, soleil, ombres, ciel, brume, lampadaires et affluence suivent sans saut. L'heure s'affiche sous la mini-carte. Les boutons jour, coucher, nuit et pluie disparaissent du garage et de la pause | `src/temps_leger.gd`, `shaders/sky_leger.gdshader`, `src/hud.gd` |
+| Météo | Averses et éclaircies arrivent seules, comme sur le PC | `src/main.gd`, `src/meteo.gd` |
+| Coût | Le ciel se fond par des réglages globaux ; son éclairage n'est refait que lorsque la lumière a vraiment changé (17 fois sur une journée simulée de 48 minutes), par petites étapes | `src/temps_leger.gd` |
+| Carte de mission | La flèche du prochain virage affichait un drapeau d'arrivée juste après le départ | `src/main.gd` |
+
+Essais (rendu compatible, sans carte graphique) : huit moments de la journée photographiés ; une journée simulée avec météo : plus grand écart en 0,1 s de 0,004 pour le soleil, 0,009 pour l'ambiance, 0,020 pour le passage à la nuit ; partie automatique complète en mode téléphone ; boutons de la pause et de la carte vérifiés sur sept formats en mode téléphone ; refaire l'éclairage du ciel ne se distingue pas dans la durée des images du rendu logiciel. Non vérifié : vrai téléphone, fluidité réelle au changement de lumière. Connu : au premier passage à la nuit, un écran de préparation s'affiche une fois par partie.
 
 ## Version 0.29 : ville contrôlée en entier, pilote plus vivant (PC, site, APK)
 

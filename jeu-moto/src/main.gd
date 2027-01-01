@@ -58,7 +58,7 @@ func _ready() -> void:
 	Gfx.marque("interface"); await _etape(z[4], "الحومة تاعك")
 	var rt = cf.get_value("s", "papiers", {}); if rt is Dictionary and not rt.is_empty(): garde.pap.retenus_ = rt; garde.pap.ou = "garde"
 	city.index_extra(); quality = clampi(int(cf.get_value("s", "quality" if Gfx.PC else "qualite2", 0 if Gfx.LEGER else 1 if Gfx.WEB and not Gfx.HQ else 2)), 0, 3); soft = clampi(int(cf.get_value("s", "soft", 0)), 0, quality) if Gfx.PC else 0; show_fps = cf.get_value("s", "fps", OS.has_feature("web")); cap_i = clampi(int(cf.get_value("s", "cap2", 1 if Gfx.PC else 0)), 0, CAPS.size() - 1); apply_quality(true); place_bike(dep, dep_yaw)
-	if Gfx.PC: temps = Temps.new(self); temps.regle(float(cf.get_value("s", "h24", 9.0))); temps.tick(0.0)
+	temps = Temps.new(self) if Gfx.PC else TempsLeger.new(self); temps.regle(float(cf.get_value("s", "h24", 9.0))); temps.tick(0.0)
 	apply_time(); Gfx.marque("quartier")
 	print("Dzair Moto pret en ", Time.get_ticks_msec(), " ms")
 	if OS.get_environment("DZ_AUDIT") != "":
@@ -284,8 +284,7 @@ func _on_button(id: String) -> void:
 			campagne(id == "neuve")
 		"abandon": hud.mode = "play"; hawma.abandonne()
 		"tel": if hawma.actif and hawma.tel != null and vis == null: hawma.tel.bascule()
-		"time": if not Gfx.PC: time_i = (time_i + 1) % 3; apply_time()
-		"rain": if not Gfx.PC: meteo.choisit(meteo.niveau + 1, hud.mode == "menu"); if hud.mode == "menu": apply_time()
+		"time": pass      # l'heure avance seule, partout
 		"vis": meteo.visiere = (meteo.visiere + 1) % 3; _save()
 		"pause": pause_game()
 		"resume": hud.mode = "play"
@@ -324,7 +323,7 @@ func campagne(neuve: bool) -> void:
 	if hangar != null: _show_world(true); film = false
 	meteo.auto = meteo_auto()
 	cam_mode = 0; orb = 0.0; orp = 0.0; zoom = 1.0; done = 0; from_i = -1; gps = null; target = null; hud.mode = "play"; hawma.ouvre(neuve or not Partie.existe()); coins_node.visible = false
-func meteo_auto() -> bool: return Gfx.PC and OS.get_environment("DZ_STAT") + OS.get_environment("DZ_SMOKE") + OS.get_environment("DZ_SHOT") == ""
+func meteo_auto() -> bool: return OS.get_environment("DZ_STAT") + OS.get_environment("DZ_SMOKE") + OS.get_environment("DZ_SHOT") == ""
 func start_game() -> void:
 	coupe_visite(); for z in clis: z.queue_free()
 	clis.clear(); cli = null; cli_q = null
@@ -503,7 +502,8 @@ func _reroute() -> void:
 	var f := bike.fwd(); var to := dest(); var r := K.route(Vector2(bike.position.x, bike.position.z), Vector2(to.x, to.z), Vector2(f.x, f.z), bike.position.y); var yr := bike.position.y; var o := PackedVector3Array()
 	r.append(Vector2(to.x, to.z))
 	for p in r: if o.is_empty() or Vector2(o[-1].x, o[-1].z).distance_to(p) > 0.4: yr = city.base_y(Vector3(p.x, yr + 0.6, p.y)); o.append(Vector3(p.x, yr, p.y))
-	route = o; r_i = 0; route_off = 0; _draw_route()
+	route = o; r_i = 0; route_off = 0; route_left = 0.0; for i in range(1, o.size()): route_left += o[i].distance_to(o[i - 1])
+	_draw_route()
 var r_i := 0; var route_off := 0; var route_left := 0.0
 func _follow() -> void:
 	if route.size() < 2: _reroute(); return

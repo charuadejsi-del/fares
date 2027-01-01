@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Dzair Moto"
-config/version="0.29-test"
+config/version="0.30-test"
 run/main_scene="res://boot.tscn"
 config/quit_on_go_back=false
 run/flush_stdout_on_print=true
@@ -94,4 +94,12 @@ horloge={
 sun_dir={
 "type": "vec3",
 "value": Vector3(0.3, 0.8, 0.5)
+}
+ciel_w={
+"type": "vec4",
+"value": Vector4(1, 0, 0, 0)
+}
+ciel_s={
+"type": "vec4",
+"value": Vector4(0, 40, 1, 1)
 }

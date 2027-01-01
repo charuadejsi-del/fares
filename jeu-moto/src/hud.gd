@@ -201,7 +201,7 @@ func _hg_layout() -> void:
 	x = s.x - 34.0
 	for q in ([["rc", 44.0], ["zp", 44.0], ["zm", 44.0], ["rot", 92.0]] if desk else []): btn[q[0]] = [Vector2(x - q[1] / 2, s.y - 54), Vector2(q[1], 42)]; x -= q[1] + 3.0
 	var y := 122.0
-	for k in (["shoe", "qual", "cap", "cred"] if Gfx.PC else ["shoe", "time", "rain", "qual", "cap", "cred"]): btn[k] = [Vector2(s.x - 118, y), Vector2(168, 40)]; y += 48.0
+	for k in ["shoe", "qual", "cap", "cred"]: btn[k] = [Vector2(s.x - 118, y), Vector2(168, 40)]; y += 48.0
 	btn.fps = [Vector2(s.x - 226, btn.cap[0].y), Vector2(40, 40)]
 func _pil(id: String, t: String, a: float, on := false, sz := 19) -> void:
 	if not btn.has(id): return
@@ -364,9 +364,9 @@ func _segments(k: String, L: Array, i: int, t: Rect2, a: float) -> void:
 	gl(t, t.size.y * 0.5, Verre.TUILE, a); var n := L.size(); var w := (t.size.x - 6.0 * u) / n; var z := _glisse_vers(k, float(i)); gl(Rect2(t.position.x + 3.0 * u + (n - 1 - z) * w, t.position.y + 3.0 * u, w, t.size.y - 6.0 * u), t.size.y * 0.5 - 3.0 * u, Verre.BLANC, a)
 	for j in n: text(Vector2(t.position.x + 3.0 * u + (n - 0.5 - j) * w, t.get_center().y), L[j], roundi(16 * u), Color(NUIT if absf(z - j) < 0.5 else Color.WHITE, a), 1, false)
 
-func _pause_h() -> Array:      # ligne en plus : abandon de la mission (campagne), heure et pluie (telephone, mode libre)
+func _pause_h() -> Array:      # ligne en plus : abandon de la mission (campagne)
 	if game.hawma.actif: return [] if game.hawma.M.is_empty() else ["abandon"]
-	return [] if Gfx.PC else ["time", "rain"]
+	return []
 func _groupes() -> Array: return [["q", "الجودة", ["خفيفة", "متوسطة", "عالية", "قصوى"], game.quality], ["f", "الصور في الثانية", ["60", "90", "120", "بلا حد"], game.cap_i], ["v", "قطرات الماء على الكاسك", ["كاملة", "خفيفة", "بدون"], game.meteo.visiere]]
 func _pause_layout() -> void:
 	var W := size.x / u; var H := size.y / u; var S := _pause_h(); var x := W - 350.0; var h := 370.0 + (68.0 if not S.is_empty() else 0.0); var y := (H - h) * 0.5 + 102.0
