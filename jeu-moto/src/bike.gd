@@ -185,6 +185,7 @@ var chaussure := "tn"
 
 var main := {}; var vers := Vector3.INF; var vers_k := 0.0; var vers_d := 0.0      # main libre {k, p, fx, fy, serre, w} et regard impose (controle de police)
 func pose_rider(_dt: float) -> void:
+	if rider.get_parent() != chassis: return      # il est a pied
 	var f := clampf(absf(v) / 25.0, 0.0, 1.0); var hip: Vector3 = D.hip + Vector3(lean * 0.07, -clampf(bump, -0.03, 0.03) * 0.5, clampf(acc, -9.0, 6.0) * 0.004)
 	var tilt: float = D.tilt + D.tiltv * f - wheelie * 0.25 - pitch * 0.5 - clampf(acc, -9.0, 6.0) * 0.012 + 0.010 * sin(Time.get_ticks_msec() * 0.0021)
 	var hands := []; var ft := []; var down := 1.0 - smoothstep(0.4, 2.0, absf(v))

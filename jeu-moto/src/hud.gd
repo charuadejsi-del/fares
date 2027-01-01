@@ -126,9 +126,13 @@ func _button(id: String, label: String, main := false) -> void:
 	panel(r, (GOLD if main else Color(INK, 0.82)).darkened(0.15 if dn else 0.0), 16); text(b[0], label, 36 if main else 26, INK if main else Color.WHITE, 1, not main)
 
 var bande := 0.0      # bandes noires de l'accident filme
+func _replique() -> void:
+	if rep_t > 0.0 and rep != "":
+		var rw := font.get_string_size(rep, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x + 56.0; var ra := clampf(rep_t * 3.0, 0.0, 1.0); var rr := Rect2(size.x / 2 - rw / 2, size.y * 0.76, rw, 74); panel(rr, Color(INK, 0.80 * ra)); text(Vector2(size.x / 2, rr.position.y + 18), qui, 18, Color(0.55, 0.78, 1.0, ra), 1, false); text(Vector2(size.x / 2, rr.position.y + 48), rep, 30, Color(1, 1, 1, ra), 1, false)
 func _accident() -> bool:
-	var r: Releve = game.bike.rel; var on: bool = Gfx.PC and mode == "play" and r != null and r.film; bande = move_toward(bande, 1.0 if on else 0.0, 0.07); if bande <= 0.0: return false
+	var r: Releve = game.bike.rel; var pied: bool = Gfx.PC and mode == "play" and game.vis != null and not game.hawma.actif; var on: bool = Gfx.PC and mode == "play" and r != null and r.film or pied; bande = move_toward(bande, 1.0 if on else 0.0, 0.07); if bande <= 0.0: return false
 	var h := size.y * 0.11 * smoothstep(0.0, 1.0, bande); draw_rect(Rect2(0, 0, size.x, h), Color.BLACK); draw_rect(Rect2(0, size.y - h, size.x, h), Color.BLACK)
+	if pied: _replique(); return true
 	if on: text(Vector2(size.x / 2, size.y - h * 0.5), ("حادث" if r.frontal else "زلقت") + "  ·  %d كم/س" % roundi(r.v_choc * 3.6), 26, Color(1, 1, 1, bande), 1, false)
 	return on
 func _draw() -> void:
@@ -291,8 +295,7 @@ func _play() -> void:
 	elif hint > 0.0: var ha := clampf(hint, 0.0, 1.0); var kk: String = KEYS_H if game.hawma.actif else KEYS; var kw := font.get_string_size(kk, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 44.0; panel(Rect2(size.x / 2 - kw / 2, size.y - 50, kw, 34), Color(INK, 0.62 * ha)); text(Vector2(size.x / 2, size.y - 33), kk, 16, Color(1, 1, 1, 0.92 * ha), 1, false)
 	var cm = btn.cam; _ring(cm[0], cm[1], held("cam")); draw_rect(Rect2(cm[0] - Vector2(14, 9), Vector2(28, 19)), Color.WHITE, false, 3); draw_circle(cm[0], 5, Color.WHITE)
 	var ps = btn.pause; _ring(ps[0], ps[1], held("pause")); draw_rect(Rect2(ps[0] + Vector2(-10, -11), Vector2(6, 22)), Color.WHITE); draw_rect(Rect2(ps[0] + Vector2(4, -11), Vector2(6, 22)), Color.WHITE)
-	if rep_t > 0.0 and rep != "":
-		var rw := font.get_string_size(rep, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x + 56.0; var ra := clampf(rep_t * 3.0, 0.0, 1.0); var rr := Rect2(size.x / 2 - rw / 2, size.y * 0.76, rw, 74); panel(rr, Color(INK, 0.80 * ra)); text(Vector2(size.x / 2, rr.position.y + 18), qui, 18, Color(0.55, 0.78, 1.0, ra), 1, false); text(Vector2(size.x / 2, rr.position.y + 48), rep, 30, Color(1, 1, 1, ra), 1, false)
+	_replique()
 	if btn.has("garage"): _button("garage", "ادخل الورشة" + ("   (G)" if desk else ""), true)
 	_etat()
 	if flash > 0.0: draw_rect(Rect2(Vector2.ZERO, size), Color(1, 1, 1, flash * flash * 0.30))

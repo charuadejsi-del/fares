@@ -190,7 +190,7 @@ func _tick_posts(dt: float) -> void:
 		if f > 0.0 and f < 42.0 and v > 12.5 and b.t <= 0.0: b.t = 6.0; b.ordre = true; if not game.headless: game.snd.sifflet.play()
 		b.t = maxf(0.0, b.t - dt); b.moi = true      # une voiture entre lui et la ligne : elle passe d'abord, sinon chacun attend l'autre
 		if b.ctl.is_empty() and fouille == null: for c in life._near(b.pos - b.dir * 10.0): if c.e == b.e and c.rev == b.rev and c.ln == b.ln and not c.fix: var fc: float = (b.pos - c.pos).dot(b.dir); if fc > -2.0 and fc < f - 0.5: b.moi = false; break
-		if b.ordre and f < 34.0 and f > -3.0:
+		if b.ordre and f < 34.0 and f > -3.0 and game.vis == null:      # a pied chez un client : le controle attend son retour
 			b.av += dt; if game.hud.msg_t <= 0.3 and b.ctl.is_empty(): game.hud.say("قف! مراقبة", Color(1.0, 0.75, 0.35), 1.0)
 			if v < 1.0 and f < 16.0:
 				b.att += dt

@@ -51,6 +51,7 @@ func tick() -> void:
 	ici = -1; var b: Bike = game.bike; if absf(b.v) > 1.2 or b.fall > 0.0: return
 	for i in lieux.size(): if absf(lieux[i].pos.y - b.position.y) < 3.0 and Vector2(lieux[i].pos.x - b.position.x, lieux[i].pos.z - b.position.z).length() < 8.0: ici = i
 func entre() -> void:
+	if game.vis != null: return      # il est a pied, en pleine discussion
 	if ici < 0 or game.garde.arret > 0.0 or not game.garde.chase.is_empty(): if ici >= 0: game.hud.say("الشرطة هنا، ارجع لاحقا", Color(1, 0.5, 0.4)); return
 	page = 0; game.bike.v = 0.0; game.hud.mode = "garage"; game.orb = 0.0; game.orp = 0.0; game.zoom = 1.0; game.show_a = 0.0
 func sort() -> void: game.hud.mode = "play"; game._save()
@@ -76,6 +77,7 @@ func action(id: String) -> void:
 	page = mini(page, maxi(0, ceili(D.liste().size() / 7.0) - 1)); game._save()
 ## depanneuse : toujours possible, meme sans argent ; la commande en cours perd du temps
 func remorque() -> void:
+	game.coupe_visite()
 	if game.hud.mode != "play" or game.bike.fall > 0.0 or lieux.is_empty(): return
 	if not game.garde.chase.is_empty() or game.garde.arret > 0.0: game.hud.say("لا يمكن الآن: الشرطة تطاردك", Color(1, 0.5, 0.4)); return
 	var b = null; var bd := 1e9

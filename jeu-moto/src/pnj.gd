@@ -44,7 +44,14 @@ func pose(c: City, q: String, p: Vector3, y: float) -> void:
 	else: var g := Geo.new(); var m := StandardMaterial3D.new(); m.albedo_color = Color(1.0, 0.74, 0.26); m.emission_enabled = true; m.emission = Color(1.0, 0.6, 0.1); g.tube(m, Vector3.ZERO, Vector3(0, 1.5, 0), 0.22, 0.14, 12); g.tube(m, Vector3(0, 1.6, 0), Vector3(0, 1.85, 0), 0.13, 0.13, 12); g.node(self, true)
 func porte(c := Color(0.55, 0.36, 0.18)) -> void:      # colis tenu devant lui
 	colis = MeshInstance3D.new(); var b := BoxMesh.new(); b.size = Vector3(0.34, 0.09, 0.34); colis.mesh = b; var m := StandardMaterial3D.new(); m.albedo_color = c; m.roughness = 0.8; colis.material_override = m; colis.position = Vector3(0, 1.17, -0.50); add_child(colis); geste = "donne"
-func pose_colis() -> void: if colis != null: colis.queue_free(); colis = null; geste = ""
+func pose_colis() -> void:
+	bras = Vector3.INF
+	if a != null: a.main_g = Vector3.INF
+	if colis != null: colis.queue_free(); colis = null; geste = ""
+var bras := Vector3.INF      # main gauche sous un colis garde contre lui
+func garde(m: Mesh, p: Vector3) -> void:
+	if colis != null: colis.queue_free()
+	colis = MeshInstance3D.new(); colis.mesh = m; colis.position = p; add_child(colis)
 var chemin: Array = []      # detours : contourner une voiture garee
 func suit(L: Array, v := 1.25) -> void: va(L[0], v); chemin = L.slice(1)
 func va(p: Vector3, v := 1.25) -> void: chemin = []; but = p; vite = v; arrive = false; bloque = false
@@ -62,7 +69,8 @@ func tick(dt: float, loin: float) -> void:
 	elif regard != Vector3.INF: var r := regard - position; c = atan2(-r.x, -r.z)
 	rotation.y += clampf(wrapf(c - rotation.y, -PI, PI), -dt * 3.4, dt * 3.4); if but == Vector3.INF and regard != Vector3.INF: cap = rotation.y
 	visible = loin < 170.0
-	if a != null and visible: a.regard = regard + Vector3.UP * 1.45 if regard != Vector3.INF else Vector3.INF; a.geste = geste if v < 0.2 or geste == "tel" else ""; a.anime(dt, v)
+	if a != null and bras != Vector3.INF: a.main_g = to_global(bras)
+	if a != null and visible: a.regard = regard + Vector3.UP * 1.45 if regard != Vector3.INF else Vector3.INF; a.geste = geste if v < 0.2 or geste in ["tel", "donne"] else ""; a.anime(dt, v)
 func _obstacle(p: Vector3, q: Vector3) -> bool:
 	var z := Vector2(q.x, q.z); var o := Vector2(p.x, p.z)
 	for w in city.cell(z)[0]: if w[3] != 5 and Geometry2D.segment_intersects_segment(o, z, w[0], w[1]) != null: return true

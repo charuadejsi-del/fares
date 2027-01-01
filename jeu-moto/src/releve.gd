@@ -144,7 +144,7 @@ func tick(dt: float) -> void:
 		"redresse":      # l'effort est lent au depart, puis la moto passe le point d'equilibre ; il pousse sur les jambes et avance d'un pas
 			var x := clampf(te / 1.55, 0.0, 1.0); x = x * x * (3.0 - 2.0 * x); var y := x * x * (1.55 - 0.55 * x); _couche(1.0 - y); var c := _monde(Vector3(b.fall_dir * lerpf(0.60, 1.30, k_moto), 0, -0.05)); pos.x = lerpf(pos.x, c.x, minf(1.0, dt * 14.0)); pos.z = lerpf(pos.z, c.z, minf(1.0, dt * 14.0)); yw = lerp_angle(yw, b.yaw + b.fall_dir * PI * 0.5, minf(1.0, dt * 10.0))
 			P = _prises(); var ef := sin(clampf(te / 1.3, 0.0, 1.0) * PI); P.tilt += 0.10 * ef; P.reg += 0.12 * ef; _appuis(dt); _pied()
-			if te >= 1.62: _couche(0.0); T0 = b.rider.global_transform; _raccord(0.30); Pa = _dans_moto(); _va("enfourche")
+			if te >= 1.62: _couche(0.0); T0 = b.rider.global_transform; Pa = _dans_moto(); b.rider.fondu_k = 1.0; _va("enfourche")      # meme pose, repere de la moto : aucun a-coup
 		"enfourche":      # les mains restent au guidon ; une jambe passe par l'arriere, au-dessus de la selle
 			enjambe()
 			if te >= 1.18 and r.fondu_k >= 1.0: fini = true

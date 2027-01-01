@@ -84,6 +84,7 @@ var hangar: Hangar = null; var reflets: Reflets = null; var film := not OS.has_f
 var web_q := ""
 ## pose la moto quelque part et charge tout de suite la ville autour
 func place_bike(p: Vector3, yaw: float) -> void:
+	coupe_visite()
 	city.stream(p, true); p.y = city.base_y(p); bike.reset_to(p, yaw); cam_yaw = yaw; cam_pos = Vector3.ZERO; city.tick_trees(p, true); if garde: garde.remise()
 	life.view = bike.fwd(); life.pfw = bike.fwd(); life.populate(p); coin_at = Vector3.INF; route = PackedVector3Array(); zone = null
 	if target or gps: _reroute()
@@ -223,7 +224,17 @@ var sec_son := 0.0; var pieton_t := 0.0
 func _choc_voiture(p: Vector3, f: float) -> void:      # deux voitures qui se heurtent
 	if headless or p.distance_to(bike.position) > 80.0 or snd.choc.playing: return
 	snd.choc.volume_db = lerpf(-20.0, -4.0, clampf(f / 9.0, 0.0, 1.0)); snd.choc.pitch_scale = randf_range(0.72, 0.85); snd.choc.play()
-var renverses: Array = []; var fuite := {}
+var renverses: Array = []; var fuite := {}; var bouscule_t := 0.0
+## un habitant de mission n'est jamais traverse : la moto bute, il fait un pas de cote
+func _bouscule(dt: float) -> void:
+	bouscule_t -= dt; if not Gfx.PC or vis != null or absf(bike.v) < 0.8 or bike.fall > 0.0: return
+	var f := bike.fwd(); var r := f.cross(Vector3.UP); var L: Array = clis.duplicate(); if hawma.actif: L.append_array(hawma.pnjs.values()); L.append_array(hawma.partis)
+	for n: Pnj in L:
+		if n.a == null or not n.visible: continue
+		var q := n.position - bike.position; var x := q.dot(r); if absf(q.dot(f)) > 1.25 or absf(x) > 0.58 or absf(q.y) > 1.5 or q.dot(f) * bike.v < -0.3: continue
+		if bouscule_t <= 0.0:
+			shake = maxf(shake, 0.25); bouscule_t = 2.5; hud.say("بالعقل! راك لاصق فيه", Color(1, 0.7, 0.45), 2.0); if not headless: snd.choc.volume_db = -18.0; snd.choc.pitch_scale = 0.6; snd.choc.play()
+		bike.v *= 0.15; if n.but == Vector3.INF: n.va(n.position + r * (1.0 if x >= 0.0 else -1.0) * 0.9 + f * 0.25 * signf(bike.v), 2.2)
 ## les passants a terre, et la suite : s'arreter aupres du blesse, ou fuir et avoir la police derriere soi
 func _renverses(dt: float) -> void:
 	for i in range(renverses.size() - 1, -1, -1):
@@ -258,7 +269,7 @@ func _on_button(id: String) -> void:
 			if hangar != null and hangar.visible: hawma.apercu(id == "neuve"); hangar.suite = id; hangar.part(); return
 			campagne(id == "neuve")
 		"abandon": hud.mode = "play"; hawma.abandonne()
-		"tel": if hawma.actif and hawma.tel != null: hawma.tel.bascule()
+		"tel": if hawma.actif and hawma.tel != null and vis == null: hawma.tel.bascule()
 		"time": time_i = (time_i + 1) % 3; apply_time()
 		"rain": meteo.choisit(meteo.niveau + 1, hud.mode == "menu"); if hud.mode == "menu": apply_time()
 		"vis": meteo.visiere = (meteo.visiere + 1) % 3; _save()
@@ -295,6 +306,8 @@ func campagne(neuve: bool) -> void:
 	if hangar != null: _show_world(true); film = false
 	cam_mode = 0; orb = 0.0; orp = 0.0; zoom = 1.0; done = 0; from_i = -1; gps = null; target = null; hud.mode = "play"; hawma.ouvre(neuve or not Partie.existe()); coins_node.visible = false
 func start_game() -> void:
+	coupe_visite(); for z in clis: z.queue_free()
+	clis.clear(); cli = null; cli_q = null
 	for r in renverses: r._fin()
 	renverses.clear(); fuite = {}
 	if hawma != null and hawma.actif: hawma.ferme()
@@ -322,7 +335,8 @@ func set_target(i: int) -> void:
 func _reach() -> void:
 	if stage == 0:
 		snd.pick.play(); stage = 1; bike.box_case.visible = true; var far := done > 0 and randf() < 0.3; var i := _pick(target.pos, 1300.0 if far else 300.0, 3600.0 if far else 1300.0)
-		from_i = i; set_target(i); _tel_show("طلبية\n" + target.name); time_tot = maxf(30.0, path_len() / (minf(5.6 + done * 0.22, 9.0) if Carte.VILLE == 1 else minf(7.4 + done * 0.30, 12.0)) + 22.0); time_left = time_tot; hud.say("انطلق! الزبون ينتظر", Hud.GOLD)
+		from_i = i; set_target(i); if vis == null: _tel_show("طلبية\n" + target.name)
+		time_tot = maxf(30.0, path_len() / (minf(5.6 + done * 0.22, 9.0) if Carte.VILLE == 1 else minf(7.4 + done * 0.30, 12.0)) + 22.0); time_left = time_tot; hud.say("انطلق! الزبون ينتظر", Hud.GOLD)
 	else:
 		snd.win.play(); done += 1; var tip := int(time_left * 4.0); var pay := 200 + int(path_len_from * 0.4) + tip; money += pay; hud.say("تم التوصيل  +%d دج" % pay, Hud.GOLD, 3.5); _save(); new_pickup()
 var path_len_from := 0.0
@@ -362,6 +376,53 @@ func _panne(dt: float) -> void:
 	panne_t -= dt
 	if bike.deg.mort and panne_t <= 0.0 and absf(bike.v) < 2.0 and atelier.ici < 0: panne_t = 9.0; hud.say("المحرك معطل: اضغط T لطلب القاطرة" if hud.desk else "المحرك معطل: القاطرة في قائمة الاستراحة", Color(1, 0.6, 0.35), 4.0)
 ## telephone ouvert : la moto s'arrete, la rue continue de vivre, la camera passe devant le pilote
+## ---- PC : le pilote descend et va voir la personne a pied (visite.gd) ----
+var vis: Visite = null
+func visite(q: Pnj, avec: bool, f := "", lourd := 0.0, caisse := true) -> bool:
+	if not Gfx.PC or auto: return false
+	if vis != null: return vis.n == q and not vis.retour
+	var t0 := Time.get_ticks_usec(); vis = Visite.essaie(self, q, avec, f, lourd, caisse); vis_ms = maxf(vis_ms, (Time.get_ticks_usec() - t0) / 1000.0); return vis != null
+var vis_ms := 0.0
+func coupe_visite() -> void:
+	if vis != null: vis.coupe(); vis = null
+func _a_pied(dt: float) -> void:
+	life.gens.clear(); for z in renverses: if z.et != "marche": life.gens.append(z.pos)
+	if vis == null: return
+	life.gens.append(vis.pos)
+	if not garde.chase.is_empty() and vis.et == "face" and vis.X.is_empty(): vis.repart()
+	if vis.tick(dt):
+		vis = null; if not hawma.actif and stage == 1 and target != null: _tel_show("طلبية\n" + target.name)
+		bike.box_case.visible = not hawma.charge().is_empty() if hawma.actif else stage == 1
+## mode libre : un vrai client attend au bord du trottoir
+const CLIENTS := ["jeune", "cliente", "client", "vieux", "anis", "sarah", "walid", "hadja", "samir", "celia"]
+const DIT_P := ["هاي الطلبية، بالعقل عليها خويا", "واجدة! وصّلها ربي يحفظك", "خذ، الزبون راه يستنى", "السلام! هاك الأمانة"]
+const DIT_R := ["يعطيك الصحة خويا، وصلت في الوقت", "بارك الله فيك! هاك حقك", "صحّيت، ربي يعاونك", "مليح بزاف، تسلم"]
+var cli: Pnj = null; var cli_q = null; var clis: Array = []; var cli_dit := false; var cli_n := 0
+func _clients(dt: float) -> bool:      # vrai : la remise est en cours, la mission attend
+	for i in range(clis.size() - 1, -1, -1):
+		var z: Pnj = clis[i]; var D := z.position.distance_to(bike.position); z.tick(dt, D)
+		if D > 60.0 or clis.size() > 4 and i == 0 and vis == null and not is_same(z, cli): clis.remove_at(i); z.queue_free()
+	if target == null or auto: return false
+	var d := Vector2(bike.position.x - target.pos.x, bike.position.z - target.pos.z).length()
+	if vis != null:
+		if vis.retour or not vis.place(): return true
+		if not cli_dit: cli_dit = true; vis.echange("prend" if stage == 0 else "remet", stage == 1); hud.dit(Pnj.nom(cli.qui), (DIT_P if stage == 0 else DIT_R)[randi() % 4], 3.2); return true
+		if vis.occupe() or hud.rep_t > 0.0: return true
+		cli_dit = false; cli_q = null; cli = null; _reach(); vis.repart(); return true
+	if not is_same(cli_q, target):
+		cli = null; if d > 150.0: return false
+		cli_q = target; cli_dit = false; cli_n += 1; var T := hawma.trottoir(target.pos); var z := Pnj.new(); add_child(z); z.pose(city, CLIENTS[(cli_n * 7 + int(absf(target.pos.x))) % CLIENTS.size()], T[0], atan2(-T[1].x, -T[1].z)); z.maison = T[0]; clis.append(z); cli = z
+		if stage == 0: z.porte()
+	if cli == null or not is_instance_valid(cli): return false
+	cli.regard = bike.position if d < 40.0 else Vector3.INF
+	if stage == 1: cli.geste = "signe" if d < 45.0 and d > 8.0 else ""
+	if d < 11.0 and bike.fall <= 0.0:
+		if absf(bike.v) < 0.8:
+			if visite(cli, stage == 1, "", 0.0): cli.geste = "" if stage == 1 else "donne"; gps = null; beacon.visible = false; return true
+			return false
+		elif hud.msg_t <= 0.0: hud.say("احبس هنا", Color.WHITE, 0.6)
+		return true
+	return false
 func _vie_tel(dt: float) -> void:
 	t += dt; city.update_signals(t); city.stream(bike.position); city.tick_trees(cam.position); bike.in_gas = 0.0; bike.in_steer = 0.0; bike.in_wheelie = false; bike.in_brake = 1.0 if absf(bike.v) > 0.3 else 0.0
 	var n := ceili(dt / 0.0167)
@@ -578,7 +639,7 @@ func _process(dt: float) -> void:
 	if hud.mode == "garage":      # a l'atelier : tout est fige, on tourne autour de la moto
 		bike.deg.tick(dt); _camera(dt); return
 	t += dt; city.update_signals(t); city.stream(bike.position); city.tick_trees(cam.position)
-	if hawma.actif and hawma.fige and hud.mode == "play": bike.in_gas = 0.0; bike.in_steer = 0.0; bike.in_wheelie = false; bike.in_brake = 1.0 if absf(bike.v) > 0.3 else 0.0      # dialogue face a face, plein, depart de course
+	if (hawma.actif and hawma.fige or vis != null) and hud.mode == "play": bike.in_gas = 0.0; bike.in_steer = 0.0; bike.in_wheelie = false; bike.in_brake = 1.0 if absf(bike.v) > 0.3 else 0.0      # dialogue face a face, plein, depart de course
 	elif hud.mode == "play" and garde.fouille != null: bike.in_steer = 0.0; bike.in_brake = 1.0; bike.in_gas = 1.0 if Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_Z) or Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_SPACE) else 0.0      # il est descendu de la moto
 	elif hud.mode == "play" and garde.arret <= 0.0 and not garde.force: _controls()
 	elif garde.arret > 0.0 or garde.force: bike.in_gas = 0.0; bike.in_steer = 0.0; bike.in_brake = 1.0 if absf(bike.v) > 0.3 else 0.0      # controle de police : moto a l'arret
@@ -597,12 +658,13 @@ func _process(dt: float) -> void:
 	life.alerte = ""
 	if hud.mode == "play" and hawma.actif: hawma.tick(dt); garde.tick(dt); _zone(dt); atelier.tick(); _panne(dt)
 	elif hud.mode == "play": _mission(dt); _coin(dt); _bonus(dt); garde.tick(dt); _zone(dt); atelier.tick(); _panne(dt)
-	_renverses(dt)
+	_bouscule(dt); _renverses(dt); _a_pied(dt)
 	_camera(dt); _tel(dt); meteo.tick(dt)
 	if reflets != null: reflets.mouille = meteo.H > 0.08; reflets.tick(bike.position, bike.vel_dir() * bike.v, dt)
 	if not headless: _audio(dt)      # sans sortie son, les reglages de volume s'accumulent et bloquent le test
 
 func _respawn() -> void:
+	coupe_visite()
 	var p := Vector2(bike.position.x, bike.position.z); var A := K.nearest(p, [0, 1, 2, 3, 4, 6, 7, 8], bike.position.y); if A.is_empty(): A = K.nearest(p, [0, 1, 2, 3, 4, 6, 7, 8])
 	var d: Vector2 = A[6]; var f := bike.fwd(); var ty := K.etype(A[0]); if d.dot(Vector2(f.x, f.z)) < 0.0: d = -d
 	var off := 7.75 if ty == 1 else minf(1.5, K.half(A[0]) * 0.4); if ty == 1 and Vector2(-A[6].y, A[6].x).dot(p - A[3]) * A[6].dot(d) < 0.0: d = -d      # reste sur la meme chaussee
@@ -701,6 +763,7 @@ func _controls() -> void:
 	_aide_voie(get_process_delta_time())
 
 func _mission(dt: float) -> void:
+	if Gfx.PC and _clients(dt): return
 	if target == null: return
 	beacon.rotation.y += dt; route_t += dt
 	if route_t > 0.3: route_t = 0.0; _follow()
@@ -755,6 +818,7 @@ func _camera(dt: float) -> void:
 		var a := t * 0.12 + 0.6; cam.position = bike.position + Vector3(sin(a) * 4.2, 1.5, cos(a) * 4.2); cam.look_at(bike.position + Vector3.UP * 0.8); cam.fov = 50; return
 	if Gfx.PC and bike.rel != null and bike.rel.film and not headless: _cam_accident(); return
 	if garde != null and garde.fouille != null and garde.fouille.n >= 1 and not headless: _cam_plan(garde.fouille.foyer(), bike.yaw + (PI - 0.75 * garde.fouille.s if garde.fouille.et != "coffre" else 0.95 * garde.fouille.s), 3.3 if garde.fouille.et != "coffre" else 2.4, 0.45, 44.0, dt); return
+	if vis != null and not headless: vis.filme(cam, dt); return
 	plan = {}
 	shake = maxf(0.0, shake - dt * 2.4); var sp := clampf(absf(bike.v) / 36.0, 0, 1)
 	orb_t += dt; zoom_v = lerpf(zoom_v, zoom, 1.0 - exp(-dt * 9.0)); cam_acc = lerpf(cam_acc, clampf(bike.acc, -9.0, 6.0), 1.0 - exp(-dt * 3.5))

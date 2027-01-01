@@ -701,6 +701,10 @@ func tick(dt: float, time: float, pp: Vector3, pv: float) -> void:
 			if c.gho <= 0.0 and pf > 0.0 and pf < (62.0 if c.sir else 40.0) and absf(pd.cross(fwd).y) < (1.6 if two else 1.45) and absf(pd.y - pf * c.pt) < 2.6 + 0.06 * pf:
 				var g2: float = pf - c.hl - 1.4; if g2 < gap: c.moto = true; gap = g2; gv = pv * maxf(0.0, fwd.dot(pfw))
 				if g2 < 5.0 and c.v > 3.0 and pv < 2.0 and c.hon <= 0.0 and rng.randf() < 0.05: c.hon = 6.0; klaxon.emit(c.pos)
+			for z: Vector3 in gens:      # quelqu'un a pied sur la chaussee : on s'arrete, puis on le contourne au pas
+				var dg := z - Vector3(c.pos); var fg := dg.dot(fwd); if c.gho > 0.0 or fg < 0.0 or fg > 32.0 or absf(dg.cross(fwd).y) > c.hw + 0.55 or absf(dg.y - fg * c.pt) > 2.4: continue
+				if fg - c.hl - 1.8 < gap: gap = fg - c.hl - 1.8; gv = 0.0
+				if c.wait > 7.0 and fg < 12.0: c.gho = 4.0; c.wait = 0.0; gap = 99.0
 			if c.turn > 0.2 and left < 26.0:
 				var A: Vector2 = c.fp; var ds := 0.0
 				for k in 3:
@@ -1008,4 +1012,5 @@ func accident(o: Vector3) -> void:
 		if L < 5.0 and p.et == 0:
 			var q := _sur_loop(p, fposmod(p.s + 1.0, p.lp[3]), p.off) - Vector2(p.pos.x, p.pos.z); p.pan = rng.randf_range(1.6, 3.0); p.d = 1.0 if q.dot(d) > 0.0 else -1.0
 		elif rng.randf() < 0.8: p.et = 1; p.tp = rng.randf_range(6.0, 15.0); p.cap = atan2(d.x, d.y) if not p.idle else p.cap; if p.idle: p.yaw = atan2(d.x, d.y)
+var gens: Array = []      # pilote a pied, passants a terre
 signal touche_p(p: Dictionary, m: Vector2)

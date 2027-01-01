@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.24-test (PC ; site et APK : 0.22) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.25-test (PC ; site et APK : 0.22) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,21 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.25 (PC seulement) : les missions se jouent à pied
+
+- **Le pilote descend de la moto** (`src/visite.gd`) dans la campagne, les livraisons libres (J) et le mode libre : béquille, marche jusqu'à la personne en contournant moto et voitures, poignée de main, discussion face à face, retour, remise en selle. Espace accélère les trajets à pied.
+- **Le colis est un vrai objet** (`src/colis.gd`) : sept formes selon la commande (pizza, pain, médicaments, dossier, boîte à gâteau, grosse pièce, carton). Il sort de la caisse, couvercle ouvert, passe de main en main et reste chez la personne ; l'argent va dans la poche.
+- **Une personne à chaque retrait et à chaque livraison**, aussi en mode libre, toujours sur un vrai trottoir (`_hors_chaussee`). Elle reste dans la rue après le départ et rentre à pied.
+- **Caméra** : un plan par réplique (à deux, par-dessus l'épaule, gros plan, large, mains), choisi du côté dégagé.
+- **Habitants de mission solides** : la moto bute contre eux et ils font un pas de côté (`main._bouscule`). Les voitures s'arrêtent pour le pilote à pied et pour un passant à terre (`life.gens`).
+- **À-coup supprimé** : en descendant ou en remontant (chute, fouille, visite), le corps sautait d'environ 1,4 m pendant une image. Plus grand déplacement du pied mesuré en une image : 0,17 m.
+- **Essai** (sans affichage, réponses au hasard, moto placée à l'arrivée au lieu de conduire, défis, courses et étapes de conduite sautés) :
+  - Les 130 missions et histoires ont été jouées une fois sur une version intermédiaire du code, pas sur la version finale. Aucune erreur de script. Quatre ont bloqué : p13, s31, s35 et s40.
+  - p13 : vrai défaut (le pilote restait à pied avant l'étape « contrôle »), corrigé. s31, s35, s40 : l'essai posait la moto trop loin de la supérette et de la station ; la personne y attendait aussi au mauvais endroit, corrigé.
+  - Sur le code final, rejouées sans blocage : p03, p04, p13, s31, s35, s40. Sur un code presque final : p07, p10, p28, p38, r02, r05, p35. Dans p38, une visite sur deux n'a pas trouvé de chemin à pied et a gardé l'ancien échange près de la moto.
+  - Cinq livraisons du mode libre et quatre de la campagne jouées avant les derniers réglages.
+  - Non vérifié : rendu réel et fluidité sur la GTX 1650 SUPER, sensations de jeu.
 
 ## Version 0.24 (PC seulement) : téléphone refait, passants physiques
 

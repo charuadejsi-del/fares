@@ -21,7 +21,7 @@ func _entre() -> void:
 		"ordre": A.geste = "montre"; _parle("طفّي الموتور وانزل من فضلك، تفتيش", 2.6)
 		"descend":
 			r.reparent(b, true); m.pos = m._sol(b.position + Basis(Vector3.UP, b.yaw) * Vector3(s * 1.30, 0, -0.05)); m.yw = b.yaw + s * PI * 0.5; m.P = m._prises(); m.T0 = Transform3D(Basis(Vector3.UP, m.yw), m.pos); m.Pa = m._dans_moto(); r.fige(); r.fondu_k = 0.0; m.fond = 0.35
-		"recule": r.global_transform = m.T0; r.fige(); r.fondu_k = 0.0; m.fond = 0.5; m.P = m._prises(); yaw = m.yw; pos = m.pos; _parle("ارفع يديك خويا، دقيقة برك", 2.4)
+		"recule": m.P = m._prises(); r.fondu_k = 1.0; m._pose(m.T0); r.fige(); r.fondu_k = 0.0; m.fond = 0.5; m.P = m._prises(); yaw = m.yw; pos = m.pos; _parle("ارفع يديك خويا، دقيقة برك", 2.4)
 		"approche": A.geste = ""; C.geste = ""
 		"palpe": A.n.geste = ""; A.n.regard = Vector3.INF; _parle("عندك كاش حاجة في جيوبك؟", 2.2)
 		"coffre":
@@ -32,7 +32,7 @@ func _entre() -> void:
 			else: _parle("كلش نقي. سامحنا على التعطيل", 2.6)
 			A.n.geste = "salut"
 		"revient": r.fige(); r.fondu_k = 0.0; m.fond = 0.5; A.n.geste = "va"; _parle("تقدر تكمّل طريقك", 2.2)
-		"enfourche": m.T0 = r.global_transform; m.P = m._prises(); m.Pa = m._dans_moto(); r.fige(); r.fondu_k = 0.0; m.fond = 0.3
+		"enfourche": m.T0 = _corps(); m.Pa = m._dans_moto(); r.fondu_k = 1.0; m.fond = 0.3
 ## deplacement d'un agent : vrai quand il est en place, tourne vers « vers »
 func _va(a: Dictionary, p: Vector3, vers: Vector3, dt: float, v := 1.35) -> bool:
 	var q: Agent = a.n; var d := p - q.global_position; d.y = 0.0; var L := d.length(); var vv := 0.0; var c := vers - q.global_position
@@ -80,7 +80,6 @@ func tick(dt: float) -> bool:
 				m.P = m._prises(); r.fondu_k = minf(1.0, r.fondu_k + dt / m.fond); m._pose(_corps())
 			_va(A, A.x0, b.position, dt); _va(C, C.x0, b.position, dt); ok = te > 1.7
 		"enfourche":
-			if te - dt <= 0.0: m.T0 = _corps(); m.P = m._prises(); m.Pa = m._dans_moto()
 			m.te = minf(te, 1.18); r.fondu_k = minf(1.0, r.fondu_k + dt / m.fond); m.enjambe(); _va(A, A.x0, b.position, dt); _va(C, C.x0, b.position, dt); ok = te >= 1.25
 	if ok: _entre()
 	return fini

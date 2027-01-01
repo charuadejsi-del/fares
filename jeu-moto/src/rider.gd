@@ -97,6 +97,11 @@ func pose(hip: Vector3, tilt: float, roll: float, hands: Array, ft: Array, look:
 		var fr := _rest_global(bi(S + "Foot")).basis; _set_global_basis(bi(S + "Foot"), Basis(Vector3.UP, 0.12 * sg) * Basis(X, ft[k][1]) * fr); _fk(bi(S + "Foot"))
 	if fondu_k < 1.0: _fondre()
 	_habille()
+## pose seulement les mains par-dessus une marche enregistree : porter un colis, montrer du doigt
+func mains(H: Array, w: float) -> void:
+	for k in 2:
+		var S: String = ["L ", "R "][k]; var sg := 1.0 if k == 0 else -1.0; var i := bi(S + "Hand"); var fx := _s(H[k][1]).normalized(); var fy := _s(H[k][2]); fy = (fy - fx * fy.dot(fx)).normalized(); var b0 := gp[i].basis.orthonormalized()
+		_limb(bi(S + "UpperArm"), bi(S + "Forearm"), i, gp[i].origin.lerp(_s(H[k][0]) - fx * 0.082 - fy * 0.030, w), Vector3(0.80 * sg, -0.75, -0.25)); _set_global_basis(i, Basis(b0.get_rotation_quaternion().slerp(Basis(fx, fy, fx.cross(fy)).get_rotation_quaternion(), w))); _fk(i)
 ## casque et chaussures suivent la tete et les chevilles, quelle que soit la pose
 func _habille() -> void:
 	var hd := bi("Head"); sk.set_bone_pose_scale(hd, Vector3.ONE * 0.86)
