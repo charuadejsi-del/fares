@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.34-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.35-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,15 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.35 : tenue de route et sensation de poids (PC)
+
+- Mesure avant : coup de volant à 130 km/h, lacet 5 à 8 fois trop fort au départ puis 16 à 24° de dérive. Mesure après : 1,25 fois et 4 à 5°, sur les six voitures. Adhérence latérale réelle de 1,0 g (Golf 2, Symbol) à 1,25 g (RS5).
+- `src/auto.gd` : effort latéral retardé d'environ 30 cm (déformation du pneu), pneu surchargé un peu moins efficace, correcteur de trajectoire plus présent à haute vitesse, braquage plus lent quand la vitesse monte, retour du volant plus vif. Accélérations et distances de freinage inchangées (0 à 100 km/h de 4,4 à 10,2 s).
+- Turbo : la poussée arrive en une fraction de seconde sur Clio, 208, Golf R et RS5. Golf R et RS5 bougent davantage sur leurs ressorts.
+- Conducteur : la tête part au freinage et en virage, le cou amortit les bosses, le regard va dans le virage. Caméra extérieure : léger retard latéral.
+- Manette : réponse plus fine autour du centre en voiture.
+- Dérapage au frein à main de la 0.33 conservé (remesuré).
 
 ## Version 0.34 : mains sur le volant, voiture plus solide, argent de départ (PC)
 

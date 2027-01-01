@@ -10,13 +10,13 @@ const AUTOS := {
 		paints = [Color(0.42, 0.012, 0.016), Color(0.012, 0.012, 0.014), Color(0.74, 0.74, 0.72), Color(0.015, 0.06, 0.26), Color(0.20, 0.21, 0.23)]},
 	symbol = {nom = "RENAULT SYMBOL", vmax = 47.2, m = 1090.0, h = 0.55, f = 4200.0, p = 64000.0, av = 0.60, tr = "av", mu = 0.96, sou = 1.10, esp = 2.2, voix = "a4", res = 50.0, conso = 7.0,
 		paints = [Color(0.74, 0.74, 0.72), Color(0.46, 0.47, 0.49), Color(0.10, 0.11, 0.12), Color(0.012, 0.012, 0.014), Color(0.26, 0.015, 0.02)]},
-	clio5 = {nom = "RENAULT CLIO 5", vmax = 52.0, m = 1180.0, h = 0.54, f = 4900.0, p = 78000.0, av = 0.61, tr = "av", mu = 1.02, sou = 0.92, esp = 2.4, voix = "a3", res = 42.0, conso = 6.2,
+	clio5 = {nom = "RENAULT CLIO 5", vmax = 52.0, m = 1180.0, h = 0.54, f = 4900.0, p = 78000.0, av = 0.61, tr = "av", mu = 1.02, sou = 0.92, esp = 2.4, voix = "a3", turbo = 0.14, res = 42.0, conso = 6.2,
 		paints = [Color(0.55, 0.20, 0.010), Color(0.30, 0.012, 0.010), Color(0.74, 0.74, 0.72), Color(0.012, 0.012, 0.014), Color(0.02, 0.10, 0.32)]},
-	p208 = {nom = "PEUGEOT 208", vmax = 52.8, m = 1165.0, h = 0.54, f = 4900.0, p = 79000.0, av = 0.61, tr = "av", mu = 1.02, sou = 0.90, esp = 2.4, voix = "a3", res = 44.0, conso = 6.0,
+	p208 = {nom = "PEUGEOT 208", vmax = 52.8, m = 1165.0, h = 0.54, f = 4900.0, p = 79000.0, av = 0.61, tr = "av", mu = 1.02, sou = 0.90, esp = 2.4, voix = "a3", turbo = 0.14, res = 44.0, conso = 6.0,
 		paints = [Color(0.55, 0.33, 0.012), Color(0.012, 0.09, 0.34), Color(0.74, 0.74, 0.72), Color(0.012, 0.012, 0.014), Color(0.36, 0.012, 0.02)]},
-	golfr = {nom = "VW GOLF R", vmax = 69.4, m = 1530.0, h = 0.52, f = 9800.0, p = 235000.0, av = 0.58, tr = "4x4", mu = 1.14, sou = 0.68, esp = 1.8, voix = "a4t", res = 55.0, conso = 9.8,
+	golfr = {nom = "VW GOLF R", vmax = 69.4, m = 1530.0, h = 0.52, f = 9800.0, p = 235000.0, av = 0.58, tr = "4x4", mu = 1.14, sou = 0.80, esp = 1.8, voix = "a4t", turbo = 0.20, res = 55.0, conso = 9.8,
 		paints = [Color(0.012, 0.07, 0.42), Color(0.74, 0.74, 0.72), Color(0.012, 0.012, 0.014), Color(0.16, 0.17, 0.18)]},
-	rs5 = {nom = "AUDI RS5", vmax = 69.4, m = 1790.0, h = 0.50, f = 12600.0, p = 331000.0, av = 0.56, tr = "4x4", mu = 1.20, sou = 0.58, esp = 1.5, voix = "v6", res = 58.0, conso = 12.2,
+	rs5 = {nom = "AUDI RS5", vmax = 69.4, m = 1790.0, h = 0.50, f = 12600.0, p = 331000.0, av = 0.56, tr = "4x4", mu = 1.20, sou = 0.74, esp = 1.5, voix = "v6", turbo = 0.16, res = 58.0, conso = 12.2,
 		paints = [Color(0.36, 0.010, 0.014), Color(0.10, 0.11, 0.115), Color(0.012, 0.012, 0.014), Color(0.74, 0.74, 0.72), Color(0.012, 0.16, 0.10)]}}
 const ORDRE := ["rs5", "golfr", "p208", "clio5", "symbol", "golf2"]
 const COURT := {golf2 = "GOLF 2", symbol = "SYMBOL", clio5 = "CLIO 5", p208 = "208", golfr = "GOLF R", rs5 = "RS5"}
@@ -31,10 +31,10 @@ var b: Bike; var k := ""; var D: Dictionary; var I: Dictionary; var hl := 2.1; v
 var mm: MultiMesh; var halo: MultiMesh; var ms: MultiMesh; var mv: MultiMesh      # voiture, halos des feux, ombre, volant
 var hd := {}; var roue_v: Node3D; var axe_v := Vector3.BACK; var cen_v := Vector3.ZERO
 var rate := 0.0; var iz := 1500.0      # lacet (rad/s, positif a droite), inertie
-var ar := false; var ar_t := 0.0; var hb := 0.0; var gl := 0.0      # marche arriere, frein a main, glisse de l'arriere (monte et retombe en douceur)
+var ar := false; var ar_t := 0.0; var hb := 0.0; var fy_ := 0.0; var fr_ := 0.0; var gl := 0.0      # marche arriere, frein a main, glisse de l'arriere (monte et retombe en douceur)
 var dv := 0.0; var dive := 0.0; var rv := 0.0; var rl := 0.0; var hv := 0.0; var hz := 0.0      # caisse sur ses ressorts
 var sol := PackedFloat32Array([0, 0, 0, 0]); var roul := 0.0; var braq := 0.0; var ang := 0.0; var dg := 0; var clig := 0
-var passe := 0.0; var rap := 1      # coupure au passage de rapport
+var souffle := 0.0; var passe := 0.0; var rap := 1      # coupure au passage de rapport
 var volant := 0.0; var ray_v := 0.178; var regard := 0.0; var vers_d := 0.0
 var dedans := false      # camera a la place du conducteur : sa tete n'est pas dessinee
 var vitre := 0.0; var vitre_but := 0.0; var vitre_t := 0.0; var cote_v := -1.0      # vitre du conducteur : 0 fermee, 1 baissee
@@ -139,8 +139,8 @@ func tick(dt: float) -> void:
 	b.surf = move_toward(b.surf, 0.62 if b.life.chau.gravier(b.position.x, b.position.z) else lerpf(0.94, 0.80, b.wet) if b.curb > 0.05 else 1.0, dt * 8.0)
 	var mu: float = D.mu * b.surf * (lerpf(1.06, 0.74, minf(b.wet, 1.0)) - 0.16 * smoothstep(0.55, 1.15, b.wet) * smoothstep(14.0, 27.0, sp)); b.mu_vu = mu      # l'eau epaisse fait flotter les pneus a grande vitesse
 	# --- volant : moins de braquage quand la vitesse monte, retour plus vif ---
-	var meme := signf(b.in_steer) == signf(b.steer) or b.steer == 0.0; b.steer = move_toward(b.steer, b.in_steer, dt * lerpf(3.3, 1.9, smoothstep(6.0, 28.0, sp)) * (1.0 if meme and b.in_steer != 0.0 else 1.9))
-	var dm := minf(0.60, L * mu * G * 1.08 / maxf(sp * sp, 1.0) + 0.085 + 0.03 * gl); var beta := atan2(w, maxf(sp, 1.0)) * signf(u) if sp > 2.0 else 0.0
+	var meme := signf(b.in_steer) == signf(b.steer) or b.steer == 0.0; b.steer = move_toward(b.steer, b.in_steer, dt * lerpf(3.4, 1.5, smoothstep(6.0, 32.0, sp)) * (1.0 if meme and b.in_steer != 0.0 else 2.1))
+	var dm := minf(0.56, L * mu * G * 1.05 / maxf(sp * sp, 1.0) + lerpf(0.090, 0.062, smoothstep(14.0, 34.0, sp)) + 0.03 * gl); var beta := atan2(w, maxf(sp, 1.0)) * signf(u) if sp > 2.0 else 0.0
 	var de := b.steer * dm + b.deg.tire * 0.45; if u > 4.0: de += clampf(beta, -0.5, 0.5) * 0.72 * smoothstep(0.07, 0.20, absf(beta)) * smoothstep(4.0, 9.0, u)      # contre-braquage : les roues suivent la trajectoire quand l'arriere part
 	de = clampf(de, -0.62, 0.62)
 	# --- moteur : coupure breve a chaque passage de rapport ---
@@ -148,13 +148,14 @@ func tick(dt: float) -> void:
 	if not ar:
 		if passe <= 0.0 and rap < 6 and sp > b.VMAX * R[rap - 1] * (0.56 + 0.38 * b.thr): rap += 1; passe = 0.20 if D.tr == "av" else 0.09
 		elif rap > 1 and sp < b.VMAX * R[rap - 2] * (0.44 + 0.22 * b.thr): rap -= 1
-	var force := 0.0
-	if b.thr > 0.0 and not b.deg.mort and not b.sec: force = minf(b.FMAX, b.PMAX / maxf(sp, 4.0)) * b.thr * b.deg.k_moteur * (1.0 - 0.18 * b.usure) * (0.25 if passe > 0.0 else 1.0) * (1.0 - 0.35 * hb)
+	var tb: float = D.get("turbo", 0.0); souffle = move_toward(souffle, 1.0 if b.thr > 0.6 and sp > 1.5 else 0.0, dt * (2.6 if b.thr > 0.6 else 1.6)); var force := 0.0
+	if b.thr > 0.0 and not b.deg.mort and not b.sec: force = minf(b.FMAX, b.PMAX / maxf(sp, 4.0)) * b.thr * b.deg.k_moteur * (1.0 - 0.18 * b.usure) * (0.25 if passe > 0.0 else 1.0) * (1.0 - 0.35 * hb) * (1.0 - tb * (1.0 - souffle))
 	if ar: force = -minf(force, 0.55 * b.FMAX) * (1.0 - smoothstep(7.0, 10.0, sp))
 	var pa := 1.0 if D.tr == "av" else 0.42      # part du couple sur l'avant
-	var N := 4; var h := dt / N; var ay := 0.0; var gf := 0.0; var gr := 0.0
+	var N := 4; var h := dt / N; var ay := b.lat; var gf := 0.0; var gr := 0.0
 	for i in N:
-		var nf := clampf(D.av - b.acc / G * b.H / L, 0.25, 0.85) * W; var nr := W - nf; var cf := mu * nf; var cr := mu * nr; var su := clampf(u * 2.5, -1.0, 1.0)
+		var nf := clampf(D.av - b.acc / G * b.H / L, 0.25, 0.85) * W; var nr := W - nf; var cf: float = mu * nf * (1.0 - 0.10 * (nf / (D.av * W) - 1.0)); var cr: float = mu * nr * (1.0 - 0.10 * (nr / ((1.0 - D.av) * W) - 1.0));      # un pneu surcharge perd un peu d'adherence
+		var su := clampf(u * 2.5, -1.0, 1.0)
 		var frein: float = b.brk * M * G * 1.06 * b.deg.k_frein; var mot := force - (M * 0.5 * smoothstep(1.0, 8.0, sp) * su if b.thr < 0.05 else 0.0)
 		var xf := mot * pa - frein * nf / W * su; var xr := mot * (1.0 - pa) - frein * nr / W * 0.94 * su; gf = maxf(0.0, absf(xf) / maxf(cf, 1.0) - 0.96); gr = maxf(0.0, absf(xr) / maxf(cr, 1.0) - 0.96)
 		xf = clampf(xf, -cf * 0.97, cf * 0.97); xr = clampf(xr, -cr * 0.97, cr * 0.97); var kr := 1.0
@@ -162,7 +163,8 @@ func tick(dt: float) -> void:
 		if gl > 0.0: kr = lerpf(1.0, 0.58, gl); gr = maxf(gr, 0.75 * gl * smoothstep(0.05, 0.16, absf(atan2(w, maxf(sp, 1.0)))) * smoothstep(3.0, 7.0, sp))
 		# derive de chaque essieu, puis force laterale prise sur ce que le freinage laisse
 		var uu := maxf(absf(u), 1.5); var af := atan2(w + rate * la, uu) - de * (1.0 if u >= 0.0 else -1.0); var arr := atan2(w - rate * lb, uu)
-		var yf := -sqrt(maxf(cf * cf - xf * xf, cf * cf * 0.07)) * sin(1.45 * atan(13.5 * af)); var yr := -sqrt(maxf(cr * cr - xr * xr, cr * cr * 0.07)) * kr * sin(1.45 * atan(15.0 * arr))
+		var yf := -sqrt(maxf(cf * cf - xf * xf, cf * cf * 0.07)) * sin(1.45 * atan(13.5 * af)); var yr := -sqrt(maxf(cr * cr - xr * xr, cr * cr * 0.07)) * kr * sin(1.45 * atan(16.5 * arr))
+		var rx := 1.0 - exp(-maxf(absf(u), 4.0) * h / 0.34); fy_ = lerpf(fy_, yf, rx); fr_ = lerpf(fr_, yr, rx); yf = fy_; yr = fr_      # la gomme se deforme avant de pousser : l'effort lateral arrive sur une trentaine de centimetres
 		var tra := (0.012 * M * G + b.drag * u * u + (900.0 if b.curb > 0.05 and sp > 9.0 else 0.0)) * su
 		var ax := (xf * cos(de) - yf * sin(de) + xr - tra) / M - G * b.slope; var aw := (yf * cos(de) + xf * sin(de) + yr) / M
 		var un := u + (ax + w * rate) * h; var wn := w + (aw - u * rate) * h; rate += (la * (yf * cos(de) + xf * sin(de)) - lb * yr) / iz * h
@@ -172,10 +174,11 @@ func tick(dt: float) -> void:
 			var be := atan2(w, u); var bt := -b.steer * lerpf(0.26, 0.24, smoothstep(8.0, 24.0, sp)) * smoothstep(0.0, 1.0, gl) * (1.0 if hb > 0.3 else 0.45)
 			rate += (clampf(aw / u + (be - bt) * 2.4, -1.05, 1.05) - rate) * 7.0 * gl * h
 		if u > 3.0 and gl < 1.0:      # correcteur de trajectoire : freine la roue qu'il faut
-			var vise := clampf(u * tan(de) / (L * (1.0 + u * u / 620.0)), -0.95 * mu * G / u, 0.95 * mu * G / u); rate += (vise - rate) * float(D.esp) * (1.0 - gl) * h
-		var kin := 1.0 - smoothstep(2.0 - 0.8 * gl, 5.0 - 1.6 * gl, sp)      # au pas, les roues roulent sans deriver
-		if kin > 0.0: var rk := u * tan(de) / L; rate = lerpf(rate, rk, kin); w = lerpf(w, rk * lb, kin)
-		rate = clampf(rate, -2.6 + 1.1 * gl, 2.6 - 1.1 * gl); ay = u * rate
+			var vise := clampf(u * tan(de) / (L * (1.0 + u * u / 620.0)), -0.93 * mu * G / u, 0.93 * mu * G / u); var bs := atan2(w, u)
+			rate += ((vise - rate) * (float(D.esp) + 4.0 * smoothstep(12.0, 32.0, u)) + clampf(bs, -0.4, 0.4) * 16.0 * smoothstep(0.045, 0.12, absf(bs))) * (1.0 - gl) * h
+		var kin := 1.0 - smoothstep(3.0 - 1.6 * gl, 6.5 - 2.8 * gl, sp)      # au pas, les roues roulent sans deriver
+		if kin > 0.0: var rk := u * tan(de) / L; rate = lerpf(rate, rk, kin); w = lerpf(w, rk * lb, kin); var ck := 1.0 - 0.5 * kin; fy_ *= ck; fr_ *= ck
+		rate = clampf(rate, -2.6 + 1.1 * gl, 2.6 - 1.1 * gl); ay = lerpf(ay, aw, 0.5)
 		b.yaw -= rate * h; var f := b.fwd(); var s := Vector3(-f.z, 0, f.x); b.position += (f * u + s * w) * h
 	if gaz <= 0.0 and fre <= 0.0 and absf(u) < 0.3 and absf(b.slope) < 0.25 or b.brk > 0.2 and absf(u) < 0.06: u = 0.0; w = 0.0; rate = 0.0
 	b.acc = lerpf(b.acc, (u - pv) / maxf(dt, 0.0001) + G * b.slope, 1.0 - exp(-dt * 12.0)); b.lat = ay
@@ -205,15 +208,15 @@ func _suspend(dt: float, ay: float) -> void:
 	dv += ((clampf(b.acc * 0.0050 * so, -0.058, 0.038) - dive) * 72.0 - dv * 5.6) * h; rv += ((clampf(ay * 0.0060 * so, -0.066, 0.066) - rl) * 70.0 - rv * 5.8) * h; hv += (-hz * 105.0 - hv * 7.0) * h
 	dive = clampf(dive + dv * h, -0.085, 0.075); rl = clampf(rl + rv * h, -0.095, 0.095); hz = clampf(hz + hv * h, -0.07, 0.07); b.zf = -hz; b.zr = -hz; b.curb = b.city.ground_y(b.position + Vector3.UP * 0.35) - b.city.base_y(b.position + Vector3.UP * 0.35)
 func pose_sol() -> void:      # remise en place immediate
-	rate = 0.0; dv = 0.0; dive = 0.0; rv = 0.0; rl = 0.0; hv = 0.0; hz = 0.0; ar = false; ar_t = 0.0; hb = 0.0; gl = 0.0; rap = 1; passe = 0.0; braq = 0.0; b.steer = 0.0; var f := b.fwd(); var s := Vector3(-f.z, 0, f.x); var j := 0
+	rate = 0.0; dv = 0.0; dive = 0.0; rv = 0.0; rl = 0.0; hv = 0.0; hz = 0.0; ar = false; ar_t = 0.0; hb = 0.0; fy_ = 0.0; fr_ = 0.0; gl = 0.0; rap = 1; passe = 0.0; braq = 0.0; b.steer = 0.0; var f := b.fwd(); var s := Vector3(-f.z, 0, f.x); var j := 0
 	for z: float in [-b.FZ, -b.RZ]: for x: float in [-voie, voie]: sol[j] = b.city.ground_y(b.position + f * z + s * x + Vector3.UP * 0.35); j += 1
 	_suspend(0.001, 0.0); visuel(0.0)
 ## oeil du conducteur, dans le repere de la caisse
 func oeil() -> Vector3: var S: Vector3 = I.seat; return S + Vector3(0, 0.655 * float(I.sc), 0.0)
-func calme() -> void: rate = 0.0; dive = 0.0; rl = 0.0; hz = 0.0; dv = 0.0; rv = 0.0; hv = 0.0; roul = 0.0; braq = 0.0; b.slope = 0.0; ar = false; hb = 0.0; gl = 0.0
+func calme() -> void: rate = 0.0; dive = 0.0; rl = 0.0; hz = 0.0; dv = 0.0; rv = 0.0; hv = 0.0; roul = 0.0; braq = 0.0; b.slope = 0.0; ar = false; hb = 0.0; fy_ = 0.0; fr_ = 0.0; gl = 0.0
 func visuel(dt: float) -> void:
 	vitre_t = maxf(0.0, vitre_t - dt); if vitre_t <= 0.0 and b.vers == Vector3.INF: vitre_but = 0.0
-	vitre = move_toward(vitre, vitre_but, dt * 0.9); ang = fposmod(ang - b.v * cos(b.slip) * dt / float(I.r) * (1.0 - 0.9 * b.brk * b.skid_f), TAU); b.rotation = Vector3(atan(b.slope), b.yaw, atan(roul)); b.root.transform = Transform3D.IDENTITY; b.chassis.transform = Transform3D(Basis(Vector3.BACK, rl) * Basis(Vector3.RIGHT, dive), Vector3(0, hz, 0)); pose(dt); code()
+	vitre = move_toward(vitre, vitre_but, dt * 0.9); ang = fposmod(ang - b.v * cos(b.slip) * dt / float(I.r) * (1.0 - 0.9 * b.brk * b.skid_f), TAU); b.rotation = Vector3(atan(b.slope), b.yaw, atan(roul)); b.root.transform = Transform3D.IDENTITY; b.chassis.transform = Transform3D(Basis(Vector3.BACK, rl) * Basis(Vector3.RIGHT, dive), Vector3(0, hz, 0)); pose(dt); code(); _tete(dt)
 
 ## mains sur le volant : chacune tient la jante et part avec elle ; au bout de sa course elle lache, revient en face et reprend, l'autre tient pendant ce temps
 const PRISE := [PI - 0.14, 0.14]      # a neuf heures et quart
@@ -231,6 +234,12 @@ func _jante(dt: float) -> Array:      # pour chaque main : angle sur le cadran, 
 			if rt[1 - i] >= 1.0 and (vif and (haut > 0.95 if monte else haut < -0.28) or not vif and absf(e) > 0.22 and absf(volant) < 0.9): rt[i] = 0.0; rf[i] = w; rb[i] = PRISE[i] + (sg * (-0.05 if monte else 0.80) if vif else 0.0)
 		o.append([w, l])
 	return o
+## la tete du conducteur a son poids : elle part vers l'avant au freinage, vers l'exterieur en virage, et le cou amortit les bosses
+var tete := Vector3.ZERO; var tincl := 0.0
+func _tete(dt: float) -> void:
+	var k1 := 1.0 - exp(-dt * 6.5); tete = tete.lerp(Vector3(clampf(-b.lat * 0.0052, -0.055, 0.055), clampf(-hz * 0.55, -0.03, 0.03), clampf(b.acc * 0.0042, -0.045, 0.030)), k1); tincl = lerpf(tincl, clampf(b.lat * 0.0042, -0.045, 0.045), k1)
+func vue(orb: float, orp: float) -> Transform3D:      # regard du conducteur : dans le virage, et l'horizon tenu a moitie par le cou
+	var v := smoothstep(2.0, 9.0, absf(b.v)); return Transform3D(Basis(Vector3.BACK, -rl * 0.5 + tincl * 0.35) * Basis(Vector3.UP, clampf(orb - braq * 0.34 * v + b.slip * 0.45 * v, -2.6, 2.6)) * Basis(Vector3.RIGHT, -0.115 - dive * 0.6 - clampf(orp, -0.7, 0.6)), oeil() + tete + Vector3(0, 0, -0.06))
 ## conducteur : assis, mains sur le volant qu'il tourne, pieds aux pedales
 func pose(dt: float) -> void:
 	if b.rider == null or b.rider.get_parent() != b.chassis or not b.rider.visible: return

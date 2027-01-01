@@ -803,7 +803,7 @@ func _controls() -> void:
 	bike.in_steer = (1.0 if hud.held("right") or k.call(KEY_RIGHT, KEY_D) else 0.0) - (1.0 if hud.held("left") or k.call(KEY_LEFT, KEY_A) else 0.0)
 	bike.in_wheelie = hud.held("wheelie") or Input.is_physical_key_pressed(KEY_SPACE) or _pad(JOY_BUTTON_RIGHT_SHOULDER)
 	# manette : gachettes et stick
-	bike.in_gas = maxf(bike.in_gas, _axis(JOY_AXIS_TRIGGER_RIGHT, 0.05)); bike.in_brake = maxf(bike.in_brake, _axis(JOY_AXIS_TRIGGER_LEFT, 0.05)); var sx := _axis(JOY_AXIS_LEFT_X, 0.10); bike.in_steer = clampf(bike.in_steer + signf(sx) * pow(absf(sx), 1.35), -1.0, 1.0)
+	bike.in_gas = maxf(bike.in_gas, _axis(JOY_AXIS_TRIGGER_RIGHT, 0.05)); bike.in_brake = maxf(bike.in_brake, _axis(JOY_AXIS_TRIGGER_LEFT, 0.05)); var sx := _axis(JOY_AXIS_LEFT_X, 0.10); bike.in_steer = clampf(bike.in_steer + signf(sx) * pow(absf(sx), 1.35 if bike.auto == null else 1.7), -1.0, 1.0)
 	var jx := Vector2(_axis(JOY_AXIS_RIGHT_X), _axis(JOY_AXIS_RIGHT_Y)); if jx != Vector2.ZERO: orbit(jx * 14.0)
 	_aide_voie(get_process_delta_time())
 
@@ -878,7 +878,7 @@ func _camera(dt: float) -> void:
 	if bike.auto != null: bike.auto.dedans = cam_mode == 2 and hud.mode != "garage" and not ctl_on
 	var pr_ := 0.035 if bike.auto != null and bike.auto.dedans else PRES; if absf(cam.near - pr_) > 0.001: cam.near = pr_      # les manches passent tout pres de l'oeil
 	if cam_mode == 2 and bike.auto != null and hud.mode != "garage":      # voiture : a la place du conducteur, volant et cadrans devant soi
-		var X_ := bike.chassis.global_transform; cam.transform = X_ * Transform3D(Basis(Vector3.UP, clampf(orb - bike.steer * 0.10 + bike.slip * 0.35, -2.6, 2.6)) * Basis(Vector3.RIGHT, -0.115 - clampf(orp, -0.7, 0.6)), bike.auto.oeil() + Vector3(0, 0, -0.06 + cam_acc * 0.004)); cam.fov = lerpf(68, 80, sp)
+		cam.transform = bike.chassis.global_transform * bike.auto.vue(orb, orp); cam.fov = lerpf(68, 78, sp)
 	elif cam_mode == 2 and bike.fall <= 0.0 and hud.mode != "garage":
 		var hb := Basis(Vector3.UP, bike.yaw); var hv := hb * Vector3(bike.lean * 0.62, 1.56 + bike.wheelie * 0.4 - bike.bump * 0.7, -0.16 + cam_acc * 0.006)
 		cam.transform = Transform3D(hb * Basis(Vector3.BACK, -bike.lean * 0.50) * Basis(Vector3.UP, clampf(orb - bike.steer * 0.10, -2.4, 2.4)) * Basis(Vector3.RIGHT, -0.13 + bike.wheelie * 0.7 - bike.pitch * 0.8 - clampf(orp, -0.6, 0.6)), foc + hv); cam.fov = lerpf(72, 90, sp)
@@ -913,7 +913,9 @@ func _camera(dt: float) -> void:
 		if cam_pos == Vector3.ZERO: cam_k = kk; cam_h = 0.0
 		var p := foc.lerp(want, cam_k); p.y = maxf(foc.y + hh + (1.0 - cam_k) * 1.25 + cam_h, city.base_y(p) + 0.32)      # de tout pres, elle passe au-dessus du pilote au lieu d'entrer dedans
 		cam_pos = p if cam_pos == Vector3.ZERO else Vector3(p.x, lerpf(cam_pos.y, p.y, 1.0 - exp(-dt * (8.0 if orb_t > 0.4 else 22.0))), p.z); cam.position = cam_pos - Vector3(0, road, 0)
-		cam.look_at(foc + B * Vector3(0, look, -ah) + (bike.fwd().cross(Vector3.UP) * float(garde.pap.C.get("s", 0.0)) * 0.42 * ctl_k if garde != null else Vector3.ZERO)); cam.rotate_object_local(Vector3.BACK, -bike.lean * 0.16 * (1.0 - away)); cam.fov = lerpf(cam.fov, fov, 1.0 - exp(-dt * 6.0)) if cam.fov > 10.0 else fov
+		cam.look_at(foc + B * Vector3(0, look, -ah) + (bike.fwd().cross(Vector3.UP) * float(garde.pap.C.get("s", 0.0)) * 0.42 * ctl_k if garde != null else Vector3.ZERO)); cam.rotate_object_local(Vector3.BACK, -bike.lean * 0.16 * (1.0 - away))
+		if bike.auto != null: cam.translate_object_local(Vector3(-bike.auto.tete.x * 2.2 * (1.0 - away), 0, 0)); cam.rotate_object_local(Vector3.BACK, -bike.auto.tincl * 0.30 * (1.0 - away))      # la camera accompagne la voiture, elle n'est pas vissee dessus
+		cam.fov = lerpf(cam.fov, fov, 1.0 - exp(-dt * 6.0)) if cam.fov > 10.0 else fov
 	if hud.mode == "garage": cam.h_offset = 0.75; cam.v_offset = 0; return
 	if shake > 0.0: cam.h_offset = randf_range(-0.05, 0.05) * shake; cam.v_offset = randf_range(-0.05, 0.05) * shake
 	else: cam.h_offset = 0; cam.v_offset = 0
