@@ -79,6 +79,8 @@ func construit() -> void:
 		if b.life != null: halo = instance(_halos(), b.root, false)
 		b._rider(); (b.rider as Rider).helmet.visible = false; b.rider.scale = Vector3.ONE * float(I.sc)
 		for n in b.rider.find_children("*", "GeometryInstance3D", true, false): n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	tab = null
+	if not b.nu and not hd.is_empty() and b.life != null: tab = Tableau.new(self); b.chassis.add_child(tab); for n in tab.find_children("*", "GeometryInstance3D", true, false): n.layers = Reflets.COUCHE
 	code()
 ## phares, feux et clignotants de la circulation, sans la nappe de lumiere au sol : le joueur a un vrai projecteur
 func _halos() -> ArrayMesh:
@@ -100,7 +102,7 @@ func code() -> void:
 		feu_v = Vector3(fe, ph, cl); for q in _mh: if _mh[q] is ShaderMaterial: _mh[q].set_shader_parameter("frein", fe); _mh[q].set_shader_parameter("phare", ph * b.nuit); _mh[q].set_shader_parameter("clign", cl)
 	if not hd.is_empty() and not b.nu and vitre != vitre_v: vitre_v = vitre; var gl_ := matiere("gl", k) as ShaderMaterial; gl_.set_shader_parameter("vitre", Vector4(cote_v, I.seat.z - 0.85, I.seat.z + 0.38, vitre))
 	if halo != null: halo.set_instance_custom_data(0, Color(dg, fe, clig if cl != 0.0 else 0, 0.0))
-var plaf: OmniLight3D = null; var feu_v := Vector3(-1, -1, -1); var vitre_v := -1.0
+var tab: Tableau = null; var plaf: OmniLight3D = null; var feu_v := Vector3(-1, -1, -1); var vitre_v := -1.0
 func _teinte(mm: MultiMesh) -> void:
 	var c := peinture()
 	if RenderingServer.get_current_rendering_method() == "gl_compatibility": mm.set_instance_custom_data(0, Color(ang, c.r, c.g, c.b)); return      # rendu leger : roues et peinture seulement
@@ -216,7 +218,7 @@ func oeil() -> Vector3: var S: Vector3 = I.seat; return S + Vector3(0, 0.655 * f
 func calme() -> void: rate = 0.0; dive = 0.0; rl = 0.0; hz = 0.0; dv = 0.0; rv = 0.0; hv = 0.0; roul = 0.0; braq = 0.0; b.slope = 0.0; ar = false; hb = 0.0; fy_ = 0.0; fr_ = 0.0; gl = 0.0
 func visuel(dt: float) -> void:
 	vitre_t = maxf(0.0, vitre_t - dt); if vitre_t <= 0.0 and b.vers == Vector3.INF: vitre_but = 0.0
-	vitre = move_toward(vitre, vitre_but, dt * 0.9); ang = fposmod(ang - b.v * cos(b.slip) * dt / float(I.r) * (1.0 - 0.9 * b.brk * b.skid_f), TAU); b.rotation = Vector3(atan(b.slope), b.yaw, atan(roul)); b.root.transform = Transform3D.IDENTITY; b.chassis.transform = Transform3D(Basis(Vector3.BACK, rl) * Basis(Vector3.RIGHT, dive), Vector3(0, hz, 0)); pose(dt); code(); _tete(dt)
+	vitre = move_toward(vitre, vitre_but, dt * 0.9); ang = fposmod(ang - b.v * cos(b.slip) * dt / float(I.r) * (1.0 - 0.9 * b.brk * b.skid_f), TAU); b.rotation = Vector3(atan(b.slope), b.yaw, atan(roul)); b.root.transform = Transform3D.IDENTITY; b.chassis.transform = Transform3D(Basis(Vector3.BACK, rl) * Basis(Vector3.RIGHT, dive), Vector3(0, hz, 0)); pose(dt); code(); _tete(dt); if tab != null: tab.tick(dt, dedans)
 
 ## mains sur le volant : chacune tient la jante et part avec elle ; au bout de sa course elle lache, revient en face et reprend, l'autre tient pendant ce temps
 const PRISE := [PI - 0.14, 0.14]      # a neuf heures et quart

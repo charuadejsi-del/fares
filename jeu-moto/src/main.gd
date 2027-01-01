@@ -875,7 +875,7 @@ func _camera(dt: float) -> void:
 	var foc := bike.position; var road := (bike.zf + bike.zr) * 0.10
 	if bike.rel != null: foc = foc.lerp(bike.rel.pos, 0.35 * smoothstep(0.0, 0.6, bike.fall)); foc.y = bike.position.y; cam_rel = foc if cam_rel == Vector3.INF else cam_rel.lerp(foc, 1.0 - exp(-dt * (30.0 if bike.rel.et == "glisse" else 5.0))); foc = cam_rel
 	elif cam_rel != Vector3.INF: cam_rel = cam_rel.lerp(foc, 1.0 - exp(-dt * 5.0)); foc = cam_rel if cam_rel.distance_to(foc) > 0.03 and cam_rel.distance_to(foc) < 12.0 else foc; if foc == bike.position: cam_rel = Vector3.INF
-	if bike.auto != null: bike.auto.dedans = cam_mode == 2 and hud.mode != "garage" and not ctl_on
+	if bike.auto != null: bike.auto.dedans = cam_mode == 2 and hud.mode != "garage" and not ctl_on; if bike.auto.tab != null and bike.auto.tab.g == null: bike.auto.tab.g = self
 	var pr_ := 0.035 if bike.auto != null and bike.auto.dedans else PRES; if absf(cam.near - pr_) > 0.001: cam.near = pr_      # les manches passent tout pres de l'oeil
 	if cam_mode == 2 and bike.auto != null and hud.mode != "garage":      # voiture : a la place du conducteur, volant et cadrans devant soi
 		cam.transform = bike.chassis.global_transform * bike.auto.vue(orb, orp); cam.fov = lerpf(68, 78, sp)

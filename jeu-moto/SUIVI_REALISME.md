@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.36-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.37-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,14 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.37 : intérieur des voitures (PC)
+
+- `src/tableau.gd` : compteur vivant dans les six voitures (vitesse, régime, rapport, essence, clignotants, frein à main, phares, alerte moteur et carburant, limite de vitesse, heure, distance). Numérique sur RS5, Golf R, 208 et Clio 5 ; à aiguilles sur Symbol et Golf 2.
+- Écran GPS : plan du jeu, itinéraire, quartier, heure et distance. Sur RS5 et Golf R dans l'écran d'origine, tablette ajoutée sur 208, Clio 5 et Symbol.
+- Deux petites images 2D, redessinées 30 fois par seconde au plus, seulement quand la caméra est à la place du conducteur.
+- Symbol : volant complet à la place du cercle et du moyeu fixe. Matières : le ciel ne se reflète plus sous le toit.
+- Pas encore fait : rétroviseurs qui montrent les voitures derrière (ils reflètent la rue). Une vraie image arrière demande de dessiner la ville une deuxième fois ; coût non mesuré.
 
 ## Version 0.36 : extérieur des voitures (PC)
 

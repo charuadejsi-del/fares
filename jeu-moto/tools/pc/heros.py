@@ -22,8 +22,8 @@ H={
  'golf2':dict(bud=60000,plq=((.42,-1),(.83,1)),vire='LicensePlate',tex={'tire':(None,0,None,'pneu'),'badges':(1,None,2,'cut'),'disk':(3,5,4,'cut'),'light_R':(6,8,None,'std'),'rim':(9,11,10,'cut'),'internal':(12,14,None,'std')},
    mat={'metal':ALU,'breaks':ACI,'chassis':((.012,)*3,.7,0),'plasti':((.022,.022,.023),.52,0),'mirror':((.9,.9,.9),.02,1.),'glass_surr':((.008,)*3,.35,0),'red_mat':((.45,.006,.006),.25,0),'tire':(RUB,.86,0)},code={'plasti':GRA}),
  'symbol':dict(bud=300000,gomme=1,plq=((.485,-1),(.497,1)),vire=r'^Plane\.00[12]$',tex={},mat={'chrome':BLK,'Material.021':((.72,.73,.75),.14,.85),'Material.029':((.11,.11,.12),.18,.80),'Material.014':ACI,'Material.010':ALU,'Material.011':ALU},code={'Material.021':HAL}),
- 'p208':dict(bud=330000,gomme=1,tex={},mat={'interior':((.030,.030,.033),.66,0),'black':BLK,'black_matt':((.014,.014,.015),.58,0),'black_shiny':PIA,'tire_mat1':(RUB,.86,0),'brakes1':ACI,'chrome':CHR,'silver':ALU,'silver_d':((.24,.24,.25),.22,.9),'d_red':((.30,.004,.004),.22,0),'material':((.38,.006,.006),.25,0),'r_lights':((.60,.004,.004),.22,0)},code={'r_lights':RED,'d_red':RED,'interior':LEA,'black_matt':GRA}),
- 'clio5':dict(bud=330000,gomme=1,tex={'rs_line':(None,0,None,'std')},mat={'interior':((.030,.030,.033),.66,0),'black':BLK,'black_matt':((.014,.014,.015),.58,0),'black_shiny':PIA,'tire_mat1':(RUB,.86,0),'brakes1':ACI,'chrome':CHR,'silver':ALU,'silver_d':((.24,.24,.25),.22,.9),'d_red':((.40,.005,.005),.22,0),'material':((.45,.45,.46),.20,.9),'r_lights':((.60,.004,.004),.22,0),'lights':((.92,.95,1.),.2,0),'copper':((.45,.20,.10),.25,.9),'rs_line':((.35,.35,.36),.2,.8)},code={'r_lights':RED,'d_red':RED,'lights':LED,'interior':LEA,'black_matt':GRA}),
+ 'p208':dict(bud=330000,gomme=1,tex={},mat={'interior':((.046,.045,.046),.72,0),'black':BLK,'black_matt':((.014,.014,.015),.58,0),'black_shiny':PIA,'tire_mat1':(RUB,.86,0),'brakes1':ACI,'chrome':CHR,'silver':ALU,'silver_d':((.24,.24,.25),.22,.9),'d_red':((.30,.004,.004),.22,0),'material':((.38,.006,.006),.25,0),'r_lights':((.60,.004,.004),.22,0)},code={'r_lights':RED,'d_red':RED,'interior':LEA,'black_matt':GRA}),
+ 'clio5':dict(bud=330000,gomme=1,tex={'rs_line':(None,0,None,'std')},mat={'interior':((.046,.045,.046),.72,0),'black':BLK,'black_matt':((.014,.014,.015),.58,0),'black_shiny':PIA,'tire_mat1':(RUB,.86,0),'brakes1':ACI,'chrome':CHR,'silver':ALU,'silver_d':((.24,.24,.25),.22,.9),'d_red':((.40,.005,.005),.22,0),'material':((.45,.45,.46),.20,.9),'r_lights':((.60,.004,.004),.22,0),'lights':((.92,.95,1.),.2,0),'copper':((.45,.20,.10),.25,.9),'rs_line':((.35,.35,.36),.2,.8)},code={'r_lights':RED,'d_red':RED,'lights':LED,'interior':LEA,'black_matt':GRA}),
 }
 TEXO='/home/claude/pc/models/tex/'
 def gomme_tex():      # pneu commun : flanc grave (haut) et bande de roulement (bas), couleur et relief
@@ -135,6 +135,7 @@ def fait(k):
         c=T0.mean(1); on=np.isin(O,[i for i,n in enumerate(inf['objs']) if re_.search(h['vire'],n)])
         for y,sg in P_: q|=on&(np.abs(c[:,0])<.29)&(np.abs(c[:,1]-y)<.085)&(c[:,2]*sg>1.5)
     q|=double_vitre(T0,isg[M])
+    if k=='symbol': c_=T0.mean(1); q|=np.isin(M,[mats.index('Material.017'),mats.index('Material.007')])&(c_[:,2]>-.56)&(c_[:,2]<-.34)&(c_[:,1]>.80)&(c_[:,1]<1.20)&(c_[:,0]<.05)&(c_[:,0]>-.70)      # moyeu et branches fixes, tres grossiers : volant de la Clio a la place
     s3=np.repeat(~q,3); V=V[s3];N=N[s3];U=U[s3];M=M[~q];O=O[~q];wh=wh[~q];outer=outer[~q]
     cf=dict(cf); cf['mat']={**cf.get('mat',{}),**h['mat']}; col,rm=flat(k,cf,mats,I,V,U,M); g=isg[M]; code=np.zeros(len(M))
     for n,c in h['code'].items():
@@ -196,7 +197,9 @@ def fait(k):
             if G not in('gl','plate'): s['c'][:,3]=np.clip(ombre(s['v']+(vo[1] if pa else 0),s['n'],occ),0,1)
             S.append(s)
         o=lod.OUT+('hv_' if pa else 'h_')+k+'.glb'; glb(o,S,k); print('##',k,'volant' if pa else 'caisse',sum(len(s['i']) for s in S),'tri,',sum(len(s['v']) for s in S),'sommets',[(s['name'],len(s['i'])) for s in S],os.path.getsize(o)//1024,'Ko, erreur %.2f mm'%(hi*1000))
-    jf='/home/claude/pc/carte/heros.json'; J=json.load(open(jf)) if os.path.exists(jf) else {}; J[k]=dict(tex={str(i):t[3] for i,t in tx},nrm=[i for i,t in tx if t[1] is not None or t[3] in('pneu','gomme')],volant=[round(float(x),4) for x in vo[1]] if vo else [],axe=[round(float(x),4) for x in vo[2]] if vo else []); json.dump(J,open(jf,'w'),indent=1)
+    jf='/home/claude/pc/carte/heros.json'; J=json.load(open(jf)) if os.path.exists(jf) else {}; J[k]=dict(tex={str(i):t[3] for i,t in tx},nrm=[i for i,t in tx if t[1] is not None or t[3] in('pneu','gomme')],volant=[round(float(x),4) for x in vo[1]] if vo else [],axe=[round(float(x),4) for x in vo[2]] if vo else [])
+    if k=='symbol': J[k].update(volant=[-.3800,1.000,-.4000],axe=J['clio5']['axe']); import shutil; shutil.copy('/home/claude/pc/models/hv_clio5.glb','/home/claude/pc/models/hv_symbol.glb')
+    json.dump(J,open(jf,'w'),indent=1)
 if __name__=='__main__':
     for k in sys.argv[1:]:
         if k in H: fait(k)

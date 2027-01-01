@@ -31,6 +31,7 @@ CARTE (touche M) : cliquer sur un lieu, sa fiche donne la distance et la duree, 
 QUALITE (menu ou pause) : 4 niveaux. Si le jeu n'est pas fluide, choisir un niveau plus bas.
 Carte graphique conseillee : compatible Vulkan, 4 Go de memoire ou plus.
 
+NOUVEAU DANS LA 0.37 : compteurs vivants et GPS dans les voitures, volant de la Symbol refait.
 NOUVEAU DANS LA 0.36 : voitures plus vraies (pneus, vitres, phares, feux, plaques, reflets).
 NOUVEAU DANS LA 0.35 : voiture stable a grande vitesse, sensation de poids, regard du conducteur dans le virage.
 NOUVEAU DANS LA 0.34 : mains visibles sur le volant, voiture plus solide, 100 000 DA au depart en balade libre.
