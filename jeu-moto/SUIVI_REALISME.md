@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.20-test (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.21-test (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,14 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.21 : garage sur téléphone et sur le site
+
+- **Garage** (`src/hangar.gd`) ouvert au site sur téléphone et à l'APK ; il était réservé au PC et au site sur ordinateur. Moto au centre, rotation au doigt, choix du modèle et de la couleur, sortie par le volet. Trois motos au mur au lieu de toutes, aucune en mode léger, pas d'ombres portées.
+- **Boutons du garage** agrandis de 34 % au doigt (`Hud.ech`), couleurs sous la fiche de la moto, outils de zoom réservés à la souris.
+- **Démarrage** : la 3D reste coupée (`disable_3d`) tant que la ville se construit, pour que la mer vue du point zéro ne puisse plus apparaître. Cette vue a été signalée sur téléphone ; elle correspond à la 0.19, qui n'avait pas d'écran de chargement, mais la version installée n'est pas confirmée.
+- **Essais** : paquet Android lancé tel quel, image par image (chargement puis garage) ; parcours au doigt simulé garage, sortie, conduite à 50 km/h, retour au garage, campagne, sans erreur. WebKit : 100 Mo de mémoire graphique au garage et 101 en ville (97 avant). Site ordinateur essayé dans Chrome.
+- **Non vérifié** : vrai Android, vrai iPhone, images par seconde, temps de chargement réel. Le garage fait passer les programmes de rendu de l'ordre de 75 à 162 à l'ouverture : effet sur le temps de chargement à mesurer sur appareil.
 
 ## Version 0.20 : barre de chargement sur téléphone et site
 

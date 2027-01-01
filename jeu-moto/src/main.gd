@@ -27,6 +27,7 @@ func _part(a: float, b: float) -> Callable:
 func _ready() -> void:
 	if OS.get_environment("DZ_R") == "0": RenderingServer.render_loop_enabled = false      # essai sans dessin
 	randomize(); if boot != null: set_process(false); set_process_input(false); set_process_unhandled_input(false)
+	if boot != null and not Gfx.PC: get_viewport().disable_3d = true      # rien de la ville ne se montre avant qu'elle soit prete
 	var cv := ConfigFile.new(); cv.load(SAVE); var vq := OS.get_environment("DZ_VILLE"); Carte.choisir(int(vq) if vq != "" else int(cv.get_value("s", "ville", 0)))
 	var z := [0.52, 0.62, 0.70, 0.74, 0.80] if Gfx.PC else [0.03, 0.50, 0.66, 0.70, 0.78]      # fin de : fichiers, ville, circulation, moto, interface
 	city = City.new(); add_child(city); city.pas = _part(z[0], z[1]); await city.build(); K = city.K; Gfx.marque("centre"); await _etape(z[1], "حركة المرور والمارة")
@@ -60,7 +61,7 @@ func _ready() -> void:
 		get_tree().quit(); return
 	var cas := false; for v in ["DZ_STAT", "DZ_SMOKE", "DZ_SHOT", "DZ_AUDIT"]: cas = cas or OS.get_environment(v) != ""
 	if Gfx.PC and not headless: reflets = Reflets.new(); add_child(reflets); reflets.regle(QUAL_PC[quality].refl)
-	if Gfx.HQ and not headless and not cas: hangar = Hangar.new(); add_child(hangar); hangar.setup(self); Gfx.marque("garage")
+	if not headless and not cas: hangar = Hangar.new(); add_child(hangar); hangar.setup(self); hud.cover = null; Gfx.marque("garage")
 	if boot != null: await _chauffe()
 	if Dev.permis() and (not headless or OS.get_environment("DZ_STAT") == "8"): dev = Dev.new(); add_child(dev); dev.init(self)
 	if OS.get_environment("DZ_CAMP") != "": var es := EssaiCampagne.new(); es.g = self; add_child(es); return
@@ -459,12 +460,15 @@ func pause_game() -> void:
 var warm := 0
 ## derriere l'ecran de chargement : la carte graphique prepare la ville, la pluie, la nuit puis le garage ; le film ne commence que lorsque les images s'enchainent
 func _chauffe() -> void:
+	get_viewport().disable_3d = false
 	var im := func(n: int, k: float, t: String):
 		for i in n: _camera(0.016); city.stream(bike.position); boot.avance(k, t); await get_tree().process_frame
-	if hangar == null:      # telephone : pas de garage, la ville prepare ses matieres derriere la barre
+	if not Gfx.HQ:      # telephone : la ville puis le garage preparent leurs matieres derriere la barre
 		hud.visible = false; Engine.max_fps = 0
-		for i in 10: await im.call(1, 0.80 + 0.19 * (i + 1) / 10.0, "شوارع العاصمة")
-		warm = 24; _show_world(false); hud.visible = true; boot.termine(); boot = null; set_process(true); set_process_input(true); set_process_unhandled_input(true); print("Dzair Moto affiche en ", Time.get_ticks_msec(), " ms"); return
+		for i in 8: await im.call(1, 0.80 + 0.14 * (i + 1) / 8.0, "شوارع العاصمة")
+		warm = 24; _show_world(false); hangar.entre(false)
+		for i in 4: hangar.pose(0.35 if i == 0 else 1.0); boot.avance(0.95 + 0.01 * i, "المرأب"); await get_tree().process_frame
+		hangar.entre(false); film = false; hud.visible = true; boot.termine(); boot = null; set_process(true); set_process_input(true); set_process_unhandled_input(true); print("Dzair Moto affiche en ", Time.get_ticks_msec(), " ms"); return
 	hud.visible = false; Engine.max_fps = 0; bike.set_light(1.0); var n1 := 10 if Gfx.PC else 4; var n2 := 8 if Gfx.PC else 3
 	for i in n1: await im.call(1, lerpf(0.80, 0.87, float(i + 1) / n1), "شوارع العاصمة")
 	var ti := time_i; var ra := rain; time_i = 2; rain = true; meteo.niveau = 2; meteo.I = 1.0; meteo.H = 1.0; meteo.F = 0.9; meteo.C = 1.0; apply_time(); rain_mesh.visible = true; rain_mesh.position = cam.position

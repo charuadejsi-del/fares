@@ -84,9 +84,9 @@ func _lumieres() -> void:
 		for z in [-2.6, 0.2, 3.0]: g.box(m, Vector3(x, HT - 0.42, z), Vector3(0.10, 0.05, 2.3), Color.WHITE, 1.0, 0.0, true); g.box(_m(Color(0.04, 0.042, 0.048), 0.5), Vector3(x, HT - 0.37, z), Vector3(0.20, 0.07, 2.4), Color.WHITE, 1.0, 0.0, true)
 		g.node(self, false)
 	for q in [[Vector3(-2.7, 4.0, -2.4), 7.0], [Vector3(2.9, 4.0, -1.4), 6.0], [Vector3(0.6, 4.1, 3.4), 7.5]]:
-		var s := SpotLight3D.new(); s.position = q[0]; add_child(s); s.look_at_from_position(ICI + q[0], ICI + Vector3(0, 0.4, 0)); s.spot_range = 11.0; s.spot_angle = 46.0; s.spot_attenuation = 0.7; s.light_energy = q[1]; s.light_size = 0.35 if Gfx.PC else 0.0; s.light_color = Color(0.94, 0.97, 1.0); s.shadow_enabled = Gfx.HQ; s.shadow_blur = 1.6; s.set_meta("e", q[1]); spots.append(s)
+		var s := SpotLight3D.new(); s.position = q[0]; add_child(s); s.look_at_from_position(ICI + q[0], ICI + Vector3(0, 0.4, 0)); s.spot_range = 11.0 if Gfx.HQ else 26.0; s.spot_angle = 46.0; s.spot_attenuation = 0.7; s.light_energy = q[1]; s.light_size = 0.35 if Gfx.PC else 0.0; s.light_color = Color(0.94, 0.97, 1.0); s.shadow_enabled = Gfx.HQ; s.shadow_blur = 1.6; s.set_meta("e", q[1]); spots.append(s)
 	for q in [[Vector3(-6.0, 3.6, 4.2), 2.2, Color(0.88, 0.94, 1.0)], [Vector3(6.0, 3.6, 4.2), 2.2, Color(0.88, 0.94, 1.0)], [Vector3(-6.0, 3.4, -3.6), 1.5, Color(0.88, 0.94, 1.0)], [Vector3(6.0, 3.4, -3.6), 1.5, Color(0.88, 0.94, 1.0)], [Vector3(0, 3.0, Z - 0.9), 1.6, Color(1.0, 0.62, 0.22)]]:
-		var o := OmniLight3D.new(); o.position = q[0]; o.omni_range = 8.0; o.omni_attenuation = 1.1; o.light_energy = q[1]; o.light_color = q[2]; o.light_specular = 0.2; o.shadow_enabled = false; o.set_meta("e", q[1]); add_child(o); lampes.append(o)
+		var o := OmniLight3D.new(); o.position = q[0]; o.omni_range = 8.0 if Gfx.HQ else 26.0; o.omni_attenuation = 1.1; o.light_energy = q[1]; o.light_color = q[2]; o.light_specular = 0.2; o.shadow_enabled = false; o.set_meta("e", q[1]); add_child(o); lampes.append(o)
 	jour = SpotLight3D.new(); add_child(jour); jour.look_at_from_position(ICI + Vector3(0, 3.2, -Z - 1.4), ICI + Vector3(0, 0.0, 1.5)); jour.spot_range = 17.0; jour.spot_angle = 42.0; jour.light_color = Color(1.0, 0.96, 0.88); jour.light_energy = 0.0; jour.shadow_enabled = Gfx.HQ
 	if Gfx.PC: sonde = ReflectionProbe.new(); sonde.size = Vector3(X * 2.0, HT, Z * 2.0); sonde.position = Vector3(0, HT * 0.5, 0); sonde.origin_offset = Vector3(0, -0.9, 0); sonde.box_projection = true; sonde.interior = true; sonde.ambient_mode = ReflectionProbe.AMBIENT_DISABLED; sonde.cull_mask = 1; sonde.max_distance = 40.0; sonde.update_mode = ReflectionProbe.UPDATE_ONCE; add_child(sonde)
 func _neon() -> void:
@@ -100,6 +100,7 @@ func _exposition() -> void:
 	var i := 0
 	for k in Bike.ORDRE:
 		if not Bike.dispo(k): continue
+		if not Gfx.HQ and i >= (0 if Gfx.LEGER else 3): break      # telephone : trois motos au mur au plus
 		var b := Bike.new(); b.nu = true; b.sans_fx = true; b.teintes = jeu.bike.teintes.duplicate(); b.build(k); add_child(b); b.root.rotation.z = 0.09; b.position = PLACES[i]; b.rotation.y = (-PI * 0.62 if PLACES[i].x < 0.0 else PI * 0.62); expo[k] = b; i += 1
 func montre() -> void:      # la moto choisie quitte sa place
 	for k in expo: expo[k].visible = k != jeu.bike.modele; if expo[k].visible: expo[k].teintes = jeu.bike.teintes.duplicate(); expo[k].repeindre(int(expo[k].teintes.get(k, 0)))

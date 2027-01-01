@@ -12,7 +12,8 @@ static func police(l: Label3D) -> void:
 	if not PC and l.font_size > POLICE: l.pixel_size *= float(l.font_size) / POLICE; l.font_size = POLICE
 static func ecrit(c: CanvasItem, f: Font, o: Vector2, t: String, sz: int, col: Color) -> void:
 	if PC or sz <= POLICE: c.draw_string(f, o, t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, col); return
-	c.draw_set_transform(o, 0.0, Vector2.ONE * (float(sz) / POLICE)); c.draw_string(f, Vector2.ZERO, t, HORIZONTAL_ALIGNMENT_LEFT, -1, POLICE, col); c.draw_set_transform(Vector2.ZERO)
+	var b: Transform2D = c.get("B0") if "B0" in c else Transform2D.IDENTITY      # agrandissement general de l'interface
+	c.draw_set_transform_matrix(b * Transform2D(0.0, Vector2.ONE * (float(sz) / POLICE), 0.0, o)); c.draw_string(f, Vector2.ZERO, t, HORIZONTAL_ALIGNMENT_LEFT, -1, POLICE, col); c.draw_set_transform_matrix(b)
 ## nombre d'exemplaires affiches. A zero, l'objet est masque : le rendu compatible (site, telephone) dessinait quand meme le modele une fois,
 ## soit une centaine de modeles inutiles et 290 000 triangles par image
 static func compte(mm: MultiMesh, n: int) -> void:
