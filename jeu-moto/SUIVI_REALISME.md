@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.44-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.45-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,13 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.45 : la même marche dans les missions (PC)
+
+- Le pilote va voir un client, prend le colis et revient à sa moto avec les mouvements captés de la 0.44 : départ, demi-tour sur place s'il le faut, pas posés sur le sol, course s'il est loin. Le retour à pied vers la voiture ou la moto en marche libre les utilise aussi.
+- Le démarrage ne dépasse plus l'allure demandée : plus d'à-coup sur les petites distances.
+
+Contrôle : trois remises jouées par un script, descente, marche, échange, coffre et remontée sans erreur ; images de la première.
 
 ## Version 0.44 : marcher pour de vrai (PC)
 

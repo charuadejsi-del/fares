@@ -136,7 +136,7 @@ func _flane(dt: float) -> void:
 	mch.pose(dt, pa, _T(), _h, Vector2(rx, 0.0 if L > 0.08 else -float(g.orp) * 0.6))
 	aide_t -= dt
 	if aide_t <= 0.0 and g.hud.msg_t <= 0.0 and Vector2(pos.x - b.position.x, pos.z - b.position.z).length() < 2.6 + lz: aide_t = 6.0; g.hud.say("F  اركب      Shift  اجري", Color(0.75, 0.9, 1.0), 2.2)
-var mch: Marcheur = null; var pente := 0.0; var ec_ := 0.0; var essai := Callable(); var coud_t := 0.0
+var pente := 0.0; var ec_ := 0.0; var essai := Callable(); var coud_t := 0.0
 func _h(p: Vector3) -> float: return g.city.ground_y(p + Vector3.UP * 0.5)
 ## un passant heurte en courant perd l'equilibre ; en marchant, on se frole de l'epaule
 func _coudoie(dt: float) -> void:

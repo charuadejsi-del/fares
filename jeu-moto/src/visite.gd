@@ -88,7 +88,7 @@ func _suivant() -> void:
 				for p_: Vector3 in file[0][1]:
 					var dd := p_ - z0; if Vector2(dd.x, dd.z).length() > 0.45: var an := wrapf(atan2(-dd.x, -dd.z) - b.yaw, -PI, PI); de0 = -s * 1.25 if absf(an) > 2.3 else clampf(an, -1.25, 1.25); break
 			m.pos = z0; m.yw = b.yaw + de0; m.T0 = Transform3D(Basis(Vector3.UP, m.yw), z0); m.P = _droit(); m.Pa = m._dans_moto(); xm = 1.0; _raccord(0.35)
-		"marche": ca = s * (-1.0 if retour else 1.0); ch = q[1]; k = 0; al = 0.0; ph = 0.0; long0 = _reste(0.0); _raccord(0.35)
+		"marche": ca = s * (-1.0 if retour else 1.0); ch = q[1]; k = 0; al = 0.0; ph = 0.0; long0 = _reste(0.0); nr_m += 1; _raccord(0.35)
 		"coffre": sens = q[1]; _raccord(0.40); m.pl.clear()
 		"face": _raccord(0.45); m.pl.clear()
 		"tourne": _raccord(0.40); m.pl.clear()
@@ -142,14 +142,15 @@ func _debout(dt: float, but: Array, tilt := -0.12, reg := 0.04, v := 9.0) -> voi
 	m.P = {hip = Vector3(0.014 * sin(tps * 0.8), 0.915 - 0.05 * av, 0.10 * av), tilt = ti + 0.012 * sin(tps * 1.9), h = [H[0], H[1]], f = [[Vector3(-0.125, 0.10, 0.03), 0.0], [Vector3(0.125, 0.10, -0.03), 0.0]], reg = rg, pole = Vector3(0.20, 0.35, 0.9)}
 	m._appuis(dt); r.fondu_k = minf(1.0, r.fondu_k + dt / m.fond); m._pose(_T())
 ## ---- marche ----
+var mch: Marcheur = null; var mc_n := -1; var nr_m := 0      # le meme marcheur pour aller voir un client et pour la marche libre
 func _marche(dt: float) -> bool:
 	var z: Vector3 = ch[k]; var d := Vector2(z.x - pos.x, z.z - pos.z); var L := d.length(); var bout := k == ch.size() - 1; var re := _reste(L); var ec := absf(wrapf(atan2(-d.x, -d.y) - yaw, -PI, PI)) if L > 0.05 else 0.0
-	var y0 := yaw; var al0 := al; if L > 0.22: yaw += clampf(wrapf(atan2(-d.x, -d.y) - yaw, -PI, PI), -dt * 4.4, dt * 4.4)
-	var vm := (2.5 if long0 > 6.5 and re > 1.8 and ou != "pilote" else 1.62) * clampf(1.3 - ec, 0.10, 1.0) * clampf(re / 0.55, 0.32, 1.0); al = move_toward(al, vm, dt * 3.6)
+	var vm := (2.6 if long0 > 6.5 and re > 1.8 and ou != "pilote" else 1.45) * clampf(re / 0.60, 0.34, 1.0)
+	if mch == null: mch = Marcheur.new(r); mc_n = -1
+	if mc_n != nr_m: mc_n = nr_m; mch.prend(yaw); mch.v = al
+	mch.yaw = yaw; var dep := mch.avance(dt, Vector3(d.x, 0, d.y) / L if L > 0.03 else Vector3(-sin(yaw), 0, -cos(yaw)), vm).length(); al = mch.v; yaw = mch.yaw
 	var di := Vector2(-sin(yaw), -cos(yaw)); if L > 0.001: di = di.lerp(d / L, clampf(1.5 - L * 1.4, 0.35, 1.0)).normalized()
-	var pa := minf(L, al * dt); pos.x += di.x * pa; pos.z += di.y * pa; _sol(dt); var e_ := 1.0 - exp(-dt * 8.0); pen = pen.lerp(Vector2(clampf((al - al0) / maxf(dt, 0.004) * 0.035, -0.10, 0.12) + 0.015 * al, clampf((yaw - y0) / maxf(dt, 0.004) * al / 9.81, -0.13, 0.13)), e_); r.global_transform = _T() * Transform3D(Basis(Vector3.RIGHT, -pen.x) * Basis(Vector3.BACK, pen.y), Vector3.ZERO); r.fondu_k = minf(1.0, r.fondu_k + dt / m.fond)
-	var M: Dictionary = Rider.CLR.marche; var C: Dictionary = Rider.CLR.court; var lm: float = absf(M.pos[-1].z - M.pos[0].z); var lc: float = absf(C.pos[-1].z - C.pos[0].z); var kc := smoothstep(1.45, 2.1, al); ph = fposmod(ph + pa / lerpf(lm, lc, kc), 1.0)
-	var fm: float = ph * (M.n - 1.0); var fc: float = fposmod(ph + float(C.get("ph", 0.0)) - float(M.get("ph", 0.0)), 1.0) * (C.n - 1.0); var hm := Rider.bassin(M, fm); var hc := Rider.bassin(C, fc); var y := lerpf(hm.y, hc.y, kc); r.joue(M, fm, Vector3(lerpf(hm.x, hc.x, kc), y, 0.0), C, fc, kc)
+	var pa := minf(L, dep); pos.x += di.x * pa; pos.z += di.y * pa; _sol(dt); mch.pose(dt, pa, _T(), func(p_: Vector3) -> float: return g.city.ground_y(p_ + Vector3.UP * 0.5), Vector2.ZERO); var y := mch.hp.y
 	pk = move_toward(pk, 1.0 if ou == "pilote" else 0.0, dt * 3.0); c = c.lerp(Vector3(0, 1.10 + (y - 0.93) * 0.8, -0.335), 1.0 - exp(-dt * 7.0)) if ou == "pilote" else c; _mains(dt, _bords(c) if ou == "pilote" else REPOS, 14.0); if pk > 0.0: r.mains(H, smoothstep(0.0, 1.0, pk))
 	if L < (0.06 if bout else 0.40): k += 1
 	return k >= ch.size() or te > 22.0

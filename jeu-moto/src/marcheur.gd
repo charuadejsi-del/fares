@@ -95,7 +95,7 @@ func avance(dt: float, veut: Vector3, vt: float, pente := 0.0) -> Vector3:
 				else: _va("repos", "repos", 0.0, 0.35)
 		"part":
 			if nm == "part": cad = lerpf(1.60, clampf(vt / 1.2, 1.0, 1.35), fr / (c.n - 1))
-			fr = minf(fr + dt * 30.0 * cad, c.n - 1); v = maxf(maxf(_lit(c.v, fr), 0.0) * cad, minf(v, 2.0) if nm == "part_c" else 0.0); ot = clampf(er * 7.0, -5.2, 5.2)
+			fr = minf(fr + dt * 30.0 * cad, c.n - 1); v = maxf(maxf(_lit(c.v, fr), 0.0) * cad, minf(v, 2.0) if nm == "part_c" else 0.0); v = minf(v, maxf(vt * 1.04, 0.3)); ot = clampf(er * 7.0, -5.2, 5.2)
 			if not a:
 				if fr < 11.0: _va("repos", "repos", 0.0, 0.30)
 				else: _arrete()
