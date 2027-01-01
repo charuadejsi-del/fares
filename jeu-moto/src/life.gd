@@ -848,6 +848,7 @@ func tick(dt: float, time: float, pp: Vector3, pv: float) -> void:
 			if f > -1.0 and f < 40.0 and c.bq != b.id and c.ln == b.ln:
 				tv = minf(tv, sqrt(maxf(0.0, f - 0.8) * 5.0)); if f < 1.8 and c.v < 0.5: c.bw += dt; b.tient = true
 				if c.bw > 0.5 + 0.9 * c.fr and not (b.ordre and b.moi): c.bq = b.id; c.bw = 0.0; b.tient = false
+		if c.e < 0: continue      # elle vient de quitter la rue, hors de vue
 		if tv < tq - 0.05: mo = 6; tq = tv
 		var bo = chau.bosses.get(c.e); var av: float = c.s + c.a0 + c.hl - c.zf      # abscisse du pare-chocs dans la rue
 		if bo != null and not c.sir:

@@ -7,8 +7,11 @@ var g: Node; var p: Dictionary; var a: Agent; var corps: Pantin; var et := "corp
 var n: Pnj = null; var lie := false; var tit: Titube = null; var doux := false; var n0 := Vector3.ZERO
 func _init(jeu: Node, passant: Dictionary, v: Vector3, leger := false, habitant: Pnj = null) -> void:
 	g = jeu; p = passant; p.et = 9; grave = v.length() > 9.0; doux = leger; Rider.clips_pilote()
-	if habitant != null: n = habitant; lie = true; a = n.a; n0 = n.position; n.chute = self; pos = n.position; yw = n.rotation.y; if n.colis != null: n.colis.visible = false
-	else: a = Agent.new(); g.life.add_child(a); a.batir(p.k, p.vr); _habille(); pos = p.pos; yw = p.yaw; a.global_transform = _T(); a.ph = p.ph; a.pas_k = 1.0 if p.vit > 0.3 else 0.0; a.anime(0.016, p.vit)
+	if habitant != null:
+		n = habitant; lie = true; a = n.a; n0 = n.position; n.chute = self; pos = n.position; yw = n.rotation.y
+		if n.colis != null: n.colis.visible = false
+	else:
+		a = Agent.new(); g.life.add_child(a); a.batir(p.k, p.vr); _habille(); pos = p.pos; yw = p.yaw; a.global_transform = _T(); a.ph = p.ph; a.pas_k = 1.0 if p.vit > 0.3 else 0.0; a.anime(0.016, p.vit)
 	dur = randf_range(1.0, 1.8) + (1.6 if grave else 0.0)
 	if doux: et = "titube"; a.geste = ""; a.regard = Vector3.INF; tit = Titube.new(a, g.city, pos, yw, v, float(p.sc)); return
 	_tombe(v, true)
