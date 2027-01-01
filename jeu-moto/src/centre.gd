@@ -24,6 +24,7 @@ static var libre := PackedByteArray()      # rue -> 1 : ses deux carrefours sont
 static var coupees: Array = []             # [rue, carrefour interieur]
 static func regle(K: Carte) -> void:
 	libre = PackedByteArray(); libre.resize(K.en.size() / 2); libre.fill(1); coupees = []
+	for e in libre.size(): if not K.sens.is_empty() and absi(K.sens[e]) > 1: libre[e] = 0
 	if not borne(): return
 	var N := PackedByteArray(); N.resize(K.nodes.size())
 	for i in K.nodes.size(): N[i] = 1 if Geometry2D.is_point_in_polygon(K.nodes[i], zone()) else 0; if N[i] == 0: K.nav.set_point_disabled(i, true)

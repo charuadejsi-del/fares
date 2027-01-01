@@ -77,14 +77,15 @@ func _init() -> void:
 					if grid[k].is_empty() or grid[k][grid[k].size() - 1] != e: grid[k].append(e)
 		elen.append(L); var sn := sens[e] if not sens.is_empty() else 0
 		if a != c and sn == 0: nav.connect_points(a, c)
-		elif a != c: nav.connect_points(a if sn > 0 else c, c if sn > 0 else a, false)
+		elif a != c and absi(sn) == 1: nav.connect_points(a if sn > 0 else c, c if sn > 0 else a, false)
+		if absi(sn) > 1: continue      # rue fermee aux voitures
 		if sn >= 0: var kd := a * 100000 + c; if not by_dir.has(kd) or elen[by_dir[kd]] > L: by_dir[kd] = e
 		if sn <= 0: var kd := c * 100000 + a; if not by_dir.has(kd) or elen[by_dir[kd]] > L: by_dir[kd] = e
 		var pk := mini(a, c) * 100000 + maxi(a, c); if not by_pair.has(pk) or elen[by_pair[pk]] > L: by_pair[pk] = e
 		if ea[e * 4 + 3] in [1.0, 2.0, 6.0]: nav.set_point_weight_scale(a, 1.0); nav.set_point_weight_scale(c, 1.0)
 	for n in J.feux: feux[int(n)] = true
 	voies = FileAccess.get_file_as_bytes(DIR + "voies.bin").to_float32_array(); Centre.regle(self)
-	if VILLE == 1:
+	if not sens.is_empty():
 		for e in en.size() / 2:
 			if cercle.has(e) or not (drapeau(e, false) & 4 or drapeau(e, true) & 4): continue
 			var g := cercle_l.size(); cercle_l.append(0.0); var F := [e]

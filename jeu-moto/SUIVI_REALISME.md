@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.25.1-test (PC ; site et APK : 0.22) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.26-test (PC ; site et APK : 0.22) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,23 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.26 (PC seulement) : giratoires, front de mer, places, voitures hors des trottoirs
+
+Outils : `tools/carte/export.gd` (lit la carte d'origine), `retouches.py` (calcule), `ecrire.py` (reporte dans `ville.bin`, `reseau.bin`, `voies.bin`, `sol.png`, `plan.png`). Ils repartent toujours des fichiers du commit `183dbb3`, jamais du résultat précédent.
+
+- **22 giratoires à sens unique**, dont 8 au centre : front de mer, place de l'Émir Abdelkader, rue Didouche et alentours. Îlot bordé et planté, passages piétons, « cédez le passage », panneaux (`src/places.gd`). Les voitures cèdent à l'anneau (`src/life.gd`). Un carrefour n'est retenu que si l'anneau tient sans toucher un trottoir et si ses rues ne se touchent pas.
+- **Contresens dans un giratoire** : avertissement, puis poursuite si une patrouille est à moins de 70 m.
+- **Front de mer** : la voie rapide finissait en impasse devant la mer, elle rejoint maintenant un giratoire. 76 640 m² où l'on voyait la mer sous la chaussée sont comblés. 4,8 km de garde-corps au bord de l'eau. 362 parterres et groupes de bancs sur la promenade.
+- **Places** : 677 surfaces d'enrobe vides (environ 179 000 m²) deviennent trottoirs, placettes ou jardins. L'esplanade de la Grande Poste est fermée aux voitures (bornes).
+- **Voitures hors des trottoirs** : rues recentrées et chaussée repeinte là où une file passait sur un trottoir ou une pelouse ; l'accès du port traverse la promenade par une vraie ouverture bordée.
+- **Chute** : la moto couchée et le pilote restent hors des voitures, les voitures s'arrêtent tant qu'il est à terre, et il contourne les voitures pour rejoindre la moto (`src/releve.gd`).
+- **Essais** (sans affichage) :
+  - Sur une version intermédiaire de la carte, cinq giratoires suivis 60 s chacun, joueur immobile au milieu. Part du temps passé sur un trottoir par les voitures : 0 à 1 %.
+  - Circulation comparée à l'ancienne carte aux mêmes endroits (65 m autour) : front de mer 8,1 km/h contre 4,3 ; (−3606, −1765) 11,6 contre 2,8 ; (−3591, −1054) 5,7 contre 5,8 à 80 m de là ; (−3474, −1478) 4,7 contre 8,7. Des files d'attente restent, comme avant.
+  - 12 chutes provoquées vers des voitures, 8 effectives (code final, carte intermédiaire) : moto jamais dans une voiture ; pilote debout, 0,16 m au plus (un membre) ; une fois un membre du corps au sol est entré de 0,62 m.
+  - Missions p03, p10, p13, s31 rejouées sans blocage, p05 rejouée seule.
+- Non vérifié : rendu réel et fluidité sur la GTX 1650 SUPER. Restent vides : les terre-pleins du port à l'est (x > 2900).
 
 ## Version 0.25.1 (PC seulement) : la moto repart toujours
 

@@ -44,7 +44,7 @@ func _ready() -> void:
 	if Gfx.PC: _env_pc()
 	_rain(); _coins(); _markers(); _sounds()
 	var cl := CanvasLayer.new(); add_child(cl); hud = Hud.new(); hud.game = self; cl.add_child(hud); hud.pressed.connect(_on_button)
-	garde = Garde.new(); add_child(garde); garde.setup(self); atelier = Atelier.new(); add_child(atelier); atelier.setup(self); meteo = Meteo.new(); add_child(meteo); meteo.setup(self)
+	garde = Garde.new(); add_child(garde); garde.setup(self); places = Places.new(); add_child(places); places.setup(self); atelier = Atelier.new(); add_child(atelier); atelier.setup(self); meteo = Meteo.new(); add_child(meteo); meteo.setup(self)
 	var cf := ConfigFile.new(); if cf.load(SAVE) == OK: best = cf.get_value("s", "best", 0)
 	bike.deg.unpack(cf.get_value("s", "deg", {})); meteo.visiere = clampi(int(cf.get_value("s", "vis", 0)), 0, 2); var tz = cf.get_value("s", "teinte", {}); if tz is Dictionary: bike.teintes = tz
 	bike.repeindre(int(bike.teintes.get(bike.modele, 0))); var mo := str(cf.get_value("s", "moto", "tmax")); bike.chaussure = str(cf.get_value("s", "shoe", "tn")); if Bike.dispo(mo) and Rider.SHOES.has(bike.chaussure) and (mo != "tmax" or bike.chaussure != "tn"): bike.build(mo)
@@ -386,7 +386,8 @@ var vis_ms := 0.0
 func coupe_visite() -> void:
 	if vis != null: vis.coupe(); vis = null
 func _a_pied(dt: float) -> void:
-	life.gens.clear(); for z in renverses: if z.et != "marche": life.gens.append(z.pos)
+	life.gens.clear(); life.a_terre = Gfx.PC and bike.fall > 0.0 and bike.rel != null; if life.a_terre: life.gens.append(bike.rel.pos)
+	for z in renverses: if z.et != "marche": life.gens.append(z.pos)
 	if vis == null: return
 	life.gens.append(vis.pos)
 	if not garde.chase.is_empty() and vis.et == "face" and vis.X.is_empty(): vis.repart()
@@ -659,6 +660,7 @@ func _process(dt: float) -> void:
 	if hud.mode == "play" and hawma.actif: hawma.tick(dt); garde.tick(dt); _zone(dt); atelier.tick(); _panne(dt)
 	elif hud.mode == "play": _mission(dt); _coin(dt); _bonus(dt); garde.tick(dt); _zone(dt); atelier.tick(); _panne(dt)
 	_bouscule(dt); _renverses(dt); _a_pied(dt)
+	if hud.mode == "play": places.tick(dt)
 	_camera(dt); _tel(dt); meteo.tick(dt)
 	if reflets != null: reflets.mouille = meteo.H > 0.08; reflets.tick(bike.position, bike.vel_dir() * bike.v, dt)
 	if not headless: _audio(dt)      # sans sortie son, les reglages de volume s'accumulent et bloquent le test
@@ -751,6 +753,7 @@ func _aide_voie(dt: float) -> void:
 	var A := K.nearest(Vector2(bike.position.x, bike.position.z), [], bike.position.y); if A.is_empty() or A[4] > K.half(A[0]) + 1.0: return
 	var d: Vector2 = A[6]; var f := bike.fwd(); if d.dot(Vector2(f.x, f.z)) < 0.0: d = -d
 	var e := wrapf(atan2(-d.x, -d.y) - bike.yaw, -PI, PI); if absf(e) < 0.26: bike.yaw += clampf(e * 1.5, -0.22, 0.22) * dt * smoothstep(5.0, 9.0, bike.v)
+var places: Places
 func gaz_voulu() -> bool: return hud.held("gas") or Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_W) or _axis(JOY_AXIS_TRIGGER_RIGHT, 0.05) > 0.3
 func _controls() -> void:
 	var k := func(a, b): return Input.is_physical_key_pressed(a) or Input.is_physical_key_pressed(b)

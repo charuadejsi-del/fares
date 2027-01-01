@@ -11,7 +11,7 @@ var T0 := Transform3D(); var B0 := Basis(); var fini := false; var echec := fals
 var cap := Vector3.FORWARD
 func _init(bk: Bike, vol: Vector3) -> void:
 	b = bk; cap = b.fwd(); fl = vol; P = selle(); P0 = P; pos = b.rider.global_position; yw = b.yaw; B0 = b.rider.global_basis.orthonormalized()
-func _va(e: String) -> void: et = e; te = 0.0; P0 = P; journal.append(e)
+func _va(e: String) -> void: et = e; te = 0.0; att = 0.0; P0 = P; journal.append(e)
 func selle() -> Dictionary:      # la pose de conduite, moto arretee
 	var D: Dictionary = b.D; var h := []; var f := []
 	for s in 2:
@@ -61,6 +61,7 @@ func _pantin(dt: float) -> void:
 	var r: Rider = b.rider; cabv -= 9.5 * dt; cab = maxf(0.0, cab + cabv * dt); if cab <= 0.0 and cabv < 0.0: cabv = 0.0
 	var frein := (8.4 if frontal else 11.0) * lerpf(1.0, 0.70, minf(b.wet, 1.0)); var L := mv.length(); mv = mv.normalized() * maxf(0.0, L - frein * dt); b.position += mv * dt; b.yaw += wz * dt; wz = move_toward(wz, 0.0, dt * (1.2 + 2.6 * float(L < 1.0)))
 	b.v = mv.length(); b.rotation.y = b.yaw; b.gy = b.city.ground_y(b.position); b.position.y = b.gy; b._wall_only(); _degage(dt)
+	var dc := Basis(Vector3.UP, b.yaw) * Vector3(b.fall_dir, 0, 0); if te > 0.5 and te < 6.0 and b.get_parent().get("garde") != null and b.get_parent().garde.mur(b.position, b.position + dc * 1.40): b.position -= dc * 1.3 * dt      # contre un mur ou une voiture garee : elle rebondit vers la chaussee
 	if b.fall > 0.18: b.deg.racle(b.fall_dir, b.v, dt)
 	couche_t += dt * (1.0 if cab < 0.05 else 0.35); _couche(1.0 - exp(-pow(maxf(0.0, couche_t - (0.10 if frontal else 0.0)) * 4.2, 1.6)))
 	b.spin -= dt * 14.0 * maxf(0.0, 1.0 - b.fall * 0.5); b.rwheel.rotation.x = b.spin
@@ -83,9 +84,19 @@ func _du_sol() -> void:
 	r.global_transform = Transform3D(Basis(Vector3.UP, yw), pos); corps.applique(r); _raccord(0.75); _va("leve")
 func _degage(dt: float) -> void:      # la moto couchee ne reste pas dans une voiture
 	for c in b.life._near(b.position) if b.life != null else []:
-		var d: Vector3 = b.position - c.pos; if absf(d.y) > 2.5: continue
-		var r := Vector3(-c.dir.z, 0, c.dir.x); var f := d.dot(c.dir); var s := d.dot(r); var ex: float = c.hl + 0.62 - absf(f); var ey: float = c.hw + 0.62 - absf(s); if ex <= 0.0 or ey <= 0.0: continue
-		var n: Vector3 = c.dir * signf(f) if ex < ey else r * signf(s); b.position += n * minf(minf(ex, ey), 4.0 * dt); var vn := mv.dot(n); if vn < 0.0: mv -= n * vn * 1.15
+		if absf(b.position.y - c.pos.y) > 2.5 or b.position.distance_squared_to(c.pos) > 42.0: continue
+		var r := Vector3(-c.dir.z, 0, c.dir.x); var bf := b.fwd(); var bc := bf.cross(Vector3.UP) * b.fall_dir * k_moto; var pire := 0.0; var pn := Vector3.ZERO
+		for q: Vector3 in [Vector3.ZERO, bf * 0.85, bf * -0.85, bc * 0.55, bc * 0.95 + bf * 0.35, bc * 0.80 - bf * 0.45, bc * 1.32]:
+			var d: Vector3 = b.position + q - c.pos; var f := d.dot(c.dir); var s := d.dot(r); var ma := 0.40 if q.length() > 0.1 else 0.50; var ex: float = c.hl + ma - absf(f); var ey: float = c.hw + ma - absf(s); if ex <= 0.0 or ey <= 0.0: continue
+			if minf(ex, ey) > pire: pire = minf(ex, ey); pn = c.dir * signf(f) if ex < ey else r * signf(s)
+		if pire <= 0.0: continue
+		b.position += pn * minf(pire, 9.0 * dt); var vn := mv.dot(pn); if vn < 0.0: mv -= pn * vn * 1.15
+## le pilote debout ne traverse jamais une voiture
+func _hors_auto(p: Vector3, ma := 0.36) -> Vector3:
+	for c in b.life._near(p) if b.life != null else []:
+		var d: Vector3 = p - c.pos; if absf(d.y) > 2.2: continue
+		var r := Vector3(-c.dir.z, 0, c.dir.x); var f := d.dot(c.dir); var s := d.dot(r); var ex: float = c.hl + ma - absf(f); var ey: float = c.hw + ma - absf(s); if ex > 0.0 and ey > 0.0: return c.dir * signf(f) * ex if ex < ey else r * signf(s) * ey
+	return Vector3.ZERO
 func _choisit() -> void:      # projete vite vers l'avant : a plat ventre ; sinon sur le dos
 	Rider.clips_pilote(); clip = Rider.CLR.ventre if Vector2(fl.x, fl.z).length() > 13.0 else Rider.CLR.dos
 	var L := Vector2(fl.x, fl.z).length(); tours = float(clampi(roundi((L - 6.0) / 7.5), 0, 3)); duree = 0.55 + 0.42 * tours; cote = b.fall_dir
@@ -125,9 +136,18 @@ func tick(dt: float) -> void:
 			return
 		"leve":      # capture reelle : appui sur les mains, un genou, debout
 			var f := minf(te * 1.42 * float(clip.fps), clip.n - 1.0); var q := _sol(pos); pos = Vector3(pos.x, q.y, pos.z); r.global_transform = Transform3D(Basis(Vector3.UP, yw), pos); r.joue(clip, f, Rider.bassin(clip, f))
-			if te > 0.35 and ch.is_empty() and not echec: _chemin()
-			if f >= clip.n - 7.0: _raccord(0.45); _va("marche"); ph = 0.0; al = 0.0; loin0 = _reste(0.0)
+			if Gfx.PC and te > 0.5: var ho := _hors_auto(pos); pos += ho.limit_length(1.3 * dt)
+			if te > 0.35 and ch.is_empty() and not echec and te > att: _chemin()
+			if f >= clip.n - 7.0 and not ch.is_empty(): _raccord(0.45); _va("marche"); ph = 0.0; al = 0.0; loin0 = _reste(0.0)
 		"marche":
+			if Gfx.PC and not ch.is_empty():
+				ch[-1] = _monde(Vector3(b.fall_dir * 1.30, 0, -0.05)); var de: Vector3 = ch[k] - pos; de.y = 0.0
+				if te > att and _hors_auto(pos + de.limit_length(0.55), 0.30) != Vector3.ZERO and de.length() > 0.25:      # une voiture barre le passage : il cherche un autre chemin, sinon il attend qu'elle parte
+					att = te + 0.45; var av := ch; var ak := k; ch = []; _chemin(); gene_t += 0.45
+					if ch.is_empty(): ch = av; k = ak; stop_m = true
+					else: stop_m = false
+				elif te > att: stop_m = false
+				if stop_m: al = 0.0; r.joue(Rider.CLR.marche, 0.0, Rider.bassin(Rider.CLR.marche, 0.0)); if gene_t < 20.0: return
 			var c: Vector3 = ch[k]; var z := Vector2(c.x - pos.x, c.z - pos.z); var L := z.length(); var loin := _reste(L); var fin_ := k >= ch.size() - 1
 			var ec := absf(wrapf(atan2(-z.x, -z.y) - yw, -PI, PI)) if L > 0.05 else 0.0; yw += clampf(wrapf(atan2(-z.x, -z.y) - yw, -PI, PI), -dt * 4.2, dt * 4.2) if L > 0.30 else 0.0
 			var but := (2.35 if loin0 > 4.5 and loin > 1.6 else 1.18) * clampf(1.25 - ec, 0.18, 1.0) * clampf(loin / 0.45, 0.45, 1.0); al = move_toward(al, but, dt * 4.0)
@@ -138,7 +158,7 @@ func tick(dt: float) -> void:
 			r.joue(M, fm, Vector3(lerpf(hm.x, hc.x, kc), lerpf(hm.y, hc.y, kc), 0.0), C, fc, kc)
 			if L < (0.05 if fin_ else 0.40): k += 1
 			if k >= ch.size(): al = 0.0; _raccord(0.42); pl.clear(); _va("saisit")
-			if te > 15.0: echec = true
+			if te > 15.0 + gene_t: echec = true
 		"saisit":      # il se tourne vers la moto a petits pas, se baisse et prend le guidon et la selle
 			var ec := _tourne(_monde(Vector3(0, 0, -0.05)), dt, 3.6); var x := smoothstep(0.15, 0.85, te); P = _prises(); var haut := Vector3(0, 0.90, 0.02); P.hip = haut.lerp(P.hip, x); P.tilt = lerpf(0.10, P.tilt, x); _appuis(dt); _pied(); if te > 0.95 and ec < 0.10: _va("redresse")
 		"redresse":      # l'effort est lent au depart, puis la moto passe le point d'equilibre ; il pousse sur les jambes et avance d'un pas
@@ -163,7 +183,16 @@ func _tourne(c: Vector3, dt: float, vit: float) -> float:
 	var d := c - pos; if Vector2(d.x, d.z).length() < 0.05: return 0.0
 	var e := wrapf(atan2(-d.x, -d.z) - yw, -PI, PI); yw += clampf(e, -vit * dt, vit * dt); return absf(e)
 ## chemin jusqu'au cote ou la moto est couchee, en contournant l'avant ou l'arriere ; pas de place : remise en selle classique
+var att := 0.0; var gene_t := 0.0; var stop_m := false; var essais := 0
 func _chemin() -> void:
+	if Gfx.PC and b.get_parent() != null and b.get_parent().get("garde") != null:      # le meme chercheur de chemin que pour aller voir un client : il contourne la moto et les voitures
+		if pos.distance_to(b.position) > 32.0: echec = true; return
+		var v := Visite.new(b.get_parent(), null); v.prox = b.life.cars.filter(func(c_): return c_.pos.distance_squared_to(pos) < 1300.0); var bt := _monde(Vector3(b.fall_dir * 1.30, 0, -0.05)); k = 0
+		if v._dans_auto(bt) or b.get_parent().garde.mur(b.position, bt):      # pas la place de se tenir a cote : la moto glisse un peu de l'autre cote
+			b.position -= (bt - b.position).limit_length(0.12)
+		ch = v._chemin(pos, bt)
+		if ch.is_empty(): essais += 1; att = te + 0.4; echec = essais > 26 and et == "leve"      # une dizaine de secondes : les voitures finissent par degager
+		return
 	var s := b.fall_dir; var l := Basis(Vector3.UP, -b.yaw) * (pos - b.position); var but := Vector3(s * 1.30, 0, -0.05); k = 0; var z0 := signf(l.z) if absf(l.z) > 0.05 else 1.0; echec = true
 	if pos.distance_to(b.position) > 26.0: return
 	for z: float in [z0, -z0]:

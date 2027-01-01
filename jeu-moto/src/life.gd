@@ -232,11 +232,11 @@ func _next(c) -> void:      # rue suivante et raccord
 		var sd := d1.dot(Vector2(-d0.y, d0.x)); var nlc := K.nlanes(c.e); var tr := 0 if ty == 1 or (al > 0.9 and K.etype(c.e) != 1) else 1 if sd > 0.0 or al > 0.9 else -1; var bad: bool = nlc > 1 and (tr == 1 and c.ln != nlc - 1 or tr == -1 and c.ln != 0)      # on tourne depuis la bonne file
 		var w: float = {0: 0.5, 1: 6.0, 2: 2.0, 3: 0.0, 4: 0.5, 5: 0.12, 6: 0.7, 7: 3.0, 8: 0.6}[ty] * (0.35 + rng.randf()) * (1.0 + maxf(0.0, al) * (2.5 if ty == K.etype(c.e) else 0.8))
 		if cst: w *= pow(K.vit[e] / 45.0, 1.5)
-		if K.elen[e] < 9.0 and not cst: w *= 0.3
+		if K.elen[e] < 9.0 and not cst and not K.rond(e, rev): w *= 0.3
 		if zone and ty == 1: w *= 0.22      # la voie rapide du front de mer finit en deviation aux deux bouts : la circulation reste surtout en ville
 		if K.wide(e) < 4.4: w *= 0.2
 		if bad: w *= 0.0001
-		if cst and K.rond(c.e, c.rev): w = (0.35 + rng.randf()) * (0.8 if K.rond(e, rev) else 1.5 if ty in [1, 2, 7] else 0.9)      # giratoire : on sort, on ne tourne pas en rond
+		if K.rond(c.e, c.rev): w = (0.35 + rng.randf()) * (0.8 if K.rond(e, rev) else 1.5 if ty in [1, 2, 7] else 0.9)      # giratoire : on sort, on ne tourne pas en rond
 		var dr := K.drapeau(e, rev); if dr & 1: w *= 0.00001      # bout de la rocade : on sort avant
 		if c.big and not dr & 2: w *= 0.0003
 		if w > bw: bw = w; best = e; r1 = rev; c.tr = tr
@@ -250,7 +250,7 @@ func _plan(c, a0: float, keep := false) -> void:      # trajectoire : voie de la
 	c.a0 = a0; var n := K.en[c.e * 2 + (0 if c.rev else 1)]; var p := _lane_path(c.e, c.rev, c.ln, a0, _rad(n, c.e)); var L := 0.0; c.arc = PackedFloat32Array([0.0])
 	for i in p.size() - 1: L += p[i].distance_to(p[i + 1]); c.arc.append(L)
 	c.stop = L; var nn := K.nlanes(c.ne); c.nl = 0 if nn == 1 else nn - 1 if c.tr == 1 or (K.etype(c.ne) == 1 and K.etype(c.e) != 1) else 0 if c.tr == -1 else mini(c.ln, nn - 1) if K.nlanes(c.e) > 1 else rng.randi() % nn
-	if cst and K.rond(c.ne, c.nrev): c.nl = nn - 1      # giratoire : une seule file, a droite, sinon les files se coupent a chaque sortie
+	if K.rond(c.ne, c.nrev): c.nl = nn - 1      # giratoire : une seule file, a droite, sinon les files se coupent a chaque sortie
 	var a1 := _rad(n, c.ne); var q := _lane_path(c.ne, c.nrev, c.nl, a1, 0.5); var A := p[-1]; var B := q[0]; var da := (p[-1] - p[-2]).normalized() if p.size() > 1 else Vector2.RIGHT; var db := (q[1] - q[0]).normalized() if q.size() > 1 else da
 	var den := da.cross(db); var C := (A + B) * 0.5
 	var croise := false
@@ -565,11 +565,11 @@ func _enter(c, urgent: bool, force := false) -> bool:
 	if L.is_empty() and K.adj[c.node].size() == 2 and c.turn < 0.6 and c.arc[-1] - c.stop < 5.0: return true      # simple raccord ; un raccord long coupe la voie d'en face : il se reserve
 	var P: PackedVector2Array = c.path.slice(maxi(0, c.jx)); var t: Vector2 = (P[-1] - P[-2]).normalized() if P.size() > 1 else c.td; P.append(P[-1] + t * minf(12.0, c.len + 1.0)); c.jp = P      # jusqu'a l'endroit ou l'arriere est sorti
 	c.bou = true      # vrai tant que l'attente vient de la sortie ou de l'anneau : on ne garde pas son tour
-	if cst and not urgent and not force and c.jw < 60.0 and K.rond(c.ne, c.nrev) and not K.rond(c.e, c.rev):
+	if not urgent and not force and c.jw < 60.0 and K.rond(c.ne, c.nrev) and not K.rond(c.e, c.rev):
 		var gi: int = K.cercle[c.ne]; if ronds.get(gi, 0) >= maxi(2, int(K.cercle_l[gi] / 16.0)): c.why = null; return false      # giratoire plein : on attend dehors
 		for o in _near(c.pos):
 			if o.e < 0 or is_same(o, c) or o.node != c.node or not K.rond(o.e, o.rev): continue
-			if o.stop - o.s < 7.0 + o.v * 1.6 and (o.hn == c.node or K.rond(o.ne, o.nrev)): c.why = o; return false      # l'anneau est prioritaire, meme a l'arret
+			if o.stop - o.s < lerpf(6.0 + o.v * 1.15, 3.2 + o.v * 0.55, clampf(c.jw / 14.0, 0.0, 1.0)) and (o.hn == c.node or K.rond(o.ne, o.nrev)): c.why = o; return false      # l'anneau est prioritaire, meme a l'arret
 	c.bou = false
 	for o in L:
 		if is_same(o, c) or o.e == -1 or o.hn != c.node: continue      # l'arriere d'un vehicule qui a deja reserve le carrefour suivant : voir _voisin
@@ -579,7 +579,7 @@ func _enter(c, urgent: bool, force := false) -> bool:
 	if not urgent and not force and c.jw < 12.0: var vo = _voisin(P, c); if vo != null: c.why = vo; return false
 	if not urgent and not force:
 		var w = prio.get(c.node)      # une voiture attend depuis longtemps : les nouvelles venues la laissent passer
-		if w != null and _fr - w[1] < 14 and not (cst and K.rond(c.e, c.rev)) and not w[0].bou and not is_same(w[0], c) and w[0].jw > c.jw + 3.0 and w[0].node == c.node and w[0].e >= 0 and _cross(c, w[0]): c.why = w[0]; return false
+		if w != null and _fr - w[1] < 14 and not K.rond(c.e, c.rev) and not w[0].bou and not is_same(w[0], c) and w[0].jw > c.jw + 3.0 and w[0].node == c.node and w[0].e >= 0 and _cross(c, w[0]): c.why = w[0]; return false
 		if c.jw < 10.0:      # une voiture arretee sur la trajectoire (file voisine en biais)
 			for o in _near(Vector3(P[0].x, c.pos.y, P[0].y)):
 				if is_same(o, c) or o.v > 1.5 or o.hn == c.node or (o.e == c.e and o.rev == c.rev) or (o.e == c.ne and o.rev == c.nrev): continue
@@ -694,17 +694,18 @@ func tick(dt: float, time: float, pp: Vector3, pv: float) -> void:
 			for o in N:
 				var dx: float = o.pos.x - c.pos.x; var dz: float = o.pos.z - c.pos.z; var f := dx * fwd.x + dz * fwd.z
 				if cst and absf(o.pos.y - c.pos.y - f * c.pt) > 2.6 + 0.06 * absf(f): continue      # voiture d'un autre etage
+				if o.e >= 0 and fwd.dot(o.dir) < -0.3 and K.rond(c.e, c.rev) != K.rond(o.e, o.rev): continue      # sur l'anneau ou a son bord, celui d'en face attend ou sort : il n'est pas sur la meme route
 				if c.wait > 12.0 and fwd.dot(o.dir) < 0.5 and o.wait > 4.0: continue      # deux files qui se bloquent : la plus ancienne se degage
 				if f > 0.0 and f < 46.0 and not is_same(o, c) and not is_same(o.tire, c) and absf(dx * fwd.z - dz * fwd.x) < hx + o.hw * maxf(absf(fwd.dot(o.dir)), 0.8) + o.hl * 0.8 * sqrt(maxf(0.0, 1.0 - pow(fwd.dot(o.dir), 2.0))) and (fwd.dot(o.dir) > -0.4 or f < 9.0 and absf(dx * fwd.z - dz * fwd.x) < c.hw + o.hw - 0.1):
 					var g1: float = f - c.hl - lerpf(o.hw, o.hl, absf(fwd.dot(o.dir))) + 0.1 + maxf(0.0, o.v - c.v) * 0.5; if g1 < gap: gap = g1; gv = o.v * maxf(0.0, fwd.dot(o.dir))
 			var pd := pp - Vector3(c.pos); var pf := pd.dot(fwd)
-			if c.gho <= 0.0 and pf > 0.0 and pf < (62.0 if c.sir else 40.0) and absf(pd.cross(fwd).y) < (1.6 if two else 1.45) and absf(pd.y - pf * c.pt) < 2.6 + 0.06 * pf:
-				var g2: float = pf - c.hl - 1.4; if g2 < gap: c.moto = true; gap = g2; gv = pv * maxf(0.0, fwd.dot(pfw))
+			if c.gho <= 0.0 and pf > 0.0 and pf < (62.0 if c.sir else 40.0) and absf(pd.cross(fwd).y) < (c.hw + 1.55 if a_terre else 1.6 if two else 1.45) and absf(pd.y - pf * c.pt) < 2.6 + 0.06 * pf:
+				var g2: float = pf - c.hl - (2.6 if a_terre else 1.9); if g2 < gap: c.moto = true; gap = g2; gv = pv * maxf(0.0, fwd.dot(pfw))
 				if g2 < 5.0 and c.v > 3.0 and pv < 2.0 and c.hon <= 0.0 and rng.randf() < 0.05: c.hon = 6.0; klaxon.emit(c.pos)
 			for z: Vector3 in gens:      # quelqu'un a pied sur la chaussee : on s'arrete, puis on le contourne au pas
 				var dg := z - Vector3(c.pos); var fg := dg.dot(fwd); if c.gho > 0.0 or fg < 0.0 or fg > 32.0 or absf(dg.cross(fwd).y) > c.hw + 0.55 or absf(dg.y - fg * c.pt) > 2.4: continue
 				if fg - c.hl - 1.8 < gap: gap = fg - c.hl - 1.8; gv = 0.0
-				if c.wait > 7.0 and fg < 12.0: c.gho = 4.0; c.wait = 0.0; gap = 99.0
+				if c.wait > 45.0 and fg < 12.0: c.gho = 4.0; c.wait = 0.0; gap = 99.0
 			if c.turn > 0.2 and left < 26.0:
 				var A: Vector2 = c.fp; var ds := 0.0
 				for k in 3:
@@ -717,12 +718,12 @@ func tick(dt: float, time: float, pp: Vector3, pv: float) -> void:
 						var g3: float = ds + f - (c.hl - c.zf) - o.hl; if g3 < gap: gap = g3; gv = o.v * maxf(0.0, u.dot(Vector2(o.dir.x, o.dir.z)))
 					ds += L; A = B
 			c.gap = gap; c.gv = gv; c.yl = 0.0
-			if c.wait > 4.0 and pf > -4.0 and pf < 12.0 and absf(pd.cross(fwd).y) < 2.6 and absf(pd.y - pf * c.pt) < 3.0: c.yl = -1.7 if pd.dot(Vector3(-fwd.z, 0, fwd.x)) > 0.0 else 1.7; if c.wait > 6.0: c.gho = 4.0; c.wait = 0.0; c.gap = 99.0; c.stun = 0.0      # la moto bloque la voie : la voiture la contourne
+			if c.wait > 4.0 and not a_terre and pf > -4.0 and pf < 12.0 and absf(pd.cross(fwd).y) < 2.6 and absf(pd.y - pf * c.pt) < 3.0: c.yl = -1.7 if pd.dot(Vector3(-fwd.z, 0, fwd.x)) > 0.0 else 1.7; if c.wait > 6.0: c.gho = 4.0; c.wait = 0.0; c.gap = 99.0; c.stun = 0.0      # la moto bloque la voie : la voiture la contourne
 			var lp := pd.cross(fwd).y; if pv > 1.0 and pf > -5.0 and pf < 30.0 and pd.dot(Vector3(-fwd.z, 0, fwd.x)) < 0.0 and absf(lp) > 0.8 and absf(lp) < 2.4 and absf(pd.y - pf * c.pt) < 2.0 and c.yl == 0.0 and not two: c.yl = 0.34      # la moto remonte la file ou vient en face pres de l'axe : on serre un peu a droite
 			if not c.sir and not S.is_empty(): _cede(c, S, fwd, two, N, pp)
 			if c.sir: _force_passage(c, two, gap)
 			c.lt -= dt * 3.0
-			if two and c.lt <= 0.0 and not (cst and K.rond(c.e, c.rev)) and left > (34.0 if c.tr == 0 else 60.0) and c.hn != c.node and c.s > 6.0 and absf(c.lat) < 0.3 and c.stun <= 0.0 and c.v > 2.5:      # changement de voie : depasser, ou se rabattre
+			if two and c.lt <= 0.0 and not K.rond(c.e, c.rev) and left > (34.0 if c.tr == 0 else 60.0) and c.hn != c.node and c.s > 6.0 and absf(c.lat) < 0.3 and c.stun <= 0.0 and c.v > 2.5:      # changement de voie : depasser, ou se rabattre
 				c.lt = rng.randf_range(1.0, 2.2) if c.sir else rng.randf_range(2.5, 9.0); var ln: int = c.ln % nl; var go := -1
 				if barr.any(func(b): return b.e == c.e and b.rev == c.rev and (b.pos - c.pos).dot(b.dir) > -34.0 and (b.pos - c.pos).dot(b.dir) < 125.0): pass      # devant un barrage on ne double pas
 				elif gap < 28.0 and c.v < want * 0.86: go = ln - 1 if ln > 0 and _free(c, ln - 1, N, pp) else ln + 1 if ln < nl - 1 and _free(c, ln + 1, N, pp) else -1
@@ -885,7 +886,7 @@ func _spawn_ped(p: Dictionary, pp: Vector3, r0: float, r1: float) -> bool:
 	var T: Array = city.near_tiles(pp, r1); if T.is_empty(): return false
 	for t in 5:
 		var q = T[rng.randi() % T.size()]; if q.polys.is_empty(): continue
-		var o: Array = q.polys[rng.randi() % q.polys.size()]; if int(o[0]) % 10 == 1 and rng.randf() < 0.85: continue
+		var o: Array = q.polys[rng.randi() % q.polys.size()]; if int(o[0]) % 10 == 3 or int(o[0]) % 10 == 1 and rng.randf() < 0.85: continue      # 3 : ilot de giratoire, personne n'y marche
 		var l := _loop(o); if l[3] < 24.0: continue
 		var s: float = rng.randf() * l[3]; var i: int = maxi(0, l[2].bsearch(s) - 1); var c: Vector2 = l[0][i].lerp(l[0][(i + 1) % l[0].size()], 0.5); var d := Vector2(c.x - pp.x, c.y - pp.z).length()
 		if d < r0 or d > r1: continue
@@ -922,7 +923,7 @@ func _cherche_passage(p: Dictionary, near: Array) -> void:
 			var B: Vector2 = w[0] - r * sg; var best := []; var bd := 2.6
 			for T in city.near_tiles(Vector3(B.x, 0, B.y), 6.0):
 				for o in T.polys:
-					if int(o[0]) % 10 == 1: continue
+					if int(o[0]) % 10 in [1, 3]: continue
 					var Q: PackedVector2Array = o[1]; if Q.size() < 3 or absf(Q[0].x - B.x) + absf(Q[0].y - B.y) > 420.0: continue
 					for i in Q.size(): var c := Geometry2D.get_closest_point_to_segment(B, Q[i], Q[(i + 1) % Q.size()]); var d := c.distance_to(B); if d < bd: bd = d; best = [o, i, c]
 			p.tx = 25.0; if best.is_empty(): return
@@ -1012,5 +1013,6 @@ func accident(o: Vector3) -> void:
 		if L < 5.0 and p.et == 0:
 			var q := _sur_loop(p, fposmod(p.s + 1.0, p.lp[3]), p.off) - Vector2(p.pos.x, p.pos.z); p.pan = rng.randf_range(1.6, 3.0); p.d = 1.0 if q.dot(d) > 0.0 else -1.0
 		elif rng.randf() < 0.8: p.et = 1; p.tp = rng.randf_range(6.0, 15.0); p.cap = atan2(d.x, d.y) if not p.idle else p.cap; if p.idle: p.yaw = atan2(d.x, d.y)
+var a_terre := false      # le pilote ou sa moto sont couches sur la chaussee : aucune voiture ne force le passage
 var gens: Array = []      # pilote a pied, passants a terre
 signal touche_p(p: Dictionary, m: Vector2)
