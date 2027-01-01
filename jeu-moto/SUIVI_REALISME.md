@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.30-test (PC, site et APK) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.31-test (PC, site et APK) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,13 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.31 : plus de voitures et heures de pointe
+
+- `src/life.gd` : 140 véhicules au plus sur ordinateur (116 avant), 64 sur téléphone et site (54), 36 sur appareil moyen (30), 24 en mode léger (20).
+- `src/temps.gd` : trois heures de pointe à 100 %, vers 8 h, midi et 16 h 30. Entre elles, 85 % (119 véhicules sur ordinateur, soit un peu plus que l'ancien maximum). La nuit reste calme.
+- Mesuré sur ordinateur avec 140 véhicules pendant 60 s à quatre endroits : pas de blocage général, vitesse moyenne en ville 26,9 km/h (28,7 avec 116). Les voitures qui se touchent à un carrefour sont un peu plus fréquentes (0,75 paire à un instant, 0,42 avant).
+- Non mesuré : 64 véhicules sur téléphone, images par seconde sur les appareils réels.
 
 ## Version 0.30 : heure et météo automatiques aussi sur le téléphone et le site
 

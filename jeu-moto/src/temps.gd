@@ -3,7 +3,8 @@ extends RefCounted
 ## PC : l'heure avance sans a-coup. Une journee de jeu dure 48 minutes ; soleil, ombres, ciel, brume, lampadaires, feux et affluence suivent la meme horloge.
 ## main.time_i (0 jour, 1 soleil bas, 2 nuit) en decoule ; l'ecrire ailleurs regle l'horloge sur l'heure correspondante.
 const JOURNEE := 2880.0; const LEVER := 6.5; const COUCHER := 19.0; const REP := [10.5, 18.4, 21.75]
-const AFFLUENCE := [[0.0, 0.30], [3.0, 0.20], [5.5, 0.34], [7.0, 0.80], [8.0, 1.0], [9.5, 0.86], [12.0, 0.95], [14.0, 0.82], [16.5, 1.0], [18.5, 1.0], [20.0, 0.78], [22.0, 0.52], [24.0, 0.30]]
+## heures de pointe d'une ville algerienne : 8 h, midi, 16 h 30. Entre elles la rue reste aussi pleine qu'avant (0,85 x 140 = 119 voitures sur ordinateur)
+const AFFLUENCE := [[0.0, 0.32], [3.0, 0.21], [5.5, 0.34], [7.0, 0.84], [7.75, 1.0], [8.75, 1.0], [9.5, 0.85], [11.5, 0.86], [12.0, 1.0], [12.9, 1.0], [13.6, 0.85], [15.9, 0.87], [16.5, 1.0], [17.6, 1.0], [18.6, 0.88], [20.0, 0.74], [22.0, 0.52], [24.0, 0.32]]
 const PIETONS := [[0.0, 0.16], [3.0, 0.06], [5.5, 0.18], [7.0, 0.70], [9.0, 0.95], [12.0, 1.0], [14.0, 0.80], [17.0, 1.0], [19.5, 0.95], [21.5, 0.60], [24.0, 0.16]]
 var g: Node; var h := 10.0; var vers := -1.0; var vit := 0.0; var el := 40.0; var ciel_t := 9.0; var sm: ShaderMaterial; var minuit := 0; var marche := true; var w := Vector3(1, 0, 0)
 static var ecrit := true      # faux pendant que l'horloge met a jour main.time_i elle-meme

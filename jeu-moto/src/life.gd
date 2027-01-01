@@ -2,7 +2,7 @@ class_name Life
 extends Node3D
 ## Circulation et passants, renouveles autour du joueur.
 ## nombre de vehicules : programme PC, site sur ordinateur, telephone
-var N_CARS := 116 if Gfx.PC else 54 if Gfx.HQ else 20 if Gfx.LEGER else 30
+var N_CARS := 140 if Gfx.PC else 64 if Gfx.HQ else 24 if Gfx.LEGER else 36
 var N_PEDS := 108 if Gfx.PC else 36 if Gfx.HQ else 12 if Gfx.LEGER else 22
 var city: City
 var K: Carte
