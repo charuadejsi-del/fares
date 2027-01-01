@@ -179,7 +179,7 @@ func _cone(g: Geo, o: Vector3) -> void:
 	g.box(m, o + Vector3.UP * 0.02, Vector3(0.36, 0.04, 0.36), Color(0.03, 0.03, 0.03)); g.tube(m, o, o + Vector3.UP * 0.24, 0.15, 0.105, 10, or_); g.tube(m, o + Vector3.UP * 0.24, o + Vector3.UP * 0.42, 0.105, 0.065, 10, wh); g.tube(m, o + Vector3.UP * 0.42, o + Vector3.UP * 0.66, 0.065, 0.022, 10, or_)
 ## le joueur au barrage : ralentir ; parfois on lui demande de s'arreter, puis on le laisse passer. Forcer le passage declenche la poursuite.
 func _tick_posts(dt: float) -> void:
-	var p := bike.position; var v := absf(bike.v)
+	var p := bike.position; var v := absf(bike.v); life.au_barrage = false
 	for b in posts:
 		if b.cones != null:
 			b.cones.tick(dt); if b.cones.touches > 0 and b.pos.distance_to(p) > 170.0: b.cones.touches = 0; b.cones.remet()
@@ -192,6 +192,7 @@ func _tick_posts(dt: float) -> void:
 		if f > 0.0 and f < 95.0 and not b.vu and bike.fwd().dot(b.dir) > 0.5 and b.fait <= 0.0:
 			b.vu = true; b.av = 0.0; b.ordre = chase.is_empty() and (rng.randf() < 0.45 or b.oblige or pap.a_payer()); b.att = 0.0; game.hud.say("حاجز أمني، خفف السرعة", Color(0.55, 0.78, 1.0), 3.0)
 		if not b.vu: continue
+		if f < 65.0: life.au_barrage = true      # derriere lui on fait la queue, personne ne force le passage
 		if f > 0.0 and f < 42.0 and v > 12.5 and b.t <= 0.0: b.t = 6.0; b.ordre = true; if not game.headless: game.snd.sifflet.play()
 		b.t = maxf(0.0, b.t - dt); b.moi = true      # une voiture entre lui et la ligne : elle passe d'abord, sinon chacun attend l'autre
 		if b.ctl.is_empty() and fouille == null: for c in life._near(b.pos - b.dir * 10.0): if c.e == b.e and c.rev == b.rev and c.ln == b.ln and not c.fix: var fc: float = (b.pos - c.pos).dot(b.dir); if fc > -2.0 and fc < f - 0.5: b.moi = false; break
@@ -449,7 +450,7 @@ func _tick_chase(dt: float) -> void:
 		if pris_t > 0.3: _pris(); return
 	elif near < 45.0 and not stop_ok and absf(bike.v) > 3.0: dit_t -= dt; if dit_t <= 0.0: dit_t = 7.0; game.hud.dit("مكبر الصوت", "السلام عليكم، حبّس على اليمين من فضلك", 3.0); repliques.append("السلام عليكم، حبّس على اليمين من فضلك")
 	if not leger:
-		if near < 17.0 and not stop_ok and absf(bike.v) > 1.0 and bike.fall <= 0.0: colle += dt * (1.5 if absf(bike.v) < 9.0 else 1.0)
+		if near < 17.0 + 0.25 * absf(bike.v) + (0.0 if bike.auto == null else 1.5) and not stop_ok and absf(bike.v) > 1.0 and bike.fall <= 0.0: colle += dt * (1.5 if absf(bike.v) < 9.0 else 1.0)
 		else: colle = maxf(0.0, colle - dt * 0.6)
 		if colle >= COLLE and not force: force = true; game.hud.say("الشرطة أوقفتك", Color(1.0, 0.6, 0.4), 3.0)
 		if force and absf(bike.v) < 0.35: force = false; colle = 0.0; stop_ok = true; stop_p = bike.position; bouge_t = 0.0

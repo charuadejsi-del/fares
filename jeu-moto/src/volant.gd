@@ -11,7 +11,8 @@ static func v2(p: Vector3) -> Vector2: return Vector2(p.x, p.z)
 func cap() -> Vector2: var d: Vector2 = c.fp - c.rp; return d.normalized() if d.length_squared() > 0.01 else v2(c.dir)
 
 func tick(dt: float, keep: float, gare: bool) -> void:
-	dt_ = dt; fr += 1; var T := g.trail; var n := T.size(); var b := g.bike; var pv := absf(b.v); var F: Vector2 = c.fp; var u := cap(); var r := Vector2(-u.y, u.x); var wb: float = c.zf + c.za
+	dt_ = dt; fr += 1; var T := g.trail; var n := T.size(); var b := g.bike; var pv := absf(b.v); var pl := 1.0 if b.auto == null else b.auto.hl; keep += pl - 1.0 + (0.0 if gare else 0.20 * pv)      # distance comptee depuis son pare-chocs arriere, et plus grande quand on roule vite
+	var F: Vector2 = c.fp; var u := cap(); var r := Vector2(-u.y, u.x); var wb: float = c.zf + c.za
 	if n < 2: c.v = move_toward(c.v, 0.0, 8.0 * dt); _roule(dt, 0.0); return
 	# ou en est-il sur le trace
 	var i0: int = clampi(q.i, 0, n - 2); var bi := i0; var bd := 1e9
@@ -30,24 +31,30 @@ func tick(dt: float, keep: float, gare: bool) -> void:
 	var bf := v2(b.fwd()); var lead := (v2(c.pos) - B).dot(bf)
 	if q.rang == 1 and not gare and D < 24.0 and pv > 3.0 and pv < 24.0 and _large(B):
 		var s := Vector2(-bf.y, bf.x); if fr % 20 == 0 or not q.has("cote"): q.cote = 1.0 if (v2(c.pos) - B).dot(s) > 0.0 else -1.0
-		var av := clampf(lead + la, -4.0, 16.0); but = B + bf * av + s * float(q.cote) * (2.9 if lead < 6.5 else 0.7); want = pv + clampf((8.5 - lead) * 0.55, -7.0, 8.0) if lead < 8.0 else maxf(0.0, pv - 3.5); note("encercle")
+		var av := clampf(lead + la, -4.0, 16.0); but = B + bf * av + s * float(q.cote) * (2.9 if lead < 6.5 else 0.7); want = pv + clampf((7.5 + pl - lead) * 0.55, -7.0, 8.0) if lead < 7.0 + pl else maxf(0.0, pv - 3.5); note("encercle")
 	if fr % 4 == 0 and not gare: _evite(F, u, but)
 	elif gare: off = 0.0; bouche = 99.0
 	q.o = move_toward(float(q.o), off, dt * 3.6); var dir := (but - F).normalized(); but += Vector2(-dir.y, dir.x) * float(q.o)
 	if bouche < 60.0: want = minf(want, bv + sqrt(maxf(0.0, bouche - 1.2) * 9.0))
 	if not direct and not gare: want = minf(want, _virage(T, bi, F))
-	# la moto juste devant : il freine, il ne la percute pas
-	var z := B - v2(c.pos); var fz := z.dot(u); var sz := absf(z.dot(r)); if fz > 0.0 and sz < c.hw + 0.75: want = minf(want, maxf(0.0, pv * maxf(0.0, bf.dot(u)) + sqrt(maxf(0.0, fz - c.hl - 1.9) * 11.0) - 0.6))
+	# le joueur juste devant, dans son axe ou la ou il va : il freine a temps et laisse deux metres, quelle que soit sa taille et son orientation
+	var z := B - v2(c.pos); var J := _gabarit(u); var urgent := false
+	for e_: Vector2 in [u, dir]:
+		var fz := z.dot(e_); var sz := absf(z.cross(e_)); if fz <= 0.0 or sz > c.hw + J.y + 0.35: continue
+		var vz := maxf(0.0, pv * maxf(0.0, bf.dot(u)) + sqrt(maxf(0.0, fz - c.hl - J.x - 1.7) * 9.5) - 0.5); if vz < want: want = vz; urgent = true
+	# il est arrete pour le controle : la seconde voiture attend sur place, elle ne manoeuvre pas autour de lui
+	if g.stop_ok and int(q.rang) > 0 and not gare and D < 36.0: want = 0.0; recule = 0.0
 	var w := but - F; var al := u.angle_to(w) if w.length() > 0.3 else 0.0
 	# demi-tour : la moto est derriere
-	if absf(al) > 1.75 and not gare and recule <= 0.0 and absf(c.v) < 6.0 and not _place(F, r * signf(al), 6.5): recule = 1.5; sens = signf(al); note("marche arriere")
+	if absf(al) > 1.75 and not gare and not g.stop_ok and recule <= 0.0 and absf(c.v) < 6.0 and not _place(F, r * signf(al), 6.5): recule = 1.5; sens = signf(al); note("marche arriere")
 	if absf(al) > 1.0: want = minf(want, 6.0 if absf(al) < 1.9 else 4.6)
 	if recule > 0.0:
 		recule -= dt; want = -3.4; br = move_toward(br, -0.60 * sens, dt * 3.2)
-		if not _place(c.rp, -u, c.hl - c.za + 1.0): recule = 0.0
+		if not _place(c.rp, -u, c.hl - c.za + 1.0) or _derriere(u, J): recule = 0.0; want = 0.0      # mur, ou le joueur, juste derriere
 	else:
 		var k := 2.0 * sin(al) / maxf(3.0, w.length()); var km := ADH * (0.72 if b.wet > 0.5 else 1.0) / maxf(4.0, c.v * c.v); k = clampf(k, -km, km); br = move_toward(br, clampf(atan(k * wb), -0.62, 0.62), dt * 2.6)
-	var v0: float = c.v; var ac := 6.2 * clampf(1.15 - absf(c.v) / 46.0, 0.25, 1.0) if want > c.v else lerpf(9.2, 5.9, clampf(b.wet, 0.0, 1.0)); c.v = move_toward(c.v, want, ac * dt * (0.55 if gare else 1.0)); c.fre = 0.25 if c.v < v0 - 0.03 or gare and absf(c.v) < 0.1 else maxf(0.0, c.fre - dt)
+	var v0: float = c.v; var ac := 6.2 * clampf(1.15 - absf(c.v) / 46.0, 0.25, 1.0) if want > c.v else lerpf(9.2, 5.9, clampf(b.wet, 0.0, 1.0)) * (1.25 if urgent else 1.0); if want < 0.0 and _derriere(u, J): want = 0.0
+	c.v = move_toward(c.v, want, ac * dt * (0.55 if gare else 1.0)); c.fre = 0.25 if c.v < v0 - 0.03 or gare and absf(c.v) < 0.1 else maxf(0.0, c.fre - dt)
 	g.life._caisse(c, (c.v - v0) / maxf(dt, 0.004), dt); _roule(dt, br); _contacts(dt)
 	# coince : marche arriere, puis replace hors de vue
 	if want > 3.0 and absf(c.v) < 0.9 and recule <= 0.0 and not gare:
@@ -56,6 +63,10 @@ func tick(dt: float, keep: float, gare: bool) -> void:
 	if absf(c.v) > 6.0: essais = 0
 	perdu = perdu + dt if (essais >= 2 or D > 95.0 or absf(al) > 1.5 and D > 40.0) and not gare else 0.0
 	repos -= dt; if perdu > 2.5 and repos <= 0.0 and D < 150.0 and not _vu(): perdu = 0.0; essais = 0; repos = 12.0; _replace()      # au-dela de 150 m, il est vraiment seme : on peut leur echapper
+## place que prend le joueur vu dans l'axe u : demi-longueur et demi-largeur (moto ou voiture, de face ou en travers)
+func _gabarit(u: Vector2) -> Vector2:
+	var b := g.bike; var l := 1.0 if b.auto == null else b.auto.hl; var w := 0.42 if b.auto == null else b.auto.hw; var k := minf(1.0, absf(v2(b.fwd()).dot(u))); var s := sqrt(1.0 - k * k); return Vector2(l * k + w * s, l * s + w * k)
+func _derriere(u: Vector2, J: Vector2) -> bool: var z := v2(g.bike.position) - v2(c.pos); return z.dot(u) < 0.0 and -z.dot(u) < c.hl + J.x + 1.2 and absf(z.cross(u)) < c.hw + J.y + 0.25
 ## point du trace a d metres devant
 func _devant(T: PackedVector3Array, i: int, F: Vector2, d: float) -> Vector2:
 	var p := Geometry2D.get_closest_point_to_segment(F, v2(T[i]), v2(T[i + 1]))
@@ -116,7 +127,7 @@ func _contacts(_dt: float) -> void:
 			var p := M + u * av * s - v2(o.pos); var f := p.dot(od); var l := p.dot(orr); var ex: float = o.hl + c.hw - absf(f); var ey: float = o.hw + c.hw - absf(l); if ex <= 0.0 or ey <= 0.0: continue
 			var k: Vector2 = od * signf(f) * ex if ex < ey else orr * signf(l) * ey; var n3 := Vector3(k.x, 0, k.y).normalized(); po += k * 0.7; tq += u.cross(k) * s * 0.7
 			var vr: float = (c.dir * c.v - o.dir * o.v).dot(-n3); if vr > 1.4 and not o.chase: g.life.bump(o, -n3 * -1.0, vr, c.pos + c.dir * av * s); c.v *= 0.72; note("touche")
-	var z := v2(g.bike.position) - M; var fz := z.dot(u); var sz := z.dot(Vector2(-u.y, u.x)); if absf(fz) < c.hl + 0.75 and absf(sz) < c.hw + 0.30 and g.bike.fall <= 0.0: po -= u * (c.hl + 0.75 - absf(fz)) * signf(fz) * 0.5; c.v = minf(c.v, maxf(0.0, absf(g.bike.v) - 1.0))
+	var z := v2(g.bike.position) - M; var fz := z.dot(u); var sz := z.dot(Vector2(-u.y, u.x)); var J := _gabarit(u); var lx: float = c.hl + J.x + 0.15; if absf(fz) < lx and absf(sz) < c.hw + J.y + 0.05 and g.bike.fall <= 0.0: po -= u * (lx - absf(fz)) * signf(fz) * 0.6; c.v = minf(c.v, maxf(0.0, absf(g.bike.v) - 1.0))
 	if po == Vector2.ZERO: return
 	po = po.limit_length(0.25); var ro := clampf(tq * 0.10, -0.03, 0.03); var R: Vector2 = c.rp + po; var wb: float = c.zf + c.za; u = u.rotated(ro); c.rp = R; c.fp = R + u * wb; if po.normalized().dot(u) < -0.5: c.v *= 0.86
 	g.life._pose(c, c.fp, u)

@@ -13,7 +13,7 @@ var ca := 1.0; var pln := ""; var pt := 0.0; var cote := 1.0; var nr := 0; var d
 
 ## ---- peut-il y aller ? ----
 static func essaie(jeu: Node, q: Pnj, avec: bool, f := "", lourd := 0.0, box := true) -> Visite:
-	if not Gfx.PC or q == null or q.a == null or jeu.bike.fall > 0.0 or absf(jeu.bike.v) > 1.4 or not jeu.garde.chase.is_empty() or jeu.garde.en_controle(): return null
+	if not Gfx.PC or q == null or q.a == null or q.chute != null or jeu.bike.fall > 0.0 or absf(jeu.bike.v) > 1.4 or not jeu.garde.chase.is_empty() or jeu.garde.en_controle(): return null
 	if q.position.distance_to(jeu.bike.position) > 17.0 or absf(q.position.y - jeu.bike.position.y) > 2.2: return null
 	var v := Visite.new(jeu, q); var ko := 0; v.prox = jeu.life.cars.filter(func(c_): return c_.pos.distance_squared_to(q.position) < 900.0); var r0: Vector3 = v.b.fwd().cross(Vector3.UP); var s0 := 1.0 if r0.dot(q.position - v.b.position) >= 0.0 else -1.0
 	for z: float in [s0, -s0]:
@@ -93,7 +93,7 @@ func _suivant() -> void:
 		"face": _raccord(0.45); m.pl.clear()
 		"tourne": _raccord(0.40); m.pl.clear()
 		"remonte": m.pos = pos; m.yw = yaw; m.T0 = _T(); m.Pa = m._dans_moto(); xm = 0.0; r.fondu_k = 1.0; m.fond = 0.3
-var xm := 1.0; var res_y := 0.0; var res_v := 0.0; var ch_y := 0.0      # avancement de l'enjambement, suspension qui se detend
+var pen := Vector2.ZERO; var xm := 1.0; var res_y := 0.0; var res_v := 0.0; var ch_y := 0.0      # avancement de l'enjambement, suspension qui se detend
 func _droit() -> Dictionary: return {hip = Vector3(0, 0.915, 0), tilt = -0.12, h = REPOS.duplicate(true), f = [[Vector3(-0.125, 0.10, 0.03), 0.0], [Vector3(0.125, 0.10, -0.03), 0.0]], reg = 0.04, pole = Vector3(0.20, 0.35, 0.9)}
 ## la moto : bequille a gauche, et la caisse remonte quand il se leve, s'enfonce quand il s'assoit
 func _moto(dt: float) -> void:
@@ -143,10 +143,10 @@ func _debout(dt: float, but: Array, tilt := -0.12, reg := 0.04, v := 9.0) -> voi
 ## ---- marche ----
 func _marche(dt: float) -> bool:
 	var z: Vector3 = ch[k]; var d := Vector2(z.x - pos.x, z.z - pos.z); var L := d.length(); var bout := k == ch.size() - 1; var re := _reste(L); var ec := absf(wrapf(atan2(-d.x, -d.y) - yaw, -PI, PI)) if L > 0.05 else 0.0
-	if L > 0.22: yaw += clampf(wrapf(atan2(-d.x, -d.y) - yaw, -PI, PI), -dt * 4.4, dt * 4.4)
+	var y0 := yaw; var al0 := al; if L > 0.22: yaw += clampf(wrapf(atan2(-d.x, -d.y) - yaw, -PI, PI), -dt * 4.4, dt * 4.4)
 	var vm := (2.5 if long0 > 6.5 and re > 1.8 and ou != "pilote" else 1.62) * clampf(1.3 - ec, 0.10, 1.0) * clampf(re / 0.55, 0.32, 1.0); al = move_toward(al, vm, dt * 3.6)
 	var di := Vector2(-sin(yaw), -cos(yaw)); if L > 0.001: di = di.lerp(d / L, clampf(1.5 - L * 1.4, 0.35, 1.0)).normalized()
-	var pa := minf(L, al * dt); pos.x += di.x * pa; pos.z += di.y * pa; _sol(dt); r.global_transform = _T(); r.fondu_k = minf(1.0, r.fondu_k + dt / m.fond)
+	var pa := minf(L, al * dt); pos.x += di.x * pa; pos.z += di.y * pa; _sol(dt); var e_ := 1.0 - exp(-dt * 8.0); pen = pen.lerp(Vector2(clampf((al - al0) / maxf(dt, 0.004) * 0.035, -0.10, 0.12) + 0.015 * al, clampf((yaw - y0) / maxf(dt, 0.004) * al / 9.81, -0.13, 0.13)), e_); r.global_transform = _T() * Transform3D(Basis(Vector3.RIGHT, -pen.x) * Basis(Vector3.BACK, pen.y), Vector3.ZERO); r.fondu_k = minf(1.0, r.fondu_k + dt / m.fond)
 	var M: Dictionary = Rider.CLR.marche; var C: Dictionary = Rider.CLR.court; var lm: float = absf(M.pos[-1].z - M.pos[0].z); var lc: float = absf(C.pos[-1].z - C.pos[0].z); var kc := smoothstep(1.45, 2.1, al); ph = fposmod(ph + pa / lerpf(lm, lc, kc), 1.0)
 	var fm: float = ph * (M.n - 1.0); var fc: float = fposmod(ph + float(C.get("ph", 0.0)) - float(M.get("ph", 0.0)), 1.0) * (C.n - 1.0); var hm := Rider.bassin(M, fm); var hc := Rider.bassin(C, fc); var y := lerpf(hm.y, hc.y, kc); r.joue(M, fm, Vector3(lerpf(hm.x, hc.x, kc), y, 0.0), C, fc, kc)
 	pk = move_toward(pk, 1.0 if ou == "pilote" else 0.0, dt * 3.0); c = c.lerp(Vector3(0, 1.10 + (y - 0.93) * 0.8, -0.335), 1.0 - exp(-dt * 7.0)) if ou == "pilote" else c; _mains(dt, _bords(c) if ou == "pilote" else REPOS, 14.0); if pk > 0.0: r.mains(H, smoothstep(0.0, 1.0, pk))

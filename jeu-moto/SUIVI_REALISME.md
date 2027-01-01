@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.39-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.40-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,21 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.40 : police, barrages et physique des gens
+
+Retour du joueur : « ركزلي علي دقة و فيزيك تاع الناس ».
+
+- **La police ne percute plus le joueur** : elle comptait ses distances sur la longueur d'une moto (1 m), même quand le joueur est en voiture (2,1 m du centre au pare-chocs) ; elle freinait donc après être entrée dans l'arrière. Elle calcule maintenant sa place exacte, de face ou en travers, garde plus de distance quand on roule vite et s'arrête à environ deux mètres. Pendant le contrôle, la seconde patrouille attend sans manœuvrer. Un contact avec une voiture de police ne peut plus causer de dégâts.
+- **Dépasser un véhicule arrêté** (joueur garé, patrouille en contrôle, agent à pied) : la voiture s'arrête assez loin, regarde si quelqu'un arrive en face ou par derrière, déboîte de la largeur nécessaire puis se rabat. Le « mode fantôme » qui traversait le joueur après six secondes n'existe plus sur ce cas.
+- **Barrages** : il y a toujours une petite file (2 à 6 voitures selon l'heure), renouvelée hors de vue. Derrière le joueur arrêté au barrage, on fait la queue. Les voitures ne roulent plus dans la file fermée, à travers les cônes et les véhicules en chicane.
+- **Bousculé, il se rattrape** (`titube.gd`) : touché à moins de 14 km/h, il ne glisse plus d'un bloc. Le corps part dans le sens de la poussée, penche, les bras s'écartent et les pieds courent après lui par de vrais pas. S'il est poussé trop vite, il tombe.
+- **Renversé** : le véhicule le prend aux jambes et le buste bascule vers lui. Avec une voiture, il roule sur le capot au lieu de la traverser. En tombant, les mains cherchent le sol et la nuque retient la tête.
+- **Vitesse après le choc** : calculée avec les masses (une voiture ralentit à peine, une moto nettement plus). Avant, 38 % de perte pour tout le monde.
+- **Habitants des missions** : même physique. Ils titubent ou tombent, se relèvent, disent ce qu'ils pensent et retournent à leur place avec leur colis.
+- **Marche** : tout le monde penche un peu en accélérant, en freinant et en tournant, y compris le pilote à pied.
+
+Contrôle : syntaxe seulement, à la demande du joueur (il teste lui-même).
 
 ## Version 0.39 : le véhicule va droit, la scène n'est plus dérangée, on descend vraiment de la moto
 

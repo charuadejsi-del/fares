@@ -15,6 +15,7 @@ const BUTEES := [[EG, MG, 0.34], [ED, MD, 0.34], [HG, PG, 0.36], [HD_, PD, 0.36]
 const PAS := 1.0 / 120.0; const G := 9.81
 var x := PackedVector3Array(); var p := PackedVector3Array(); var lon := PackedFloat32Array(); var mini := PackedFloat32Array(); var iw := PackedFloat32Array()
 var ville: City; var vie: Life; var mu := 0.80; var t := 0.0; var calme := 0.0; var reste := 0.0; var choc := 0.0; var chocs := 0; var sol := PackedFloat32Array(); var vmax := 0.0; var haut := -1e9
+var joueur: Array = []      # sa voiture, en plus de celles de la circulation : on roule sur le capot au lieu de la traverser
 var evite = null      # [centre, avant, demi-longueur] : la moto couchee
 
 static func points(r: Rider) -> PackedVector3Array:
@@ -60,6 +61,7 @@ func _pas(V: Array) -> void:
 	var n := x.size(); var g := Vector3(0, -G * PAS * PAS, 0); var vc := (x[BA] - p[BA]) * 0.4 + (x[TH] - p[TH]) * 0.6
 	for i in n:
 		var d := x[i] - p[i]; d = d.lerp(vc, 0.012 if t < 2.2 else 0.06); p[i] = x[i]; x[i] += d * 0.9992 + g      # les muscles retiennent un peu les membres
+	if t < 1.2: _reflexe(vc, g)
 	for k in 7:
 		for j in TIGES.size():
 			var q: Array = TIGES[j]; var a: int = q[0]; var b: int = q[1]; var d := x[b] - x[a]; var L := d.length(); if L < 0.0001: continue
@@ -77,6 +79,12 @@ func _pas(V: Array) -> void:
 		else: p[i].y = y
 		var f := Vector3(x[i].x - p[i].x, 0, x[i].z - p[i].z); var L := f.length(); if L < 0.000001: continue
 		var m := (mu if i != TE else mu * 0.6) * (pen + G * PAS * PAS * 0.8); x[i] -= f * minf(1.0, m / L)
+## reflexe de chute : les mains vont chercher le sol dans le sens de la chute et la nuque retient la tete ; la force vient du buste
+func _reflexe(vc: Vector3, g: Vector3) -> void:
+	var w := 1.0 - smoothstep(0.7, 1.2, t); x[TE] -= g * 0.8 * w; var d := Vector3(vc.x, 0, vc.z); if d.length() < 0.5 * PAS: return
+	d = d.normalized(); var c := (x[ED] - x[EG]).normalized(); var kf := 85.0 * PAS * PAS * w
+	for q in [[MG, -0.16], [MD, 0.16]]:
+		var i: int = q[0]; var e := (x[TH] + d * 0.44 + c * float(q[1]) + Vector3.DOWN * 0.30 - x[i]).limit_length(0.5); x[i] += e * kf; x[TH] -= e * kf * MAS[i] / MAS[TH]
 ## genoux et coudes ne plient que dans un sens
 func _plis() -> void:
 	var l := x[HG] - x[HD_]; var u := x[TH] - x[BA]; var av := l.cross(u).normalized(); if av == Vector3.ZERO: return      # avant du corps
@@ -85,7 +93,8 @@ func _plis() -> void:
 		n = n.normalized(); var h := (x[b] - (x[a] + x[c]) * 0.5).dot(n); if h > 0.012: continue
 		var c2 := n * (0.012 - h) * 0.30; x[b] += c2 * 1.2; x[a] -= c2 * 0.5; x[c] -= c2 * 0.5
 func _voitures() -> Array:
-	var V := []; if vie == null: return V
+	var V := []; if not joueur.is_empty(): V.append(joueur)
+	if vie == null: return V
 	var o := centre()
 	for c in vie._near(o):
 		if c.pos.distance_squared_to(o) > 64.0 or absf(c.pos.y - o.y) > 3.0: continue

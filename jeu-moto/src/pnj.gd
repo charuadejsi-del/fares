@@ -37,7 +37,8 @@ const ECART := 1.10
 static var tous: Array = []
 func _enter_tree() -> void: tous.append(self)
 func _exit_tree() -> void: tous.erase(self)
-func ici() -> Vector3: return global_position
+var chute = null      # renverse ou bouscule : Renverse joue son squelette, puis le lui rend
+func ici() -> Vector3: return chute.pos if chute != null else global_position
 static func prise(p: Vector3, moi: Pnj = null, e := ECART) -> bool:      # quelqu'un y est, y va, ou y a sa place
 	for n: Pnj in tous:
 		if is_same(n, moi) or n.is_queued_for_deletion(): continue
@@ -82,6 +83,7 @@ var chemin: Array = []      # detours : contourner une voiture garee
 func suit(L: Array, v := 1.25) -> void: va(L[0], v); chemin = L.slice(1)
 func va(p: Vector3, v := 1.25) -> void: chemin = []; but = p; vite = v; arrive = false; bloque = false
 func tick(dt: float, loin: float) -> void:
+	if chute != null: visible = true; return
 	var v := 0.0; var c := cap
 	if but != Vector3.INF:
 		var to := but - position; to.y = 0.0; var L := to.length()

@@ -15,6 +15,7 @@ var car = null; var info := {}      # voiture et reperes
 var sans_papier := false            # l'objet echange est dessine par Papiers
 var arme: Node3D; var papier: MeshInstance3D; var lent := 0.0
 static var NUIT := 0.0; var torche: SpotLight3D; var baton: MeshInstance3D      # de nuit : lampe torche, baton lumineux, bandes reflechissantes
+var pen_a := 0.0; var pen_r := 0.0; var v_0 := 0.0; var y_0 := 0.0      # le buste suit l'acceleration et les virages
 var penche := 0.0                   # 0 debout, 1 accroupi, buste vers l'avant
 var humeur := 0.0                   # decalage propre : deux agents ne bougent jamais ensemble
 
@@ -64,6 +65,8 @@ static func _q(c: Dictionary, b: String, f: float) -> Quaternion:
 ## avance le personnage. v : vitesse au sol (m/s)
 func anime(dt: float, v := 0.0) -> void:
 	t += dt * (0.92 + 0.16 * fposmod(humeur * 7.3, 1.0)); allure = lerpf(allure, v, 1.0 - exp(-dt * 9.0)); ph = fposmod(ph + v * dt / CYCLE, 1.0); pas_k = move_toward(pas_k, clampf(allure / 0.55, 0.0, 1.0), dt * 5.0)
+	if dt > 0.0 and is_inside_tree():
+		var ya := global_rotation.y; var e_ := 1.0 - exp(-dt * 7.0); pen_a = lerpf(pen_a, clampf((v - v_0) / dt * 0.06, -0.16, 0.18) + 0.018 * v, e_); pen_r = lerpf(pen_r, clampf(wrapf(ya - y_0, -PI, PI) / dt * v / 9.81, -0.15, 0.15), e_); v_0 = v; y_0 = ya
 	if geste != g0:
 		gk = move_toward(gk, 0.0, dt * 3.6)
 		if gk <= 0.0: g0 = geste; gt = 0.0
@@ -104,6 +107,7 @@ func _pose_corps(dt: float) -> void:
 	if u >= 0.0: _voiture_corps()
 	elif pas_k < 0.6: _pieds_sol(hy)
 	if penche > 0.0 and u < 0.0: _turn(bi("Spine"), Quaternion(Vector3.RIGHT, 0.42 * penche)); _turn(bi("Spine1"), Quaternion(Vector3.RIGHT, 0.30 * penche))
+	if u < 0.0 and absf(pen_a) + absf(pen_r) > 0.004: _turn(bi("Spine"), Quaternion(Vector3.RIGHT, pen_a) * Quaternion(Vector3.BACK, -pen_r))
 	# geste : le buste accompagne un peu, puis les mains
 	if gk > 0.0 and g0 != "": _geste(smoothstep(0.0, 1.0, gk))
 	if md_k > 0.0: var p := _vers(md_p); _bras("R ", smoothstep(0.0, 1.0, md_k), p + Vector3(0, 0.02, 0.07), Vector3(-0.1, 0.05, -1.0), Vector3(-0.7, -0.6, 0.0), 0.75, Vector3(0.8, -0.8, -0.1))

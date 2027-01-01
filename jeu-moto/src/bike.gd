@@ -397,7 +397,7 @@ func _collide() -> void:
 		for o: float in [0.82, -0.82, 0.0]:      # roue avant, roue arriere, milieu : la moto a sa vraie longueur
 			var d: Vector3 = position + bf * o - c.pos; var f: float = d.dot(c.dir); var s := d.dot(rt)
 			if absf(f) < hz and absf(s) < hx:
-				var n: Vector3 = rt * signf(s) if hx - absf(s) < hz - absf(f) else c.dir * signf(f); var pen := minf(hx - absf(s), hz - absf(f)); var cd: Vector3 = c.dir * c.v; var vn := _push(Vector2(n.x, n.z), pen, false, Vector2(cd.x, cd.z), 0.80 if not c.big else 0.95, 0.18, 0.95 if not c.big else 1.4); if vn > 0.0: life.bump(c, n, vn, position + bf * o)
+				var n: Vector3 = rt * signf(s) if hx - absf(s) < hz - absf(f) else c.dir * signf(f); var pen := minf(hx - absf(s), hz - absf(f)); var cd: Vector3 = c.dir * (minf(c.v, maxf(0.6, absf(v))) if c.chase else c.v); var vn := _push(Vector2(n.x, n.z), pen, false, Vector2(cd.x, cd.z), 0.80 if not c.big else 0.95, 0.18, 0.95 if not c.big else 1.4); if vn > 0.0: life.bump(c, n, vn, position + bf * o)
 				if f > 0.0 and not c.fix: c.v = minf(c.v, 0.2); c.stun = maxf(c.stun, 0.4)      # au contact, la voiture s'arrete au lieu de pousser
 				break
 		if fall > 0.0: return

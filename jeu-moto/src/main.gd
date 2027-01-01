@@ -233,16 +233,19 @@ var sec_son := 0.0; var pieton_t := 0.0
 func _choc_voiture(p: Vector3, f: float) -> void:      # deux voitures qui se heurtent
 	if headless or p.distance_to(bike.position) > 80.0 or snd.choc.playing: return
 	snd.choc.volume_db = lerpf(-20.0, -4.0, clampf(f / 9.0, 0.0, 1.0)); snd.choc.pitch_scale = randf_range(0.72, 0.85); snd.choc.play()
-var renverses: Array = []; var fuite := {}; var bouscule_t := 0.0
+var renverses: Array = []; var fuite := {}; var bouscule_t := 0.0; var fuite_n := 0.0
 ## un habitant de mission n'est jamais traverse : la moto bute, il fait un pas de cote
 func _bouscule(dt: float) -> void:
-	bouscule_t -= dt; if not Gfx.PC or vis != null or absf(bike.v) < 0.8 or bike.fall > 0.0: return
+	bouscule_t -= dt; fuite_n -= dt; if not Gfx.PC or vis != null or absf(bike.v) < 0.8 or bike.fall > 0.0: return
 	var f := bike.fwd(); var r := f.cross(Vector3.UP); var L: Array = clis.duplicate(); if hawma.actif: L.append_array(hawma.pnjs.values()); L.append_array(hawma.partis)
 	for n: Pnj in L:
-		if n.a == null or not n.visible: continue
+		if n.a == null or not n.visible or n.chute != null: continue
 		var q := n.position - bike.position; var x := q.dot(r); if absf(q.dot(f)) > 1.25 + life.gab.y or absf(x) > 0.58 + life.gab.x or absf(q.y) > 1.5 or q.dot(f) * bike.v < -0.3: continue
 		if bouscule_t <= 0.0:
 			shake = maxf(shake, 0.25); bouscule_t = 2.5; hud.say("بالعقل! راك لاصق فيه", Color(1, 0.7, 0.45), 2.0); if not headless: snd.choc.volume_db = -18.0; snd.choc.pitch_scale = 0.6; snd.choc.play()
+		var vb := absf(bike.v)
+		if vb > 1.1 and renverses.size() < 5 and fuite_n <= 0.0:      # il est pousse pour de vrai : il titube, ou tombe si le choc est fort
+			fuite_n = 0.4; renverses.append(Renverse.new(self, {k = n.a.genre, sc = 1.0, vr = 0.0, lp = [], pos = n.position, yaw = n.rotation.y, ph = 0.0, vit = 0.0, et = 9}, (bike.vel_dir() * bike.v * (0.85 if vb < 3.8 else 1.0) + r * signf(x) * 0.5) * 1.0, vb < 3.8, n)); bike.v *= bike.M / (bike.M + (55.0 if vb < 3.8 else 75.0)); return
 		bike.v *= 0.15; if n.but == Vector3.INF: n.va(n.position + r * (1.0 if x >= 0.0 else -1.0) * 0.9 + f * 0.25 * signf(bike.v), 2.2)
 ## les passants a terre, et la suite : s'arreter aupres du blesse, ou fuir et avoir la police derriere soi
 func _renverses(dt: float) -> void:
@@ -257,8 +260,12 @@ func _renverses(dt: float) -> void:
 func _touche_pieton(p: Dictionary, m: Vector2) -> void:      # contact avec un passant : il recule, la moto s'arrete presque
 	var n := m.normalized() if m.length() > 0.05 else Vector2.RIGHT; p.esq = (p.esq + n * 0.35).limit_length(1.9)
 	if pieton_t > 0.0 or bike.fall > 0.0: return
-	if Gfx.PC and absf(bike.v) > 4.5 and renverses.size() < 4 and Agent.dispo(p.k) and p.et != 9:      # choc reel : le passant tombe
-		var v0 := bike.vel_dir() * bike.v; renverses.append(Renverse.new(self, p, v0)); pieton_t = 0.5; bike.v *= 0.62; bike.zfv += 0.6; bike.lean_v += randf_range(-1.6, 1.6); shake = maxf(shake, 0.5); life.accident(bike.position); fuite = {p = bike.position, t = 0.0, a = 0.0}
+	if Gfx.PC and absf(bike.v) > 1.1 and absf(bike.v) <= 3.8 and renverses.size() < 4 and Agent.dispo(p.k) and p.et != 9:      # poussee : il perd l'equilibre et se rattrape
+		renverses.append(Renverse.new(self, p, bike.vel_dir() * bike.v * 0.85 + Vector3(n.x, 0, n.y) * 0.5, true)); pieton_t = 0.5; bike.v *= bike.M / (bike.M + 55.0); if not headless: snd.choc.volume_db = -18.0; snd.choc.pitch_scale = 0.6; snd.choc.play()
+		return
+	if Gfx.PC and absf(bike.v) > 3.8 and renverses.size() < 4 and Agent.dispo(p.k) and p.et != 9:      # choc reel : le passant tombe
+		var v0 := bike.vel_dir() * bike.v; renverses.append(Renverse.new(self, p, v0)); pieton_t = 0.5; bike.v *= bike.M / (bike.M + 78.0); bike.zfv += 0.6; if bike.auto == null: bike.lean_v += randf_range(-1.6, 1.6)
+		shake = maxf(shake, 0.5); life.accident(bike.position); fuite = {p = bike.position, t = 0.0, a = 0.0}
 		hud.say("ضربت مواطن! حبّس وعاونو", Color(1, 0.5, 0.35), 3.0); if not headless: snd.choc.volume_db = -8.0; snd.choc.pitch_scale = 0.7; snd.choc.play()
 		return
 	pieton_t = 1.2; bike.v *= 0.45; bike.zfv += 0.4; hud.say(["رد بالك على الناس!", "بالعقل يا خو!", "الرصيف للناس!"][randi() % 3], Color(1, 0.6, 0.4), 1.6)
@@ -416,6 +423,7 @@ func _a_pied(dt: float) -> void:
 	life.scene = vis != null or hawma.actif and absf(bike.v) < 2.0 and (hawma.fige or hawma.cine.on or hawma.recit.parle())
 	life.gens.clear(); life.a_terre = Gfx.PC and bike.fall > 0.0 and bike.rel != null; if life.a_terre: life.gens.append(bike.rel.pos)
 	for z in renverses: if z.et != "marche": life.gens.append(z.pos)
+	for z in garde.chase + garde.libres: var pa_ = z.p if z is Dictionary else z; if pa_ != null and is_instance_valid(pa_.ag) and pa_.ag.u < 0.0: life.gens.append(pa_.ag.global_position)
 	life.debout.clear(); for z: Pnj in Pnj.tous: life.debout.append(z.ici())
 	if vis == null: return
 	life.gens.append(vis.pos); life.debout.append(vis.pos)

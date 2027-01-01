@@ -360,7 +360,8 @@ func _voiture(c, d: Vector2, F: Vector2, S: Vector2, dt: float) -> void:
 		var a := F * hl * sy + S * hw * sx; var l := a - d; if absf(l.dot(cf)) < c.hl + 0.02 and absf(l.dot(cs)) < c.hw + 0.02: pt += a; np += 1
 		var e: Vector2 = d + cf * c.hl * sy + cs * c.hw * sx; if absf(e.dot(F)) < hl + 0.02 and absf(e.dot(S)) < hw + 0.02: pt += e; np += 1
 	pt = pt / np if np > 0 else d * 0.5
-	var ms: float = float(c.masse) * (3.0 if c.fix else 1.0); var cv := cf * float(c.v) + Vector2(c.kv.x, c.kv.z); var vn := _choc(n, best, pt, cv, 1.0 / ms, 0.18, 0.95 if not c.big else 1.4, dt)
+	var ms: float = float(c.masse) * (3.0 if c.fix else 1.0); var cv := cf * float(c.v) + Vector2(c.kv.x, c.kv.z); if c.chase: cv = cv.limit_length(maxf(0.6, absf(b.v)))      # une voiture de police ne l'enfonce jamais
+	var vn := _choc(n, best, pt, cv, 1.0 / ms, 0.18, 0.95 if not c.big else 1.4, dt)
 	if vn > 0.0:
 		var n3 := Vector3(n.x, 0, n.y); var at := b.position + Vector3(pt.x, 0.5, pt.y)
 		if vn >= 1.2: b.life.bump(c, n3, vn, at, b.M)
