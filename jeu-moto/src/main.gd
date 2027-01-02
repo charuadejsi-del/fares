@@ -1121,11 +1121,14 @@ func _smoke() -> void:
 	if not ecran: print("SMOKE ECHEC : ecran fige ou bouton sans effet"); get_tree().quit(1); return
 	seed(int(OS.get_environment("DZ_SEED")) if OS.get_environment("DZ_SEED") != "" else 7); start_game(); auto = true
 	var steps := 0; var picks := 0; var ls := 0; var cr := [0]; bike.crashed.connect(func(): cr[0] += 1; print("SMOKE   chute a ", bike.position.snapped(Vector3.ONE), _touched(), bike.dbg))
-	var moved := 0.0; var lp := bike.position; var dt := 1.0 / 30.0
+	var moved := 0.0; var lp := bike.position; var dt := 1.0 / 30.0; var bq := Vector3.INF
 	set_process(false)
 	while steps < 30 * 1500 and done < 3:
 		_process(dt); steps += 1; moved += bike.position.distance_to(lp); lp = bike.position
 		if steps % 900 == 0 and OS.get_environment("DZ_LOG") != "": print("SMOKE  .. ", steps / 30, "s ", bike.position.snapped(Vector3.ONE), " v=", snappedf(bike.v, 0.1), " cible=", int(target.pos.distance_to(bike.position)), " ", dbg_a, _touched())
+		if steps % 1800 == 0:      # une minute sur place : il fait comme un joueur bloque, retour a la route (touche R), et on note ou
+			if bq.distance_to(bike.position) < 8.0: print("SMOKE   bloque a ", bike.position.snapped(Vector3.ONE), " cible=", int(target.pos.distance_to(bike.position)) if target != null else -1, " etape=", stage, " ", dbg_a, _touched(), " voitures=", life.cars.filter(func(c): return c.pos.distance_to(bike.position) < 14.0).map(func(c): return [c.kind, snappedf(c.v, 0.1), c.pos.snapped(Vector3.ONE)])); _respawn(); auto = true
+			bq = bike.position
 		if stage == 1 and ls == 0: picks += 1
 		ls = stage
 		if Carte.VILLE == 1 and steps % 30 == 0 and absf(bike.position.y - city.base_y(bike.position)) > 3.0 and bike.fall <= 0.0: print("SMOKE   sous ou au-dessus du sol a ", bike.position.snapped(Vector3.ONE), " sol=", snappedf(city.base_y(bike.position), 0.1))
