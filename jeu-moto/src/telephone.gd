@@ -287,6 +287,8 @@ func _banque() -> void:
 func _dettes() -> void:      # dettes de l'histoire, separees du pret de la banque
 	var K := int(P.d.dettes.get("kader", 0)); if K > 0: rang("دين بابا عند سي قادر", "Dette de la famille, montant réclamé  ·  versé : %d DZD%s" % [P.verse_total("kader"), "  ·  reste %d mois" % int(P.d.mois) if int(P.d.mois) > 0 else ""], da(K), "", CARTE, ROUGE)
 	var A := int(P.d.dettes.get("adel", 0)); if A > 0: rang("تسبيق عادل", "Avance sur le contrat : 20 % de chaque course jusqu’au remboursement", da(A), "", CARTE, ROUGE)
+	var W := int(P.d.dettes.get("avances", 0)); if W > 0: rang("خدمة مخلوصة مسبقا", "Avances des clients : 30 % de chaque course jusqu’au solde", da(W), "", CARTE, OR)
+	if int(P.d.caisse) > 0: rang("صندوق التبرعات", "Collecte pour les patients, séparée de ton argent", da(int(P.d.caisse)), "", CARTE, VERT)
 	for q in ["pere", "mourad"]:
 		var n := int(P.d.dettes.get(q, 0)); if n > 0: rang("سلفة من بابا" if q == "pere" else "سلفة من مراد", "Emprunté à " + ("papa" if q == "pere" else "Mourad") + ", sans intérêt  ·  " + da(n), "رجّعها", "rend:" + q)
 func plafond() -> int: return int((8000 + P.niveau() * 2600 + int(P.d.sante) * 120) / 1000.0) * 1000

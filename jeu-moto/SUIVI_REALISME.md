@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.62-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.63-test (PC ; site et APK restent en 0.48) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,15 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.63 : scénario révisé, chapitre 5 et trois fins (PC)
+
+- **p33 à p37** : location avec dépôt de garantie ; gros matériel livré en camionnette ; intimidation abandonnée, mot signé « H » ; expert à 1 100 DZD par jour comme les charges réelles de l'atelier ; devis accepté avant les travaux, pièces payées une fois, facture encaissée après remise.
+- **Témoins** : leur nombre vient de la confiance gagnée auprès des habitants ; il n'est jamais fixé d'avance. Yacine décide lui-même de témoigner.
+- **p38** : somme due annoncée (9 000 DZD), seul le manque réel est à trouver : courses, avances de clients rendues en travail, ou plan de la banque qui peut être refusé.
+- **p39** : course, collecte et exposition séparées ; dons dans une caisse à part ; pas de poursuite ; l'interpellation dépend du rendez-vous tenu et du dossier.
+- **p40 et fins** : « بعد عدة أشهر » ; trois notes entre 0 et 1 (décisions et réalisations), le dernier choix tranche les égalités si ses réalisations suffisent ; répliques de fin selon ce qui a vraiment eu lieu, nombre réel d'employés et de clients.
+- **Vérifié** : syntaxe, lieux, personnages et informations citées dans les 1 545 étapes. **Non exécuté** : la liste de validation du script (trois parties complètes, parcours avec refus et échecs, soldes), laissée à l'essai de l'auteur du jeu à sa demande.
 
 ## Version 0.62 : scénario révisé, chapitre 4 (PC)
 
@@ -642,4 +651,4 @@ Adresse du site : `?mesure` écrit les mesures dans la console, `?jouer` lance l
 
 ## Prochaine action
 
-Essai de la 0.14 par l'auteur du jeu, réglage des seuils des défis, identité graphique du centre, comparaison visuelle jour, coucher et nuit de pluie au même endroit.
+Essai par l'auteur du jeu des versions 0.58 à 0.63 : film d'ouverture, geste du casque, intérieurs, puis les cinq chapitres. Ensuite, sur sa demande : liste de validation du script, reprise du travail PC sur le téléphone et le site, APK finale après son accord.

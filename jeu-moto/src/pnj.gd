@@ -20,6 +20,7 @@ const GENS := {      # cle : [nom, nom francais, modele, role arabe, role franca
 	celia = ["سيليا", "Célia", "f14", "مولات الحلويات", "Pâtissière"],
 	sarah = ["سارة", "Sarah", "f09", "مولات محل الملابس", "Commerçante"],
 	zohra = ["خالتي زهرة", "Khalti Zohra", "f10", "الخياطة، تعرف الحومة كامل", "Couturière, mémoire du quartier"],
+	expert = ["الميكانيسيان الخبير", "Le mécanicien expert", "m15", "ميكانيسيان خبير", "Mécanicien expérimenté"],
 	lalla = ["لالة الزهرة", "Lalla Zohra", "f09", "الخبازة", "Boulangère"],
 	mere = ["يمّا", "Maman", "f06", "يمّاك", "Ta mère"],
 	pere = ["بابا", "Papa", "m15", "باباك", "Ton père"],

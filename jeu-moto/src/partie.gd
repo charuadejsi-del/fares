@@ -13,7 +13,7 @@ var d := {}
 static func neuf() -> Dictionary:
 	return {v = VERSION, jour = 1, heure = 0, cash = 1200, banque = 0, dette = 0, xp = 0, moto = "cuxi", motos = ["cuxi"], essence = {cuxi = 2.6}, usure = {cuxi = 0.35}, sale = {cuxi = 0.3}, deg = {}, teinte = {cuxi = 0},
 		casque = "noir", casques = ["noir"], chaussure = "tn", logement = "parents", loyer = 0, local = "", equip = [], perso = [], clients = 0, sante = 70, assure = {}, amendes = [], papiers = {}, fourriere = [], fatigue = 0.0, faim = 0.0, vie = false,
-		rel = {}, axe = {ent = 0.0, cond = 0.0, quart = 0.0}, choix = {}, fait = {}, refus = {}, defis = {}, evts = {}, objets = {}, cours = {}, msgs = [], releve = [], photos = [], suivis = 34, temps = 0.0, prev = [0, 0, 1, 0], pret = 0, dettes = {}, registre = [], preuves = {}, mois = 0, use_k = {}, param = {fr = true, amende = 2, vie = false}, appels = [], posts = [], annonces = [], fin = "", pos = [], livr = 0, km = 0.0, chutes = 0, prop = 0, stats = {}, annonce = ""}
+		rel = {}, axe = {ent = 0.0, cond = 0.0, quart = 0.0}, choix = {}, fait = {}, refus = {}, defis = {}, evts = {}, objets = {}, cours = {}, msgs = [], releve = [], photos = [], suivis = 34, temps = 0.0, prev = [0, 0, 1, 0], pret = 0, dettes = {}, registre = [], preuves = {}, mois = 0, use_k = {}, caisse = 0, param = {fr = true, amende = 2, vie = false}, appels = [], posts = [], annonces = [], fin = "", pos = [], livr = 0, km = 0.0, chutes = 0, prop = 0, stats = {}, annonce = ""}
 func _init() -> void: d = neuf()
 static func existe() -> bool: return FileAccess.file_exists(F) or FileAccess.file_exists(F2)
 static func _lis(f: String) -> Dictionary:
@@ -83,12 +83,35 @@ func verse_total(qui: String) -> int:
 	var t := 0; for z in d.registre: if z[1] == qui: t += int(z[2])
 	return t
 
-## --- fins : la plus haute des trois notes ; a egalite, la derniere grande decision tranche, puis quartier, entreprise, conduite ---
+## --- fins : trois notes entre 0 et 1, moitie decisions, moitie realisations ; a egalite, le choix de la mission 40 tranche si ses realisations suffisent ---
 const FINS := {ent = ["رجل أعمال معروف", "Entrepreneur reconnu"], cond = ["بطل السياقة", "Champion de conduite"], quart = ["عماد الحومة", "Pilier du quartier"]}
+func realise() -> Dictionary:      # ce que le joueur a vraiment fait, chaque note rapportee a ce qu'il etait possible de faire
+	var c: Dictionary = d.choix; var nd := 0; var med := 0
+	for id in Contenu.liste("d"): nd += 3; med += int(d.defis.get(id, {}).get("m", 0))
+	var ns := 0; for id in Contenu.liste("s"): ns += int(d.fait.has(id))
+	var am := 0.0; var L := ["amine", "yacine", "hakim", "zohra", "celia", "sarah", "samir", "mourad", "mehdi", "pere"]; for q in L: am += clampf(rel(q) / 6.0, 0.0, 1.0) / L.size()
+	return {ent = (clampf(int(d.livr) / 30.0, 0.0, 1.0) + clampf(int(d.clients) / 12.0, 0.0, 1.0) + clampf(int(d.sante) / 100.0, 0.0, 1.0) + (1.0 if d.motos.size() > 1 or str(c.get("r15", "")) == "vendue" else 0.0) + (1.0 if d.local != "" else 0.0)) / 5.0,
+		cond = (float(med) / maxf(1.0, nd) * 2.0 + clampf(1.0 - int(d.chutes) / maxf(6.0, float(d.km) * 0.4), 0.0, 1.0) + (1.0 if str(c.get("rival", "")) == "respect" else 0.0) + (1.0 if str(c.get("victoire39", "")) == "1" else 0.0)) / 5.0,
+		quart = (am * 2.0 + clampf(int(c.get("temoins", 0)) / 12.0, 0.0, 1.0) + clampf(ns / 10.0, 0.0, 1.0) + (1.0 if str(c.get("aide_yacine", "")) == "1" else 0.0)) / 5.0}
+func scores() -> Dictionary:
+	var A: Dictionary = d.axe; var t := maxf(1.0, float(A.ent) + float(A.cond) + float(A.quart)); var R := realise(); var o := {}
+	for k in ["quart", "ent", "cond"]: o[k] = 0.5 * clampf(float(A[k]) / t * 2.0, 0.0, 1.0) + 0.5 * float(R[k])
+	return o
 func fin_calculee() -> String:
-	var A: Dictionary = d.axe; var m := maxf(float(A.ent), maxf(float(A.cond), float(A.quart))); var L := []
-	for k in ["quart", "ent", "cond"]: if absf(float(A[k]) - m) < 0.01: L.append(k)
-	var der: String = str(d.choix.get("derniere", "")); return der if der in L else L[0]
+	var N := scores(); var R := realise(); var m := 0.0; for k in N: m = maxf(m, float(N[k]))
+	var der: String = str(d.choix.get("derniere", "")); if N.has(der) and m - float(N[der]) < 0.06 and float(R[der]) >= 0.25: return der
+	for k in ["quart", "ent", "cond"]: if absf(float(N[k]) - m) < 0.0001: return k
+	return "quart"
+## temoins volontaires, accord de Yacine, avis de la banque, sort d'Hichem : deduits de ce qui s'est passe, jamais inventes
+func calcule() -> void:
+	var c: Dictionary = d.choix; var n := 0
+	for q in ["zohra", "hakim", "mourad", "mehdi", "celia", "sarah", "karim", "nabil", "bilal", "walid", "samir"]: if rel(q) >= 2: n += 1
+	if str(c.get("carnet_va", "")) == "quartier": n += 2
+	if str(c.get("consent_yacine", "")) == "attend" and rel("yacine") >= 1: c.consent_yacine = "oui"; d.preuves["شهادة ياسين"] = int(d.jour)
+	if str(c.get("consent_yacine", "")) == "oui": n += 1
+	c.temoins = n; c.assez = 1 if n >= 4 else 0; c.banque_ok = 1 if int(d.sante) >= 45 and int(d.pret) < 60000 else 0
+	if not c.has("hichem_fin") and c.has("hichem_pref"): c.hichem_fin = "atelier" if c.hichem_pref == "accueil" and str(c.get("hichem_allie", "")) == "1" else "temoin"
+	c.dossier_ok = 1 if d.preuves.size() >= 3 or n >= 4 else 0
 
 ## --- ancienne partie (avant Alger-Centre) : copie conservee, moto, degats, teintes et meilleur gain repris une seule fois ---
 static func migre(cf: ConfigFile) -> Dictionary:

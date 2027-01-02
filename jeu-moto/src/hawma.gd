@@ -177,7 +177,7 @@ func _choisi(k: int) -> void:
 					P.d.motos.erase("r15"); P.gagne(62000, "الـ R15 في الصفقة", "Reprise de la R15"); P.d.choix.r15 = "vendue"; sauve(true); _finance(); return
 				"non": _finance(); return
 				_: abandonne(); return
-			_suite()
+			_acquis(); _suite()
 		"achat":
 			var paye: bool = k == 0 and P.depense(int(S[1]), S[2], S[3]); if paye and not game.headless: game.snd.coin.play()
 			if paye: _acquis()
@@ -199,7 +199,7 @@ func _choix() -> void:      # une reponse qui coute affiche le solde ; celles qu
 		var e: Dictionary = c[2] if c.size() > 2 else {}
 		if e.has("si") and not _sus(e.si) or e.has("sauf") and _sus(e.sauf) or e.has("pauvre") and P.total() >= int(e.pauvre): continue
 		st.op.append(c); cher = cher or int(e.get("cash", 0)) < 0
-	recit.demande(S[1], S[2] + ("   (عندك %s)" % Dessin.da(P.total()) if cher else ""), S[3] + (" — tu as %d DZD" % P.total() if cher else ""), st.op)
+	recit.demande(S[1], mots(S[2]) + ("   (عندك %s)" % Dessin.da(P.total()) if cher else ""), mots(S[3]) + (" — tu as %d DZD" % P.total() if cher else ""), st.op)
 var evt_choix := Callable()
 func _effets(e: Dictionary) -> void:
 	for q in e.get("rel", {}): P.lie(q, int(e.rel[q]))
@@ -218,6 +218,14 @@ func _effets(e: Dictionary) -> void:
 	if e.has("mois") and not P.d.fait.has(M.get("id", "")): P.d.mois = int(e.mois)
 	for k in e.get("use", {}): P.d.use_k[k] = float(e.use[k])
 	if e.has("charge"): P.d.cours.charge = {}; bike.box_case.visible = false; _retire_colis()      # la marchandise n'est plus a livrer
+	if e.has("comble"):      # seulement ce qui manque pour atteindre la somme
+		var n := maxi(0, int(e.comble) - P.total()); P.gagne(n, e.get("mot", "مبلغ"), e.get("mot_fr", "Somme reçue")); if e.has("pret"): P.d.pret = int(P.d.pret) + int(n * float(e.pret))
+	if e.has("avance_de"):      # client qui paie d'avance selon sa confiance : autant de travail a rendre
+		var n := clampi(P.rel(e.avance_de) * 450, 600, 3000) / 100 * 100; P.gagne(n, "خلاص مسبق", "Avance d’un client"); P.d.dettes.avances = int(P.d.dettes.get("avances", 0)) + n; game.hud.say("+ %s، خدمة مخلوصة مسبقا" % Dessin.da(n), Hud.GOLD, 2.6)
+	if e.has("caisse"): P.d.caisse = int(P.d.caisse) + int(e.caisse)      # collecte : jamais melangee a l'argent du joueur
+	if e.has("collecte"): P.d.caisse = int(P.d.caisse) + 2000 + 700 * int(P.d.choix.get("temoins", 0)) + 1500 * int(V().get("medaille", 1))
+	if e.has("calcule"): P.calcule()
+	if e.has("comble") or e.has("avance_de") or e.has("caisse") or e.has("collecte"): _acquis()
 	if e.has("cash") or e.has("dette") or e.has("verse") or e.has("preuve"): _acquis()
 func _effets_simples(e: Dictionary) -> void:      # hors mission : aucune variable d'etape
 	var q := e.duplicate(); q.erase("v"); _effets(q)
@@ -226,6 +234,9 @@ func _suite() -> void:
 	var o := _opt(); if o.has("cle"): V()[o.cle] = 0 if aise() else 1
 	if i + 1 >= M.E.size(): _fin(); return
 	_pas(i + 1)
+func mots(t: String) -> String:      # {temoins}, {caisse}, {solde} : valeurs reelles de la partie
+	if not t.contains("{"): return t
+	return t.replace("{temoins}", str(int(P.d.choix.get("temoins", 0)))).replace("{caisse}", Dessin.da(int(P.d.caisse))).replace("{solde}", Dessin.da(P.total()))
 func suite_intrigue() -> void: intr.fin(); _suite()
 func _pas(n: int, reprise := false) -> void:
 	if intr.actif(): intr.fin()
@@ -236,11 +247,11 @@ func _pas(n: int, reprise := false) -> void:
 	match S[0]:
 		"tel":
 			if n == 0 or M.E[n - 1][0] != "tel": _sonne()
-			recit.dit(S[1], S[2], S[3], true)
+			recit.dit(S[1], mots(S[2]), mots(S[3]), true)
 		"dit":
-			recit.dit(S[1], S[2], S[3]); fige = absf(bike.v) < 4.0; var p := _pnj(S[1])
+			recit.dit(S[1], mots(S[2]), mots(S[3])); fige = absf(bike.v) < 4.0; var p := _pnj(S[1])
 			if p != null: p.geste = S[4] if S.size() > 4 else "parle"; p.regard = lui()
-		"moi": recit.dit("moi", S[1], S[2])
+		"moi": recit.dit("moi", mots(S[1]), mots(S[2]))
 		"choix": fige = true; _choix()
 		"saut": _suite_de(int(S[1]))
 		"saut_si_pas":
@@ -693,7 +704,7 @@ func _foule(n: int) -> void:
 ## ---- fin de la campagne : trois conclusions, puis le generique ; la ville reste ouverte ensuite
 const GENERIQUE := [["ولد الحومة", "Dzair Moto"], ["قصة وسط العاصمة", "Une histoire d’Alger-Centre"], ["فكرة وإنتاج: صاحب اللعبة", "Idée et production : l’auteur du jeu"], ["الشخصيات: Rocketbox (Microsoft)", "Personnages : Rocketbox (Microsoft)"], ["الخريطة: OpenStreetMap", "Carte : © OpenStreetMap"], ["شكرا على اللعب", "Merci d’avoir joué"], ["المدينة مازالت مفتوحة ليك", "La ville te reste ouverte"]]
 func _histoire_fin() -> void:
-	var f := P.fin_calculee(); P.d.fin = f; st.f = f; st.k = 0; st.ep = FinHistoire.lignes(f, P.d.choix); recit.dit("moi", "النهاية: " + Partie.FINS[f][0], "Fin : " + Partie.FINS[f][1], false, 4.0); st.rep = true
+	var f := P.fin_calculee(); P.d.fin = f; st.f = f; st.k = 0; st.ep = FinHistoire.lignes(f, P.d.choix, P); recit.dit("moi", "النهاية: " + Partie.FINS[f][0], "Fin : " + Partie.FINS[f][1], false, 4.0); st.rep = true
 func _histoire_suite() -> void:
 	var L: Array = st.ep; var k: int = st.k; st.k = k + 1
 	if k < L.size(): recit.dit(L[k][0], L[k][1], L[k][2])
@@ -853,6 +864,7 @@ func _livraison(dt: float) -> void:
 
 func _retenue(pr: int) -> void:      # avance d'Adel : un cinquieme de chaque course jusqu'au dernier dinar, inscrit au registre
 	var du := int(P.d.dettes.get("adel", 0)); if int(P.d.choix.get("nego_ouverte", 0)) == 1: P.d.choix.nego_n = int(P.d.choix.get("nego_n", 0)) + 1
+	var av := int(P.d.dettes.get("avances", 0)); if av > 0: var z := mini(av, int(pr * 0.3 / 10.0) * 10); if z > 0 and P.depense(z, "خدمة مخلوصة مسبقا", "Travail déjà payé d’avance"): P.verse("avances-livr-%d" % int(P.d.livr), "avances", z)
 	if du <= 0: return
 	var n := mini(du, int(pr * 0.2 / 10.0) * 10); if n > 0 and P.depense(n, "اقتطاع من تسبيق عادل", "Retenue sur l’avance d’Adel"): P.verse("adel-livr-%d" % int(P.d.livr), "adel", n)
 
