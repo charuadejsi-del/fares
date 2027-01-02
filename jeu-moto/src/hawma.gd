@@ -632,15 +632,11 @@ func _foule(n: int) -> void:
 		var t := k / float(maxi(1, n)); var p := Vector2(lerpf(C.position.x + 24.0, C.end.x - 22.0, t), C.end.y - 2.6); var q := Pnj.new(); add_child(q); q.pose(city, G[k % G.size()], Vector3(p.x, 0, p.y), 0.0); q.geste = ["signe", "parle", "", "tel", "merci"][k % 5]; pnjs["f%d" % k] = q
 
 ## ---- fin de la campagne : trois conclusions, puis le generique ; la ville reste ouverte ensuite
-const EPILOGUE := {
-	quart = [["zohra", "شوفو! هذا ولد الحومة اللي وقف مع كل واحد فينا", "Regardez ! C’est l’enfant du quartier qui a aidé chacun de nous"], ["pere", "ما ربحتش غير الدراهم يا وليدي، ربحت الناس", "Tu n’as pas gagné que de l’argent, mon fils, tu as gagné les gens"]],
-	ent = [["adel", "من CUXi قديمة لمشروع تخدم فيه الناس. هذا هو البزنس", "D’une vieille CUXi à une entreprise qui emploie. Ça, c’est du commerce"], ["pere", "وليدي مول مشروع... كنت نعرف", "Mon fils patron… je le savais"]],
-	cond = [["reda", "ما كاينش كيفك في الساحة. ملك الطريق وصلك التاج", "Personne ne roule comme toi à la cour. La couronne est à toi"], ["amine", "البطل تاعنا! قتلكم من الأول", "Notre champion ! Je vous l’avais dit dès le début"]]}
 const GENERIQUE := [["ولد الحومة", "Dzair Moto"], ["قصة وسط العاصمة", "Une histoire d’Alger-Centre"], ["فكرة وإنتاج: صاحب اللعبة", "Idée et production : l’auteur du jeu"], ["الشخصيات: Rocketbox (Microsoft)", "Personnages : Rocketbox (Microsoft)"], ["الخريطة: OpenStreetMap", "Carte : © OpenStreetMap"], ["شكرا على اللعب", "Merci d’avoir joué"], ["المدينة مازالت مفتوحة ليك", "La ville te reste ouverte"]]
 func _histoire_fin() -> void:
-	var f := P.fin_calculee(); P.d.fin = f; st.f = f; st.k = 0; recit.dit("moi", "النهاية: " + Partie.FINS[f][0], "Fin : " + Partie.FINS[f][1], false, 4.0); st.rep = true
+	var f := P.fin_calculee(); P.d.fin = f; st.f = f; st.k = 0; st.ep = FinHistoire.lignes(f, P.d.choix); recit.dit("moi", "النهاية: " + Partie.FINS[f][0], "Fin : " + Partie.FINS[f][1], false, 4.0); st.rep = true
 func _histoire_suite() -> void:
-	var L: Array = EPILOGUE[st.f]; var k: int = st.k; st.k = k + 1
+	var L: Array = st.ep; var k: int = st.k; st.k = k + 1
 	if k < L.size(): recit.dit(L[k][0], L[k][1], L[k][2])
 	elif k == L.size(): recit.generique = GENERIQUE.duplicate(); recit.gen_t = 0.0; recit.dit("", " ", "", false, GENERIQUE.size() * 2.4)
 	else: recit.generique = []; _suite()

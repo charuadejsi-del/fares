@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.55-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.56-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,13 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.56 : chapitre 5 et les trois fins (PC)
+
+- **Missions 33 à 40 réécrites** : l'atelier s'ouvre sous les yeux de Si Kader, nuit de l'essence, Hichem à l'atelier ou témoin, les familles du carnet qui parlent, dernière filature, journée moto devant les 43 familles, face-à-face au café Raïs (le carnet lu à voix haute, le dossier du juge, ou une dernière course), fuite du Tigre jusqu'à Tafourah.
+- **Trois fins complètes** (`src/contenu/fin.gd`) : pilier du quartier, entrepreneur, champion. Chacun revient dire ce que les choix du joueur ont changé pour lui (chute de Si Kader, carnet rouge, Hichem, Yacine, Célia, Reda) : 4 à 9 répliques selon la partie, puis un dernier appel.
+- **Vérifié** : les huit missions déroulées par script jusqu'à la fin, la 34 avec ses deux réponses, la 39 et la 40 avec leurs trois réponses ; les textes des trois fins construits pour neuf combinaisons de choix, aucune erreur.
+- **Non vérifié** : la difficulté au clavier.
 
 ## Version 0.55 : chapitre 4 de l'histoire (PC)
 
