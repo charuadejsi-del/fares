@@ -34,10 +34,12 @@ func _soleil() -> void:
 	if el > -1.5:
 		var k := clampf(el, 0.0, 60.0); s.rotation = Vector3(-deg_to_rad(maxf(el, 2.6)), azimut(h), 0)
 		var c := Color(1.0, 0.44, 0.20).lerp(Color(1.0, 0.66, 0.40), smoothstep(0.0, 6.0, k)).lerp(Color(1.0, 0.80, 0.58), smoothstep(5.0, 15.0, k)).lerp(Color(1.0, 0.945, 0.86), smoothstep(14.0, 36.0, k)); s.light_color = c
-		s.light_energy = smoothstep(-1.2, 7.0, el) * lerpf(2.7, 2.5, smoothstep(15.0, 40.0, k)) * lerpf(1.0, 0.16, nu); s.shadow_enabled = s.light_energy > 0.02; s.light_specular = 0.0      # un soleil ponctuel sur une laque lisse fait des eclairs qui sautent d'une voiture a l'autre : son reflet doux vient du ciel (sky_temps)
-	else: s.rotation = Vector3(-0.8, -0.6, 0); s.light_color = Color(0.55, 0.66, 1.0); s.light_energy = 0.30 * smoothstep(-1.5, -8.0, el); s.shadow_enabled = false; s.light_specular = 0.12
-	s.shadow_opacity = 0.96; s.light_angular_distance = 0.5 if g.quality >= 3 else 0.0
+		s.light_energy = smoothstep(-1.2, 7.0, el) * lerpf(2.7, 2.65, smoothstep(15.0, 40.0, k)) * lerpf(1.0, 0.16, nu) * (1.0 - 0.45 * nuage()); s.shadow_enabled = s.light_energy > 0.02; s.light_specular = 0.0      # un soleil ponctuel sur une laque lisse fait des eclairs qui sautent d'une voiture a l'autre : son reflet doux vient du ciel (sky_temps)
+	else: s.rotation = Vector3(-0.8, -0.6, 0); s.light_color = Color(0.60, 0.70, 1.0); s.light_energy = 0.40 * smoothstep(-1.5, -8.0, el); s.shadow_enabled = false; s.light_specular = 0.12
+	s.shadow_opacity = 0.96; s.light_angular_distance = (0.5 + 1.6 * nuage()) if g.quality >= 3 else 0.0
 	RenderingServer.global_shader_parameter_set("sun_dir", s.global_transform.basis.z if s.is_inside_tree() else s.transform.basis.z)
+## un nuage passe devant le soleil de temps en temps : la lumiere baisse et les ombres s'adoucissent quelques secondes
+func nuage() -> float: var x := (h + minuit * 24.0) * 60.0; return smoothstep(0.66, 0.88, 0.5 + 0.5 * sin(x * 0.131) * sin(x * 0.047 + 1.7)) * (1.0 - float(g.meteo.C))
 func _m(a: float, b: float, c: float) -> float: return a * w.x + b * w.y + c * w.z
 func _mc(a: Color, b: Color, c: Color) -> Color: return a * w.x + b * w.y + c * w.z
 func _ciel() -> void:
@@ -48,9 +50,10 @@ func _ciel() -> void:
 	var az := azimut(h) if el > -20.0 and h > 2.0 and h < 23.0 else 0.0; var er := deg_to_rad(el); sm.set_shader_parameter("w", w); sm.set_shader_parameter("nu", nu); sm.set_shader_parameter("az", az / TAU); sm.set_shader_parameter("elev", el)
 	sm.set_shader_parameter("sdir", Vector3(sin(az) * cos(er), sin(er), cos(az) * cos(er))); var sc: Color = g.sun.light_color if el > -1.5 else Color(1.0, 0.44, 0.20); sm.set_shader_parameter("scol", Vector3(sc.r, sc.g, sc.b)); sm.set_shader_parameter("disque", (1.0 - smoothstep(0.1, 0.6, nu)) * smoothstep(-3.0, 0.0, el) * 1.9)
 	sm.set_shader_parameter("fonce", lerpf(0.10, 1.0, smoothstep(-13.0, 4.0, el))); var ro := smoothstep(9.0, 0.0, el); sm.set_shader_parameter("teinte", Vector3(1.0, 1.0, 1.0).lerp(Vector3(1.06, 0.84, 0.74), ro)); sm.set_shader_parameter("gris", _m(1.0, lerpf(0.35, 0.85, smoothstep(-6.0, 10.0, el)), 0.10))
-	sm.set_shader_parameter("amb_sat", _m(0.32, 0.45, 0.55)); sm.set_shader_parameter("amb_gain", _m(1.25, 1.2, 1.15)); var t := _mc(Color(1.0, 0.985, 0.96), Color(1.0, 0.97, 0.95), Color(1, 1, 1)); sm.set_shader_parameter("amb_tint", Color(t.r, t.g, t.b))
+	sm.set_shader_parameter("amb_sat", _m(0.32, 0.45, 0.55)); sm.set_shader_parameter("amb_gain", _m(1.04, 1.12, 1.45)); sm.set_shader_parameter("ville", w.z * float(g.city.courant)); sm.set_shader_parameter("derive", fposmod(h * 0.006, 1.0)); var t := _mc(Color(1.0, 0.985, 0.96), Color(1.0, 0.97, 0.95), Color(1, 1, 1)); sm.set_shader_parameter("amb_tint", Color(t.r, t.g, t.b))
 	e.sky_rotation = Vector3.ZERO; e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; e.ambient_light_sky_contribution = 1.0; e.ambient_light_energy = 1.0
-	e.glow_hdr_threshold = _m(2.6, 2.0, 1.15); e.glow_intensity = _m(0.40, 0.50, 0.65); e.tonemap_exposure = _m(1.22, 1.28, 1.5); e.background_energy_multiplier = _m(1.15, 1.15, 0.8)
+	e.glow_hdr_threshold = _m(2.6, 2.0, 1.15); e.glow_intensity = _m(0.40, 0.50, 0.65); e.tonemap_exposure = _m(1.0, 1.15, 1.66); e.background_energy_multiplier = _m(1.02, 1.08, 1.0)
+	e.adjustment_contrast = _m(1.14, 1.13, 1.05); e.adjustment_saturation = _m(1.12, 1.16, 1.06)
 	var f := _mc(Color(0.74, 0.80, 0.86), Color(0.86, 0.74, 0.70) * lerpf(0.30, 1.0, smoothstep(-7.0, 4.0, el)), Color(0.07, 0.09, 0.15)); f = f.lerp(_mc(Color(0.60, 0.63, 0.66), Color(0.52, 0.47, 0.47) * lerpf(0.35, 1.0, smoothstep(-6.0, 6.0, el)), Color(0.07, 0.09, 0.15)), nj); f.a = 1.0
 	e.fog_light_color = f; e.fog_density = lerpf(_m(0.00014, 0.00022, 0.0009), 0.0024, nu); e.fog_aerial_perspective = 0.45
 	var v := _mc(Color(0.86, 0.90, 0.95), Color(0.98, 0.86, 0.74), Color(0.6, 0.7, 0.9)); v.a = 1.0; e.volumetric_fog_albedo = v; e.volumetric_fog_density = lerpf(_m(0.00025, 0.0010, 0.0016), 0.0035, nu)

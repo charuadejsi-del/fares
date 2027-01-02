@@ -2,6 +2,7 @@
 global uniform float night;
 global uniform float wet;
 global uniform vec3 sun_dir;
+#include "res://shaders/lueurs.gdshaderinc"
 uniform sampler2DArray tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2DArray nrm : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2DArray hgt : repeat_enable, filter_nearest;       // R profondeur, G vitre

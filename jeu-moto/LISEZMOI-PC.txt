@@ -31,6 +31,7 @@ CARTE (touche M) : cliquer sur un lieu, sa fiche donne la distance et la duree, 
 QUALITE (menu ou pause) : 4 niveaux. Si le jeu n'est pas fluide, choisir un niveau plus bas.
 Carte graphique conseillee : compatible Vulkan, 4 Go de memoire ou plus.
 
+NOUVEAU DANS LA 0.50 : lumiere : jour moins blanc, nuit eclairee par tous les lampadaires et les vitrines, nuages qui passent, phares plus longs.
 NOUVEAU DANS LA 0.49 : chapitre 2 reecrit : le cortege de mariage, le piege sous la pluie, le carnet rouge, Hichem, la photo du grand-pere.
 NOUVEAU DANS LA 0.48 : chapitre 1 reecrit : la bande de Si Kader, filatures, voiture noire a semer, indices a chercher a pied, choix qui comptent.
 NOUVEAU DANS LA 0.47 : tout se joue au téléphone : boutons du moment, marche au doigt, vrais personnages.

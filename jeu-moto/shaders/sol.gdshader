@@ -59,5 +59,6 @@ void fragment() {
 		EMISSION += vec3(0.055, 0.060, 0.066) * crepite(wp.xz, smoothstep(9.0, 20.0, dist_) * smoothstep(70.0, 34.0, dist_)) * w * ea.z * (1.0 - 0.75 * nuit_) * 1.3;
 		if (src_n > 0) { vec3 nW = normalize(up + vec3(nm.x * 2.0 - 1.0, 0.0, nm.y * 2.0 - 1.0) * dep * 0.55); vec3 vW = normalize(CAMERA_POSITION_WORLD - wp); EMISSION += reflets(wp, nW, vW, mix(ru, 0.13, puddle)) * w * (1.0 - g * 0.9); }
 	}
+	EMISSION += ALBEDO * AO * lueur(wp, up, 0.0, dist_);
 	ROUGHNESS = ru; SPECULAR = mix(0.32, 0.95, w); NORMAL_MAP = nm; NORMAL_MAP_DEPTH = dep;
 }

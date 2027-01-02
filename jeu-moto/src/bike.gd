@@ -162,7 +162,7 @@ func build(k := "tmax") -> void:
 	glow_mat = StandardMaterial3D.new(); glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; glow_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; glow_mat.albedo_texture = City.tx("glow"); glow_mat.albedo_color = Color(1, 0.08, 0.04, 0.03)
 	var t: Vector3 = D.tail; var gg := Geo.new(); gg.quad(glow_mat, t + Vector3(-0.30, -0.22, 0.05), t + Vector3(0.30, -0.22, 0.05), t + Vector3(0.30, 0.22, 0.05), t + Vector3(-0.30, 0.22, 0.05)); gg.node(chassis, false)
 	if nu: _couche(); return
-	head_light = SpotLight3D.new(); head_light.position = D.light + Vector3(0, 0, -0.10); head_light.rotation.x = -0.13; head_light.spot_range = 60.0; head_light.spot_angle = 34.0; head_light.light_energy = 0.0; head_light.light_color = Color(1, 0.95, 0.86); head_light.shadow_enabled = Gfx.PC; chassis.add_child(head_light)
+	head_light = SpotLight3D.new(); head_light.position = D.light + Vector3(0, 0, -0.10); head_light.rotation.x = -0.13; head_light.spot_range = 85.0; head_light.spot_angle = 38.0; head_light.light_energy = 0.0; head_light.light_color = Color(1, 0.95, 0.86); head_light.shadow_enabled = Gfx.PC; chassis.add_child(head_light)
 	if not Gfx.PC: var sh := Geo.new(); sh.quad(Life.blob(), Vector3(-0.55, 0.025, 1.25), Vector3(0.55, 0.025, 1.25), Vector3(0.55, 0.025, -1.25), Vector3(-0.55, 0.025, -1.25)); sh.node(self, false)
 	# --- caisse de livraison ---
 	box_case = Node3D.new(); box_case.position = D.box; chassis.add_child(box_case); var cg := Geo.new(); var red := mat(Color(0.42, 0.025, 0.02), 0.42); var refl := mat(Color(0.85, 0.85, 0.82), 0.3)
@@ -432,7 +432,7 @@ func _wall_only() -> void:
 
 func set_light(n: float) -> void:
 	nuit = n; if head_light == null: return
-	var ph := deg.phares() if deg != null else 1.0; head_light.light_energy = 20.0 * n * ph; head_light.visible = n > (0.05 if Gfx.PC else 0.5) and ph > 0.01; head_light.rotation.y = 0.0 if deg == null else 0.10 * (deg.phare("opt_g") - deg.phare("opt_d")) + deg.tire * 1.2      # une optique cassee deporte le faisceau
+	var ph := deg.phares() if deg != null else 1.0; head_light.light_energy = 30.0 * n * ph; head_light.visible = n > (0.05 if Gfx.PC else 0.5) and ph > 0.01; head_light.rotation.y = 0.0 if deg == null else 0.10 * (deg.phare("opt_g") - deg.phare("opt_d")) + deg.tire * 1.2      # une optique cassee deporte le faisceau
 	for m in feux: var pc: String = m.get_meta("piece", ""); m.set_shader_parameter("head_e", (1.6 + 4.0 * n) * (deg.phare(pc) if deg != null and pc in ["opt_g", "opt_d"] else 1.0))
 func update_tail(night: float) -> void:
 	var b := in_brake > 0.0; glow_mat.albedo_color.a = (0.30 if b else 0.02) + 0.10 * night

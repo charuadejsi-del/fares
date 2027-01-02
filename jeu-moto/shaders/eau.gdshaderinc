@@ -1,3 +1,4 @@
+#include "res://shaders/lueurs.gdshaderinc"
 // eau sur la chaussee : abri sous les ponts et tunnels, sechage irregulier, flaques, impacts, reflets des feux
 global uniform float wet;      // humidite accumulee de la chaussee
 global uniform float pluie;    // intensite de l'averse

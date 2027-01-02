@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.49-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.50-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,13 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.50 : lumière du jour et de la nuit (PC)
+
+- **Jour** : exposition ramenée de 1,22 à 1,00, lumière du ciel de 1,25 à 1,04, soleil un peu plus fort : les façades claires ne brûlent plus et les ombres se lisent. Saturation 1,20 → 1,12. De temps en temps un nuage passe devant le soleil : la lumière baisse, les ombres s'adoucissent. Les nuages avancent lentement.
+- **Nuit** : carte de lumière des lampadaires (`src/lueurs.gd`, `shaders/lueurs.gdshaderinc`, `shaders/lueur_carte.gdshader`) : tous les lampadaires à 250 m à la ronde éclairent chaussée, trottoirs et bas des façades, au lieu des 28 plus proches. Les lampes réelles passent à 32, portée 17 → 23 m, force 5,5 → 7,5. Lumière des vitrines sur les trottoirs, lueur de la ville à l'horizon, lune 0,30 → 0,40, exposition 1,5 → 1,66.
+- **Phares** : moto portée 60 → 85 m, force 20 → 30.
+- Une coupure de courant éteint aussi la carte de lumière.
 
 ## Version 0.49 : chapitre 2 (PC)
 

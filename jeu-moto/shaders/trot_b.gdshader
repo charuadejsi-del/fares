@@ -19,5 +19,6 @@ void fragment() {
 	float ao = mix(0.5, 1.0, smoothstep(0.0, 0.13, uy));
 	if (dalle > 0.5) { c = mix(texture(dal, q * 0.3).rgb, vec3(0.32, 0.275, 0.215), 0.12) * mix(0.72, 1.12, texture(noise, wp.xz * 0.021).r) * mix(0.88, 1.08, texture(noise, wp.zx * 0.11 + 0.3).r) * 0.60; ao = 1.0; }      // deux trottoirs colles : pas de bordure peinte entre eux
 	float w = wet * ciel(wp, 2); ALBEDO = c * mix(1.0, 0.65, w); AO = ao; AO_LIGHT_AFFECT = 0.25;
+	EMISSION = ALBEDO * ao * lueur(wp, vec3(0.0, 1.0, 0.0), 0.0, -VERTEX.z);
 	ROUGHNESS = mix(0.82, 0.35, w); SPECULAR = 0.35;
 }

@@ -755,7 +755,8 @@ func update_signals(t: float) -> void:
 
 var _night := 0.0
 func set_time(night: float, wet: float) -> void:
-	_night = night; var nuit := night; night *= courant; RenderingServer.global_shader_parameter_set("night", night); RenderingServer.global_shader_parameter_set("wet", wet)
+	_night = night; var nuit := night; night *= courant; if lueurs != null and night <= 0.05: lueurs.force(0.0)
+	RenderingServer.global_shader_parameter_set("night", night); RenderingServer.global_shader_parameter_set("wet", wet)
 	M.lamp.emission_energy_multiplier = night * 3.0; M.halo.set_shader_parameter("force", 0.8 * night)
 	for n in get_tree().get_nodes_in_group("halo") if is_inside_tree() else []: n.visible = night > 0.05
 	for l in st_lights: l.visible = night > 0.05 and Gfx.PC; l.light_energy = float(l.get_meta("e", 2.6)) * night
@@ -764,17 +765,19 @@ func set_time(night: float, wet: float) -> void:
 	if M.has("sea"): M.sea.set_shader_parameter("deep", (Color(0.018, 0.17, 0.30) if Gfx.PC else Color(0.02, 0.13, 0.2)).lerp(Color(0.004, 0.012, 0.03), nuit).lerp(Color(0.07, 0.11, 0.13), wet * (1.0 - nuit)))
 
 ## nuit, version PC : de vraies lampes suivent les lampadaires les plus proches
-var spots: Array = []; var lampes: Array = []      # lampadaires proches (reflets sur la chaussee mouillee)
+var lueurs: Lueurs = null; var spots: Array = []; var lampes: Array = []      # lampadaires proches (reflets sur la chaussee mouillee)
 func tick_lamps(p: Vector3, f: Vector3, night: float) -> void:
 	if spots.is_empty():
-		for i in 28:
-			var l := OmniLight3D.new(); l.omni_range = 17.0; l.omni_attenuation = 1.15; l.light_color = Color(1.0, 0.72, 0.43); l.light_specular = 0.5; l.light_volumetric_fog_energy = 0.8; l.shadow_enabled = false; l.distance_fade_enabled = true; l.distance_fade_begin = 90.0; l.distance_fade_length = 20.0; add_child(l); spots.append(l)
+		for i in 32:
+			var l := OmniLight3D.new(); l.omni_range = 23.0; l.omni_attenuation = 1.0; l.light_color = Color(1.0, 0.76, 0.50); l.light_specular = 0.5; l.light_volumetric_fog_energy = 0.8; l.shadow_enabled = false; l.distance_fade_enabled = true; l.distance_fade_begin = 90.0; l.distance_fade_length = 20.0; add_child(l); spots.append(l)
 	var c := p + f * 24.0; var L := lamp_pts.filter(func(q): return q.distance_squared_to(c) < 7000.0)
 	for t in near_tiles(c, 80.0): for q in t.lamps: if q.distance_squared_to(c) < 7000.0: L.append(q)
 	L.sort_custom(func(a, b): return a.distance_squared_to(c) < b.distance_squared_to(c)); lampes = L.slice(0, 14)
 	for i in spots.size():
 		spots[i].visible = i < L.size() and night > 0.05
-		if spots[i].visible: spots[i].position = L[i]; spots[i].light_energy = 5.5 * night
+		if spots[i].visible: spots[i].position = L[i]; spots[i].light_energy = 7.5 * night
+	if lueurs == null: lueurs = Lueurs.new(); add_child(lueurs); lueurs.setup(self)
+	lueurs.tick(p, night)
 
 ## --- obstacles et sol ---
 const CELL := 20.0

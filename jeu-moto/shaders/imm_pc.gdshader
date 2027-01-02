@@ -57,7 +57,7 @@ void fragment() {
 	// fenetres eclairees : par logement ; vitrines allumees
 	vec2 id = vec2(floor(m.x * 3.0) + sd, cell); float rr = h1(id); vec3 warm = mix(vec3(1.0, 0.62, 0.28), vec3(0.85, 0.9, 1.0), step(0.86, h1(id + 7.0)));
 	float on = cell < 0.0 ? step(0.30, h1(vec2(sd + floor(m.x), 5.0))) * 1.5 : step(0.56, rr) * (0.5 + rr); float gb = max(glass, dist < 160.0 ? 0.0 : textureLod(hgt, vec3(uv, lay), 2.0).g);
-	EMISSION = warm * (0.22 + c * 1.7) * gb * on * night * 1.6;
+	EMISSION = warm * (0.22 + c * 1.7) * gb * on * night * 1.6 + ALBEDO * lueur(wp, normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz), y, dist) * (1.0 - 0.7 * glass);
 }
 void light() {
 	float nl = max(dot(NORMAL, LIGHT), 0.0); float sh = LIGHT_IS_DIRECTIONAL ? shade : 1.0;
