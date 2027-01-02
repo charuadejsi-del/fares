@@ -50,7 +50,8 @@ func _ready() -> void:
 	if Gfx.PC: _env_pc()
 	_rain(); _coins(); _markers(); _sounds(); if Gfx.PC: gomme = Gomme.new(); add_child(gomme); gomme.setup(self); life.gomme = gomme
 	var cl := CanvasLayer.new(); add_child(cl); hud = Hud.new(); hud.game = self; cl.add_child(hud); hud.pressed.connect(_on_button)
-	garde = Garde.new(); add_child(garde); garde.setup(self); places = Places.new(); add_child(places); places.setup(self); atelier = Atelier.new(); add_child(atelier); atelier.setup(self); meteo = Meteo.new(); add_child(meteo); meteo.setup(self)
+	garde = Garde.new(); add_child(garde); garde.setup(self); places = Places.new(); add_child(places); places.setup(self); atelier = Atelier.new(); add_child(atelier); atelier.setup(self); if Repaire.possible(): repaire = Repaire.new(); add_child(repaire); repaire.setup(self)
+	meteo = Meteo.new(); add_child(meteo); meteo.setup(self)
 	var cf := ConfigFile.new(); if cf.load(SAVE) == OK: best = cf.get_value("s", "best", 0)
 	var pz = cf.get_value("s", "perso", {}); if pz is Dictionary: Perso.C = pz
 	Commandes.lit(cf.get_value("s", "manette", {})); fil = bool(cf.get_value("s", "fil", not Gfx.PC))
@@ -336,6 +337,7 @@ func _on_button(id: String) -> void:
 		"shoe": bike.chaussure = "nike" if bike.chaussure == "tn" else "tn"; bike.build(bike.modele); _save()
 		"cred": hud.cred = not hud.cred
 		"cmd": hud.ouvre_cmd()
+		"ressort": if hangar != null and hangar.visible: hangar.suite = "ville"; hangar.part()
 
 ## preparation au garage : la camera va a la piece, chaque choix se voit tout de suite
 var coup := 0.0      # coup de gaz pour ecouter l'echappement choisi
@@ -357,9 +359,22 @@ func _prepare_pas(cat: int, choix: int) -> void:
 	if cat != 0: _prepare("pk:" + str(C[posmod(i + cat, C.size())][0]))
 	if choix != 0: _prepare("pv:%d" % posmod(Perso.valeur(bike, hud.atl) + choix, int(C[i][2])))
 
+## garage de la ville : la partie attend pendant qu'on change de vehicule, puis reprend devant la porte
+var repaire: Repaire = null
+func entre_repaire() -> void:
+	if hangar == null or hangar.visible or hud.mode != "play": return
+	coupe_visite(); inv = {}; bike.v = 0.0; hangar.ville = true; hangar.suite = "ville"; warm = 24; film = false; _show_world(false); repaire.visible = false; hud.mode = "menu"; hud.atl = ""; hangar.entre(false); hangar.voile = 1.0
+func sort_repaire() -> void:
+	hangar.ville = false; _show_world(true); repaire.visible = true; repaire.o = 1.0; repaire.seuil = 3.0; hud.mode = "play"; var d := repaire.devant; place_bike(d, repaire.cap); bike.v = 3.0
+	bike.box_case.visible = not hawma.charge().is_empty() if hawma.actif else stage == 1; bike.set_light(night); if hawma.actif: hawma.monte(bike.modele)
+	if target != null: beacon.visible = true
+	cam_mode = 0; orb = 0.0; orp = 0.0; zoom = 1.0; _save()
+
 ## autre moto : d sens dans la liste, ou modele demande
 var dernier := {moto = "tmax", auto = "golfr"}      # dernier choix de chaque famille
-func gamme() -> Array: return (Auto.ORDRE if bike.auto != null else Bike.ORDRE).filter(func(q): return Bike.dispo(q))
+func gamme() -> Array:
+	if hangar != null and hangar.ville and hawma.actif: return hawma.P.d.motos.filter(func(q): return Bike.dispo(q))      # campagne : seulement ce qui est a lui
+	return (Auto.ORDRE if bike.auto != null else Bike.ORDRE).filter(func(q): return Bike.dispo(q))
 func _moto(d: int, k := "") -> void:
 	var L := gamme(); if L.size() < 2 and k == "": return
 	var m: String = k if k != "" else L[posmod(L.find(bike.modele) + d, L.size())]; if m == bike.modele: return
@@ -395,7 +410,7 @@ func _pick(p: Vector3, a: float, b: float) -> int:
 
 func new_pickup(first := false) -> void:
 	stage = 0; bike.box_case.visible = false; var i := _pick(bike.position + (bike.fwd() * 260.0 if first else Vector3.ZERO), 0.0 if first else 120.0, 230.0 if first else 650.0)      # la premiere adresse est devant
-	from_i = i; set_target(i); hud.say("اتبع الخط الأخضر باش تاخذ الطلبية" if first else "طلبية جديدة", Color.WHITE, 4.0)
+	from_i = i; set_target(i); hud.say(("اتبع الخط الأخضر باش تاخذ الطلبية" if fil else "اتبع السهم لفوق باش تاخذ الطلبية") if first else "طلبية جديدة", Color.WHITE, 4.0)
 
 func set_target(i: int) -> void:
 	target = city.places[i]; beacon.position = target.pos; beacon.visible = true; _reroute()
@@ -774,7 +789,7 @@ func _process(dt: float) -> void:
 	if hud.mode == "play" and hawma.actif: hawma.tick(dt); garde.tick(dt); _zone(dt); atelier.tick(); _panne(dt)
 	elif hud.mode == "play": _mission(dt); _coin(dt); _bonus(dt); garde.tick(dt); _zone(dt); atelier.tick(); _panne(dt)
 	_bouscule(dt); _renverses(dt); _a_pied(dt); atelier.vit(dt)
-	if hud.mode == "play": places.tick(dt)
+	if hud.mode == "play": places.tick(dt); if repaire != null: repaire.tick(dt)
 	_camera(dt); _tel(dt); meteo.tick(dt); if gomme != null: gomme.tick(dt)
 	if reflets != null: reflets.mouille = meteo.H > 0.08; reflets.tick(bike.position, bike.vel_dir() * bike.v, dt)
 	if not headless: _audio(dt)      # sans sortie son, les reglages de volume s'accumulent et bloquent le test
@@ -844,6 +859,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		KEY_ENTER, KEY_KP_ENTER:
 			if hud.mode == "menu":
 				if hangar != null and hangar.visible and hangar.etat != "choix": hangar.saute()
+				elif hangar != null and hangar.ville: _on_button("ressort")
 				else: _on_button("histoire")
 			elif hud.mode == "pause": hud.mode = "play"
 		KEY_F11: if not OS.has_feature("web"): DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode() >= DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -1102,6 +1118,11 @@ func _autopilot(dt: float) -> void:
 	dbg_a = "tv=%.1f cur=%.1f turn=%.0f side=%.1f ang=%.1f stuck=%.1f" % [tv, cur, turn, side, ang, stuck]
 	bike.in_gas = 1.0 if bike.v < tv - 0.3 else 0.0; bike.in_brake = 1.0 if bike.v > tv + (0.1 if arrete else 1.2) else 0.0
 
+func _plus_loin() -> void:      # essai automatique : quarante metres plus loin sur son trajet, comme un conducteur qui a fini par passer
+	var k := r_i + 1; var l := 0.0
+	while k < route.size() - 2 and l < 40.0: l += route[k].distance_to(route[k + 1]); k += 1
+	if route.size() < 4 or k >= route.size() - 1: _respawn(); return
+	var d: Vector3 = route[k + 1] - route[k]; place_bike(route[k], atan2(-d.x, -d.z))
 func _smoke() -> void:
 	await get_tree().process_frame
 	if OS.get_environment("DZ_BASCULE") != "":      # essai du bouton de ville : on change de ville, la scene se recharge, puis on revient
@@ -1127,7 +1148,7 @@ func _smoke() -> void:
 		_process(dt); steps += 1; moved += bike.position.distance_to(lp); lp = bike.position
 		if steps % 900 == 0 and OS.get_environment("DZ_LOG") != "": print("SMOKE  .. ", steps / 30, "s ", bike.position.snapped(Vector3.ONE), " v=", snappedf(bike.v, 0.1), " cible=", int(target.pos.distance_to(bike.position)), " ", dbg_a, _touched())
 		if steps % 1800 == 0:      # une minute sur place : il fait comme un joueur bloque, retour a la route (touche R), et on note ou
-			if bq.distance_to(bike.position) < 8.0: print("SMOKE   bloque a ", bike.position.snapped(Vector3.ONE), " cible=", int(target.pos.distance_to(bike.position)) if target != null else -1, " etape=", stage, " ", dbg_a, _touched(), " voitures=", life.cars.filter(func(c): return c.pos.distance_to(bike.position) < 14.0).map(func(c): return [c.kind, snappedf(c.v, 0.1), c.pos.snapped(Vector3.ONE)])); _respawn(); auto = true
+			if bq.distance_to(bike.position) < 8.0: print("SMOKE   bloque a ", bike.position.snapped(Vector3.ONE), " cible=", int(target.pos.distance_to(bike.position)) if target != null else -1, " etape=", stage, " but=", target.name if target != null else "-", " v=", snappedf(bike.v, 0.1), " cap=", snappedf(bike.yaw, 0.01), " trajet=", r_i, " ", Array(route.slice(r_i, r_i + 5)).map(func(q): return q.snapped(Vector3.ONE)), " ", dbg_a, _touched(), " voitures=", life.cars.filter(func(c): return c.pos.distance_to(bike.position) < 14.0).map(func(c): return [c.kind, snappedf(c.v, 0.1), c.pos.snapped(Vector3.ONE)])); _plus_loin(); auto = true
 			bq = bike.position
 		if stage == 1 and ls == 0: picks += 1
 		ls = stage
@@ -1277,7 +1298,7 @@ func _police_ok() -> bool:
 		print("SMOKE   etapes ", p.journal, " en ", snappedf(n * d, 0.1), " s ; pas max ", snappedf(saut[0], 0.01), " m, dialogue a ", snappedf(saut[2], 0.01), " m, phrases ", G.repliques)
 		R["P04 douze etapes dans l'ordre"] = p.journal == ordre; R["P04 meme agent, meme voiture"] = is_instance_valid(p.ag) and p.ag.get_instance_id() == id0 and is_same(p.c, car0) and p.ag.u == 0.0
 		R["P04 voiture immobile tant que la porte est ouverte"] = saut[1] < 0.05; R["P04 aucun saut de l'agent"] = saut[0] < 0.16; R["P04 dialogue a portee de main (1,1 a 1,8 m)"] = saut[2] > 1.1 and saut[2] < 1.8
-		R["P04 amende une seule fois (%d dj)" % (5000 - money)] = G.amendes == 1 and money == 4200; R["P04 phrases dites"] = G.repliques.has("ورّيني أوراق الموتو من فضلك") and G.repliques.has("صحّيت، تقدر تروح. ربي يحفظك"); var rl: float = p.c.v; pas.call(240, 0.0); R["P04 la patrouille reprend la route"] = G.chase.is_empty() and (p.fini or p.c.e >= 0) and not p.c.sir
+		R["P04 amende une seule fois (%d dj)" % (5000 - money)] = G.amendes == 1 and money == 4600; R["P04 phrases dites"] = G.repliques.has("ورّيني أوراق الموتو من فضلك") and G.repliques.has("صحّيت، تقدر تروح. ربي يحفظك"); var rl: float = p.c.v; pas.call(240, 0.0); R["P04 la patrouille reprend la route"] = G.chase.is_empty() and (p.fini or p.c.e >= 0) and not p.c.sir
 	if seul == "" or seul.contains("P05"):
 		for e in ["ouvre", "descend", "approche", "controle"]:
 			lance.call(); var p: Patrouille = G.chase[0].p; suivi.call(p, 2400, func(x): return x.et == e)
@@ -1441,10 +1462,11 @@ func _garde_ok() -> bool:
 	var pose := func(p: Vector3, dir: Vector3): place_bike(p, atan2(-dir.x, -dir.z)); for c in life.cars: if not c.fix: life._out(c)
 	var r: Dictionary = G.radars[0]; var ax: Vector3 = r.pos - r.dir.cross(Vector3.UP) * 7.0; money = 5000; G.amendes = 0
 	pose.call(ax - r.dir * 45.0, r.dir); roule.call(75, (r.lim - 2.0) / 3.6); R["radar sous la limite"] = G.amendes == 0 and G.chase.is_empty()
-	pose.call(ax - r.dir * 45.0, r.dir); roule.call(60, (r.lim + 30.0) / 3.6); R["radar : amende 400"] = G.amendes == 1 and money == 4600; R["radar : poursuite"] = G.chase.size() == 1 and G.chase[0].c.kind in ["police", "patrol", "gend"]
+	pose.call(ax - r.dir * 45.0, r.dir); roule.call(60, (r.lim + 30.0) / 3.6); R["radar : amende 400, sans poursuite"] = G.amendes == 1 and money == 4600 and G.chase.is_empty()
+	pose.call(ax - r.dir * 45.0, r.dir); G.radars[0].t = 0.0; roule.call(60, (r.lim + 50.0) / 3.6); R["radar : poursuite"] = G.chase.size() == 1 and G.chase[0].c.kind in ["police", "patrol", "gend"]
 	roule.call(2700, 0.0); if not G.chase.is_empty(): roule.call(2700, 0.0)
-	R["pris : amende double"] = G.amendes == 2 and money == 3800 and G.chase.is_empty()
-	pose.call(ax - r.dir * 45.0, r.dir); roule.call(60, (r.lim + 50.0) / 3.6); var n := G.chase.size(); bike.position += r.dir * 420.0; roule.call(330, 1.0); R["fuite reussie"] = n == 2 and G.chase.is_empty() and money == 3000
+	R["pris : amende payee une fois, poursuite close"] = G.amendes == 2 and money == 3700 and G.chase.is_empty() and not G.acquitte
+	pose.call(ax - r.dir * 45.0, r.dir); roule.call(60, (r.lim + 75.0) / 3.6); var n := G.chase.size(); bike.position += r.dir * 420.0; roule.call(330, 1.0); R["fuite reussie"] = n == 2 and G.chase.is_empty() and money == 1900
 	var b: Dictionary = G.posts[0]; pose.call(b.pos - b.dir * 90.0, b.dir); roule.call(190, 18.0); R["barrage force : poursuite"] = G.chase.size() == 2
 	pose.call(b.pos - b.dir * 90.0, b.dir); money = 3000; roule.call(5, 8.0); b.ordre = true; roule.call(int(80.0 / 8.0 * 30.0), 8.0); var o1: bool = b.ordre; roule.call(1200, 0.0); var o2: bool = b.ordre; roule.call(120, 6.0); R["barrage respecte"] = o1 and not o2 and G.chase.is_empty() and money == 3000
 	place_bike(dep, dep_yaw); var sir := 0
@@ -1660,7 +1682,7 @@ func _shots() -> void:
 		hud.visible = true; bike.visible = true
 	if want.call("chasse"):
 		time_i = 0; apply_time(); roc.call(1650.0, 7.7, 24.0); hud.visible = true; hud.mode = "play"; for k in 90: _process(1.0 / 60.0); bike.v = 24.0
-		garde.lim_now = 80; garde.poursuite(2, 400); for k in 420: _process(1.0 / 60.0); bike.v = 20.0
+		garde.lim_now = 140; garde.poursuite(2, 400); for k in 420: _process(1.0 / 60.0); bike.v = 20.0
 		orb = PI * 0.86; orb_t = 0.0; cam_pos = Vector3.ZERO; _camera(0.016); orb_t = 0.0; await shot.call("59_poursuite")
 	if want.call("auto"):      # les six voitures du joueur : rue, place du conducteur, details
 		var mo_ := bike.modele; time_i = 0; apply_time()

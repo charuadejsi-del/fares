@@ -31,6 +31,10 @@ CARTE (touche M) : cliquer sur un lieu, sa fiche donne la distance et la duree, 
 QUALITE (menu ou pause) : 4 niveaux. Si le jeu n'est pas fluide, choisir un niveau plus bas.
 Carte graphique conseillee : compatible Vulkan, 4 Go de memoire ou plus.
 
+NOUVEAU DANS LA 0.67 : - المهمات كامل مربوطين ببعضاهم: في البداية تعرف علاش راك رايح، وفي النهاية واش عرفت
+- طرق لعب جدد: تمشي مع صاحبك ويحكيلك، تورني بالكلاكسون، موتوات يحبو يجبدو السلعة، تلحق واحد هارب، تهز الكراتن، بيتزات فوق بعضاهم
+- السرعة: 140 في الطريق الكبيرة، 80 في المدينة، 60 في الزنقة. الغرامة تطلع مع السرعة، وكي تخلّص الشرطة تخلّيك
+- الخريطة: الكارطة لتحت تصغار وحدها كي تحرّك الخريطة
 NOUVEAU DANS LA 0.66 : nouveau garage, jantes, échappements, vitres fumées et hauteur de caisse au choix.
 NOUVEAU DANS LA 0.65 : boutons de la manette au choix, trait vert retiré de la route.
 NOUVEAU DANS LA 0.64 : le plein d'essence ne se bloque plus pendant une commande.

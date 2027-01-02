@@ -17,7 +17,8 @@ func depart(id: String) -> Dictionary:
 	return h.lieu("maison")
 func refait() -> void:      # la liste ne change que quand la partie avance
 	var P: Partie = h.P; var ids := []; var p := Contenu.suivante(P); if p != "": ids.append(p)
-	for g in ["s", "r"]: for id in Contenu.liste(g): if not P.d.fait.has(id) and Contenu.ouverte(P, id): ids.append(id)
+	var n := 0      # dans la rue : la suite de l'histoire et deux histoires du quartier au plus ; toutes les autres attendent dans le telephone
+	for g in ["s", "r"]: for id in Contenu.liste(g): if n < 2 and not P.d.fait.has(id) and Contenu.ouverte(P, id): ids.append(id); n += 1
 	for id in Contenu.liste("d"): if Contenu.ouverte(P, id) and int(P.d.defis.get(id, {}).get("m", 0)) < 3: ids.append(id)
 	var c := ",".join(ids) + str(P.d.local); if c == cle: return
 	cle = c; ici = {}; for q in L: q.n.queue_free()

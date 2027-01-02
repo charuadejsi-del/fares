@@ -476,7 +476,7 @@ func _paie_pv(i: int) -> void:
 	if not P.depense(n, "مخالفات", "Contraventions"): dis("ما عندكش الدراهم"); return
 	if i < 0: P.d.amendes = []
 	else: P.d.amendes.remove_at(i)
-	dis("خلّصت")
+	dis("خلّصت"); h.game.garde.reglee()
 func nouvelle(_id: String) -> void: compte()
 func photo(t: String, _f: String, k := 0.7) -> void:
 	if h.game.headless: P.d.photos.push_front({f = "", t = t, k = k, j = int(P.d.jour)}); return

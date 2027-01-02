@@ -7,20 +7,20 @@ var radars: Array = []      # {pos, dir, lim, n (noeud), lens, t}
 var posts: Array = []       # barrages : {pos (ligne d'arret), dir, r, e, rev, ln, kind, ag (agents), t, ordre, att, fait}
 var rng := RandomNumberGenerator.new()
 var pap: Papiers; var amendes := 0; var total := 0; var kmh := 0.0
-const LIB := {80: "80", 60: "60", 40: "40"}
 
 func setup(g: Node) -> void:
 	game = g; city = g.city; life = g.life; K = city.K; bike = g.bike; life.garde = self; rng.seed = 7
 	pap = Papiers.new(); add_child(pap); pap.setup(self); _agents(); _radars(); _posts()
 	flash = OmniLight3D.new(); flash.omni_range = 34.0; flash.light_energy = 0.0; flash.visible = false; flash.shadow_enabled = false; add_child(flash)
 
-## vitesse permise : rocade 80, avenues et ponts 60, quartiers 40
+## vitesse permise : grandes voies 140, ville 80, petites rues 60
 func limite(e: int) -> int:
 	if Carte.VILLE == 1: return K.vit[e]
 	match K.etype(e):
-		1: return 80
-		2, 4, 6, 7, 8: return 60
-	return 40
+		1: return 140
+		2, 4, 6, 7, 8: return 80
+	return 60
+const ANCIEN := {80: 140, 60: 80, 40: 60}      # les panneaux du plan portent les anciennes valeurs
 var lim_now := 80
 func _limite() -> void: if not life.pe.is_empty(): lim_now = limite(life.pe[0])
 
@@ -38,7 +38,8 @@ func _radars() -> void:
 	var a := FileAccess.get_file_as_bytes(Carte.DIR + "radars.bin").to_float32_array(); a.append_array(Centre.radars(K))
 	for i in a.size() / 9:
 		var q := a.slice(i * 9, i * 9 + 9); if not Centre.dans(Vector2(q[3], q[4])): continue
-		var d := Vector3(q[7], 0, q[8]).normalized(); var lim := int(q[2]); var p := Vector3(q[3], K.height(q[3], q[4]) + City.CURB, q[4])
+		var d := Vector3(q[7], 0, q[8]).normalized(); var lim := int(q[2]); if Carte.VILLE != 1: lim = ANCIEN.get(lim, lim)
+		var p := Vector3(q[3], K.height(q[3], q[4]) + City.CURB, q[4])
 		var n := _stand(p, d); var g := Geo.new(); var gr := Color(0.40, 0.42, 0.44); var dk := Color(0.015, 0.015, 0.018)
 		g.box(city.M.paint, Vector3(0, 0.45, 0), Vector3(0.30, 0.90, 0.26), Color(0.20, 0.21, 0.22)); g.box(city.M.paint, Vector3(0, 1.32, 0), Vector3(0.58, 0.86, 0.46), gr); g.box(city.M.paint, Vector3(0, 1.79, 0), Vector3(0.64, 0.06, 0.52), Color(0.22, 0.23, 0.24))
 		g.box(city.M.paint, Vector3(0, 1.46, 0.235), Vector3(0.40, 0.24, 0.012), dk); g.box(city.M.paint, Vector3(0, 1.12, 0.235), Vector3(0.40, 0.20, 0.012), dk); g.tube(city.M.chrome if city.M.has("chrome") else city.M.metal, Vector3(-0.09, 1.46, 0.235), Vector3(-0.09, 1.46, 0.27), 0.075, 0.075, 16, Color(0.05, 0.05, 0.07))
@@ -55,11 +56,26 @@ func _tick_radars(dt: float) -> void:
 		if r.x < 0.0 and x >= 0.0 and r.x > -8.0 and side < 17.0 and f.dot(r.dir) > 0.5 and r.t <= 0.0 and kmh > r.lim + 6.0 and bike.fall <= 0.0: r.t = 6.0; _photo(r)
 		r.x = x
 	if flash_t > 0.0: flash_t -= dt; flash.light_energy = 9.0 * clampf(flash_t / 0.16, 0.0, 1.0); flash.visible = flash_t > 0.0 and Gfx.PC
-static func amende(over: float) -> int: return 200 if over <= 20.0 else 400 if over <= 40.0 else 800
+static func amende(over: float) -> int:      # plus l'exces est grand, plus l'amende monte
+	for q in [[10.0, 200], [20.0, 300], [30.0, 400], [40.0, 600], [50.0, 900], [60.0, 1200], [80.0, 1800]]: if over <= q[0]: return q[1]
+	return 2500
 func _photo(r: Dictionary) -> void:
 	var over: float = kmh - r.lim; var f := amende(over); flash.position = r.pos + Vector3.UP * 1.5 - r.dir * 0.6; flash_t = 0.22; game.hud.flash = 1.0; if game.snd.has("flash") and not game.headless: game.snd.flash.play()
-	payer(f); game.hud.say("رادار! %d كم/س والحد %d   غرامة %d دج" % [int(kmh), r.lim, f], Color(1.0, 0.55, 0.45), 4.0)
-	if over > 15.0: motif = "تجاوزت السرعة: %d والحد %d" % [int(kmh), r.lim]; poursuite(1 if over <= 40.0 else 2, f)      # petit depassement : l'amende suffit
+	motif = "تجاوزت السرعة: %d والحد %d" % [int(kmh), r.lim]
+	if over <= 40.0 or acquitte: payer(f); motif = ""; game.hud.say("رادار! %d كم/س والحد %d   غرامة %d دج" % [int(kmh), r.lim, f], Color(1.0, 0.55, 0.45), 4.0); return      # l'amende suffit : personne ne le poursuit
+	plaque += f; game.hud.say("رادار! %d كم/س والحد %d   احبس، الدورية جاية" % [int(kmh), r.lim], Color(1.0, 0.45, 0.35), 4.5); poursuite(1 if over <= 70.0 else 2, f)      # exces dangereux : une patrouille l'arrete et lui fait payer, une seule fois
+var plaque := 0      # photo du radar pas encore payee : s'il seme la patrouille, l'amende arrive quand meme
+var acquitte := false; var fui := 0.0      # amende payee : la poursuite est close ; temps passe a rouler avec la patrouille derriere
+func quitte() -> void:
+	acquitte = true; faute = 0; motif = ""; force = false; colle = 0.0; plaque = 0; fui = 0.0
+	for q in chase.duplicate():      # les autres voitures reprennent leur route
+		if q.p == null: life.rejoin(q.c); chase.erase(q)
+		elif q.p.et in ["conduite", "gare", "frein"]: var p = q.p; p.suite = "repart"; repart(p); p._va("libre")
+	for i in chase.size(): chase[i].rang = i
+func reglee() -> void:      # payee depuis le telephone : la patrouille abandonne aussitot
+	plaque = 0; if chase.is_empty() and equipe.is_empty(): return
+	pap.ferme(); ctl = {}; fin(false); faute = 0; game.hud.say("خلّصت الغرامة: الشرطة ما بقاتش تحوّس عليك", Color(0.6, 1.0, 0.7), 3.5)
+func montant() -> int: return faute * (2 if fui > 25.0 else 1)      # il s'est arrete tout de suite : amende simple ; il a fui : double
 const BAREME := [0.0, 0.5, 1.0, 2.0]; var bareme := 2      # amendes fictives : sans, legeres, normales, severes (reglable)
 func payer(f: int) -> void:
 	f = int(f * BAREME[bareme]); amendes += 1; total += f; if f <= 0: return
@@ -285,8 +301,9 @@ func _trail() -> void:
 		var cut := trail.size() - mx + 40; trail = trail.slice(cut); for q in chase + bande: q.i -= cut
 
 func poursuite(n: int, f: int, b = null) -> void:
-	faute = maxi(faute, f); ch_t = 0.0; loin_t = 0.0; ctl = {}
-	var roc := lim_now == 80; var want: Array = ["gend", "patrol"] if roc else ["police", "patrol"]; if b != null: want = [b.kind, "patrol" if b.kind != "patrol" else "police"]
+	if chase.is_empty(): fui = 0.0
+	acquitte = false; faute = maxi(faute, f); ch_t = 0.0; loin_t = 0.0; ctl = {}
+	var roc := lim_now >= 100; var want: Array = ["gend", "patrol"] if roc else ["police", "patrol"]; if b != null: want = [b.kind, "patrol" if b.kind != "patrol" else "police"]
 	if trail.is_empty(): trail = PackedVector3Array([bike.position])
 	if b != null: _embarque(b)
 	for k in n:
@@ -312,12 +329,15 @@ func _engage(c, i: int, p = null) -> void:
 	elif Patrouille.possible(c.kind): q.p = Patrouille.new(self, c, q)
 	chase.append(q)
 func fin(ok: bool) -> void:
-	force = false; colle = 0.0; motif = ""
+	var du := plaque; var libre_ := acquitte; force = false; colle = 0.0; motif = ""
 	for q in chase.duplicate():
 		if q.p != null: repart(q.p); q.p.suite = "repart"; q.p._va("libre")
 		else: life.rejoin(q.c)
 	chase.clear(); faute = 0; pris_t = 0.0; loin_t = 0.0; stop_ok = false; stop_t = 0.0; ctl = {}
-	if ok: game.hud.say("أفلتّ من الشرطة", Color(0.6, 1.0, 0.7), 3.0)
+	if ok and not libre_:
+		if du > 0: motif = "مخالفة رادار"; payer(du); motif = ""; game.hud.say("أفلتّ من الدورية، بصح الرادار صوّر النمرة", Color(1.0, 0.8, 0.5), 3.5)
+		else: game.hud.say("أفلتّ من الشرطة", Color(0.6, 1.0, 0.7), 3.0)
+	plaque = 0; acquitte = false; fui = 0.0
 func neuf(n: int) -> void:      # detection d'arret et barrages comme au premier passage
 	rng.seed = n; stop_t = 0.0; stop_ok = false; bouge_t = 0.0; cause = ""; ctl = {}; ch_t = 0.0; loin_t = 0.0; dit_t = 0.0; faute = 0; trail.clear(); flash_t = 0.0
 	for r in radars: r.t = 0.0; r.x = 1e9
@@ -336,7 +356,7 @@ func vide() -> void:
 		b.ctl = {}; _remet(b)
 func remise() -> void:
 	if fouille != null: fouille._fin(); fouille = null
-	force = false; colle = 0.0; motif = ""; vide(); chase.clear(); trail = PackedVector3Array(); faute = 0; arret = 0.0; stop_ag = null; pris_t = 0.0; stop_ok = false; stop_t = 0.0; ctl = {}; for b in posts: b.vu = false; b.ordre = false; b.fait = 0.0
+	force = false; colle = 0.0; motif = ""; vide(); chase.clear(); trail = PackedVector3Array(); faute = 0; arret = 0.0; stop_ag = null; pris_t = 0.0; stop_ok = false; stop_t = 0.0; ctl = {}; acquitte = false; plaque = 0; fui = 0.0; for b in posts: b.vu = false; b.ordre = false; b.fait = 0.0
 
 ## --- le joueur s'est-il vraiment arrete pour la police ? ---
 func en_controle() -> bool:      # le chronometre de la livraison s'arrete pendant un controle
@@ -389,23 +409,25 @@ func voie_libre(c) -> bool:      # reinsertion : personne n'arrive par derriere,
 ## une seule patrouille mene le controle ; l'amende n'est appliquee qu'une fois, au verdict
 func controle(p, dt: float) -> bool:
 	var qui: String = "الدركي" if p.c.kind == "gend" else "الشرطي"; var neuf_ := ctl.is_empty()
-	if neuf_: ctl = {p = p, n = -1, t = 0.0, f = faute * 2, paye = false}
+	if neuf_: ctl = {p = p, n = -1, t = 0.0, f = montant(), paye = false}
 	if p.et != "voix":      # de la main a la main
 		if neuf_: pap.ouvre(p.ag, p.cote, qui, "السلام عليكم، شرطة المرور" if p.c.kind != "gend" else "السلام عليكم، الدرك الوطني", ctl.f, func(x: String): p.ag.geste = x)
 		var fini := pap.tick(dt); if fini or pap.C.juge: ctl.paye = true
+		if fini and not acquitte and pap.retenus().is_empty(): quitte()
 		if fini: ctl = {}; stop_ok = true
 		return fini
 	ctl.t -= dt; if ctl.t > 0.0: return false
 	ctl.n += 1; var S := [["", "السلام عليكم، ابق في مكانك", 2.2], ["", "راك فتّ القانون، عندك مخالفة %d دج" % ctl.f, 3.0], ["", "تقدر تروح. ربي يحفظك", 2.0]]
 	if ctl.n >= S.size(): ctl = {}; stop_ok = true; return true
 	var q: Array = S[ctl.n]; ctl.t = q[2]; p.ag.geste = q[0]; if q[1] != "": game.hud.dit(qui, q[1], q[2] + 0.3); repliques.append(q[1])
-	if str(q[1]).contains("مخالفة") and not ctl.paye: ctl.paye = true; payer(ctl.f); faute = 0; if not game.headless: game.snd.sifflet.play()
+	if str(q[1]).contains("مخالفة") and not ctl.paye: ctl.paye = true; payer(ctl.f); quitte(); if not game.headless: game.snd.sifflet.play()
 	return false
 func interrompt(p) -> void:      # il repart avant la fin : la sanction deja prononcee n'est pas appliquee deux fois
 	var paye: bool = ctl.get("paye", false); ctl = {}; evades += 1; game.hud.dit("", "", 0.0); pap.coupe()
-	if paye: p.suite = "repart"
+	if paye or acquitte: p.suite = "repart"
 	else: faute = maxi(faute, 200) + 200; game.hud.say("هربت من المراقبة! الشرطة تطاردك", Color(1.0, 0.45, 0.35), 3.0)
 func reprend(p) -> void:      # remonte et porte fermee : la poursuite repart
+	if acquitte: p.suite = "repart"; equipe.erase(p); repart(p); p._va("libre"); return
 	ch_t = 0.0; loin_t = 0.0; var b := 0; var bd := 1e9
 	for i in trail.size(): var d: float = trail[i].distance_to(p.c.pos); if d < bd: bd = d; b = i
 	if equipe.has(p):
@@ -415,7 +437,7 @@ func reprend(p) -> void:      # remonte et porte fermee : la poursuite repart
 func repart(p) -> void:
 	chase = chase.filter(func(q): return q.p != p); for i in chase.size(): chase[i].rang = i
 	var v: float = p.c.v; life.rejoin(p.c); p.c.v = minf(p.c.v, v); if not libres.has(p): libres.append(p)
-	if chase.is_empty(): stop_ok = false; stop_t = 0.0; faute = 0
+	if chase.is_empty(): stop_ok = false; stop_t = 0.0; faute = 0; acquitte = false; plaque = 0; motif = ""
 	elif faute == 0: fin(false)      # la seconde patrouille reprend aussi sa route
 
 func conduit(q: Dictionary, dt: float, keep: float, gare: bool) -> void:
@@ -442,8 +464,8 @@ func _tick_chase(dt: float) -> void:
 		if q.p != null: q.p.tick(dt); leger = false; roule = roule and q.p.et in ["conduite", "gare"]
 		else: conduit(q, dt, 8.5 + 9.0 * q.rang, false)
 		near = minf(near, q.c.pos.distance_to(bike.position))
-	near_ = near
-	if chase.is_empty() or not roule: return
+	near_ = near; if absf(bike.v) > 3.0 and not stop_ok: fui += dt
+	if chase.is_empty() or not roule or acquitte: return
 	ch_t += dt
 	if leger:
 		if near < 13.0 and stop_ok: pris_t += dt
@@ -458,7 +480,7 @@ func _tick_chase(dt: float) -> void:
 	if loin_t > 7.0 or ch_t > 90.0 and near > 40.0: fin(true)
 var dit_t := 0.0; var motif := ""; var colle := 0.0; var force := false; var near_ := 1e9; const COLLE := 12.0      # colle : temps passe avec la patrouille juste derriere ; au bout, elle le range de force
 func _pris() -> void:
-	var f := faute * 2; payer(f); game.hud.say("أوقفتك الشرطة   غرامة %d دج" % f, Color(1.0, 0.5, 0.4), 4.5); arret = 4.2; pris_t = 0.0; faute = 0; if not game.headless: game.snd.sifflet.play()
+	var f := montant(); payer(f); plaque = 0; game.hud.say("أوقفتك الشرطة   غرامة %d دج" % f, Color(1.0, 0.5, 0.4), 4.5); arret = 4.2; pris_t = 0.0; faute = 0; if not game.headless: game.snd.sifflet.play()
 	var c = chase[0].c; var r := Vector3(-bike.fwd().z, 0, bike.fwd().x); var p := bike.position + bike.fwd() * 1.3 - r * 1.25; p.y = city.base_y(p); var l := bike.position - p; l.y = 0.0; stop_ag = {k = _ty(c.kind), x = Transform3D(Basis.looking_at(l.normalized(), Vector3.UP), p)}
 
 var fouilles := 0

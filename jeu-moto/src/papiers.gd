@@ -58,7 +58,7 @@ func _entre() -> void:
 			if C.f > 0: n = int(C.f * Garde.BAREME[g.bareme]) * (1 if g.game.hawma == null or not g.game.hawma.actif or g.game.hawma.vie.assuree(bike.modele) else 2); g.amendes += 1; g.total += n; g.faute = 0; if not g.game.headless: g.game.snd.sifflet.play()
 			C.juge = true; C.ret = n + int(retenus().get("n", 0)); C.du = n + du_total(); C.geste.call("lit" if C.et == "verdict" else "parle")
 			if C.du <= 0: _dis("كلش في بلاصتو، أوراقك ملاح", d); C.E.append_array(["rend", "range", "va"])
-			elif bourse() >= C.du: _dis(("راك فتّ القانون، عندك مخالفة %d دج" if n > 0 else "راك جيت تخلّص؟ عليك %d دج" if C.et == "dette" else "عندك مخالفات ما خلّصتهمش: %d دج") % C.du, d); C.E.append_array(["paie", "encaisse", "rend", "range", "va"])
+			elif bourse() >= C.du: _dis(((g.motif + "، الغرامة %d دج" if g.motif != "" else "راك فتّ القانون، عندك مخالفة %d دج") if n > 0 else "راك جيت تخلّص؟ عليك %d دج" if C.et == "dette" else "عندك مخالفات ما خلّصتهمش: %d دج") % C.du, d); C.E.append_array(["paie", "encaisse", "rend", "range", "va"])
 			elif C.et == "dette": retient(C.ret); _dis("أوراقك مازالو عندنا. كي يكونو عندك %d دج ولّي تدّيهم" % C.du, d); C.E.append("va")
 			else: _dis("المخالفة %d دج وما عندكش باش تخلّص؟" % C.du, d); C.E.append_array(["retient", "va"])
 		"paie": C.geste.call("demande")
@@ -98,7 +98,7 @@ func tick(dt: float) -> bool:      # vrai quand la scene est terminee
 	if t < fin or not pret: return false
 	match et:
 		"tend": _vers("agent")
-		"paie": bi_de = bi_xf; bi_lie = 0.0; bi_ou = "agent"; _regle(C.du)
+		"paie": bi_de = bi_xf; bi_lie = 0.0; bi_ou = "agent"; _regle(C.du); g.quitte()      # payee : plus personne ne le cherche
 		"rend": _vers("pilote"); rend(); ou = "pilote"
 	_entre()
 	if C.n < C.E.size(): return false
@@ -109,7 +109,7 @@ func ferme() -> void:
 ## il repart en pleine scene : ce qui est dans la main de l'agent y reste
 func coupe() -> void:
 	if C.is_empty(): return
-	if ou in ["agent", "lecture", "gauche"]:
+	if ou in ["agent", "lecture", "gauche"] and not g.acquitte:
 		retient(int(C.ret) if C.juge else maxi(200, int(C.f * Garde.BAREME[g.bareme]))); g.game.hud.say("هربت والأوراق عند الشرطي! عليك %d دج" % du_total(), Color(1.0, 0.5, 0.4), 4.5)
 	ferme()
 
@@ -120,14 +120,30 @@ func rencontre() -> Vector3:      # point ou les deux mains se rejoignent, reper
 	var h: Vector3 = bike.D.hip; var p: Vector3 = bike.chassis.global_transform.affine_inverse() * (C.ag.to_global(Vector3(0.10, 1.12, -0.50))); if bike.auto != null: return Vector3((bike.auto.hw + 0.05) * C.s, h.y + 0.56, h.z - 0.30)      # par la fenetre
 	return Vector3(clampf(absf(p.x), 0.50, 0.74) * C.s, clampf(p.y, 1.02, 1.20), clampf(p.z, h.z - 0.62, h.z - 0.12))
 func to_monde(p: Vector3) -> Vector3: return bike.chassis.global_transform * p
-static func _main(r: Rider, S: String) -> Transform3D:
-	var x := r.gp[r.bi(S + "Hand")]; var w := r.sk.global_transform * Transform3D(x.basis.orthonormalized(), x.origin) * PRISE; return Transform3D(w.basis.orthonormalized(), w.origin)
+static func _main(r: Rider, S: String) -> Transform3D:      # la feuille repose sur le bout des doigts, le pouce a cote : jamais a travers la main
+	var x := r.gp[r.bi(S + "Hand")]; var G := r.sk.global_transform; var h := G * x.origin; var hb := (G.basis * x.basis).orthonormalized(); var np := hb.y; var i1 := r.bi(S + "Finger12"); var i2 := r.bi(S + "Finger22"); var i3 := r.bi(S + "Finger32"); var po := r.bi(S + "Finger02")
+	if i1 < 0 or i2 < 0 or i3 < 0 or po < 0: var w := G * Transform3D(x.basis.orthonormalized(), x.origin) * PRISE; return Transform3D(w.basis.orthonormalized(), w.origin)
+	var a1 := G * r.gp[i1].origin; var a2 := G * r.gp[i2].origin; var a3 := G * r.gp[i3].origin; var la := (a1 - a3).normalized(); var A := (a1 + a2 + a3) / 3.0 + np * 0.020; var d := A - (h + np * 0.048); d = (d - la * d.dot(la)).normalized(); var n := la.cross(d).normalized(); if n.dot(np) < 0.0: n = -n
+	for q: Vector3 in [a1, a2, a3]: A += n * maxf(0.0, (q - A).dot(n) + 0.016)      # tous les bouts de doigts dessous
+	var zz := -d; var xx := n.cross(zz).normalized(); return Transform3D(Basis(xx, n, zz), A + d * 0.018 - la * 0.006)
+## a deux mains, pour lire : posee sur les doigts des deux mains, le texte vers les yeux
+static func _lecture(r: Rider) -> Transform3D:
+	var G := r.sk.global_transform; var R: Array = []; var Lg: Array = []
+	for k in ["12", "22", "32"]:
+		var i := r.bi("R Finger" + k); var j := r.bi("L Finger" + k); if i < 0 or j < 0: return r.global_transform * r.get("papier").transform
+		R.append(G * r.gp[i].origin); Lg.append(G * r.gp[j].origin)
+	var mr: Vector3 = (R[0] + R[1] + R[2]) / 3.0; var ml: Vector3 = (Lg[0] + Lg[1] + Lg[2]) / 3.0; var xx := (mr - ml).normalized(); var haut: Vector3 = ((R[0] - R[2]) + (Lg[0] - Lg[2])).normalized(); haut = (haut - xx * haut.dot(xx)).normalized(); var n := haut.cross(-xx).normalized()
+	var oeil := r.global_transform.basis.z.normalized() * 0.55 + Vector3.UP; if n.dot(oeil) < 0.0: n = -n
+	n = (n + oeil.normalized() * 0.8).normalized(); n = (n - xx * n.dot(xx)).normalized(); var zz := xx.cross(n).normalized(); var c := (mr + ml) * 0.5
+	var mx := -1.0
+	for q: Vector3 in R + Lg: mx = maxf(mx, (q - c).dot(n))
+	return Transform3D(Basis(xx, n, zz), c + n * (mx + 0.026) - zz * 0.012)
 func _source(o: String) -> Transform3D:
 	match o:
 		"pilote": return _main(bike.rider, "R " if C.s > 0.0 else "L ")
 		"agent": return _main(C.ag, "R ")
 		"gauche": return _main(C.ag, "L ")
-		"lecture": return C.ag.global_transform * C.ag.papier.transform
+		"lecture": return _lecture(C.ag)
 	return xf
 func _ecart() -> float: return _source("pilote").origin.distance_to(_source("agent").origin)
 func _vers(o: String) -> void:

@@ -101,6 +101,7 @@ func _input(e: InputEvent) -> void:
 		if e.pressed:
 			var id := _hit(p); touches[e.index] = id
 			if mode == "map" and id == "": glisse = 0.0      # on ne choisit qu'au relachement : tirer deplace la carte
+			if id == "fiche": fv = 1.0
 			if id == "neuve" and sur_t <= 0.0: sur_t = 3.5; return      # une nouvelle partie efface la campagne : deux appuis
 			if mode == "play" and _marche_() and (id == "stick" or id == "" and p.x < size.x * 0.42 and p.y > size.y * 0.34): touches[e.index] = "stick"; stick_c = p if p.distance_to(btn.stick[0]) > btn.stick[1] * 0.9 else btn.stick[0]; _manche(p); return      # le manche se pose sous le pouce
 			if id != "" and not (id in ["left", "right", "gas", "brake", "wheelie", "court", "stick"]): pressed.emit(id); if desk: game.take_mouse()
@@ -165,7 +166,10 @@ func pop(t: String) -> void:
 
 func _process(dt: float) -> void:
 	flash = maxf(0.0, flash - dt * 4.5); if mode == "play": blanc = maxf(0.0, blanc - dt * 1.1)
-	msg_t -= dt; rep_t -= dt; sur_t -= dt; _place(dt); layout()
+	msg_t -= dt; rep_t -= dt; sur_t -= dt; _place(dt)
+	if mode == "map": if touches.is_empty() and btn.has("fiche") and _sur("fiche"): fv = 1.0
+	if mode == "map": fk = move_toward(fk, fv, dt * 5.0)
+	layout()
 	if Gfx.WEB and game.web_q.contains("mesure"): JavaScriptBridge.eval("window.dzMenu='%s';window.dzMoto='%s'" % [rapport(), game.bike.modele])
 	if mode == "play": hint = maxf(0.0, hint - dt)
 	for q in pops: q[1] += dt
@@ -228,12 +232,13 @@ func _hg_layout() -> void:
 	if not H.visible and game.warm < 24 or H.visible and H.etat != "choix" and H.ui < 0.5: return      # garage pas encore affiche : les boutons sont la quand meme
 	if atl != "": _atl_layout(s); return
 	var x := s.x - 34.0; var L: Array = game.gamme(); L.reverse()
-	if Auto.premiere() != "": btn.cat_moto = [Vector2(s.x / 2 + 62, 112), Vector2(120, 42)]; btn.cat_auto = [Vector2(s.x / 2 - 62, 112), Vector2(120, 42)]
+	if Auto.premiere() != "" and not (H.ville and game.hawma.actif): btn.cat_moto = [Vector2(s.x / 2 + 62, 112), Vector2(120, 42)]; btn.cat_auto = [Vector2(s.x / 2 - 62, 112), Vector2(120, 42)]
 	for k in L: var w := _lg(court(k), 19) + 34.0; btn["m_" + k] = [Vector2(x - w / 2, 48), Vector2(w, 42)]; x -= w + 3.0
 	if Gfx.PC: btn.perso = [Vector2(137, s.y - 62), Vector2(206, 60)]
 	for i in (0 if Gfx.PC else game.bike.D.paints.size()): btn["c_%d" % i] = [Vector2(62 + i * 48, s.y - 54 if desk else 264.0), 17.0]
-	btn.histoire = [Vector2(s.x / 2, s.y - 62), Vector2(330, 74)]; btn.start = [Vector2(s.x / 2 - 262, s.y - 62), Vector2(170, 52)]
-	if Partie.existe(): btn.neuve = [Vector2(s.x / 2 + 262, s.y - 62), Vector2(170, 52)]
+	if H.ville: btn.ressort = [Vector2(s.x / 2, s.y - 62), Vector2(330, 74)]
+	else: btn.histoire = [Vector2(s.x / 2, s.y - 62), Vector2(330, 74)]; btn.start = [Vector2(s.x / 2 - 262, s.y - 62), Vector2(170, 52)]
+	if Partie.existe() and not H.ville: btn.neuve = [Vector2(s.x / 2 + 262, s.y - 62), Vector2(170, 52)]
 	x = s.x - 34.0
 	for q in ([["rc", 44.0], ["zp", 44.0], ["zm", 44.0], ["rot", 92.0]] if desk else []): btn[q[0]] = [Vector2(x - q[1] / 2, s.y - 54), Vector2(q[1], 42)]; x -= q[1] + 3.0
 	var y := 122.0
@@ -265,7 +270,7 @@ func _hg() -> void:
 		if B.auto != null: _barre(Vector2(38, 132), "السرعة", D.vmax / 70.0, a); _barre(Vector2(38, 160), "التسارع", D.p / D.m / 190.0, a); _barre(Vector2(38, 188), "الثبات", (D.mu - 0.66) / 0.56, a)
 		else: _barre(Vector2(38, 132), "السرعة", D.vmax / 64.0, a); _barre(Vector2(38, 160), "التسارع", D.f / D.m / 11.1, a); _barre(Vector2(38, 188), "الرشاقة", (D.inc - 30.0) / 21.0 * lerpf(1.0, 0.75, (D.m - 165.0) / 223.0), a)
 		text(Vector2(38, 218), "السرعة القصوى في اللعبة: %d كم/س" % roundi(D.vmax * 3.6), 17, Color(1, 1, 1, 0.72 * a), 0, true)
-		if not btn.has("start"): return
+		if not btn.has("start") and not btn.has("ressort"): return
 		# choix de la moto
 		var x0 := s.x; for k in btn: if k.begins_with("m_"): x0 = minf(x0, btn[k][0].x - btn[k][1].x / 2)
 		gl(Rect2(x0 - 5, 22, s.x - 29 - x0 + 5, 52), 26, 0, a); for k in btn: if k.begins_with("m_"): _pil(k, court(k.substr(2)), a, k.substr(2) == B.modele)
@@ -284,6 +289,9 @@ func _hg() -> void:
 		_pil("shoe", "الحذاء: " + {tn = "TN", nike = "Blazer"}[B.chaussure], a, false, 17); _pil("time", game.time_name(), a, false, 17); _pil("rain", "مطر: " + game.meteo.nom(), a, false, 17); _pil("qual", "جودة: " + game.quality_name(), a, false, 17); _pil("cap", game.cap_name(), a, false, 17); _pil("cmd", "المانيطة", a, false, 17); _pil("cred", "المصادر", a, cred, 17); _pil("fps", "", a)
 		var f = btn.fps; for i in 3: draw_rect(Rect2(f[0] + Vector2(-11 + i * 8, 8 - i * 6), Vector2(5, 5 + i * 6)), Color(LIME if game.show_fps else Color(1, 1, 1, 0.55), a))
 		# depart
+		if btn.has("ressort"):
+			var z = btn.ressort; gl(Rect2(z[0] - z[1] / 2, z[1]), 37, Verre.CITRON, a); text(z[0], "اخرج للمدينة", 30, Color(NUIT, a), 1, false); text(Vector2(s.x / 2, s.y - 14), "اسحب للتدوير   العجلة: تقريب   الأسهم: تغيير المركبة", 14, Color(1, 1, 1, 0.6 * a)); if cred: cred = false
+			return
 		var st = btn.histoire; var r := Rect2(st[0] - st[1] / 2, st[1]); var ho := r.has_point(get_local_mouse_position() / ech); gl(r.grow(2.0 if ho else 0.0), 38, Verre.CITRON, a); text(st[0] - Vector2(0, 9), "ولد الحومة", 32, Color(NUIT, a), 1, false); text(st[0] + Vector2(0, 21), "كمّل القصة" if btn.has("neuve") else "ابدا القصة", 16, Color(NUIT, 0.8 * a), 1, false)
 		for k in ["start", "neuve"]: if btn.has(k): var q = btn[k]; gl(Rect2(q[0] - q[1] / 2, q[1]), 26, 0, a); _pil(k, "تجوال حر" if k == "start" else ("متأكد؟ اضغط ثاني" if sur_t > 0.0 else "لعبة جديدة"), a, k == "neuve" and sur_t > 0.0, 18)
 		if game.best > 0: text(Vector2(s.x / 2, s.y - 118), "أفضل رصيد: %d دج" % game.best, 18, Color(1, 1, 1, 0.8 * a))
@@ -330,7 +338,10 @@ func _garde(mc: Vector2, mr: float, sc: float, R: Transform2D, o: Vector2) -> vo
 		for z in game.hawma.marques.L:
 			var q: Vector2 = R * ((Vector2(z.l.pos.x, z.l.pos.z) - o) * sc); if z.g != "p" and q.length() > mr - 9: continue
 			_carre(mc + q.limit_length(mr - 9), LIME if z.g == "p" else C_MIS, 7.0 * u)
+	for z in game.hawma.act.pts: if not z.fait: var q: Vector2 = R * ((Vector2(z.l.pos.x, z.l.pos.z) - o) * sc); _carre(mc + q.limit_length(mr - 9), LIME, 7.0 * u)      # tournee : toutes les adresses qui restent
+	for z in game.hawma.act.ms: var q: Vector2 = R * ((Vector2(z.b.position.x, z.b.position.z) - o) * sc); _pastille(mc + q.limit_length(mr - 9), LIME if game.hawma.act.S.size() > 0 and game.hawma.act.S[0] == "roule" else ALERTE, 5.5 * u)
 	for z in game.atelier.pompes: var q: Vector2 = R * ((Vector2(z.x, z.z) - o) * sc); if q.length() < mr - 8: _pastille(mc + q, CARB, 4.5 * u)
+	if game.repaire != null: var q: Vector2 = R * ((Vector2(game.repaire.devant.x, game.repaire.devant.z) - o) * sc); if q.length() < mr - 10: _garage_i(mc + q, 7.5 * u)
 	for r in G.radars:
 		var q: Vector2 = R * ((Vector2(r.pos.x, r.pos.z) - o) * sc); if q.length() < mr - 8: draw_circle(mc + q, 7.5, INK); draw_circle(mc + q, 6.0, Color(0.95, 0.95, 0.93)); draw_arc(mc + q, 5.2, 0, TAU, 18, Color(0.85, 0.05, 0.05), 2.4, true)
 ## ---- grande carte : le plan complet, un appui sur un quartier y conduit
@@ -338,20 +349,26 @@ var zm := 0.4
 func _uvp(w: Vector2) -> Vector2: return Vector2((w.x - Carte.X0) / (Carte.X1 - Carte.X0), (w.y - Carte.Z0) / (Carte.Z1 - Carte.Z0))
 ## vue : toute la ville au zoom 1, une rue lisible au zoom 9 ; la molette, les fleches ou deux doigts la deplacent
 var mz := 3.0; var mc_ := Vector2.ZERO; var glisse := -1.0
+var fk := 1.0; var fv := 1.0      # fiche du lieu : 1 entiere, 0 reduite a une ligne pendant qu'on deplace la carte
 func ouvre_carte() -> void:
-	mz = 3.2; mc_ = Vector2(game.bike.position.x, game.bike.position.z); filtre = "t"; choisi = {}
+	fv = 1.0; fk = 1.0; mz = 3.2; mc_ = Vector2(game.bike.position.x, game.bike.position.z); filtre = "t"; choisi = {}
 	if game.gps != null: choisi = {d = game.gps, genre = "الطريق اللي راك فيها", m = _longueur(game.gps.pos)}
 	elif game.target != null: choisi = {d = {name = game.target.name, pos = game.target.pos, quarter = ""}, genre = "المهمة" if game.hawma.actif else "التوصيلة", m = _longueur(game.target.pos)}
 func _km() -> float: return minf(size.x / (Carte.X1 - Carte.X0), size.y / (Carte.Z1 - Carte.Z0)) * mz
+const MARGE := [60.0, 110.0, 130.0, 210.0]      # gauche, haut, droite, bas
 func _vue() -> Rect2:
 	var e := size / maxf(_km(), 0.0001); var a := Vector2(Carte.X0, Carte.Z0); var b := Vector2(Carte.X1, Carte.Z1); var c := mc_
-	for i in 2: c[i] = (a[i] + b[i]) * 0.5 if e[i] >= b[i] - a[i] else clampf(c[i], a[i] + e[i] * 0.5, b[i] - e[i] * 0.5)
+	for i in 2: c[i] = (a[i] + b[i]) * 0.5 if e[i] >= b[i] - a[i] else clampf(c[i], a[i] + e[i] * 0.5 - MARGE[i] * u / _km(), b[i] - e[i] * 0.5 + MARGE[i + 2] * u / _km())      # le bord de la ville sort de sous les boutons et la fiche
 	mc_ = c; return Rect2(c - e * 0.5, e)
 func _map_rect() -> Rect2: return Rect2(Vector2.ZERO, size)
 func _on_map(p: Vector3) -> Vector2: return (Vector2(p.x, p.z) - _vue().position) * _km()
 func zoom_carte(f: float, p: Vector2) -> void:
-	var w := _vue().position + p / _km(); mz = clampf(mz * f, 1.0, 11.0); mc_ = w - (p - size * 0.5) / _km(); _vue()
-func pan_carte(d: Vector2) -> void: mc_ -= d / _km(); _vue()
+	fv = 0.0; var w := _vue().position + p / _km(); mz = clampf(mz * f, 1.0, 11.0); mc_ = w - (p - size * 0.5) / _km(); _vue()
+func pan_carte(d: Vector2) -> void: fv = 0.0; mc_ -= d / _km(); _vue()
+## repere du garage : carre citron et porte a lames
+func _garage_i(p: Vector2, r: float) -> void:
+	var q := Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0); panel(q.grow(2.0), NUIT, int(r * 0.55)); panel(q, LIME, int(r * 0.45)); var k := r * 0.60
+	cv.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -k * 1.25), p + Vector2(k * 1.25, -k * 0.35), p + Vector2(k * 1.25, k * 1.05), p + Vector2(-k * 1.25, k * 1.05), p + Vector2(-k * 1.25, -k * 0.35)]), NUIT); for i in 3: cv.draw_rect(Rect2(p + Vector2(-k * 0.75, -k * 0.10 + i * k * 0.36), Vector2(k * 1.5, k * 0.20)), LIME)
 func _tap_map(p: Vector2) -> void:
 	p -= position; var b = null; var bd := 28.0 * u; var ge := ""
 	if game.hawma.marques.libre() and filtre in ["t", "m"]: for q in game.hawma.marques.L: var d := _on_map(q.l.pos).distance_to(p); if d < bd: bd = d; b = {name = "تحديات الساحة" if q.g == "d" else Contenu.mission(q.ids[0]).t, pos = q.l.pos, quarter = ""}; ge = "مهمة   ·   " + Marques.NOM[q.g]
@@ -360,6 +377,7 @@ func _tap_map(p: Vector2) -> void:
 		if filtre == "t": for q in game.city.places: var d := _on_map(q.pos).distance_to(p) * (0.7 if q.main else 1.0); if d < bd and (q.main or _km() > 0.26): bd = d; b = q; ge = str(q.get("quarter", "")) if not q.main else str(q.get("fr", "حي")); if ge == "": ge = "عنوان"
 		if filtre in ["t", "e"]: for z in game.atelier.pompes: var d := _on_map(z).distance_to(p); if d < bd: bd = d; b = {name = "محطة البنزين", pos = z, quarter = ""}; ge = "بنزين"
 		if filtre in ["t", "w"]: for l in game.atelier.lieux: var d := _on_map(l.pos).distance_to(p); if d < bd: bd = d; b = {name = "ورشة الدراجات", pos = l.pos, quarter = ""}; ge = "ورشة"
+		if game.repaire != null and filtre in ["t", "w"] and _on_map(game.repaire.devant).distance_to(p) < 34.0 * u: b = game.repaire.lieu(); ge = "القراج: بدّل وعدّل"
 	if b != null: choisit(b, ge)
 func _fond(v: Rect2) -> void:
 	var c := Rect2(Carte.X0, Carte.Z0, Carte.X1 - Carte.X0, Carte.Z1 - Carte.Z0); var i := v.intersection(c); var e := plan.get_size() / c.size
@@ -574,12 +592,13 @@ func _carte_layout() -> void:
 	var x := size.x / u * 0.5 + w * 0.5 - 4.0
 	for i in L.size(): _bu("g_" + L[i][0], Rect2(x - lw[i], 24, lw[i], 44)); x -= lw[i] + 3.0
 	_bu("map", Rect2(W - 80.0, 20, 54, 54)); _bu("zcp", Rect2(W - 80.0, 94, 54, 50)); _bu("zcm", Rect2(W - 80.0, 145, 54, 50)); _bu("zmoi", Rect2(W - 80.0, 196, 54, 50))
-	if choisi.is_empty(): _bu("fiche", Rect2(W - 382.0, H - 119.0, 356, 95))
-	else: _bu("va", Rect2(W - 362.0, H - 104.0, 316, 60)); _bu("fiche", Rect2(W - 382.0, H - 193.0, 356, 169))
+	var k := smoothstep(0.0, 1.0, fk); var hf := lerpf(46.0, 95.0 if choisi.is_empty() else 169.0, k); var wf := lerpf(300.0, 356.0, k)
+	if not choisi.is_empty() and fk > 0.9: _bu("va", Rect2(W - 362.0, H - 104.0, 316, 60))
+	_bu("fiche", Rect2(W - 26.0 - wf, H - 24.0 - hf, wf, hf))
 func _longueur(p: Vector3) -> float:
 	var f: Vector3 = game.bike.fwd(); var b: Vector3 = game.bike.position; var r: PackedVector2Array = game.K.route(Vector2(b.x, b.z), Vector2(p.x, p.z), Vector2(f.x, f.z), b.y); var l := 0.0; for i in range(1, r.size()): l += r[i].distance_to(r[i - 1])
 	return l if r.size() > 1 else Vector2(b.x - p.x, b.z - p.z).length()
-func choisit(d: Dictionary, genre: String) -> void: choisi = {d = d, genre = genre, m = _longueur(d.pos)}
+func choisit(d: Dictionary, genre: String) -> void: fv = 1.0; choisi = {d = d, genre = genre, m = _longueur(d.pos)}
 func _en_route() -> bool: return not choisi.is_empty() and (game.gps != null and game.gps.pos == choisi.d.pos or game.gps == null and game.target != null and game.target.pos == choisi.d.pos)
 func bascule_route() -> void:
 	if choisi.is_empty(): return
@@ -599,7 +618,8 @@ func _carte_fond() -> void:      # sous le verre : plan, rues, reperes, itinerai
 	# ateliers, pompes, missions
 	if filtre in ["t", "e"]: for z in game.atelier.pompes: _pastille(_on_map(z) + (Vector2(13, 9) * u if km < 0.9 and not z.is_equal_approx(Centre.POMPE) else Vector2.ZERO), CARB, 6.5 * u)
 	if filtre in ["t", "w"]: for l in game.atelier.lieux: _pastille(_on_map(l.pos), C_ATE, 6.5 * u)
-	if W.marques.libre() and filtre in ["t", "m"]: for g in ["d", "r", "s", "p"]: for q in W.marques.L: if q.g == g: _carre(_on_map(q.l.pos), C_MIS if g != "p" else LIME, (8.5 if g != "p" else 10.5) * u)
+	if game.repaire != null and filtre in ["t", "w"]: _garage_i(_on_map(game.repaire.devant), 13.0 * u)
+	if W.marques.libre() and filtre in ["t", "m"]: for g in ["r", "s", "p"]: for q in W.marques.L: if q.g == g: _carre(_on_map(q.l.pos), C_MIS if g != "p" else LIME, (8.5 if g != "p" else 10.5) * u)
 	# lieux connus : nom la ou il ne recouvre rien
 	var used: Array = []; var M := []; var z0 := roundi(15 * u); var ch := _on_map(choisi.d.pos) if not choisi.is_empty() else Vector2(-999, -999)
 	if not choisi.is_empty(): used.append(Rect2(ch - Vector2(16, 16) * u, Vector2(32, 32) * u))
@@ -631,14 +651,19 @@ func _map() -> void:      # dessus : filtres, zoom, fiche du lieu
 	for q in [["zcp", "plus"], ["zcm", "moins"], ["zmoi", "ici"]]:
 		R = _re(q[0]); if held(q[0]) or _sur(q[0]): gl(R.grow(-3.0 * u), 22.0 * u, Verre.TUILE, a)
 		ic(q[1], R.get_center(), 22.0 * u, Color(1, 1, 1, a) if q[0] != "zmoi" else Color(0.424, 0.706, 1.0, a)); if q[0] != "zmoi": cv.draw_rect(Rect2(R.position.x + 12.0 * u, R.end.y, R.size.x - 24.0 * u, 1.0), Color(1, 1, 1, 0.22 * a))
-	dec = Vector2(0, g0); R = _re("fiche"); gl(R, 36.0 * u, 0, a); var xd := R.end.x - 26.0 * u
+	dec = Vector2(0, g0); R = _re("fiche"); gl(R, lerpf(23.0, 36.0, fk) * u, 0, a); var xd := R.end.x - 26.0 * u; var a0 := a; a *= smoothstep(0.55, 1.0, fk)
+	if fk < 0.5:      # une seule ligne : le nom, puis la distance
+		var am := a0 * (1.0 - smoothstep(0.1, 0.5, fk)); var ym := R.get_center().y; var s_ := roundi(17 * u); var dl := ""
+		if not choisi.is_empty(): dl = ("%.1f كم" % (float(choisi.m) / 1000.0)) if choisi.m >= 950.0 else "%d متر" % (int(choisi.m / 10.0) * 10); text(Vector2(R.position.x + 20.0 * u, ym), dl, s_, Color(LIME, am), 0, false)
+		text(Vector2(R.end.x - 20.0 * u, ym), _coupe("وين حاب تروح؟" if choisi.is_empty() else str(choisi.d.name), s_, R.size.x - 54.0 * u - _lg(dl, s_)), s_, Color(1, 1, 1, am), 2, false)
 	if choisi.is_empty(): text(Vector2(xd, R.position.y + 36.0 * u), "وين حاب تروح؟", roundi(25 * u), Color(1, 1, 1, a), 2, false); text(Vector2(xd, R.position.y + 66.0 * u), "اضغط على بلاصة   ·   " + ("العجلة: تقريب" if desk else "اسحب: تحريك"), roundi(15 * u), Color(1, 1, 1, 0.8 * a), 2, false)
 	else:
 		var d: float = choisi.m; var km := "%.1f" % (d / 1000.0) if d >= 950.0 else str(int(d / 10.0) * 10); var mn := str(maxi(1, ceili(d / 633.0))); var x := R.position.x + 26.0 * u
 		for q in [[mn, "دقيقة" if mn == "1" else "دقايق"], [km, "كم" if d >= 950.0 else "متر"]]: var w := maxf(_lg(q[0], roundi(25 * u)), _lg(q[1], roundi(15 * u))); text(Vector2(x + w * 0.5, R.position.y + 36.0 * u), q[0], roundi(25 * u), Color(1, 1, 1, a), 1, false); text(Vector2(x + w * 0.5, R.position.y + 62.0 * u), q[1], roundi(15 * u), Color(1, 1, 1, 0.8 * a), 1, false); x += w + 18.0 * u
 		var nz := roundi(27 * u); while nz > roundi(17 * u) and _lg(choisi.d.name, nz) > xd - x: nz -= 1
 		text(Vector2(xd, R.position.y + 37.0 * u), _coupe(choisi.d.name, nz, xd - x), nz, Color(1, 1, 1, a), 2, false); text(Vector2(xd, R.position.y + 64.0 * u), choisi.genre, roundi(16 * u), Color(1, 1, 1, 0.8 * a), 2, false)
-		var on := _en_route(); var tv: String = "دير الطريق" if not on else "كمّل السياقة" if game.gps == null else "حبّس الطريق"; R = _bt("va", 30.0 * u, Verre.TUILE if on else Verre.CITRON, a); var cl := Color(Color.WHITE if on else NUIT, a); var lt := _lg(tv, roundi(21 * u)); text(R.get_center() + Vector2(-16.0 * u, 0), tv, roundi(21 * u), cl, 1, false); ic("chemin", R.get_center() + Vector2(lt * 0.5 + 6.0 * u, 0), 22.0 * u, cl)
+		var on := _en_route(); var tv: String = "دير الطريق" if not on else "كمّل السياقة" if game.gps == null else "حبّس الطريق"; if not btn.has("va"): dec = Vector2.ZERO; return
+		R = _bt("va", 30.0 * u, Verre.TUILE if on else Verre.CITRON, a); var cl := Color(Color.WHITE if on else NUIT, a); var lt := _lg(tv, roundi(21 * u)); text(R.get_center() + Vector2(-16.0 * u, 0), tv, roundi(21 * u), cl, 1, false); ic("chemin", R.get_center() + Vector2(lt * 0.5 + 6.0 * u, 0), 22.0 * u, cl)
 	dec = Vector2.ZERO
 
 ## ---- conduite
@@ -774,7 +799,7 @@ func _carte_haut() -> void:
 		for q in B: var s7 := roundi(14 * u); text(Vector2(xb, yb), q[0], s7, Color(1, 1, 1, 0.9), 2, false); var lt := _lg(q[0], s7) + 9.0 * u; _barre_v(Rect2(xb - bw, yb - 3.5 * u, maxf(10.0, bw - lt), 7.0 * u), q[1], q[2]); xb -= bw + 16.0 * u
 ## la police : le motif, puis ce qu'elle attend du joueur
 func _poursuite() -> void:
-	var G: Garde = game.garde; if G == null or G.chase.is_empty() or G.arret > 0.0 or not G.ctl.is_empty(): return
+	var G: Garde = game.garde; if G == null or G.chase.is_empty() or G.arret > 0.0 or not G.ctl.is_empty() or G.acquitte: return
 	var tx := "الشرطة تحوّس عليك"; if G.near_ < 60.0: tx = "احبس على اليمين"
 	if G.stop_ok: tx = "مراقبة: ابق في مكانك"
 	elif G.cause != "": tx = "إشارة حمراء" if G.cause == "feu" else "طابور سيارات"

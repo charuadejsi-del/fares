@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.66-test (PC ; site et APK restent en 0.48) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.67-test (PC ; site et APK restent en 0.48) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,30 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.67 : missions reliées et nouvelles façons de jouer (PC)
+
+Demande : « لا يوجد تناسق في مهام و الامور مخربطة », puis « ركزلي علي مهمات مش كتيبة برك ركز ايضا علي طريقة لعب », puis la fiche de la carte qui cachait le plan.
+
+| Lot | Contenu | Fichiers |
+|---|---|---|
+| Fil de l'histoire | Les 40 missions principales portent un rappel au départ (`lien` : ce qui s'est passé, pourquoi on y va) et une phrase de fin (`suite` : ce que l'on a appris, la suite) | `src/contenu/ch1..ch5.gd`, `src/recit.gd` |
+| Mission 2 | Le contrat du pain se discute dans le café, avant la filature ; la mission finit sur Si Kader, plus d'appel après | `ch1.gd` |
+| Rouler avec quelqu'un | `roule` : Amine ou Mourad roule à côté du joueur et raconte en chemin (missions 1, 5, 25, 40) | `src/action.gd`, `src/motard.gd` |
+| Tournées | `tournee` : plusieurs adresses numérotées, ordre libre, klaxon devant la porte, le client sort (2, 7, 10, 14) | `src/action.gd` |
+| Attaque | `attaque` : deux motos du Tigre veulent arracher la marchandise ; serrer, freiner ou distancer (6, 17, 24, 29) | `src/action.gd` |
+| Poursuite | `rattrape` : Hichem (12) et Zaki (37) fuient à moto ; rester dans leur roue jusqu'à ce qu'ils s'arrêtent | `src/action.gd` |
+| À pied | `decharge` : porter des cartons (1, 16, 18, 34) ; filature à pied de Zaki (4) | `src/action.gd` |
+| Équilibre | `pile` : pizzas (3) et gâteau (11) empilés, qui tombent si l'on freine ou tourne trop sec | `src/action.gd` |
+| Mécanique | La bougie se monte geste par geste (6) | `ch1.gd` |
+| Repères | Dans la rue et sur la carte : l'histoire et deux histoires du quartier au plus ; le reste est dans le téléphone | `src/marques.gd`, `src/hud.gd` |
+| Vitesse | Limites : 140 sur les grandes voies, 80 en ville, 60 dans les petites rues ; panneaux des radars changés ; amende de 200 à 2 500 selon le dépassement | `src/garde.gd` |
+| Police | Jusqu'à 40 km/h de trop : amende seule, sans poursuite. Au-delà : patrouille, amende payée une fois (double seulement après une fuite). Dès qu'elle est payée, à l'agent ou dans le téléphone, la poursuite est close | `src/garde.gd`, `src/papiers.gd`, `src/telephone.gd` |
+| Papiers | La feuille repose sur les doigts de l'agent et du pilote, calculée d'après les os de la main : elle ne traverse plus les doigts | `src/papiers.gd` |
+| Carte | La fiche du lieu se réduit à une ligne pendant qu'on déplace la carte, et le bord de la ville sort de sous les boutons | `src/hud.gd` |
+
+Contrôlé ici : syntaxe, lieux, personnages et sauts des missions ; chaque nouvelle épreuve menée au bout sans image, sans erreur de script. Non fait : partie jouée à la main, réglage de la difficulté au ressenti (l'utilisateur teste).
+Une mission commencée avant cette version reprend à son début.
 
 ## Version 0.66 : nouveau garage et préparation des véhicules (PC)
 

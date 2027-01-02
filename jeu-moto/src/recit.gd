@@ -18,13 +18,34 @@ func demande(q: String, a: String, f: String, L: Array) -> void: nb = L.size(); 
 func retire() -> void: choix = []
 var carton := {}      # titre de la mission, au depart
 func annonce(M: Dictionary, id: String) -> void:
-	var n := int(id.substr(1)); var c: Array = {"p": ["الفصل %d" % ((n - 1) / 8 + 1), "Chapitre %d" % ((n - 1) / 8 + 1)], "s": ["مهمة جانبية", "Mission secondaire"], "r": ["من حكايات الحومة", "Histoire du quartier"], "d": ["تحدي", "Défi"]}.get(id.left(1), ["", ""]); carton = {a = M.t, f = M.f, ca = c[0], cf = c[1], t = 0.0}
+	var n := int(id.substr(1)); var c: Array = {"p": ["الفصل %d" % ((n - 1) / 8 + 1), "Chapitre %d" % ((n - 1) / 8 + 1)], "s": ["مهمة جانبية", "Mission secondaire"], "r": ["من حكايات الحومة", "Histoire du quartier"], "d": ["تحدي", "Défi"]}.get(id.left(1), ["", ""]); carton = {a = M.t, f = M.f, ca = c[0], cf = c[1], t = 0.0, l = [], d = 3.5}
+	if id.begins_with("p"): carton.ca += "   ·   المهمة %d من 8" % ((n - 1) % 8 + 1); carton.cf += " · mission %d sur 8" % ((n - 1) % 8 + 1)
+	var z: Array = M.get("lien", []); if not z.is_empty(): carton.l = z; carton.d = 4.5 + duree(z[0])      # ce qui s'est passe, et pourquoi on y va maintenant
+func _lignes(x: String, sz: int, w: float) -> Array:
+	var L: Array = []; var c := ""
+	for m in x.split(" "):
+		var y := m if c == "" else c + " " + m
+		if larg(y, sz) > w and c != "": L.append(c); y = m
+		c = y
+	if c != "": L.append(c)
+	return L
 func _carton() -> void:
 	if carton.is_empty(): return
 	var u: float = h.game.hud.u; var a := smoothstep(0.0, 0.45, carton.t) * (1.0 - smoothstep(2.9, 3.5, carton.t)); var s1 := roundi(17 * u); var s2 := roundi(44 * u); var s3 := roundi(19 * u); var c: String = carton.ca + ("   ·   " + carton.cf if fr_on else "")
+	if carton.t > 3.5: _rappel(u); return
 	while s2 > 20 and larg(carton.a, s2) > size.x - 160.0 * u: s2 -= 1
 	var w := maxf(maxf(larg(carton.a, s2), larg(c, s1)), larg(carton.f, s3) if fr_on else 0.0) + 90.0 * u; var hh := (150.0 if fr_on else 118.0) * u; var y := size.y * 0.33 + (1.0 - a) * 22.0 * u; gl(Rect2(size.x / 2 - w / 2, y, w, hh), 44.0 * u, 0, a)
 	texte(Vector2(size.x / 2, y + 30.0 * u), c, s1, Color(CITRON, a)); texte(Vector2(size.x / 2, y + 73.0 * u), carton.a, s2, Color(1, 1, 1, a)); if fr_on: texte(Vector2(size.x / 2, y + 119.0 * u), carton.f, s3, Color(1, 1, 1, 0.84 * a))
+func _rappel(u: float) -> void:      # ce qui s'est passe avant et pourquoi on y va maintenant : une bande etroite sous l'objectif, la route reste visible
+	var fin_: float = carton.d; var a := smoothstep(3.5, 3.9, carton.t) * (1.0 - smoothstep(fin_ - 0.5, fin_, carton.t)); var s4 := roundi(21 * u); var s3 := roundi(16 * u); var mx := minf(size.x - 120.0 * u, 820.0 * u)
+	var A: Array = _lignes(carton.l[0], s4, mx); var F: Array = _lignes(carton.l[1], s3, mx) if fr_on else []; var w := 0.0
+	for x in A: w = maxf(w, larg(x, s4))
+	for x in F: w = maxf(w, larg(x, s3))
+	w += 60.0 * u; var hh := (26.0 + A.size() * 30.0 + F.size() * 23.0) * u; var y: float = maxf(h.game.hud.bas_h + 12.0 * u, size.y * 0.15); gl(Rect2(size.x / 2 - w / 2, y, w, hh), 26.0 * u, 0, a)
+	var yl := y + 28.0 * u
+	for x in A: texte(Vector2(size.x / 2, yl), x, s4, Color(1, 1, 1, a)); yl += 30.0 * u
+	yl -= 4.0 * u
+	for x in F: texte(Vector2(size.x / 2, yl), x, s3, Color(1, 1, 1, 0.82 * a)); yl += 23.0 * u
 func repond(i: int) -> void:
 	if i < 0 or i >= choix.size() or ch_t < 0.25: return
 	choix = []; choisi.emit(i)
@@ -34,7 +55,7 @@ func _process(dt: float) -> void:
 	if h == null or not visible: return
 	noir_t = noir_t + dt if voile >= 1.0 else 0.0; if noir_t > 4.0: voile_but = 0.0      # jamais bloque dans le noir
 	t += dt; ch_t += dt; voile = move_toward(voile, voile_but, dt * voile_v)
-	gen_t += dt; if not carton.is_empty(): carton.t += dt; if carton.t > 3.5: carton = {}
+	gen_t += dt; if not carton.is_empty(): carton.t += dt; if carton.t > float(carton.d): carton = {}
 	if not bilan.is_empty(): bilan.t += dt; if bilan.t > bilan.d: bilan = {}
 	queue_redraw()
 func _input(e: InputEvent) -> void:

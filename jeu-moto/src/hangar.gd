@@ -171,6 +171,7 @@ func pose(k: float) -> void: voile = 0.0; _eclaire(k); var O := _orb(); _cam(O[0
 func saute() -> void:
 	if etat == "intro" and t < ENTREE - 0.4: t = ENTREE - 0.4; jeu.snd.neon.stop()
 	elif etat == "sortie" and t > 0.3: t = DEPART
+var ville := false      # entre depuis la rue : la partie attend dehors
 var suite := "start"      # ce que lance la sortie du garage : balade libre, campagne reprise ou nouvelle partie
 func part() -> void:
 	if etat != "choix": return
@@ -226,6 +227,7 @@ func tick(dt: float) -> void:
 			jeu.hud.blanc = bip.blanc
 			if t >= DEPART:
 				quitte(); jeu.hud.blanc = 1.0
-				if suite == "start": jeu.start_game()
+				if suite == "ville": jeu.sort_repaire()
+				elif suite == "start": jeu.start_game()
 				else: jeu.campagne(suite == "neuve")
 				suite = "start"
