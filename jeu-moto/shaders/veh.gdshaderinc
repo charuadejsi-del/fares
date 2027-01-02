@@ -29,6 +29,7 @@ vec2 rape() {
 #endif
 void wheel(inout vec3 v, inout vec3 n, vec2 ax, float a, float br) {
 	if (ax.x > 0.01) {
+		if (ax.x > 5.0) { ax.x -= 10.0; a = 0.0; }      // etrier de frein : il braque avec la roue, il ne tourne pas
 		float c = cos(a); float s = sin(a); vec2 d = v.yz - ax;
 		v.yz = ax + vec2(d.x * c - d.y * s, d.x * s + d.y * c);
 		n.yz = vec2(n.y * c - n.z * s, n.y * s + n.z * c);

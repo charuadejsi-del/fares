@@ -52,6 +52,7 @@ func _ready() -> void:
 	var cl := CanvasLayer.new(); add_child(cl); hud = Hud.new(); hud.game = self; cl.add_child(hud); hud.pressed.connect(_on_button)
 	garde = Garde.new(); add_child(garde); garde.setup(self); places = Places.new(); add_child(places); places.setup(self); atelier = Atelier.new(); add_child(atelier); atelier.setup(self); meteo = Meteo.new(); add_child(meteo); meteo.setup(self)
 	var cf := ConfigFile.new(); if cf.load(SAVE) == OK: best = cf.get_value("s", "best", 0)
+	var pz = cf.get_value("s", "perso", {}); if pz is Dictionary: Perso.C = pz
 	Commandes.lit(cf.get_value("s", "manette", {})); fil = bool(cf.get_value("s", "fil", not Gfx.PC))
 	Miroirs.ACTIF = clampi(int(cf.get_value("s", "mir", 1)), 0, 1); var cra = cf.get_value("s", "crasse", {}); if cra is Dictionary: Auto.SALE = cra
 	bike.deg.unpack(cf.get_value("s", "deg", {})); meteo.visiere = clampi(int(cf.get_value("s", "vis", 0)), 0, 2); var tz = cf.get_value("s", "teinte", {}); if tz is Dictionary: bike.teintes = tz
@@ -280,6 +281,7 @@ func _on_button(id: String) -> void:
 		return
 	if hud.cmd: hud.action_cmd(id); return
 	if hud.mode == "garage": atelier.action(id); return
+	if id == "perso" or id == "pfin" or id.begins_with("pk:") or id.begins_with("pv:"): _prepare(id); return
 	if id.begins_with("m_"): _moto(0, id.substr(2)); return
 	if id.begins_with("cat_"): if (bike.auto != null) != (id == "cat_auto"): _moto(0, dernier[id.substr(4)] if Bike.dispo(dernier[id.substr(4)]) else Auto.premiere() if id == "cat_auto" else "tmax")
 	if id.begins_with("cat_"): return
@@ -334,6 +336,26 @@ func _on_button(id: String) -> void:
 		"shoe": bike.chaussure = "nike" if bike.chaussure == "tn" else "tn"; bike.build(bike.modele); _save()
 		"cred": hud.cred = not hud.cred
 		"cmd": hud.ouvre_cmd()
+
+## preparation au garage : la camera va a la piece, chaque choix se voit tout de suite
+var coup := 0.0      # coup de gaz pour ecouter l'echappement choisi
+func _prepare(id: String) -> void:
+	if hangar == null or not hangar.visible or hangar.etat != "choix": return
+	match id:
+		"perso": hud.atl = str(Perso.categories(bike)[0][0]); hangar.vise(hud.atl)
+		"pfin": hud.atl = ""; hangar.recentre(); _save()
+		_:
+			if id.begins_with("pk:"): hud.atl = id.substr(3); hangar.vise(hud.atl)
+			else:
+				var n := int(id.substr(3)); Perso.choisit(bike, hud.atl, n); if hud.atl == "p": coup = 1.9
+				if hud.atl in ["j", "h"]: hangar.cale()
+				if not headless: snd.coin.pitch_scale = 1.0; snd.coin.play()
+				_save()
+	hud.layout()
+func _prepare_pas(cat: int, choix: int) -> void:
+	var C := Perso.categories(bike); var i := 0; for k in C.size(): if C[k][0] == hud.atl: i = k
+	if cat != 0: _prepare("pk:" + str(C[posmod(i + cat, C.size())][0]))
+	if choix != 0: _prepare("pv:%d" % posmod(Perso.valeur(bike, hud.atl) + choix, int(C[i][2])))
 
 ## autre moto : d sens dans la liste, ou modele demande
 var dernier := {moto = "tmax", auto = "golfr"}      # dernier choix de chaque famille
@@ -415,7 +437,7 @@ func _save(ville := -1) -> void:
 	var hw: bool = hawma != null and hawma.actif; if hw: hawma.sauve()
 	if not hw: best = maxi(best, money - BOURSE)
 	var cf := ConfigFile.new(); cf.set_value("s", "centre", true); cf.set_value("s", "best", best); cf.set_value("s", "soft", soft); cf.set_value("s", "quality" if Gfx.PC else "qualite2", quality); cf.set_value("s", "fps", show_fps); if temps != null: cf.set_value("s", "h24", temps.h)
-	cf.set_value("s", "papiers", garde.pap.retenus_ if garde != null else {}); cf.set_value("s", "cap2", cap_i); cf.set_value("s", "mir", Miroirs.ACTIF); cf.set_value("s", "manette", Commandes.C); cf.set_value("s", "fil", fil); cf.set_value("s", "crasse", Auto.SALE); cf.set_value("s", "ville", ville if ville >= 0 else Carte.VILLE); cf.set_value("s", "moto", hawma.garde_libre.moto if hw else bike.modele); cf.set_value("s", "shoe", hawma.garde_libre.shoe if hw else bike.chaussure); cf.set_value("s", "deg", hawma.garde_libre.deg if hw else bike.deg.pack()); cf.set_value("s", "teinte", hawma.garde_libre.teintes if hw else bike.teintes); cf.set_value("s", "vis", meteo.visiere); cf.save(SAVE)
+	cf.set_value("s", "papiers", garde.pap.retenus_ if garde != null else {}); cf.set_value("s", "cap2", cap_i); cf.set_value("s", "mir", Miroirs.ACTIF); cf.set_value("s", "perso", Perso.C); cf.set_value("s", "manette", Commandes.C); cf.set_value("s", "fil", fil); cf.set_value("s", "crasse", Auto.SALE); cf.set_value("s", "ville", ville if ville >= 0 else Carte.VILLE); cf.set_value("s", "moto", hawma.garde_libre.moto if hw else bike.modele); cf.set_value("s", "shoe", hawma.garde_libre.shoe if hw else bike.chaussure); cf.set_value("s", "deg", hawma.garde_libre.deg if hw else bike.deg.pack()); cf.set_value("s", "teinte", hawma.garde_libre.teintes if hw else bike.teintes); cf.set_value("s", "vis", meteo.visiere); cf.save(SAVE)
 
 ## moteur mort : on previent, avec la solution
 var panne_t := 0.0
@@ -784,6 +806,14 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	if hud.cmd:
 		if (e as InputEventKey).physical_keycode in [KEY_ESCAPE, KEY_BACKSPACE]: hud.action_cmd("k_stop" if hud.attente != "" else "k_fin")
 		return
+	if hud.mode == "menu" and hud.atl != "":
+		match (e as InputEventKey).physical_keycode:
+			KEY_LEFT: _prepare_pas(0, 1)
+			KEY_RIGHT: _prepare_pas(0, -1)
+			KEY_UP: _prepare_pas(-1, 0)
+			KEY_DOWN: _prepare_pas(1, 0)
+			KEY_ESCAPE, KEY_ENTER, KEY_BACKSPACE: _prepare("pfin")
+		return
 	if dev != null and dev.touche((e as InputEventKey).physical_keycode): return
 	if (e as InputEventKey).physical_keycode == KEY_E and hud.mode == "play" and invite_on() and not (hawma.actif and hawma.recit.parle()): inv.rep = "E"; return
 	if Gfx.PC and (e as InputEventKey).physical_keycode == KEY_E and atelier.sert_pompe(): return
@@ -1000,6 +1030,8 @@ func _camera(dt: float) -> void:
 func _calme(dt: float) -> void:      # au garage : la ville se tait, le moteur ronronne quand le phare est allume
 	for n in ["wind", "sea", "city", "rain", "skid", "pneu_eau"]: _vol(n, 0.0, dt)
 	var d: bool = hangar.etat == "sortie"; var r: float = 0.55 + 0.75 * clampf(hangar.t - 0.7, 0.0, 1.2) if d else 0.52
+	if coup > 0.0 and not d:      # deux coups de gaz
+		coup -= dt; var x := 1.9 - coup; var g := 1.0 if x > 0.15 and x < 0.50 or x > 0.85 and x < 1.30 else 0.0; voix.joue(bike, 0.62 * smoothstep(0.0, 0.25, coup), dt, 0.74 if g > 0.0 else 0.10, g); return
 	voix.joue(bike, (0.62 if d else 0.42) if d or hangar.etat == "intro" and hangar.t > 6.0 and hangar.t < 8.2 else 0.0, dt, clampf((r - 0.52) * 0.62, 0.0, 1.0), 0.75 if d and hangar.t > 1.0 else 0.05)
 func _vol(n: String, x: float, dt: float) -> void:
 	var p: AudioStreamPlayer = snd[n]; p.volume_db = linear_to_db(maxf(0.0001, lerpf(db_to_linear(p.volume_db), x, 1.0 - exp(-dt * 8.0))))

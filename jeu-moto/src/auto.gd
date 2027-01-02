@@ -94,6 +94,7 @@ func construit() -> void:
 		if hd.has("porte") and ResourceLoader.exists("res://models/hp_%s.glb" % k): porte_n = Node3D.new(); b.root.add_child(porte_n); mpo = instance(modele("res://models/hp_%s.glb" % k, k), porte_n, false)
 	else: mm = instance(Veh.mesh(k, 0), b.root)
 	mpl = null; if NEUF and not hd.is_empty(): _habitacle()
+	mj = null; if not hd.is_empty(): prepare()
 	b.glow_mat = StandardMaterial3D.new(); b.box_case = Node3D.new(); b.box_case.position = Vector3(0, 0.9, hl - 0.4); b.chassis.add_child(b.box_case); b.couv = Node3D.new(); b.box_case.add_child(b.couv); b.box_case.visible = false
 	if not b.nu:
 		var L := SpotLight3D.new(); L.position = Vector3(0, 0.70, -hl - 0.16); L.rotation.x = -0.075; L.spot_range = 78.0; L.spot_angle = 40.0; L.spot_attenuation = 0.9; L.light_energy = 0.0; L.light_color = Color(1, 0.95, 0.86); L.shadow_enabled = Gfx.PC; b.chassis.add_child(L); b.head_light = L
@@ -111,6 +112,21 @@ func construit() -> void:
 	code()
 func _propre(m: Mesh) -> void:      # le volant a ses propres matieres : la poussiere du dehors ne s'y pose pas
 	for i in m.get_surface_count(): var q := m.surface_get_material(i).duplicate() as ShaderMaterial; if q != null: q.set_shader_parameter("crasse", 0.0); (m as ArrayMesh).surface_set_material(i, q)
+## preparation choisie au garage (perso.gd) : jantes et echappement dans un seul maillage, le reste par les matieres
+var mj: MultiMesh = null; var bas := 0.0
+func prepare() -> void:
+	if mj != null:
+		for n in b.root.get_children(): if n is MultiMeshInstance3D and n.multimesh == mj: n.queue_free()
+	mj = null; var m := Perso.maillage(k); if m != null: mj = instance(m, b.root, false)
+	var j: bool = Perso.lit(k, "j") > 0 and mj != null; var e: bool = Perso.lit(k, "p") > 0 and mj != null and Perso.SORTIES[k][2] > 0.5; var S: Array = Perso.SORTIES.get(k, [Vector3.ZERO, Vector3.ZERO, 0.0]); var F: Array = Perso.FINIS[clampi(Perso.lit(k, "f"), 0, Perso.FINIS.size() - 1)] if (Perso.C.get(k, {}) as Dictionary).has("f") else ["", 1.0, 0.0, 0.0]
+	for q in _mh:
+		if not (q in ["op", "pt", "gl"] or str(q).begins_with(k + "h")) or not _mh[q] is ShaderMaterial: continue
+		var w: ShaderMaterial = _mh[q]; w.set_shader_parameter("sans_jante", 1.0 if j else 0.0)
+		match str(q):
+			"op": w.set_shader_parameter("pot_s", S[2] if e else 0.0); w.set_shader_parameter("pot_a", S[0]); w.set_shader_parameter("pot_b", S[1])
+			"gl": w.set_shader_parameter("fume", Perso.VITRES[clampi(Perso.lit(k, "v"), 0, Perso.VITRES.size() - 1)][1])
+			"pt": w.set_shader_parameter("flocon", F[1]); w.set_shader_parameter("mate", F[2]); w.set_shader_parameter("nacre", F[3])
+	Perso.matiere(k); bas = Perso.HAUTEURS[clampi(Perso.lit(k, "h"), 0, Perso.HAUTEURS.size() - 1)][1]; code(); b.chassis.transform = Transform3D(Basis(Vector3.BACK, rl) * Basis(Vector3.RIGHT, dive), Vector3(0, hz - bas, 0))
 ## planche de bord, console et garniture de porte redessinees (tools/pc/planches.py) des voitures dont l'interieur d'origine etait nu
 var mpl: MultiMesh = null
 func _habitacle() -> void:
@@ -166,7 +182,7 @@ var porte_n: Node3D = null; var mpo: MultiMesh = null; var der := {}
 func ouvre_porte(a: float) -> void:
 	if porte_n == null: return
 	var c: Array = hd.porte.ch; var C := Vector3(c[0], 0, c[2]); var B := Basis(Vector3.UP, -a); porte_n.transform = Transform3D(B, C - B * C)
-func peinture() -> Color: return D.paints[int(b.teintes.get(k, 0)) % D.paints.size()]
+func peinture() -> Color: var P := Perso.palette(D); return P[int(b.teintes.get(k, 0)) % P.size()]
 ## etat de la voiture dans la donnee d'instance (meme codage que life.gd, lu par veh.gdshaderinc)
 func code() -> void:
 	if dedans and plaf == null and not b.nu: plaf = OmniLight3D.new(); plaf.omni_range = 1.7; plaf.omni_attenuation = 0.8; plaf.light_cull_mask = Reflets.COUCHE; plaf.light_specular = 0.25; plaf.light_color = Color(0.94, 0.97, 1.0); plaf.position = oeil() + Vector3(-oeil().x * 0.8, 0.16, -0.05); b.chassis.add_child(plaf)
@@ -174,6 +190,7 @@ func code() -> void:
 	_teinte(mm)
 	if ms != null: ms.set_instance_custom_data(0, mm.get_instance_custom_data(0))
 	if mpo != null: mpo.set_instance_custom_data(0, mm.get_instance_custom_data(0))
+	if mj != null: mj.set_instance_custom_data(0, mm.get_instance_custom_data(0))
 	if mpl != null: mpl.set_instance_custom_data(0, mm.get_instance_custom_data(0))
 	if mv != null: mv.set_instance_custom_data(0, Color(0, Life.NEUTRE.x, Life.NEUTRE.y, 0)); roue_v.basis = Basis(axe_v, -volant)
 	var bl := clampf(Time.get_ticks_msec() * 0.00145, 0.0, 1e9); var cl := (0.0 if clig == 0 else -1.0 if clig == 1 else 1.0) if fposmod(bl, 1.0) < 0.55 else 0.0; var fe := 1.0 if b.brk > 0.05 and not ar else 0.0; var ph: float = 1.0 if b.nuit > 0.05 else 0.0
@@ -191,7 +208,7 @@ func _teinte(mm: MultiMesh) -> void:
 	var c := peinture()
 	if RenderingServer.get_current_rendering_method() == "gl_compatibility": mm.set_instance_custom_data(0, Color(ang, c.r, c.g, c.b)); return      # rendu leger : roues et peinture seulement
 	mm.set_instance_custom_data(0, Color(ang + TAU * dg, minf(c.r, 0.998) + clampf(roundf(32.0 + braq / 0.62 * 32.0), 0.0, 63.0) + 64.0 * clampf(roundf(128.0 + dive / 0.10 * 127.0), 0.0, 255.0),
-		minf(c.g, 0.998) + clampf(roundf(128.0 + rl / 0.12 * 127.0), 0.0, 255.0) + 256.0 * clampf(roundf(64.0 + hz / 0.08 * 63.0), 0.0, 127.0), minf(c.b, 0.998) + clampf(roundf(hl * 10.0), 0.0, 63.0)))
+		minf(c.g, 0.998) + clampf(roundf(128.0 + rl / 0.12 * 127.0), 0.0, 255.0) + 256.0 * clampf(roundf(64.0 + (hz - bas) / 0.08 * 63.0), 0.0, 127.0), minf(c.b, 0.998) + clampf(roundf(hl * 10.0), 0.0, 63.0)))
 func degats() -> void:      # etat des pieces -> zones froissees du shader (0 a 3)
 	var d := b.deg; var z := [maxf(d.g("opt_g"), d.g("nez") * 0.62), maxf(d.g("opt_d"), d.g("nez") * 0.62), maxf(d.g("arriere"), d.g("feu") * 0.6), maxf(d.g("arriere"), d.g("feu") * 0.6), d.g("coque_g"), d.g("coque_d")]
 	dg = 0; for i in 6: dg += clampi(ceili(float(z[i]) * 3.0 - 0.12), 0, 3) << (i * 2)
@@ -331,7 +348,7 @@ func _salit(dt: float) -> void:
 func calme() -> void: vsol = 0.0; rate = 0.0; dive = 0.0; rl = 0.0; hz = 0.0; dv = 0.0; rv = 0.0; hv = 0.0; roul = 0.0; braq = 0.0; b.slope = 0.0; ar = false; hb = 0.0; fy_ = 0.0; fr_ = 0.0; gl = 0.0
 func visuel(dt: float) -> void:
 	vitre_t = maxf(0.0, vitre_t - dt); if vitre_t <= 0.0 and b.vers == Vector3.INF: vitre_but = 0.0
-	vitre = move_toward(vitre, vitre_but, dt * 0.9); ang = fposmod(ang - b.v * cos(b.slip) * dt / float(I.r) * (1.0 - 0.9 * b.brk * b.skid_f), TAU); b.rotation = Vector3(atan(b.slope), b.yaw, atan(roul)); b.root.transform = Transform3D.IDENTITY; b.chassis.transform = Transform3D(Basis(Vector3.BACK, rl) * Basis(Vector3.RIGHT, dive), Vector3(0, hz, 0)); pose(dt); code(); _tete(dt); if tab != null: tab.tick(dt, dedans)
+	vitre = move_toward(vitre, vitre_but, dt * 0.9); ang = fposmod(ang - b.v * cos(b.slip) * dt / float(I.r) * (1.0 - 0.9 * b.brk * b.skid_f), TAU); b.rotation = Vector3(atan(b.slope), b.yaw, atan(roul)); b.root.transform = Transform3D.IDENTITY; b.chassis.transform = Transform3D(Basis(Vector3.BACK, rl) * Basis(Vector3.RIGHT, dive), Vector3(0, hz - bas, 0)); pose(dt); code(); _tete(dt); if tab != null: tab.tick(dt, dedans)
 	_pose_amort(); _essuie(dt); _echappe(); _salit(dt); if mir != null: mir.tick(dt, dedans)
 
 ## mains sur le volant : chacune tient la jante et part avec elle ; au bout de sa course elle lache, revient en face et reprend, l'autre tient pendant ce temps

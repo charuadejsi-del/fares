@@ -122,15 +122,15 @@ func _mat(n: String) -> Material:
 		if "f" in q[3]: m.set_shader_parameter("lamp", 1.0); feux.append(m)
 		return m
 	match n:
-		"pt": m.set_shader_parameter("use_paint", 1.0); m.set_shader_parameter("paint", D.paints[int(teintes.get(modele, 0)) % D.paints.size()]); m.set_meta("peint", true); m.set_shader_parameter("coat", 1.0)
+		"pt": m.set_shader_parameter("use_paint", 1.0); var P := Perso.palette(D); m.set_shader_parameter("paint", P[int(teintes.get(modele, 0)) % P.size()]); m.set_meta("peint", true); m.set_shader_parameter("coat", 1.0)
 		"led", "rub": m.set_shader_parameter("lamp", 1.0); feux.append(m)
 		"ecran": m.set_shader_parameter("coat", 1.0)
 	return m
 var teintes := {}      # couleur choisie pour chaque modele
 func repeindre(i: int) -> void:
-	teintes[modele] = i % D.paints.size()
+	var P := Perso.palette(D); teintes[modele] = i % P.size()
 	if auto != null: auto.code(); return
-	for n in mats_n: for m in mats_n[n]: if m.get_meta("peint", false): m.set_shader_parameter("paint", D.paints[teintes[modele]])
+	for n in mats_n: for m in mats_n[n]: if m.get_meta("peint", false): m.set_shader_parameter("paint", P[teintes[modele]])
 func _piece(sc: Node, n: String, parent: Node3D, mats: Dictionary) -> void:
 	for c in sc.find_children("*", "MeshInstance3D", true, false):
 		if c.name != n: continue
@@ -140,7 +140,7 @@ func _piece(sc: Node, n: String, parent: Node3D, mats: Dictionary) -> void:
 func _pose_mat(mi: MeshInstance3D, i: int, k: String, n: String, mats: Dictionary) -> void:
 	var q := k + "/" + n
 	if not mats.has(q):
-		mats[q] = _mat(k); mats[q].set_meta("piece", n); if not mats_n.has(n): mats_n[n] = []
+		mats[q] = _mat(k); mats[q].set_meta("piece", n); mats[q].set_meta("nom", k); if not mats_n.has(n): mats_n[n] = []
 		mats_n[n].append(mats[q]); if n.begins_with("roue") and mats[q] is ShaderMaterial: mats[q].set_shader_parameter("y0", FR if n == "roue_av" else RR)
 	mi.set_surface_override_material(i, mats[q])
 
@@ -156,7 +156,7 @@ func build(k := "tmax") -> void:
 	var f := "res://models/m_%s_0.glb" % k; if not Gfx.PC or not ResourceLoader.exists(f): f = "res://models/m_%s_1.glb" % k
 	var sc: Node = (load(f) as PackedScene).instantiate(); var mats := {}; var av: Node3D = bars if k in ["cuxi", "vmax"] else chassis; var ph: Node3D = bars if k == "vmax" else chassis      # retroviseurs et phare fixes au guidon
 	for q in [["corps", chassis], ["fourche", fork], ["guidon", bars], ["roue_av", fwheel], ["roue_ar", rwheel], ["retro_g", av], ["retro_d", av], ["bulle", chassis], ["opt_g", ph], ["opt_d", ph], ["gb", fork], ["clig_g", ph], ["clig_d", ph], ["clig_ag", chassis], ["clig_ad", chassis]]: _piece(sc, q[0], q[1], mats)
-	sc.free(); var blk := mat(Color(0.018, 0.018, 0.02), 0.5)
+	sc.free(); Perso.moto(self); var blk := mat(Color(0.018, 0.018, 0.02), 0.5)
 	# plaque algerienne, sur le support d'origine
 	_plaque(D.plate[0], D.plate[1], blk)
 	glow_mat = StandardMaterial3D.new(); glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; glow_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; glow_mat.albedo_texture = City.tx("glow"); glow_mat.albedo_color = Color(1, 0.08, 0.04, 0.03)

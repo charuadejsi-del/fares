@@ -1,7 +1,9 @@
 shader_type spatial;
 #include "res://shaders/auto.gdshaderinc"
-void vertex() { ly = VERTEX.y; mp = VERTEX; mn = NORMAL; cd = UV2.x > 0.01 ? 0.0 : floor(UV2.y + 0.5); DECODE(true); ROULE }
+uniform vec3 pot_a = vec3(0.0); uniform vec3 pot_b = vec3(0.0); uniform float pot_s = 0.0;      // sorties d'echappement d'origine : boite a effacer (pot_s : 1 des deux cotes, 2 un seul)
+void vertex() { ly = VERTEX.y; mp = VERTEX; mn = NORMAL; cd = UV2.x > 0.01 ? 0.0 : floor(UV2.y + 0.5); DECODE(true); ROULE ORIGINE }
 void fragment() {
+	if (pot_s > 0.5 && cd < 0.5) { vec3 q_ = mp; if (pot_s < 1.5) q_.x = abs(q_.x); if (all(greaterThan(q_, pot_a)) && all(lessThan(q_, pot_b))) discard; }
 	vec3 c = lin(COLOR.rgb); float d = dirt(NORMAL) * 0.6; float r = UV.x; float m = UV.y; float dist = -VERTEX.z; float k = fold(NORMAL);
 	if (cd > 0.5 && cd < 3.5 && dist < 3.2) { float fa = smoothstep(3.2, 1.0, dist); float h = relief(plan(mp, mn), cd); NORMAL = normalize(mix(NORMAL, bosse(NORMAL, VERTEX, h), fa)); r = mix(r, cd < 1.5 ? 0.52 : 0.92, fa * (cd < 2.5 ? 1.0 : 0.0)); if (cd > 1.5 && cd < 2.5) c *= mix(1.0, 0.75 + 0.5 * tissu(plan(mp, mn)), fa); }
 	ALBEDO = mix(c, vec3(0.085, 0.075, 0.062), d * 0.6); ROUGHNESS = mix(r, 0.85, d * 0.7); METALLIC = m * (1.0 - d * 0.5); SPECULAR = 0.5 * mix(0.30, 1.0, smoothstep(0.35, 0.90, COLOR.a));      // a l'abri du toit, le ciel ne se reflete presque plus

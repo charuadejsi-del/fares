@@ -38,6 +38,7 @@ func _dessous() -> void:
 	elif mode == "map": _carte_fond()
 	elif game.hangar != null and game.hangar.visible and game.hangar.ui > 0.01:
 		var a: float = game.hangar.ui; var F := plein(); var h := 150.0 * ech; var g := 170.0 * ech; var n := Color(INK, 0); sous.draw_polygon(PackedVector2Array([F.position, Vector2(F.end.x, F.position.y), Vector2(F.end.x, h), Vector2(F.position.x, h)]), PackedColorArray([Color(INK, 0.62 * a), Color(INK, 0.62 * a), n, n]))
+		if Gfx.PC: sous.draw_polygon(PackedVector2Array([F.position, Vector2(F.position.x + 470.0, F.position.y), Vector2(F.position.x + 330.0, 330.0), Vector2(F.position.x, 380.0)]), PackedColorArray([Color(INK, 0.72 * a), n, n, n]))      # le nom reste lisible devant l'enseigne
 		sous.draw_polygon(PackedVector2Array([Vector2(F.position.x, size.y - g), Vector2(F.end.x, size.y - g), F.end, Vector2(F.position.x, F.end.y)]), PackedColorArray([n, n, Color(INK, 0.66 * a), Color(INK, 0.66 * a)]))
 	cv = self
 
@@ -225,10 +226,12 @@ func _lg(t: String, sz: int) -> float: return font.get_string_size(t, HORIZONTAL
 func _hg_layout() -> void:
 	var H: Hangar = game.hangar; var s := size / ech
 	if not H.visible and game.warm < 24 or H.visible and H.etat != "choix" and H.ui < 0.5: return      # garage pas encore affiche : les boutons sont la quand meme
+	if atl != "": _atl_layout(s); return
 	var x := s.x - 34.0; var L: Array = game.gamme(); L.reverse()
 	if Auto.premiere() != "": btn.cat_moto = [Vector2(s.x / 2 + 62, 112), Vector2(120, 42)]; btn.cat_auto = [Vector2(s.x / 2 - 62, 112), Vector2(120, 42)]
 	for k in L: var w := _lg(court(k), 19) + 34.0; btn["m_" + k] = [Vector2(x - w / 2, 48), Vector2(w, 42)]; x -= w + 3.0
-	for i in game.bike.D.paints.size(): btn["c_%d" % i] = [Vector2(62 + i * 48, s.y - 54 if desk else 264.0), 17.0]
+	if Gfx.PC: btn.perso = [Vector2(137, s.y - 62), Vector2(206, 60)]
+	for i in (0 if Gfx.PC else game.bike.D.paints.size()): btn["c_%d" % i] = [Vector2(62 + i * 48, s.y - 54 if desk else 264.0), 17.0]
 	btn.histoire = [Vector2(s.x / 2, s.y - 62), Vector2(330, 74)]; btn.start = [Vector2(s.x / 2 - 262, s.y - 62), Vector2(170, 52)]
 	if Partie.existe(): btn.neuve = [Vector2(s.x / 2 + 262, s.y - 62), Vector2(170, 52)]
 	x = s.x - 34.0
@@ -258,6 +261,7 @@ func _hg() -> void:
 		var nz := int(minf(50.0, 50.0 * (nx - 66.0) / maxf(_lg(D.nom, 50), 1.0)))      # le nom ne touche jamais le choix des motos
 		text(Vector2(36, 36), "ALGER   /   GARAGE 03", 15, Color(LIME, a), 0, true)
 		draw_set_transform_matrix(B0 * Transform2D(Vector2(1, 0), Vector2(-0.18, 1), Vector2(38, 78))); text(Vector2.ZERO, D.nom, nz, Color(1, 1, 1, a), 0, true); draw_set_transform_matrix(B0)
+		if atl != "": _atl(a); return
 		if B.auto != null: _barre(Vector2(38, 132), "السرعة", D.vmax / 70.0, a); _barre(Vector2(38, 160), "التسارع", D.p / D.m / 190.0, a); _barre(Vector2(38, 188), "الثبات", (D.mu - 0.66) / 0.56, a)
 		else: _barre(Vector2(38, 132), "السرعة", D.vmax / 64.0, a); _barre(Vector2(38, 160), "التسارع", D.f / D.m / 11.1, a); _barre(Vector2(38, 188), "الرشاقة", (D.inc - 30.0) / 21.0 * lerpf(1.0, 0.75, (D.m - 165.0) / 223.0), a)
 		text(Vector2(38, 218), "السرعة القصوى في اللعبة: %d كم/س" % roundi(D.vmax * 3.6), 17, Color(1, 1, 1, 0.72 * a), 0, true)
@@ -267,7 +271,8 @@ func _hg() -> void:
 		gl(Rect2(x0 - 5, 22, s.x - 29 - x0 + 5, 52), 26, 0, a); for k in btn: if k.begins_with("m_"): _pil(k, court(k.substr(2)), a, k.substr(2) == B.modele)
 		if btn.has("cat_moto"): gl(Rect2(s.x / 2 - 127, 86, 254, 52), 26, 0, a); _pil("cat_moto", "موتوات", a, B.auto == null); _pil("cat_auto", "سيارات", a, B.auto != null)
 		# couleur
-		var P: Array = D.paints; var ci := int(B.teintes.get(B.modele, 0)) % P.size(); gl(Rect2(34, s.y - 80 if desk else 238.0, P.size() * 48 + 8, 52), 26, 0, a)
+		var P: Array = D.paints; var ci := int(B.teintes.get(B.modele, 0)) % P.size(); if not Gfx.PC: gl(Rect2(34, s.y - 80 if desk else 238.0, P.size() * 48 + 8, 52), 26, 0, a)
+		if btn.has("perso"): var z = btn.perso; gl(Rect2(z[0] - z[1] / 2, z[1]), 30, 0, a); _pil("perso", "عدّل %s" % ("السيارة" if B.auto != null else "الموتو"), a, false, 22)
 		for i in P.size():
 			if not btn.has("c_%d" % i): continue      # la voiture vient de changer, les boutons suivent a l'image d'apres
 			var b = btn["c_%d" % i]; if i == ci: draw_circle(b[0], 20.0, Color(LIME, a)); draw_circle(b[0], 17.0, Color(NUIT, a))
@@ -452,6 +457,59 @@ func _coupe(t: String, sz: int, w: float) -> String:
 	if _lg(t, sz) <= w: return t
 	while t.length() > 2 and _lg(t + "…", sz) > w: t = t.left(t.length() - 1)
 	return t + "…"
+
+## ---- preparation au garage : familles de pieces, puis les choix en vignettes
+var atl := ""; var atl_t := 0.0; var _vj := {}
+func _cats() -> Array: return Perso.categories(game.bike)
+func _atl_n() -> int:
+	for q in _cats(): if q[0] == atl: return q[2]
+	return 0
+func _rond_() -> bool: return atl in ["c", "jc", "e"]
+func _atl_layout(s: Vector2) -> void:
+	var C := _cats(); if C.filter(func(q): return q[0] == atl).is_empty(): atl = C[0][0]
+	var w := 5.0 * (C.size() - 1); for q in C: w += _lg(q[1], 19) + 34.0
+	var x := s.x * 0.5 + w * 0.5; for q in C: var l := _lg(q[1], 19) + 34.0; btn["pk:" + str(q[0])] = [Vector2(x - l * 0.5, s.y - 168), Vector2(l, 42)]; x -= l + 5.0
+	var n := _atl_n(); var pas := minf(54.0 if _rond_() else 146.0, (s.x - 120.0) / maxi(n, 1)); x = s.x * 0.5 + pas * (n - 1) * 0.5
+	for i in n: btn["pv:%d" % i] = [Vector2(x - i * pas, s.y - 84), Vector2(pas - 6.0, 52.0) if _rond_() else Vector2(pas - 10.0, 98.0)]
+	btn.pfin = [Vector2(s.x - 124, 52), Vector2(180, 52)]
+func _atl(a: float) -> void:
+	var s := size / ech; var B: Bike = game.bike; var n := _atl_n(); var v := Perso.valeur(B, atl); atl_t += minf(get_process_delta_time(), 0.05); if not btn.has("pfin") or not btn.has("pv:%d" % (n - 1)): return
+	gl(Rect2(34, s.y - 200, s.x - 68, 182), 34, 0, a); for q in _cats(): _pil("pk:" + str(q[0]), q[1], a, q[0] == atl)
+	var nm := ""; for q in _cats(): if q[0] == atl: nm = q[1]
+	text(Vector2(38, 132), nm, 20, Color(1, 1, 1, 0.75 * a), 0, true); if Perso.nom_de(B, atl, v) != "": text(Vector2(38, 164), Perso.nom_de(B, atl, v), 30, Color(LIME, a), 0, true)
+	var P := Perso.palette(B.D); var so := get_local_mouse_position() / ech
+	for i in n:
+		var b = btn["pv:%d" % i]; var c: Vector2 = b[0]; var r := Rect2(c - b[1] * 0.5, b[1]); var on := i == v; var ho := r.has_point(so)
+		if _rond_():
+			var k: Color = P[i] if atl == "c" else Perso.ETRIERS[i][1] if atl == "e" else (Color(0.55, 0.57, 0.62) if B.auto == null and i == 0 else Perso.COUL_J[i if B.auto != null else i - 1][1]); var R := minf(19.0, b[1].x * 0.42)
+			if on: draw_circle(c, R + 6.0, Color(LIME, a), true, -1.0, true); draw_circle(c, R + 3.0, Color(NUIT, a), true, -1.0, true)
+			elif ho: draw_circle(c, R + 4.0, Color(1, 1, 1, 0.25 * a), true, -1.0, true)
+			draw_circle(c, R, Color(k, a), true, -1.0, true); draw_circle(c + Vector2(-R * 0.30, -R * 0.38), R * 0.30, Color(1, 1, 1, 0.22 * a), true, -1.0, true); draw_arc(c, R, 0, TAU, 44, Color(1, 1, 1, 0.30 * a), 1.2, true); continue
+		gl(r, 22, Verre.CITRON if on else Verre.TUILE, a); if ho and not on: gl(r, 22, Verre.TUILE, a)
+		var nc := Color(NUIT if on else Color.WHITE, a); var nt := Perso.nom_de(B, atl, i); var sz := 17; while sz > 12 and _lg(nt, sz) > b[1].x - 14.0: sz -= 1
+		text(Vector2(c.x, r.end.y - 17.0), nt, sz, nc, 1, false); _vignette(atl, i, Vector2(c.x, r.position.y + 38.0), 29.0, nc, B, P)
+	var f = btn.pfin; gl(Rect2(f[0] - f[1] * 0.5, f[1]), 26, Verre.CITRON, a); text(f[0], "خلاص", 23, Color(NUIT, a), 1, false)
+func _vignette(q: String, i: int, c: Vector2, r: float, k: Color, B: Bike, P: Array) -> void:
+	match q:
+		"j":
+			if i == 0: draw_arc(c, r * 0.86, 0, TAU, 44, k, 2.4, true); draw_arc(c, r * 0.24, 0, TAU, 24, k, 2.4, true); return
+			var n: String = Perso.JANTES[i][0]; if not _vj.has(n): _vj[n] = load("res://assets/jante_%s.png" % n) if ResourceLoader.exists("res://assets/jante_%s.png" % n) else null
+			if _vj[n] != null: cv.draw_texture_rect(_vj[n], Rect2(c - Vector2(r, r) * 1.08, Vector2(r, r) * 2.16), false, Color(1, 1, 1, k.a))
+		"f":
+			var b: Color = P[int(B.teintes.get(B.modele, 0)) % P.size()]; draw_circle(c, r * 0.86, Color(b, k.a), true, -1.0, true); var z: int = i if B.auto != null else [0, 2][i]
+			if z == 1: for j in 26: var an := j * 2.4; var d := r * 0.80 * sqrt((j + 0.5) / 26.0); draw_circle(c + Vector2(cos(an), sin(an)) * d, 1.1, Color(1, 1, 1, 0.65 * k.a))
+			if z == 3: draw_arc(c, r * 0.66, -2.6, -0.5, 24, Color(0.75, 0.55, 1.0, 0.75 * k.a), 5.0, true); draw_arc(c, r * 0.44, 0.4, 2.2, 20, Color(0.45, 0.95, 0.85, 0.55 * k.a), 4.0, true)
+			if z == 2: draw_circle(c + Vector2(-r * 0.2, -r * 0.26), r * 0.46, Color(1, 1, 1, 0.10 * k.a), true, -1.0, true)
+			else: draw_circle(c + Vector2(-r * 0.28, -r * 0.34), r * 0.20, Color(1, 1, 1, 0.85 * k.a), true, -1.0, true)
+			draw_arc(c, r * 0.86, 0, TAU, 44, Color(k, 0.45 * k.a), 1.3, true)
+		"v":
+			var t: float = Perso.VITRES[i][1]; var q_ := PackedVector2Array([c + Vector2(-r * 1.25, r * 0.55), c + Vector2(-r * 0.70, -r * 0.55), c + Vector2(r * 0.75, -r * 0.55), c + Vector2(r * 1.25, r * 0.55)]); draw_colored_polygon(q_, Color(Color(0.62, 0.78, 0.90).lerp(Color(0.02, 0.022, 0.026), pow(t, 0.7)), k.a)); q_.append(q_[0]); draw_polyline(q_, k, 2.0, true); draw_line(c + Vector2(-r * 0.55, r * 0.25), c + Vector2(-r * 0.10, -r * 0.35), Color(1, 1, 1, 0.35 * k.a), 3.0, true)
+		"p":
+			var L: Array = [[[0.0, 0.50, Color(0.62, 0.63, 0.65)]], [[-0.52, 0.46, Color(0.93, 0.94, 0.96)], [0.52, 0.46, Color(0.93, 0.94, 0.96)]], [[0.0, 0.66, Color(0.42, 0.45, 0.92)]], [[0.0, 0.66, Color(0.16, 0.165, 0.18)]], [[0.0, 0.84, Color(0.06, 0.06, 0.065)]]][i]
+			for z in L: var o := c + Vector2(z[0] * r, 0); draw_circle(o, r * float(z[1]), Color(z[2], k.a), true, -1.0, true); draw_circle(o, r * float(z[1]) * 0.78, Color(0.012, 0.013, 0.016, k.a), true, -1.0, true); draw_arc(o, r * float(z[1]), 0, TAU, 40, Color(1, 1, 1, 0.45 * k.a), 1.4, true); if i == 2: draw_arc(o, r * 0.60, -2.4, -0.4, 20, Color(0.85, 0.50, 0.85, k.a), 4.0, true); draw_arc(o, r * 0.60, 0.5, 2.3, 20, Color(0.95, 0.72, 0.35, k.a), 4.0, true)
+		"h":
+			var d: float = [-7.0, -1.0, 4.0][i]; for x in [-0.95, 0.95]: draw_arc(c + Vector2(x * r, r * 0.42), r * 0.36, 0, TAU, 30, k, 3.0, true)
+			var y := c.y + d; draw_polyline(PackedVector2Array([Vector2(c.x - r * 1.75, y + 6), Vector2(c.x - r * 1.60, y - 4), Vector2(c.x - r * 0.85, y - 7), Vector2(c.x - r * 0.35, y - 20), Vector2(c.x + r * 0.75, y - 20), Vector2(c.x + r * 1.35, y - 6), Vector2(c.x + r * 1.72, y - 3), Vector2(c.x + r * 1.75, y + 6)]), k, 2.4, true); draw_line(c + Vector2(-r * 1.8, r * 0.82), c + Vector2(r * 1.8, r * 0.82), Color(k, 0.45 * k.a), 1.6, true)
 
 ## ---- boutons de la manette : une ligne par action, un appui puis le nouveau bouton
 var cmd := false; var attente := ""; var attente_t := 0.0; var cmd_t := 0.0

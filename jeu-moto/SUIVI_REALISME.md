@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.65-test (PC ; site et APK restent en 0.48) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.66-test (PC ; site et APK restent en 0.48) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,16 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.66 : nouveau garage et préparation des véhicules (PC)
+
+- **Salle refaite** (`tools/pc/garage.py`, `src/studio.gd`, `shaders/garage.gdshader`) : atelier moderne modélisé, nid d'abeilles de diodes au plafond, mur de bois et enseigne lumineuse, mur de jantes, outils et casques, estrade des six motos, voiture sur pont à ciseaux, baie vitrée sur la ville au crépuscule, sol poli avec cercle de lumière. La lumière et ses rebonds sont calculés d'avance (Cycles) en deux familles de lampes que l'allumage dose.
+- **Préparation, voitures** (`src/perso.gd`) : 6 formes de jantes modélisées avec disques et étriers, 10 couleurs de jantes, 5 couleurs d'étriers, 11 couleurs de caisse en plus, 4 finitions, 4 niveaux de vitres fumées, 4 échappements, 2 hauteurs de caisse.
+- **Préparation, motos** : couleur des jantes, peinture et finition mate, 4 échappements, bulle fumée.
+- **Son** (`src/moteur_son.gd`) : l'échappement change le volume, les graves, le grain et les pétarades au lâcher de gaz ; deux coups de gaz au garage quand on le choisit.
+- **Menu** : bouton « عدّل », familles en haut, vignettes en bas, la caméra va à la pièce. Souris, clavier (flèches, Entrée) et manette (croix, X). Tout est gardé d'une partie à l'autre et sur la route.
+- **Téléphone et site** : inchangés, ils gardent l'ancien garage (fichiers exclus de leurs paquets).
+- **Vérifié** : syntaxe, images du garage et du menu pour huit véhicules. **Non vérifié** : images par seconde sur la machine du joueur, sons à l'oreille, parcours complet en jeu.
 
 ## Version 0.65 : boutons de la manette au choix, plus de trait vert (PC)
 
