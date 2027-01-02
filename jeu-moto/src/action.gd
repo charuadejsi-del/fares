@@ -121,7 +121,7 @@ func _surgit() -> void:
 	if not e.is_empty(): var pf: Vector3 = g.life.pfw; var P: Vector3 = g._sur(e[0], e[1], e[2]); g.life.pfw = pf; Q = h.intr._trace(P, p, 1.6)
 	if Q.size() < 12: Q = PackedVector2Array(); for k in range(28, -1, -1): var z := p - B.fwd() * 2.0 * k; Q.append(Vector2(z.x, z.z))
 	der = Q[-1]
-	for k in int(o.get("nb", 2)): var m := Motard.new(); add_child(m); m.prepare(h, ["tmax", "r15", "cuxi"][k % 3], 3 if k != 1 else 2); m.L = Q.duplicate(); m.set_meta("x", {et = "suit", t = 1.5 + 2.4 * k, c = 1.0 if k % 2 == 0 else -1.0, pv = 2, k = k}); m.pose_a(maxf(2.0, 14.0 - 7.0 * k), 0.0, p.y); m.v = absf(B.v) + 4.0; ms.append(m)
+	for k in int(o.get("nb", 2)): var m := Motard.new(); add_child(m); m.prepare(h, ["tmax", "r15", "cuxi"][k % 3], 3 if k != 1 else 2); m.L = Q.duplicate(); m.set_meta("x", {et = "suit", t = 1.5 + 2.4 * k, c = 1.0 if k % 2 == 0 else -1.0, pv = 2, k = k}); m.evite = false; m.style = 0.9; m.pose_a(maxf(2.0, 14.0 - 7.0 * k), 0.0, p.y); m.v = absf(B.v) + 4.0; ms.append(m)
 	t = 0.0; g.hud.say(o.get("cri", "زوج موتوات وراك! راهم حابين السلعة"), Color(1.0, 0.42, 0.32), 3.5)
 func _attaque(dt: float) -> void:
 	var B: Bike = g.bike; var p := Vector2(B.position.x, B.position.z)
@@ -170,7 +170,7 @@ func _repousse(m: Motard, x: Dictionary) -> void:
 const FUITE := [0.56, 0.63, 0.70, 0.76, 0.78]
 var colle := 0.0; var perdu := 0.0; var rendu := false
 func _rattrape_debut() -> void:
-	colle = 0.0; perdu = 0.0; rendu = false; _libre_route(); var m := Motard.new(); add_child(m); m.prepare(h, str(o.get("m", "r15")), int(o.get("teinte", 2))); m.L = h.intr._trace(g.bike.position, h.lieu(o.b).pos, 1.6); if m.L.size() < 30: m.queue_free(); fini = true; return
+	colle = 0.0; perdu = 0.0; rendu = false; _libre_route(); var m := Motard.new(); add_child(m); m.prepare(h, str(o.get("m", "r15")), int(o.get("teinte", 2))); m.style = 1.0; m.L = h.intr._trace(g.bike.position, h.lieu(o.b).pos, 1.6); if m.L.size() < 30: m.queue_free(); fini = true; return
 	h._enleve(o.qui); ms.append(m); m.pose_a(20.0, 0.0, g.bike.position.y); _flash(); g.hud.say(o.get("cri", "راه هارب! الحقو"), Color(1.0, 0.74, 0.12), 3.0)
 func _rattrape(dt: float) -> void:
 	var m: Motard = ms[0]; var B: Bike = g.bike; var d: float = h.loin(m.b.position); var vt := minf(22.0, B.VMAX * float(FUITE[h.rang()]))

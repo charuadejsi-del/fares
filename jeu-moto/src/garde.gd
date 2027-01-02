@@ -34,18 +34,23 @@ func _lab(p: Node3D, txt: String, at: Vector3, fs: int, px: float, c := Color.WH
 func _stand(p: Vector3, d: Vector3) -> Node3D:      # d : sens de marche ; le panneau regarde les conducteurs
 	var n := Node3D.new(); n.transform = Transform3D(Basis.looking_at(d, Vector3.UP), p); add_child(n); return n
 func _pole(n: Node3D, h: float, x := 0.0) -> void: var g := Geo.new(); g.tube(city.M.metal, Vector3(x, 0, -0.03), Vector3(x, h, -0.03), 0.035, 0.035, 8, Color(0.42, 0.43, 0.44)); g.node(n, false, 200.0)
+## un poteau sur la chaussee recule jusqu'au trottoir, vers la droite de la route, sinon en arriere
+func _au_bord(z: Vector2, d: Vector3) -> Vector2:
+	if Carte.VILLE == 1: return z
+	for f_: float in [0.0, -6.0, 6.0, -12.0, 12.0, -20.0]: for x_: float in [0.0, 0.6, 1.2, 1.8, 2.6, 3.6, 5.0]: var w := z + Vector2(-d.z, d.x) * x_ + Vector2(d.x, d.z) * f_; if not K.sur_chaussee(w, 0.15): return w
+	return z
 func _radars() -> void:
 	var a := FileAccess.get_file_as_bytes(Carte.DIR + "radars.bin").to_float32_array(); a.append_array(Centre.radars(K))
 	for i in a.size() / 9:
 		var q := a.slice(i * 9, i * 9 + 9); if not Centre.dans(Vector2(q[3], q[4])): continue
 		var d := Vector3(q[7], 0, q[8]).normalized(); var lim := int(q[2]); if Carte.VILLE != 1: lim = ANCIEN.get(lim, lim)
-		var p := Vector3(q[3], K.height(q[3], q[4]) + City.CURB, q[4])
+		var b0 := _au_bord(Vector2(q[3], q[4]), d); var b1 := _au_bord(Vector2(q[5], q[6]), d); var p := Vector3(b0.x, K.height(b0.x, b0.y) + City.CURB, b0.y)
 		var n := _stand(p, d); var g := Geo.new(); var gr := Color(0.40, 0.42, 0.44); var dk := Color(0.015, 0.015, 0.018)
 		g.box(city.M.paint, Vector3(0, 0.45, 0), Vector3(0.30, 0.90, 0.26), Color(0.20, 0.21, 0.22)); g.box(city.M.paint, Vector3(0, 1.32, 0), Vector3(0.58, 0.86, 0.46), gr); g.box(city.M.paint, Vector3(0, 1.79, 0), Vector3(0.64, 0.06, 0.52), Color(0.22, 0.23, 0.24))
 		g.box(city.M.paint, Vector3(0, 1.46, 0.235), Vector3(0.40, 0.24, 0.012), dk); g.box(city.M.paint, Vector3(0, 1.12, 0.235), Vector3(0.40, 0.20, 0.012), dk); g.tube(city.M.chrome if city.M.has("chrome") else city.M.metal, Vector3(-0.09, 1.46, 0.235), Vector3(-0.09, 1.46, 0.27), 0.075, 0.075, 16, Color(0.05, 0.05, 0.07))
 		for k in 4: g.box(city.M.paint, Vector3(-0.225 + k * 0.15, 0.955, 0.235), Vector3(0.075, 0.07, 0.012), Color(0.85, 0.62, 0.02))
 		g.node(n, true, 260.0); city.circles.append(Vector3(p.x, p.z, 0.4))
-		var s := Vector3(q[5], K.height(q[5], q[6]) + City.CURB, q[6]); var m := _stand(s, d); _pole(m, 2.75); _disc(m, str(lim), 2.42); var pg := Geo.new(); pg.box(city.M.paint, Vector3(0, 1.72, 0.012), Vector3(0.78, 0.34, 0.02), Color(0.9, 0.9, 0.88)); pg.node(m, false, 200.0); _lab(m, "رادار", Vector3(0, 1.70, 0.03), 90, 0.0030, Color(0.02, 0.02, 0.02)); city.circles.append(Vector3(s.x, s.z, 0.18))
+		var s := Vector3(b1.x, K.height(b1.x, b1.y) + City.CURB, b1.y); var m := _stand(s, d); _pole(m, 2.75); _disc(m, str(lim), 2.42); var pg := Geo.new(); pg.box(city.M.paint, Vector3(0, 1.72, 0.012), Vector3(0.78, 0.34, 0.02), Color(0.9, 0.9, 0.88)); pg.node(m, false, 200.0); _lab(m, "رادار", Vector3(0, 1.70, 0.03), 90, 0.0030, Color(0.02, 0.02, 0.02)); city.circles.append(Vector3(s.x, s.z, 0.18))
 		radars.append({pos = p, dir = d, lim = lim, x = 1e9, t = 0.0})
 func _tick_radars(dt: float) -> void:
 	var p := bike.position; var f := bike.fwd()
@@ -146,7 +151,12 @@ func _batir(i: int, e: int, rev: bool, c0: Vector2, d: Vector3, bd: float, kd: S
 		var nd := Node3D.new(); add_child(nd); g.node(nd, true, 240.0)
 	# panneaux d'approche et STOP
 	for k in 2:
-		var p: Vector3 = at.call(bd + 0.7, [-82.0, -52.0][k], City.CURB); var n := _stand(p, d); _pole(n, 2.6, -0.55); _pole(n, 2.6, 0.55); var pg := Geo.new(); var bl := Color(0.0, 0.12, 0.05) if kd == "gend" else Color(0.01, 0.05, 0.30); pg.box(city.M.paint, Vector3(0, 1.95, 0.0), Vector3(1.62, 1.02, 0.03), Color(0.88, 0.88, 0.85)); pg.box(city.M.paint, Vector3(0, 1.95, 0.012), Vector3(1.52, 0.92, 0.02), bl); pg.node(n, false, 260.0); _lab(n, ["حاجز أمني\nخفف السرعة", "الدرك الوطني\nاستعد للتوقف" if kd == "gend" else "الشرطة\nاستعد للتوقف"][k], Vector3(0, 1.94, 0.03), 60, 0.0046); city.circles.append(Vector3(p.x, p.z, 0.5))
+		var p := Vector3.INF      # sur le trottoir, jamais dans un carrefour : on se rapproche du barrage jusqu'a trouver le bord
+		for f_: float in ([-82.0, -78.0, -74.0, -70.0, -66.0, -62.0, -58.0] if k == 0 else [-52.0, -48.0, -44.0, -40.0, -36.0, -32.0]):
+			for x_: float in [0.7, 1.1, 1.6]:
+				var z_: Vector3 = at.call(bd + x_, f_, City.CURB); if p == Vector3.INF and not K.sur_chaussee(Vector2(z_.x, z_.z), 0.55, z_.y) and absf(K.nearest(Vector2(z_.x, z_.z), [], z_.y)[4] - K.half(e)) < 2.4: p = z_
+		if p == Vector3.INF: continue
+		var n := _stand(p, d); _pole(n, 2.6, -0.55); _pole(n, 2.6, 0.55); var pg := Geo.new(); var bl := Color(0.0, 0.12, 0.05) if kd == "gend" else Color(0.01, 0.05, 0.30); pg.box(city.M.paint, Vector3(0, 1.95, 0.0), Vector3(1.62, 1.02, 0.03), Color(0.88, 0.88, 0.85)); pg.box(city.M.paint, Vector3(0, 1.95, 0.012), Vector3(1.52, 0.92, 0.02), bl); pg.node(n, false, 260.0); _lab(n, ["حاجز أمني\nخفف السرعة", "الدرك الوطني\nاستعد للتوقف" if kd == "gend" else "الشرطة\nاستعد للتوقف"][k], Vector3(0, 1.94, 0.03), 60, 0.0046); city.circles.append(Vector3(p.x, p.z, 0.5))
 	var sp: Vector3 = at.call(px + 2.75, -16.5); var sn := _stand(sp, d); _pole(sn, 1.75); var sg := Geo.new(); var rd := StandardMaterial3D.new(); rd.albedo_color = Color(0.70, 0.015, 0.02); rd.roughness = 0.4; var wh := StandardMaterial3D.new(); wh.albedo_color = Color(0.92, 0.92, 0.9); sg.tube(wh, Vector3(0, 1.75, 0), Vector3(0, 1.75, 0.02), 0.40, 0.40, 8); sg.tube(rd, Vector3(0, 1.75, 0.02), Vector3(0, 1.75, 0.03), 0.365, 0.365, 8); sg.box(city.M.metal, Vector3(0, 0.03, 0), Vector3(0.5, 0.06, 0.5), Color(0.1, 0.1, 0.1)); sg.node(sn, false, 200.0); _lab(sn, "STOP\nقف", Vector3(0, 1.74, 0.04), 80, 0.0030); city.circles.append(Vector3(sp.x, sp.z, 0.3))
 	var ty := _ty(kd); var ar := "ak" if kd != "police" and kd != "bri" else "fort"; var ag := []
 	var F := [[px + 2.72, -13.0, true, "", 0.10], [px + 3.3, -5.5, false, ar, 0.35], [(px - 2.9) if roc else bd - 1.6, -2.0 if roc else -16.0, false, ar, -0.3 if roc else 0.4], [(px - 3.4) if roc else px + 3.4, 9.0, false, ar, 2.6]]

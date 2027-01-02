@@ -417,7 +417,7 @@ func trottoir(p: Vector3) -> Array:
 	return [Vector3(q.x, p.y, q.y), Vector3(-n.x * s, 0, -n.y * s)]
 ## la place la plus proche de p ou personne ne se tient, le long du trottoir : sur la terre ferme, sans mur ni voiture entre les deux
 func libre_a(p: Vector3, vers: Vector3, moi: Pnj = null, pas := 2.1) -> Vector3:
-	if not Pnj.prise(p, moi) and not _passant(p): return p
+	if not Pnj.prise(p, moi) and not _passant(p) and (not Gfx.PIED or _hors_chaussee(Vector2(p.x, p.z), p.y)): return p
 	var ax := vers.cross(Vector3.UP).normalized(); if ax.length() < 0.5: ax = Vector3.RIGHT
 	for strict in [true, false]:
 		for o: float in [1.0, -1.0, 0.62, -0.62, 1.6, -1.6, 2.3, -2.3, 3.2, -3.2, 4.4, -4.4]:
@@ -431,6 +431,15 @@ func _passant(p: Vector3) -> bool:      # un passant arrete a cet endroit
 	return false
 func debout(n: Pnj, p: Vector3, vers: Vector3) -> void:      # sa place a lui, jamais celle d'un autre
 	var z := libre_a(p, vers, n); z.y = city.ground_y(z + Vector3.UP * 0.6); n.position = z; n.maison = z
+## personne ne reste plante au milieu de la rue : au bout de deux secondes, il rejoint le trottoir
+var _ru := 0.0; var _rd := {}
+func _degage_rue(dt: float) -> void:
+	_ru -= dt; if _ru > 0.0 or not Gfx.PIED: return
+	_ru = 0.5; if cine.on: _rd.clear(); return
+	for n: Pnj in Pnj.tous:
+		if not is_instance_valid(n) or n.but != Vector3.INF or game.vis != null and game.vis.n == n or loin(n.position) > 110.0: continue
+		var i := n.get_instance_id(); if not K.sur_chaussee(Vector2(n.position.x, n.position.z), -0.45, n.position.y): _rd.erase(i); continue
+		_rd[i] = int(_rd.get(i, 0)) + 1; if _rd[i] >= 4: _rd.erase(i); var T := trottoir(n.position); if T[0].distance_to(n.position) < 30.0: n.maison = T[0]; n.va(T[0], 1.5)
 var _ec := 0.0
 func _ecarte(dt: float) -> void:      # filet : deux personnes trop serrees, celle qui n'est pas dans la scene fait quelques pas
 	_ec -= dt; if _ec > 0.0: return
@@ -503,7 +512,7 @@ func tick(dt: float) -> void:
 	for q in pnjs:
 		var z: Pnj = pnjs[q]; z.tick(dt, loin(z.position)); if z.a != null: z.a.parle = recit.qui == q and recit.parle() and not recit.appel
 	if not partis.is_empty(): _tick_partis(dt)
-	_ecarte(dt)
+	_ecarte(dt); _degage_rue(dt)
 	cine.tick(dt); marques.tick(dt)
 	if passager != null: passager.tick(dt)
 	if rival != null: rival.tick(dt)

@@ -31,6 +31,7 @@ CARTE (touche M) : cliquer sur un lieu, sa fiche donne la distance et la duree, 
 QUALITE (menu ou pause) : 4 niveaux. Si le jeu n'est pas fluide, choisir un niveau plus bas.
 Carte graphique conseillee : compatible Vulkan, 4 Go de memoire ou plus.
 
+NOUVEAU DANS LA 0.70 : les autres conduisent vraiment : motards dans la ville et dans les missions, voitures qui doublent et se rangent au klaxon ; plus de panneau ni de passant au milieu de la route.
 NOUVEAU DANS LA 0.69 : nouvelle carte en relief : toute la ville en volume, de jour et de nuit, une icone par genre de lieu, noms des rues ; molette pour le zoom, clic droit tenu pour tourner.
 NOUVEAU DANS LA 0.68 : le garage est dans la ville : touche-le sur la carte, suis la route, la porte s'ouvre, change ou prepare ton vehicule, puis ressors par la meme porte.
 NOUVEAU DANS LA 0.67 : - المهمات كامل مربوطين ببعضاهم: في البداية تعرف علاش راك رايح، وفي النهاية واش عرفت

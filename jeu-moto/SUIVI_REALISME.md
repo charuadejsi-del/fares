@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.69-test (PC ; site et APK restent en 0.48) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.70-test (PC ; site et APK restent en 0.48) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,20 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.70 : la conduite des autres, et personne au milieu de la route (PC)
+
+Demande : « سياقة ناس ليلعبو ف مهمة ضعيفة جدا و سياقة ناس بلا مهمة ف حر ثاني ضعيفة جدا », puis « بلاكة في نص طريق و مينداك عبد ذيما نلقاه في نص طريق بدون سبب ».
+
+| Lot | Contenu | Fichiers |
+|---|---|---|
+| Motards des missions | Conduite réécrite : lecture des virages à venir, freinage avant l'entrée, choix de la ligne entre les voitures, contre-braquage, inclinaison selon la force subie, rapports et son du moteur, coins arrondis, contact avec le joueur | `src/motard.gd`, `src/action.gd` |
+| Motards de la ville | Quatre motards hors mission (deux en qualité basse), chacun son tempérament ; trajets réels, feux, barrages, salut au klaxon à côté du joueur | `src/motos.gd`, `src/main.gd` |
+| Voitures | Tempérament par conducteur (reprise, virages, distance, files) ; allures relevées ; vue plus longue à grande vitesse ; le joueur lent est doublé quand la voie d'en face est libre ; un coup de klaxon du joueur fait se ranger la voiture devant ; les voitures voient les motards | `src/life.gd` |
+| Panneaux | Panneaux de barrage et radars au bord du trottoir, jamais dans un carrefour (deux panneaux sans place retirés) | `src/garde.gd`, `src/carte.gd` |
+| Piétons | Plus personne sur les terre-pleins et les îlots ; traversée sans arrêt et plus vive ; personne ne s'engage si le joueur arrive ; un habitant laissé sur la chaussée rejoint le trottoir | `src/life.gd`, `src/hawma.gd` |
+
+Mesuré ici, sans écran (trois minutes de ville, quatre motards) : 38 à 46 km/h de moyenne, pointe à 100, aucune sortie de route, contact avec une voiture 0 à 0,7 % du temps. Vitesse moyenne des voitures presque inchangée en centre-ville (21 km/h dans les petites rues) : les pâtés de maisons y sont courts. Non fait : essai sur le PC de l'utilisateur.
 
 ## Version 0.69 : la carte en relief (PC)
 

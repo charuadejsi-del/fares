@@ -157,6 +157,16 @@ func nearest(p: Vector2, types := [], y := INF) -> Array:
 	if best.is_empty(): return best
 	best[4] = sqrt(bd); var f: Vector2 = best[6].normalized(); best[6] = f; best[5] = (p - best[3]).dot(Vector2(-f.y, f.x)); return best
 
+## ce point est-il sur une chaussee, quelle que soit la rue ? marge : metres ajoutes de chaque cote (negatif : vraiment dedans)
+func sur_chaussee(p: Vector2, marge := 0.0, y := INF) -> bool:
+	var cx := floori(p.x / 64.0); var cz := floori(p.y / 64.0)
+	for x in range(cx - 1, cx + 2):
+		for z in range(cz - 1, cz + 2):
+			for e in grid.get(x * 100000 + z, PackedInt32Array()):
+				var h := half(e) + marge
+				for i in range(eo[e], eo[e + 1] - 1):
+					if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p, pts[i], pts[i + 1])) < h * h and (y == INF or ys.is_empty() or absf(ys[i] - y) < 3.6): return true
+	return false
 func edge_pts(e: int, rev := false) -> PackedVector2Array:
 	var o := pts.slice(eo[e], eo[e + 1]); if rev: o.reverse()
 	return o

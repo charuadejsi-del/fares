@@ -52,6 +52,7 @@ func _ready() -> void:
 	var cl := CanvasLayer.new(); add_child(cl); hud = Hud.new(); hud.game = self; cl.add_child(hud); hud.pressed.connect(_on_button)
 	garde = Garde.new(); add_child(garde); garde.setup(self); places = Places.new(); add_child(places); places.setup(self); atelier = Atelier.new(); add_child(atelier); atelier.setup(self); if Repaire.possible(): repaire = Repaire.new(); add_child(repaire); repaire.setup(self)
 	hud.pv = PlanVue.pour(hud)
+	if Gfx.PC: motos = Motos.new(); add_child(motos); motos.setup(self)
 	meteo = Meteo.new(); add_child(meteo); meteo.setup(self)
 	var cf := ConfigFile.new(); if cf.load(SAVE) == OK: best = cf.get_value("s", "best", 0)
 	var pz = cf.get_value("s", "perso", {}); if pz is Dictionary: Perso.C = pz
@@ -363,6 +364,7 @@ func _prepare_pas(cat: int, choix: int) -> void:
 
 ## garage de la ville : la partie attend pendant qu'on change de vehicule, puis reprend devant la porte
 var repaire: Repaire = null
+var motos: Motos = null      # motards de la ville
 func entre_repaire() -> void:
 	if hangar == null or hangar.visible or hud.mode != "play": return
 	coupe_visite(); inv = {}; bike.v = 0.0; hangar.ville = true; hangar.suite = "ville"; warm = 24; film = false; _show_world(false); repaire.visible = false; hud.mode = "menu"; hud.atl = ""; hangar.entre(false); hangar.voile = 1.0
@@ -785,7 +787,7 @@ func _process(dt: float) -> void:
 	bike.update_tail(night)
 	if Gfx.PC and night > 0.05 and Engine.get_process_frames() % 8 == 0: city.tick_lamps(cam.position, -cam.global_transform.basis.z, night * city.courant)
 	if bike.rel != null and bike.rel.echec: _respawn()
-	life.view = -cam.global_transform.basis.z if cam.is_inside_tree() else Vector3.ZERO; life.pfw = bike.fwd(); life.tick(dt, t, bike.position, absf(bike.v))
+	life.view = -cam.global_transform.basis.z if cam.is_inside_tree() else Vector3.ZERO; life.pfw = bike.fwd(); life.tick(dt, t, bike.position, absf(bike.v)); if motos != null: motos.tick(dt)
 	if life.alerte != "": if hud.mode == "play": hud.say(life.alerte, Color(0.55, 0.78, 1.0), 3.0)
 	life.alerte = ""
 	if hud.mode == "play" and hawma.actif: hawma.tick(dt); garde.tick(dt); _zone(dt); atelier.tick(); _panne(dt)

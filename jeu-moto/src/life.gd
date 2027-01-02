@@ -150,8 +150,8 @@ func _fleet(kind: String, n: int) -> Array:
 var chau: Chaussee
 func _new_car(kind: String) -> Dictionary:
 	var d: Dictionary = Veh.INFO[_base(kind)]; var big: bool = d.L > 6.5 or kind == "tract"
-	var lo: float = d.L * 0.5
-	return {masse = lo * float(d.L) * 0.5 * (270.0 if not big else 330.0), pw = rng.randf_range(0.82, 1.14), rem = null, tire = null, v = 6.0, pt = 0.0, sep = false, muet = false, dg = 0, sa = 0.0, fre = 0.0, cl = 0, clt = 0.0, tsg = 0.0, perdu = false, bou = false, ep = -1, mot = 0, tv = 0.0, arr = 0.0, moto = false, node = -1, ne = -1, id = cars.size(), pos = Vector3(0, -500, 0), dir = Vector3.FORWARD, wait = 0.0, vmax = rng.randf_range(0.72, 0.85) if big else rng.randf_range(0.85, 1.15), kind = kind, hl = d.L * 0.5, hw = d.hw, r = d.r, spin = 0.0, nm = 0.0, side = 0.0, col = paint(kind), big = big,
+	var lo: float = d.L * 0.5; var nf: float = 0.5 if not Gfx.PC else 0.12 if big else clampf(rng.randf() * 0.75 + (0.30 if kind == "taxi" else 0.20 if kind in ["golfr", "rs5", "cliors", "jetgli", "sport"] else 0.0), 0.0, 1.0)      # 0 : pere tranquille, 1 : presse
+	return {nerf = nf, imp = 0.0, dbl = 0.0, dby = 0.0, pousse = 0.0, masse = lo * float(d.L) * 0.5 * (270.0 if not big else 330.0), pw = rng.randf_range(0.82, 1.14) * (lerpf(0.92, 1.34, nf) if Gfx.PC else 1.0), rem = null, tire = null, v = 6.0, pt = 0.0, sep = false, muet = false, dg = 0, sa = 0.0, fre = 0.0, cl = 0, clt = 0.0, tsg = 0.0, perdu = false, bou = false, ep = -1, mot = 0, tv = 0.0, arr = 0.0, moto = false, node = -1, ne = -1, id = cars.size(), pos = Vector3(0, -500, 0), dir = Vector3.FORWARD, wait = 0.0, vmax = rng.randf_range(0.72, 0.85) if big else rng.randf_range(0.85, 1.15) if not Gfx.PC else lerpf(0.84, 1.20, nf) * rng.randf_range(0.97, 1.03), kind = kind, hl = d.L * 0.5, hw = d.hw, r = d.r, spin = 0.0, nm = 0.0, side = 0.0, col = paint(kind), big = big,
 		zf = -float(d.zf), za = float(d.zr), fp = Vector2.ZERO, rp = Vector2.INF, len = d.L, hn = -1, h2 = -1, jx = 0, jw = 0.0, chase = false, e = -1, rev = false, ln = 0, path = PackedVector2Array(), arc = PackedFloat32Array(), i = 0, s = 0.0, stop = 0.0, nrev = false, why = null, bq = -1, bw = 0.0, mw = 0.0, drv = rng.randi() % 997, db = Vector2.RIGHT, tr = 0, jp = PackedVector2Array(), je = -1, jr = false, jl = 0, td = Vector2.RIGHT, gap = 99.0, gv = 0.0, tilt = Basis.IDENTITY, a0 = 0.0,
 		urg = kind in URGENCE, sir = false, fix = false, lat = 0.0, yo = 0.0, yl = 0.0, lt = rng.randf() * 8.0, dive = 0.0, hz = 0.0, hv = 0.0, py = INF, vy = 0.0, dr = 0.0, dv = 0.0, rl = 0.0, rv = 0.0, av = 0.0, yp = INF, kick = Vector3.ZERO, kv = Vector3.ZERO, ky = 0.0, stun = 0.0, hon = 0.0, gho = 0.0, dep = 0.0, depy = 0.0, cdt = 0.0, cdd = 99.0, cdf = false, fr = rng.randf()}
 var pas := Callable()
@@ -211,7 +211,9 @@ var flotte: Array = FLEET if Gfx.PC else FLEET_W if Gfx.HQ else FLEET_L
 
 # ---------------------------------------------------------------- circulation
 ## vitesses de croisiere par type de rue (m/s)
-const CRUISE := {0: 9.0, 1: 21.0, 2: 13.0, 3: 6.0, 4: 10.0, 5: 8.0, 6: 8.5, 7: 11.0, 8: 7.0}
+const CRUISE_ := {0: 9.0, 1: 21.0, 2: 13.0, 3: 6.0, 4: 10.0, 5: 8.0, 6: 8.5, 7: 11.0, 8: 7.0}
+const CRUISE_PC := {0: 10.8, 1: 26.5, 2: 16.4, 3: 7.0, 4: 11.0, 5: 9.2, 6: 9.0, 7: 13.0, 8: 7.5}      # PC : au plus pres des limites 140, 80 et 60
+var CRUISE: Dictionary = CRUISE_PC if Gfx.PC else CRUISE_
 ## voie d'une rue, raccourcie aux carrefours
 func _lane_path(e: int, rev: bool, ln: int, a0: float, a1: float) -> PackedVector2Array:
 	var p := K.shifted(K.edge_pts(e, rev), K.lane(e, rev, ln)); return _trim(p, a0, a1)
@@ -305,8 +307,8 @@ func _plan(c, a0: float, keep := false) -> void:      # trajectoire : voie de la
 	# virages de la rue : vitesse limite
 	c.lim = PackedFloat32Array(); var m := p.size()
 	for i in m:
-		var x := p[clampi(i - 1, 0, m - 1)]; var y := p[i]; var z := p[clampi(i + 2, 0, m - 1)]; var an := absf((y - x).angle_to(z - y)) if x != y and z != y else 0.0; var R := (x.distance_to(y) + y.distance_to(z)) * 0.5 / maxf(an, 0.01); c.lim.append(clampf(sqrt(2.4 * R), 3.4, 26.0))
-	for i in range(m - 2, -1, -1): c.lim[i] = minf(c.lim[i], sqrt(c.lim[i + 1] * c.lim[i + 1] + 2.0 * 2.6 * p[i].distance_to(p[i + 1])))
+		var x := p[clampi(i - 1, 0, m - 1)]; var y := p[i]; var z := p[clampi(i + 2, 0, m - 1)]; var an := absf((y - x).angle_to(z - y)) if x != y and z != y else 0.0; var R := (x.distance_to(y) + y.distance_to(z)) * 0.5 / maxf(an, 0.01); c.lim.append(clampf(sqrt((2.4 if not Gfx.PC else lerpf(2.3, 4.0, c.nerf)) * R), 3.4, 26.0 if not Gfx.PC else 42.0))
+	for i in range(m - 2, -1, -1): c.lim[i] = minf(c.lim[i], sqrt(c.lim[i + 1] * c.lim[i + 1] + 2.0 * (2.6 if not Gfx.PC else 3.1) * p[i].distance_to(p[i + 1])))
 func _on_path(c, jump := false) -> void:
 	var n: int = c.path.size(); while c.i < n - 2 and c.arc[c.i + 1] <= c.s: c.i += 1
 	var i: int = c.i; var a: Vector2 = c.path[i]; var b: Vector2 = c.path[i + 1]; var L := maxf(0.001, c.arc[i + 1] - c.arc[i]); var d := (b - a) / L; var u := clampf((c.s - c.arc[i]) / L, 0.0, 1.0)
@@ -386,7 +388,7 @@ func rejoin(c) -> void:
 	s += P[A[1]].distance_to(A[3]); if rev: s = K.elen[e] - s
 	if K.drapeau(e, rev) & 1: _out(c); return
 	var v: float = c.v; var rp: Vector2 = c.rp; var fp: Vector2 = c.fp; c.e = e; c.rev = rev; c.ln = 0; _calm(c); _plan(c, 4.0); c.s = clampf(s - 4.0 + c.zf, 0.0, c.stop * 0.98); c.v = v; _on_path(c, true); var t: Vector2 = c.td; c.lat = clampf((fp - c.fp).dot(Vector2(-t.y, t.x)), -5.0, 5.0); c.rp = rp; _on_path(c)
-func _calm(c) -> void: c.sir = false; c.cdt = 0.0; c.lat = 0.0; c.yo = 0.0; c.yl = 0.0; c.kick = Vector3.ZERO; c.kv = Vector3.ZERO; c.ky = 0.0; c.stun = 0.0; c.wait = 0.0; c.gho = 0.0; c.dep = 0.0; c.gap = 99.0; c.hz = 0.0; c.hv = 0.0; c.py = INF; c.dr = 0.0; c.dive = 0.0; c.dv = 0.0; c.rl = 0.0; c.rv = 0.0; c.av = 0.0; c.yp = INF; c.lv = 0.0; c.rp = Vector2.INF; c.jw = 0.0; c.bq = -1; c.bw = 0.0; _leave(c)
+func _calm(c) -> void: c.sir = false; c.cdt = 0.0; c.lat = 0.0; c.yo = 0.0; c.yl = 0.0; c.kick = Vector3.ZERO; c.kv = Vector3.ZERO; c.ky = 0.0; c.stun = 0.0; c.wait = 0.0; c.gho = 0.0; c.dep = 0.0; c.dbl = 0.0; c.imp = 0.0; c.pousse = 0.0; c.gap = 99.0; c.hz = 0.0; c.hv = 0.0; c.py = INF; c.dr = 0.0; c.dive = 0.0; c.dv = 0.0; c.rl = 0.0; c.rv = 0.0; c.av = 0.0; c.yp = INF; c.lv = 0.0; c.rp = Vector2.INF; c.jw = 0.0; c.bq = -1; c.bw = 0.0; _leave(c)
 func _spawn(c, pp: Vector3, r0: float, r1: float) -> bool:
 	c.dg = 0      # autre voiture : carrosserie saine
 	for t in 8:
@@ -443,6 +445,8 @@ func _attele(r) -> void:
 	var d := Vector2(c.dir.x, c.dir.z).normalized(); var F := Vector2(c.pos.x, c.pos.z) - d * Veh.PIVOT; var wb: float = r.zf + r.za
 	if r.rp == Vector2.INF or r.rp.distance_squared_to(F) > wb * wb * 1.6 or c.v == 0.0 and r.rp.distance_to(F) < wb * 0.5: r.rp = F - d * wb; r.pos.y = c.pos.y
 	var t: Vector2 = (F - Vector2(r.rp)).normalized(); r.rp = F - t * wb; r.v = c.v; r.fre = c.fre; r.cl = c.cl; r.spin = fposmod(r.spin - c.v * get_process_delta_time() / r.r, TAU); r.ep = c.ep; r.ne = c.ne; r.e = c.e; r.ln = c.ln; r.rev = c.rev; _pose(r, F, t); r.e = -9
+## aucune main ne tient le volant immobile : il flotte doucement dans sa file
+func _derive(c) -> float: return 0.0 if c.v < 3.0 or c.sir else (0.13 * sin(hor * 0.41 + c.drv) + 0.07 * sin(hor * 0.97 + c.drv * 1.7)) * (0.35 if c.big or K.wide(c.e) < 5.0 else 1.0)
 func _place_all(pp: Vector3) -> void:
 	for c in cars: if c.tire != null: _attele(c)
 	var n := {}; var nb := 0; var ft := hor; near_lit = []
@@ -527,6 +531,29 @@ func _cede(c, S: Array, fwd: Vector3, two: bool, N: Array, pp: Vector3) -> void:
 		c.yl = 0.35; return
 	c.yl = clampf(K.wide(c.e) * 0.5 - K.lane(c.e, c.rev, c.ln) - c.hw - 0.12, 0.15, 1.5)
 ## un vehicule est arrete devant (le joueur gare, une patrouille en controle, un agent a pied) : on deboite de la largeur qu'il faut, seulement si personne n'arrive en face ni par derriere, puis on se rabat
+## le joueur roule au pas devant lui : s'il n'y a personne en face, il le double franchement ; et s'il se fait klaxonner par lui, il se pousse
+func _double(c, fwd: Vector3, N: Array, pd: Vector3, pf: float, pv: float, want: float, left: float, two: bool, ty: int) -> void:
+	var r := Vector3(-fwd.z, 0, fwd.x); var la := K.lane(c.e, c.rev, c.ln); var haut := absf(pd.y - pf * c.pt) < 3.0
+	if klax_t > 1.5 and haut and pf < 0.0 and pf > -24.0 and absf(pd.dot(r)) < 2.4 and fwd.dot(pfw) > 0.6: c.pousse = 3.5
+	if c.pousse > 0.0 and c.dbl <= 0.0:
+		if two and ty != 1 and c.ln < K.nlanes(c.e) - 1 and absf(c.lat) < 0.3 and _free(c, c.ln + 1, N, pfp): _change(c, c.ln + 1); c.pousse = 0.0
+		else: c.yl = maxf(c.yl, clampf(K.wide(c.e) * 0.5 - la - c.hw - 0.12, 0.0, 0.75))
+	if two or scene or a_terre or au_barrage or c.cdt > 0.0 or c.dep > 0.0 or c.big or K.rond(c.e, c.rev): c.dbl = 0.0; c.imp = 0.0; return
+	var lent: bool = haut and pv > 0.8 and pf > 0.0 and pf < 20.0 and c.moto and pv < want * 0.66 and fwd.dot(pfw) > 0.75
+	if c.dbl <= 0.0:
+		c.imp = c.imp + 0.05 if lent else maxf(0.0, c.imp - 0.03)
+		if not lent or c.imp < lerpf(4.5, 1.2, c.nerf) or left < 42.0 or c.turn > 0.5 and left < 70.0: return
+		var y: float = pd.dot(r) + c.yo + c.lat - 0.42 - gab.x - c.hw - 0.85; if y < -(la + K.wide(c.e) * 0.5 - c.hw - 0.12) or y > -0.4: return
+		c.dby = y
+		for o in N: if not is_same(o, c) and _en_face(c, o, fwd, r, 26.0): return
+		c.dbl = 7.0; c.imp = 0.0; c.clt = -1.6; if c.nerf > 0.45 and c.hon <= 0.0: klaxon.emit(c.pos)
+	else:
+		if pf < -(c.hl + 3.2): c.dbl = 0.0; c.clt = 1.2; return
+		if pf > 1.0: for o in N: if not is_same(o, c) and _en_face(c, o, fwd, r, 12.0): c.dbl = 0.0; return      # quelqu'un arrive : il se rabat derriere
+		c.yl = c.dby
+func _en_face(c, o, fwd: Vector3, r: Vector3, m: float) -> bool:
+	var d: Vector3 = o.pos - c.pos; var f := d.dot(fwd); var x: float = d.dot(r) + c.yo; if absf(d.y) > 3.0 or absf(x - c.dby) > c.hw + o.hw + 0.4: return false
+	return o.dir.dot(fwd) < 0.3 and f > -3.0 and f < m + (o.v + 9.0) * 3.0 or o.dir.dot(fwd) >= 0.3 and f > -14.0 - maxf(0.0, o.v - c.v) * 2.5 and f < 22.0 and absf(x - c.dby) < c.hw + o.hw + 0.2
 func _deboite(c, fwd: Vector3, N: Array, pd: Vector3, pf: float, pv: float) -> void:
 	var r := Vector3(-fwd.z, 0, fwd.x); var O := []; var dy: float = c.yo + c.lat      # obstacles : ecart a la ligne de la file, avance, demi-largeur, demi-longueur
 	if pv < 0.6 and absf(pd.y - pf * c.pt) < 3.0: O.append([pd.dot(r) + dy, pf, 0.42 + gab.x, 1.0 + gab.y])
@@ -761,7 +788,10 @@ func _journal(c, t: float) -> void:
 	journal.append({t = snappedf(t, 0.1), id = c.id, kind = c.kind, e = c.e, rev = c.rev, s = snappedf(c.s, 0.1), stop = snappedf(c.stop, 0.1), pos = Vector3(c.pos).snapped(Vector3.ONE * 0.1), mot = GENRE[c.mot], gap = snappedf(c.gap, 0.1), node = c.node, ne = c.ne, gene = "" if c.why == null else "%s #%d rue %d v=%.1f" % [c.why.kind, c.why.id, c.why.e, c.why.v]})
 	if journal.size() > 80: journal.pop_front()
 signal klaxon(p: Vector3)
+var motos: Array = []      # deux-roues conduits par d'autres (motard.gd) : la circulation les voit
+var pfp := Vector3.ZERO
 func tick(dt: float, time: float, pp: Vector3, pv: float) -> void:
+	pfp = pp
 	_fr += 1; hor += dt; chau.tick(dt, pp); var spawned := 0; if _fr % 20 == 1: _player_edge(pp)
 	if dt > 0.0: urg_t -= dt; if urg_t <= 0.0 and not pe.is_empty(): urg_t = rng.randf_range(170.0, 260.0) if _urgence(pp) else 4.0
 	cells.clear(); ronds.clear()
@@ -793,6 +823,7 @@ func tick(dt: float, time: float, pp: Vector3, pv: float) -> void:
 			if (_fr + i) % 2: continue
 			dt = dt0 * 2.0
 		var ty := K.etype(c.e); var nl := K.nlanes(c.e); var two := nl > 1; var cr := _cr(c.e); var tv: float = cr * c.vmax * ([1.18, 1.0, 0.82][c.ln % 3] if ty == 1 else 1.0); if c.sir: tv = cr * 1.55
+		if Gfx.PC and not c.sir: tv *= 1.0 + 0.045 * sin(hor * 0.17 + c.drv) * (1.0 - 0.5 * c.nerf)      # personne ne tient son allure au metre pres
 		tv *= 1.0 - 0.16 * humide      # chaussee mouillee : allure reduite, freinage plus long
 		if not c.sir and far2 < 48000.0 and pv < 15.0 and c.dir.dot(pfw) > 0.7 and (c.pos.x - pp.x) * pfw.x + (c.pos.z - pp.z) * pfw.z > 8.0: tv *= lerpf(0.75, 1.0, pv / 15.0)      # le flot reste avec le joueur quand il roule doucement
 		if c.kind in POLICE and not c.sir and far2 < 16000.0 and c.dir.dot(pfw) > 0.4 and (c.pos.x - pp.x) * pfw.x + (c.pos.z - pp.z) * pfw.z < -2.0: tv = minf(tv, maxf(2.6, pv * 0.5))      # pas de patrouille collee derriere lui sans raison
@@ -805,24 +836,26 @@ func tick(dt: float, time: float, pp: Vector3, pv: float) -> void:
 					c.jw += dt; if c.jw > 4.0 and not c.bou: var w = prio.get(c.node); if w == null or _fr - w[1] > 13 or is_same(w[0], c) or c.jw > w[0].jw: prio[c.node] = [c, _fr]
 			else:
 				c.jw = 0.0 if left > 6.0 else c.jw; if left <= -1.2: _enter(c, false, true)      # deja sur le carrefour (rue tres courte) : les autres le voient
-			if c.turn > 0.5: tv = minf(tv, 4.6 + maxf(0.0, left) * 0.4)
-			elif not c.lit and ty == 0: tv = minf(tv, 6.0 + maxf(0.0, left) * 0.3)
+			if c.turn > 0.5: tv = minf(tv, 4.6 + 1.2 * (c.nerf - 0.5) + maxf(0.0, left) * 0.45)
+			elif not c.lit and ty == 0: tv = minf(tv, (6.0 if not Gfx.PC else lerpf(6.6, 9.4, c.nerf)) + maxf(0.0, left) * 0.34)
 		elif c.turn > 0.5 and left < 40.0: tv = minf(tv, (5.2 if not c.big else 4.2) + maxf(0.0, left) * 0.4)
 		if tv < tq - 0.05: mo = 2 if c.lit and left < 60.0 and City.phase(c.node, c.grp, time) != 0 else 3 if c.why != null and left < 60.0 else 1; tq = tv
 		var fwd: Vector3 = c.dir; var td: Vector2 = c.td; if fwd.x * td.x + fwd.z * td.y < 0.985: fwd = (fwd + Vector3(td.x, 0, td.y) * 1.4).normalized()      # en virage, on regarde ou l'on va
 		if (_fr + i) % 3 == 0 or dt == 0.0 or dt > dt0 and (_fr + i) % 6 < 2:
-			var N := _near(c.pos); var gap := 99.0; var gv := 0.0; c.moto = false; var hx: float = c.hw + 0.12
+			var N := _near(c.pos); var vue: float = 46.0 + maxf(0.0, c.v - 14.0) * 2.6; if vue > 50.0: N = N + _near(c.pos + fwd * 62.0).filter(func(o_): return absf(o_.pos.x - c.pos.x) > 40.0 or absf(o_.pos.z - c.pos.z) > 40.0)
+			if not motos.is_empty(): N = N + motos
+			var gap := 99.0; var gv := 0.0; c.moto = false; var hx: float = c.hw + 0.12
 			for o in N:
 				var dx: float = o.pos.x - c.pos.x; var dz: float = o.pos.z - c.pos.z; var f := dx * fwd.x + dz * fwd.z
 				if cst and absf(o.pos.y - c.pos.y - f * c.pt) > 2.6 + 0.06 * absf(f): continue      # voiture d'un autre etage
 				if o.e >= 0 and fwd.dot(o.dir) < -0.3 and K.rond(c.e, c.rev) != K.rond(o.e, o.rev): continue      # sur l'anneau ou a son bord, celui d'en face attend ou sort : il n'est pas sur la meme route
 				if c.wait > 12.0 and fwd.dot(o.dir) < 0.5 and o.wait > 4.0: continue      # deux files qui se bloquent : la plus ancienne se degage
-				if f > 0.0 and f < 46.0 and not is_same(o, c) and not is_same(o.tire, c) and absf(dx * fwd.z - dz * fwd.x) < hx + o.hw * maxf(absf(fwd.dot(o.dir)), 0.8) + o.hl * 0.8 * sqrt(maxf(0.0, 1.0 - pow(fwd.dot(o.dir), 2.0))) and (fwd.dot(o.dir) > -0.4 or f < 9.0 and absf(dx * fwd.z - dz * fwd.x) < c.hw + o.hw - 0.1):
+				if f > 0.0 and f < vue and not is_same(o, c) and not is_same(o.tire, c) and absf(dx * fwd.z - dz * fwd.x) < hx + o.hw * maxf(absf(fwd.dot(o.dir)), 0.8) + o.hl * 0.8 * sqrt(maxf(0.0, 1.0 - pow(fwd.dot(o.dir), 2.0))) and (fwd.dot(o.dir) > -0.4 or f < 9.0 and absf(dx * fwd.z - dz * fwd.x) < c.hw + o.hw - 0.1):
 					var g1: float = f - c.hl - lerpf(o.hw, o.hl, absf(fwd.dot(o.dir))) + 0.1 + maxf(0.0, o.v - c.v) * 0.5; if o.chase and o.v < 0.4: g1 += 1.5 if c.dep > 0.0 else -2.4      # patrouille arretee : on garde de quoi deboiter
 					if g1 < gap: gap = g1; gv = o.v * maxf(0.0, fwd.dot(o.dir))
 			var pd := pp - Vector3(c.pos); var pf := pd.dot(fwd)
 			if scene and c.gho > 0.0 and pf > c.hl + 2.4: c.gho = 0.0; c.yl = 0.0
-			if c.gho <= 0.0 and pf > 0.0 and pf < (62.0 if c.sir else 40.0) and absf(pd.cross(fwd).y) < (c.hw + 1.55 if a_terre else c.hw + 1.25 if scene else 1.6 if two else 1.45) + gab.x and absf(pd.y - pf * c.pt) < 2.6 + 0.06 * pf:
+			if c.gho <= 0.0 and pf > 0.0 and pf < (62.0 if c.sir else 40.0 + maxf(0.0, c.v - 14.0) * 2.6) and absf(pd.cross(fwd).y) < (c.hw + 1.55 if a_terre else c.hw + 1.25 if scene else 1.6 if two else 1.45) + gab.x and absf(pd.y - pf * c.pt) < 2.6 + 0.06 * pf:
 				var g2: float = pf - c.hl - (3.6 if scene else 2.6 if a_terre else 1.9) - gab.y - (1.7 if pv < 0.5 and not a_terre and not scene and not au_barrage else 0.0); if c.dep > 0.0: g2 = pf - c.hl - 0.9 - gab.y + 1.6 if absf(pd.cross(fwd).y) < c.hw + 0.50 + gab.x else 99.0
 				if g2 < gap: c.moto = true; gap = g2; gv = pv * maxf(0.0, fwd.dot(pfw))
 				if not scene and g2 < 5.0 and c.v > 3.0 and pv < 2.0 and c.hon <= 0.0 and rng.randf() < 0.05: c.hon = 6.0; klaxon.emit(c.pos)
@@ -850,19 +883,22 @@ func tick(dt: float, time: float, pp: Vector3, pv: float) -> void:
 			c.gap = gap; c.gv = gv; c.yl = 0.0
 			if c.dep > 0.0 or c.wait > 3.0 and c.rem == null and not c.sir and not a_terre and not scene and not au_barrage and c.cdt <= 0.0: _deboite(c, fwd, N, pd, pf, pv)
 			var lp := pd.cross(fwd).y; if pv > 1.0 and pf > -5.0 and pf < 30.0 and pd.dot(Vector3(-fwd.z, 0, fwd.x)) < 0.0 and absf(lp) > 0.8 and absf(lp) < 2.4 and absf(pd.y - pf * c.pt) < 2.0 and c.yl == 0.0 and not two: c.yl = 0.34      # la moto remonte la file ou vient en face pres de l'axe : on serre un peu a droite
+			if Gfx.PC and not c.sir: _double(c, fwd, N, pd, pf, pv, want, left, two, ty)
 			if not c.sir and not S.is_empty(): _cede(c, S, fwd, two, N, pp)
 			if c.sir: _force_passage(c, two, gap)
 			c.lt -= dt * 3.0
 			if two and c.lt <= 0.0 and not K.rond(c.e, c.rev) and left > (34.0 if c.tr == 0 else 60.0) and c.hn != c.node and c.s > 6.0 and absf(c.lat) < 0.3 and c.stun <= 0.0 and c.v > 2.5:      # changement de voie : depasser, ou se rabattre
-				c.lt = rng.randf_range(1.0, 2.2) if c.sir else rng.randf_range(2.5, 9.0); var ln: int = c.ln % nl; var go := -1
+				c.lt = rng.randf_range(1.0, 2.2) if c.sir else rng.randf_range(2.5, 9.0) * (1.0 if not Gfx.PC else lerpf(1.3, 0.45, c.nerf)); var ln: int = c.ln % nl; var go := -1
 				if barr.any(func(b): return b.e == c.e and b.rev == c.rev and (b.pos - c.pos).dot(b.dir) > -34.0 and (b.pos - c.pos).dot(b.dir) < 125.0): pass      # devant un barrage on ne double pas
-				elif gap < 28.0 and c.v < want * 0.86: go = ln - 1 if ln > 0 and _free(c, ln - 1, N, pp) else ln + 1 if ln < nl - 1 and _free(c, ln + 1, N, pp) else -1
+				elif gap < (28.0 if not Gfx.PC else 22.0 + 1.3 * c.v) and c.v < want * (0.86 if not Gfx.PC else lerpf(0.78, 0.95, c.nerf)): go = ln - 1 if ln > 0 and _free(c, ln - 1, N, pp) else ln + 1 if ln < nl - 1 and _free(c, ln + 1, N, pp) else -1
 				elif not c.sir and ln < nl - 1 and gap > 40.0 and rng.randf() < 0.35 and _free(c, ln + 1, N, pp): go = ln + 1
 				if go >= 0: _change(c, go)
 		else: c.gap -= c.v * dt * 0.35
-		if c.gap < 62.0: tv = minf(tv, minf(maxf(0.0, (c.gap - 1.0) * (0.9 if c.sir else 0.72)), c.gv * 0.96 + sqrt(maxf(0.0, c.gap - 1.8) * 9.0)))
+		if c.gap < 90.0: tv = minf(tv, minf(maxf(0.0, (c.gap - 1.0) * (0.9 if c.sir else 0.72 if not Gfx.PC else lerpf(0.62, 0.84, c.nerf))), c.gv * 0.96 + sqrt(maxf(0.0, c.gap - 1.8) * 9.0)))
 		if tv < tq - 0.05: mo = 5 if c.moto else 4; tq = tv
 		if c.yl > 0.36 or c.sir and c.yl > 0.0: tv = minf(tv, want * 0.62)
+		c.pousse = maxf(0.0, c.pousse - dt)
+		if c.dbl > 0.0: c.dbl -= dt; c.yl = c.dby; c.clt = minf(c.clt, -0.3);
 		if c.dep > 0.0: c.dep -= dt; c.yl = c.depy; c.clt = -0.6; tv = minf(tv, 2.0 if absf(c.yo - c.depy) > 0.35 else 5.0)
 		if c.cdt > 0.0:      # il laisse passer l'urgence : clignotant, ecart progressif a droite, arret en douceur, puis un temps avant de repartir
 			c.cdt -= dt; c.clt = maxf(c.clt, 0.5); var croise: bool = c.hn == c.node and c.s > c.stop - 2.0
@@ -918,7 +954,7 @@ func tick(dt: float, time: float, pp: Vector3, pv: float) -> void:
 		var v0: float = c.v
 		if tv > c.v + 0.02: c.av = move_toward(maxf(c.av, 0.0), (4.4 if c.sir else 3.2 * c.pw if not c.big else 1.9) * lerpf(1.0, 0.45, clampf(c.v / 24.0, 0.0, 1.0)) * clampf(1.0 - 3.2 * c.pt, 0.45, 1.25), dt * 5.0); c.v = minf(tv, c.v + c.av * dt)
 		else:
-			var pire: float = maxf(0.0, c.v * c.v - c.gv * c.gv) / (2.0 * maxf(0.5, c.gap - 1.4)) if c.gap < 60.0 else 0.0; var lim: float = (5.8 if c.big else 8.2) - 2.2 * humide; var fr: float = minf(lim, maxf((c.v - tv) * 5.5 + (1.6 if tv < c.v - 0.05 else 0.0), pire * 1.15 if pire > 2.2 else 0.0)); var urge: bool = pire > 3.6 or c.stun > 0.0 or c.v < 1.2
+			var pire: float = maxf(0.0, c.v * c.v - c.gv * c.gv) / (2.0 * maxf(0.5, c.gap - 1.4)) if c.gap < 90.0 else 0.0; var lim: float = (5.8 if c.big else 8.2) - 2.2 * humide; var fr: float = minf(lim, maxf((c.v - tv) * 5.5 + (1.6 if tv < c.v - 0.05 else 0.0), pire * 1.15 if pire > 2.2 else 0.0)); var urge: bool = pire > 3.6 or c.stun > 0.0 or c.v < 1.2
 			c.av = -fr if urge else move_toward(minf(c.av, 0.0), -fr, dt * 14.0); c.v = maxf(minf(tv, c.v), c.v + c.av * dt)
 		_caisse(c, (c.v - v0) / maxf(dt, 0.004), dt)
 		if c.v < 0.3 and c.gap < 2.0:
@@ -927,7 +963,7 @@ func tick(dt: float, time: float, pp: Vector3, pv: float) -> void:
 		else: c.wait = maxf(0.0, c.wait - dt * 0.7)
 		if c.hon > 0.0:
 			var h0: float = c.hon; c.hon -= dt; if h0 > 0.2 and c.hon <= 0.2 and c.stun > 0.0: klaxon.emit(c.pos)
-		var l0: float = c.lat + c.yo; c.lat = move_toward(c.lat, 0.0, dt * clampf(c.v / 2.5, 0.0, 1.0) * lerpf(0.5, 1.9, clampf(absf(c.lat) * 0.7, 0.0, 1.0)) * (1.5 if c.sir else 1.0)); c.yo = move_toward(c.yo, c.yl, dt * (2.1 if c.dep > 0.0 else 1.5) * clampf(c.v / (1.9 if c.dep > 0.0 else 2.4), 0.22 if c.dep > 0.0 else 0.0, 1.0)); c.lv = lerpf(c.get("lv", 0.0), (c.lat + c.yo - l0) / maxf(dt, 0.004), minf(1.0, dt * 5.0))
+		var l0: float = c.lat + c.yo; c.lat = move_toward(c.lat, 0.0, dt * clampf(c.v / 2.5, 0.0, 1.0) * lerpf(0.5, 1.9, clampf(absf(c.lat) * 0.7, 0.0, 1.0)) * (1.5 if c.sir else 1.0)); c.yo = move_toward(c.yo, c.yl + (_derive(c) if Gfx.PC and absf(c.yl) < 0.05 else 0.0), dt * (2.1 if c.dep > 0.0 or c.dbl > 0.0 else 1.5) * clampf(c.v / (1.9 if c.dep > 0.0 else 2.4), 0.22 if c.dep > 0.0 else 0.0, 1.0)); c.lv = lerpf(c.get("lv", 0.0), (c.lat + c.yo - l0) / maxf(dt, 0.004), minf(1.0, dt * 5.0))
 		if c.kv.length_squared() > 0.25 and far2 < 40000.0: _heurte(c)
 		if c.kv != Vector3.ZERO or c.kick != Vector3.ZERO:      # apres un choc : glisse, puis reprend sa place
 			c.kick += c.kv * dt; c.kv *= exp(-dt * 3.6); c.kick = c.kick.limit_length(3.0); if c.kv.length() < 0.05: c.kv = Vector3.ZERO; if c.stun <= 0.0: c.kick = c.kick.move_toward(Vector3.ZERO, dt * 0.8); c.ky = move_toward(c.ky, 0.0, dt * 0.1)
@@ -1016,6 +1052,13 @@ func _loop(q: Array) -> Array:
 	for i in n:
 		var a := (P[i] - P[(i - 1 + n) % n]).normalized(); var b := (P[(i + 1) % n] - P[i]).normalized(); var na := Vector2(-a.y, a.x) * sg; var nb := Vector2(-b.y, b.x) * sg; var m := (na + nb).normalized(); M.append(m / maxf(0.45, m.dot(nb))); S.append(L); L += P[i].distance_to(P[(i + 1) % n])
 	loops[key] = [P, M, S, L, (int(q[0]) / 10) / 10.0]; return loops[key]
+## terre-plein au milieu d'une avenue, ilot de carrefour : personne n'a de raison d'y marcher
+func _ilot(l: Array) -> bool:
+	if l.size() > 5: return l[5]
+	var P: PackedVector2Array = l[0]; var n := 0; var t := 0
+	for k in 10:
+		var c: Vector2 = P[k * P.size() / 10]; var B := K.nearest(c); t += 1; if not B.is_empty() and B[4] < K.half(B[0]) * 0.74: n += 1
+	l.append(n * 2 >= t); return l[5]
 func _new_ped(i: int) -> Dictionary:
 	var w := rng.randf() < 0.42; var L: Array = (WOMEN if w else MEN) if Gfx.HQ and ResourceLoader.exists("res://models/peds/m20.res") else (WOMEN_S if w else MEN_S); var k: String = L[rng.randi() % L.size()]
 	if not mm_ped.has(k): mm_ped[k] = _ped_type(k)
@@ -1042,7 +1085,7 @@ func _spawn_ped(p: Dictionary, pp: Vector3, r0: float, r1: float) -> bool:
 	for t in 5:
 		var q = T[rng.randi() % T.size()]; if q.polys.is_empty(): continue
 		var o: Array = q.polys[rng.randi() % q.polys.size()]; if int(o[0]) % 10 == 3 or int(o[0]) % 10 == 1 and rng.randf() < 0.85: continue      # 3 : ilot de giratoire, personne n'y marche
-		var l := _loop(o); if l[3] < 24.0: continue
+		var l := _loop(o); if l[3] < 24.0 or Gfx.PC and _ilot(l): continue
 		var s: float = rng.randf() * l[3]; var i: int = maxi(0, l[2].bsearch(s) - 1); var c: Vector2 = l[0][i].lerp(l[0][(i + 1) % l[0].size()], 0.5); var d := Vector2(c.x - pp.x, c.y - pp.z).length()
 		if d < r0 or d > r1: continue
 		if r0 > 30.0 and d < 70.0 and view != Vector3.ZERO and (Vector3(c.x, pp.y, c.y) - pp).dot(view) > 0.4 * d: continue
@@ -1086,7 +1129,7 @@ func _cherche_passage(p: Dictionary, near: Array) -> void:
 					var Q: PackedVector2Array = o[1]; if Q.size() < 3 or absf(Q[0].x - B.x) + absf(Q[0].y - B.y) > 420.0: continue
 					for i in Q.size(): var c := Geometry2D.get_closest_point_to_segment(B, Q[i], Q[(i + 1) % Q.size()]); var d := c.distance_to(B); if d < bd: bd = d; best = [o, i, c]
 			p.tx = 25.0; if best.is_empty(): return
-			var l := _loop(best[0]); if l[3] < 24.0: return
+			var l := _loop(best[0]); if l[3] < 24.0 or Gfx.PC and _ilot(l): return      # on traverse pour aller quelque part, pas pour rester sur l'ilot
 			var arm: int = city.sig_arm.get(w[5], -1) if K.feux.has(w[4]) else -1
 			p.x = {a = A, b = B, k = w[5], n = w[4], g = arm, c = w[0], d = w[1], h = w[2], l = l, i = best[1], s = l[2][best[1]] + l[0][best[1]].distance_to(best[2]), t = 0.0}; p.et = 2; return
 func _peut_traverser(p: Dictionary, pp: Vector3, pv: float) -> bool:
@@ -1096,7 +1139,7 @@ func _peut_traverser(p: Dictionary, pp: Vector3, pv: float) -> bool:
 	for o in _near(c):
 		if o.e < 0: continue
 		var v: Vector3 = c - o.pos; var f: float = v.dot(o.dir); if absf(v.cross(o.dir).y) < x.h + 1.0 and f > -o.hl - 1.5 and f < o.hl + 2.2 + (o.v * 3.2 if x.g < 0 else o.v * 1.0): return false
-	var m := c - pp; return pv < 1.0 or m.dot(pfw) < 0.0 or m.length() > 6.0 + pv * 3.5
+	var m := c - pp; return pv < 1.0 or m.dot(pfw) < 0.0 or m.length() > 10.0 + pv * 5.0
 func _tick_peds(dt: float, pp: Vector3, pv: float) -> void:
 	klax_t = maxf(0.0, klax_t - dt); _pn.clear(); var sp := 0; var lim := 125.0 if Gfx.PC else 95.0; var pas: Array = []; if _fr % 4 == 0: pas = chau.voisins(pp, 110.0)
 	_pcell.clear()
@@ -1144,7 +1187,7 @@ func _tick_peds(dt: float, pp: Vector3, pv: float) -> void:
 				if (_fr + j) % 5 == 0 and _peut_traverser(p, pp, pv): p.et = 3
 				elif p.x.t > 26.0: p.et = 0; p.x = {}; p.tx = 30.0
 			3:
-				chau.pris[p.x.k] = _fr; va = p.v * 1.22; cible = p.x.b; var lt: float = absf((z - p.x.c).cross(p.x.d)); haut = City.CURB * smoothstep(p.x.h - 0.1, p.x.h + 0.35, lt)
+				chau.pris[p.x.k] = _fr; va = p.v * 1.50; cible = p.x.b; var lt: float = absf((z - p.x.c).cross(p.x.d)); haut = City.CURB * smoothstep(p.x.h - 0.1, p.x.h + 0.35, lt)
 				if z.distance_to(cible) < 0.6: p.lp = p.x.l; p.i = p.x.i; p.s = fposmod(p.x.s, p.lp[3]); p.w = p.lp[4] if p.lp[4] > 0.5 else 1.6; p.et = 0; p.x = {}; p.d = 1.0 if rng.randf() < 0.5 else -1.0; p.tx = 40.0; p.ami = -1; _voie_ped(p)
 		# --- les autres : on ralentit derriere, on s'ecarte devant quelqu'un d'arrete ou qui vient en face
 		if p.et in [0, 3] and near < 90.0 and (_fr + j) % 3 == 0:
@@ -1156,7 +1199,7 @@ func _tick_peds(dt: float, pp: Vector3, pv: float) -> void:
 						var v := Vector2(q.pos.x - p.pos.x, q.pos.z - p.pos.z); var f := v.dot(f2); var s := v.dot(r2); if f < 0.05 or f > 2.4 or absf(s) > 0.62: continue
 						if q.vit > 0.3 and cos(q.yaw - p.yaw) > 0.5: p.frein = minf(p.frein, clampf((f - 0.5) * 0.9, 0.1, 1.0) if q.vit < p.v else 1.0)
 						else: p.ecb = -signf(s if s != 0.0 else 1.0) * (0.70 - absf(s)) * p.d * signf(p.lp[1][p.i].dot(r2) * p.d if p.lp.size() > 1 else 1.0)
-		p.ec = move_toward(p.ec, p.ecb, dt * 0.8); va *= float(p.get("frein", 1.0)) if p.et in [0, 3] else 1.0
+		p.ec = move_toward(p.ec, p.ecb, dt * 0.8); va *= float(p.get("frein", 1.0)) if p.et == 0 else 1.0      # en traversant, personne ne s'arrete
 		# --- la moto arrive droit sur lui : il saute de cote
 		var m: Vector2 = z + p.esq - Vector2(pp.x, pp.z); var mfw := m.dot(mf); var ms := m.dot(Vector2(-mf.y, mf.x)); var peur := pv > 2.0 and mfw > -0.8 - gab.y and mfw < 2.5 + gab.y + pv * 0.75 and absf(ms) < 1.35 + gab.x
 		if peur: p.esq += Vector2(-mf.y, mf.x) * (1.0 if ms >= 0.0 else -1.0) * dt * 4.3; p.esq = p.esq.limit_length(1.9)
