@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.53-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.54-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -82,11 +82,18 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
 
+## Version 0.54 : chapitre 3 de l'histoire (PC)
+
+- **Missions 17 à 24 réécrites** avec la bande du Tigre et Si Kader : papier de 1963 en deux moitiés, téléphone de Hichem et photos du carnet rouge, chantier sans permis, attaque de nuit de la boutique de Khalti Zohra, photo du directeur avec Si Kader, Yacine blessé, l'ami ou le contrat.
+- Filature, écoute, fouille et fuite réparties dans les missions ; chaque choix est gardé pour les chapitres suivants.
+- **Vérifié** : les huit missions déroulées par script jusqu'à la fin, avec une réponse par question, et la 24 avec ses deux réponses ; aucune erreur. Les étapes photo, sonnerie et détour de rue barrée, inchangées, ont été sautées par le script.
+- **Non vérifié** : la difficulté de la filature et le rythme au clavier.
+
 ## Version 0.53 : erreurs physiques (PC)
 
 Recherche faite par script, avec mesures, sur la moto, la voiture et le piéton.
 
-- **Caméra qui sautait près des murs** : la distance au mur était cherchée par paliers de 6 % et appliquée d'un coup. Elle est maintenant exacte, la caméra voit venir l'angle du mur de chaque côté et suit un ressort amorti. Accélération maximale mesurée en conduite automatique : 1 522 m/s² avant, 376 m/s² après ; sur quatre parcours sur six, le maximum est passé sous 220 m/s².
+- **Caméra qui sautait près des murs** : la distance au mur était cherchée par paliers de 6 % et appliquée d'un coup. Elle est maintenant exacte, la caméra voit venir l'angle du mur de chaque côté et suit un ressort amorti. Accélération maximale mesurée en conduite automatique : 1 802 m/s² avant, 653 m/s² après (choc contre un poteau) ; sur quatre parcours sur six, le maximum reste sous 220 m/s².
 - **Moto qui traversait un mur** quand l'image ralentit : lancée contre un immeuble de 30 à 170 km/h, elle passait de l'autre côté 4 fois sur 18 à 30 images par seconde, 10 fois sur 18 à 12 images par seconde. Après correction : 0 sur 72. Même protection pour la voiture.
 - **Potelets et arbres plantés au milieu de la rue** : 8 potelets et 2 arbres relevés sur les 1 269 tuiles d'Alger, dont une rangée qui barrait une rue entière. Retirés (dessin et obstacle).
 - **Contrôlé et sain** : à l'arrêt, aucune vibration (5 véhicules, 4 lieux) ; à pied, 4 minutes de marche et de course au hasard sans entrer dans un mur ni une voiture, un seul passant frôlé à 9 cm pendant 0,3 s.
