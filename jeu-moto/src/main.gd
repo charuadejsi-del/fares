@@ -213,7 +213,7 @@ func _sounds() -> void:
 ## avertisseur : il sonne tant que la touche est tenue
 var hon_on := false; var hon_t := 0.0; var hon_v := 0.0
 func klaxonne(on: bool) -> void:
-	hon_on = on; if on: hon_t = 0.16
+	hon_on = on; if on: hon_t = 0.16; life.klax_t = 1.6
 func _avertisseur(dt: float) -> void:
 	hon_t = maxf(0.0, hon_t - dt); if hon_on and not (hud.held("horn") or Input.is_physical_key_pressed(KEY_H) or _pad(JOY_BUTTON_LEFT_SHOULDER)): hon_on = false
 	var on: bool = (hon_on or hon_t > 0.0) and hud.mode == "play"; hon_v = move_toward(hon_v, 1.0 if on else 0.0, dt * (28.0 if on else 18.0)); var p: AudioStreamPlayer = snd.horn if bike.modele in ["cuxi", "r15"] else snd.horn2
@@ -315,7 +315,10 @@ func _on_button(id: String) -> void:
 		"va": hud.bascule_route()
 		"zcp": hud.zoom_carte(1.35, hud.size * 0.5)
 		"zcm": hud.zoom_carte(1.0 / 1.35, hud.size * 0.5)
-		"cam": cam_mode = (cam_mode + 1) % 3 if hud.desk else (cam_mode + 1) % 4; orb = 0.0; orp = 0.0; zoom = 1.0
+		"cam":
+			if Gfx.PC and bike.auto != null and hud.desk: cam_mode = {0: 1, 1: 2, 2: 4, 4: 5}.get(cam_mode, 0)      # voiture : loin, conducteur, capot, roue
+			else: cam_mode = (cam_mode + 1) % 3 if hud.desk else (cam_mode + 1) % 4
+			orb = 0.0; orp = 0.0; zoom = 1.0
 		"show": cam_mode = 0 if cam_mode == 3 else 3; orb = 0.0; orp = 0.0; zoom = 1.0; show_a = 0.0
 		"cap": cap_i = (cap_i + 1) % CAPS.size(); _save()
 		"horn": klaxonne(true)
@@ -921,12 +924,17 @@ func _camera(dt: float) -> void:
 	if bike.auto != null: bike.auto.dedans = cam_mode == 2 and hud.mode != "garage" and not ctl_on; if bike.auto.tab != null and bike.auto.tab.g == null: bike.auto.tab.g = self
 	var pr_ := 0.035 if bike.auto != null and bike.auto.dedans else PRES; if absf(cam.near - pr_) > 0.001: cam.near = pr_      # les manches passent tout pres de l'oeil
 	if cam_mode == 2 and bike.auto != null and hud.mode != "garage":      # voiture : a la place du conducteur, volant et cadrans devant soi
-		cam.transform = bike.chassis.global_transform * bike.auto.vue(orb, orp); cam.fov = lerpf(68, 78, sp)
+		cam.transform = bike.chassis.global_transform * bike.auto.vue(orb, orp); cam.fov = lerpf(66, 78, sp) + cam_acc * 0.22
+	elif cam_mode in [4, 5] and bike.auto != null and hud.mode != "garage":      # posee sur la voiture : elle vit avec la caisse, le vent et la route
+		var A_ = bike.auto; var ct: Transform3D = bike.chassis.global_transform; var vb := clampf(absf(bike.v) / 42.0, 0.0, 1.0); var tv := t * (9.0 + 26.0 * vb); var tr := Vector3(sin(tv * 1.31) + 0.6 * sin(tv * 2.87), sin(tv * 1.73 + 1.0) + 0.6 * sin(tv * 3.11), 0.0) * 0.0011 * vb
+		if cam_mode == 4: cam.transform = ct * Transform3D(Basis(Vector3.UP, clampf(orb, -2.4, 2.4)) * Basis(Vector3.RIGHT, -0.050 - clampf(orp, -0.6, 0.6) + tr.y) * Basis(Vector3.BACK, tr.x), Vector3(0, A_.I.get("capot", 1.14), -A_.hl * 0.50)); cam.fov = lerpf(66, 84, sp) + cam_acc * 0.25
+		else: cam.transform = ct * Transform3D(Basis(Vector3.UP, 0.20 + clampf(orb, -2.4, 2.4)) * Basis(Vector3.RIGHT, 0.015 - clampf(orp, -0.5, 0.6) + tr.y) * Basis(Vector3.BACK, tr.x), Vector3(A_.hw + 0.50, 0.58, A_.hl * 0.80)); cam.fov = lerpf(58, 72, sp)
+		if cam.global_position.y < city.base_y(cam.global_position) + 0.18: cam.global_position.y = city.base_y(cam.global_position) + 0.18
 	elif cam_mode == 2 and bike.fall <= 0.0 and hud.mode != "garage":
 		var hb := Basis(Vector3.UP, bike.yaw); var hv := hb * Vector3(bike.lean * 0.62, 1.56 + bike.wheelie * 0.4 - bike.bump * 0.7, -0.16 + cam_acc * 0.006)
 		cam.transform = Transform3D(hb * Basis(Vector3.BACK, -bike.lean * 0.50) * Basis(Vector3.UP, clampf(orb - bike.steer * 0.10, -2.4, 2.4)) * Basis(Vector3.RIGHT, -0.13 + bike.wheelie * 0.7 - bike.pitch * 0.8 - clampf(orp, -0.6, 0.6)), foc + hv); cam.fov = lerpf(72, 90, sp)
 	else:
-		var m := cam_mode if cam_mode != 2 else 0; if hud.mode == "garage": m = 3
+		var m := cam_mode if cam_mode < 2 or cam_mode == 3 else 0; if hud.mode == "garage": m = 3
 		var B := Basis(Vector3.UP, cam_yaw + orb); var look := 1.12; var ah := 1.6; var dist: float; var hh: float; var fov := lerpf(56, 74, sp)
 		if m == 3: show_a += dt * (0.22 if orb_t > 1.2 else 0.0); B = Basis(Vector3.UP, bike.yaw + 0.65 + show_a + orb); dist = 2.75; hh = 1.18; look = 0.72; ah = 0.0; fov = 42.0      # presentation : la moto de tous les cotes
 		else: dist = [lerpf(3.05, 3.75, sp), lerpf(5.4, 6.6, sp)][m] + cam_acc * 0.045; hh = [1.60, 2.5][m]

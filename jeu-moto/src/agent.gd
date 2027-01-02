@@ -33,6 +33,9 @@ func batir(k: String, h: float) -> void:      # k : pol, gen (gendarme) ou brg
 		var nm: String = mi.mesh.surface_get_material(i).resource_name; var z := nm.get_slice("_", 1); var q := k + z
 		if not _mats.has(q):
 			var o := StandardMaterial3D.new(); var a: Array = ATLAS.get(z, ATLAS.body); o.albedo_texture = load("res://models/peds/%s_color.png" % k); o.normal_enabled = true; o.normal_texture = load("res://models/peds/%s_normal.png" % k); o.uv1_offset = Vector3(a[0], a[1], 0); o.uv1_scale = Vector3(a[2], a[3], 1); o.roughness = 0.72; o.metallic_specular = 0.35; o.rim_enabled = true; o.rim = 0.12; o.rim_tint = 0.4
+			if Gfx.PC and z == "head": o.subsurf_scatter_enabled = true; o.subsurf_scatter_strength = 0.24; o.subsurf_scatter_skin_mode = true; o.roughness = 0.56; o.metallic_specular = 0.42      # la lumiere entre un peu dans la peau
+			elif Gfx.PC and z == "opacity": o.roughness = 0.46; o.anisotropy_enabled = true; o.anisotropy = 0.5
+			elif Gfx.PC: o.rim = 0.34; o.rim_tint = 0.6; o.roughness = 0.84
 			if z == "opacity" and not k in UNIF: o.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR; o.alpha_scissor_threshold = 0.42; o.cull_mode = BaseMaterial3D.CULL_DISABLED
 			elif z == "opacity": o.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR; o.alpha_scissor_threshold = 0.99; o.albedo_color = Color(0, 0, 0, 0)
 			if z == "body" and k in ["pol", "gen"]: o.emission_enabled = true; o.emission_texture = load("res://models/peds/pol_refl.png"); o.emission = Color(0.92, 0.95, 1.0); o.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY; o.emission_energy_multiplier = 0.55 * NUIT

@@ -63,7 +63,7 @@ func glow_mesh(kind: String, lit := true) -> ArrayMesh:
 	if lit:
 		for x in [-wh + 0.22, wh - 0.22]:
 			var ca := Color((1.0 if x < 0.0 else 2.0) / 8.0, 0, 0); var cr := Color((3.0 if x < 0.0 else 4.0) / 8.0, 0, 0); var uv := Rect2(0, 0, 1, 1)
-			var q := 0.38; var zf := -L / 2 - 0.04; var zr := L / 2 + 0.04; var yh := 0.68 if L < 6.5 else 0.75; var yt := 0.85 if L < 6.5 else 0.95; if Veh.LAMPE.has(kind): yh = Veh.LAMPE[kind].x; yt = Veh.LAMPE[kind].y
+			var q := 0.27 if Gfx.PC else 0.38; var zf := -L / 2 - 0.04; var zr := L / 2 + 0.04; var yh := 0.68 if L < 6.5 else 0.75; var yt := 0.85 if L < 6.5 else 0.95; if Veh.LAMPE.has(kind): yh = Veh.LAMPE[kind].x; yt = Veh.LAMPE[kind].y
 			ca.g = q; cr.g = q; var pa := Vector3(x, yh, zf); var pr := Vector3(x, yt, zr); if kind != "trailer": g.quad(lights[0], pa, pa, pa, pa, uv, ca)
 			g.quad(lights[1], pr, pr, pr, pr, uv, cr)
 			var xc: float = signf(x) * (wh - 0.10); var qc := 0.20      # clignotants aux quatre coins
@@ -949,7 +949,24 @@ func _ped_type(k: String) -> Array:
 	for i in m.get_surface_count():
 		var t := ShaderMaterial.new(); t.shader = load("res://shaders/pedv.gdshader"); t.set_shader_parameter("pos", src.get_meta("pos")); t.set_shader_parameter("nrm", src.get_meta("nrm")); t.set_shader_parameter("rows", src.get_meta("rows")); t.set_shader_parameter("walk", src.get_meta("walk")); t.set_shader_parameter("idle", src.get_meta("idle"))
 		t.set_shader_parameter("tex", load("res://models/peds/%s_color.png" % k)); t.set_shader_parameter("bmp", load("res://models/peds/%s_normal.png" % k)); t.set_shader_parameter("hair", i == 1); m.surface_set_material(i, t)
-	return [_mm(m, 40, true, true), _mm(Geo.simplify(m, 0.17), N_PEDS, true, false)]
+	var pr := _mm(m, 40, true, true)
+	if Gfx.PC:      # de pres, chacun tourne la tete : une couleur par personne porte son regard
+		pr.instance_count = 0; pr.use_colors = true; pr.instance_count = 40; var hm := src.get_aabb().end.y; hm = hm if hm > 1.5 and hm < 2.1 else 1.76
+		for i in m.get_surface_count(): var t := m.surface_get_material(i).duplicate() as ShaderMaterial; t.set_shader_parameter("cou", hm * 0.845); m.surface_set_material(i, t)
+	return [pr, _mm(Geo.simplify(src_simple(m), 0.17), N_PEDS, true, false)]
+static func src_simple(m: ArrayMesh) -> ArrayMesh:      # au loin, personne ne tourne la tete
+	if not Gfx.PC: return m
+	var o: ArrayMesh = m.duplicate(); for i in o.get_surface_count(): var t := o.surface_get_material(i).duplicate() as ShaderMaterial; t.set_shader_parameter("cou", 0.0); o.surface_set_material(i, t)
+	return o
+## ou il regarde : le joueur qui passe ou klaxonne, son ami, ou simplement autour de lui
+func _regard(p: Dictionary, dt: float, near: float, pp: Vector3) -> Vector2:
+	var cu := fposmod(p.vr * 91.7, 1.0); var b := Vector2(0.26 * sin(hor * 0.43 + p.vr * 40.0) + 0.12 * sin(hor * 1.13 + p.vr * 17.0), 0.06 * sin(hor * 0.31 + p.vr * 23.0)); var v := Vector3.INF
+	if near < 3.5 + 9.0 * cu or klax_t > 0.0 and near < 26.0: v = pp + Vector3.UP * 1.25
+	elif p.ami >= 0 and p.ami < peds.size() and sin(hor * 0.37 + p.vr * 11.0) > -0.25 and peds[p.ami].pos.distance_squared_to(p.pos) < 6.0: v = peds[p.ami].pos + Vector3.UP * 1.55
+	if v != Vector3.INF:
+		var d: Vector3 = v - p.pos; var a := wrapf(atan2(-d.x, -d.z) - p.yaw, -PI, PI); if absf(a) < 2.0: b = Vector2(clampf(a, -1.15, 1.15), clampf(atan2(d.y - 1.55, maxf(0.6, Vector2(d.x, d.z).length())), -0.45, 0.35))
+	var r: Vector2 = p.get("rg", Vector2.ZERO); r = r.lerp(b, 1.0 - exp(-dt * 4.5)); p.rg = r; return r
+var klax_t := 0.0
 ## parcours : tour d'un ilot (contour decale vers l'interieur du trottoir) ou trottoir de la montee du Maqam
 var loops := {}      # identite du contour -> [sommets, decalages, abscisses, longueur, largeur]
 func _loop(q: Array) -> Array:
@@ -1014,6 +1031,7 @@ func _put_ped(p: Dictionary, dt: float, near: float, pp: Vector3) -> void:
 	if not _pn.has(p.k): _pn[p.k] = [0, 0]
 	var l := 0 if near < (32.0 if Gfx.PC else 12.0) and _pn[p.k][0] < 40 else 1; var mm: MultiMesh = mm_ped[p.k][l]; var i: int = _pn[p.k][l]; _pn[p.k][l] = i + 1
 	mm.set_instance_transform(i, Transform3D((Basis(Vector3.UP, p.yaw) * (Basis(Vector3.RIGHT, -p.la) * Basis(Vector3.BACK, p.lr) if p.has("la") else Basis.IDENTITY)).scaled(Vector3.ONE * p.sc), p.pos)); mm.set_instance_custom_data(i, Color(p.ph, p.m, p.vr, fposmod(hor * 0.083 + p.vr * 7.0, 1.0)))
+	if l == 0 and mm.use_colors: var rg_ := _regard(p, dt, near, pp); mm.set_instance_color(i, Color(0.5 + rg_.x * 0.3, 0.5 + rg_.y * 0.5, 0.0, 1.0))
 ## passage pieton a portee de pas : l'autre rive doit avoir un trottoir ou continuer
 func _cherche_passage(p: Dictionary, near: Array) -> void:
 	var z := Vector2(p.pos.x, p.pos.z)
@@ -1041,7 +1059,7 @@ func _peut_traverser(p: Dictionary, pp: Vector3, pv: float) -> bool:
 		var v: Vector3 = c - o.pos; var f: float = v.dot(o.dir); if absf(v.cross(o.dir).y) < x.h + 1.0 and f > -o.hl - 1.5 and f < o.hl + 2.2 + (o.v * 3.2 if x.g < 0 else o.v * 1.0): return false
 	var m := c - pp; return pv < 1.0 or m.dot(pfw) < 0.0 or m.length() > 6.0 + pv * 3.5
 func _tick_peds(dt: float, pp: Vector3, pv: float) -> void:
-	_pn.clear(); var sp := 0; var lim := 125.0 if Gfx.PC else 95.0; var pas: Array = []; if _fr % 4 == 0: pas = chau.voisins(pp, 110.0)
+	klax_t = maxf(0.0, klax_t - dt); _pn.clear(); var sp := 0; var lim := 125.0 if Gfx.PC else 95.0; var pas: Array = []; if _fr % 4 == 0: pas = chau.voisins(pp, 110.0)
 	_pcell.clear()
 	for p in peds:
 		if p.pos.y < -400.0: continue

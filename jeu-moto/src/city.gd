@@ -117,7 +117,7 @@ func _materials2() -> void:
 	M.imm = shm("imm_pc" if Gfx.PC else "imm", {tex = L.call("imm.png"), nrm = L.call("imm_n.png"), hgt = L.call("imm_h.png"), noise = tx("noise")})
 	M.coque = shm("coque", {tex = tx("plaster"), noise = tx("noise")})
 	M.trot_b = shm("trot_b", {tex = tx("curb"), dal = tx("sidewalk"), noise = tx("noise")}); M.trot_d = shm("trot_d", {tex = tx("sidewalk"), nrm = tx("sidewalk_n"), noise = tx("noise")})
-	M.sol = shm("sol", {usure = tx("decals"), carte = L.call("sol.png"), tex = tx("asphalt"), nrm = tx("asphalt_n"), dal = tx("sidewalk"), dal_n = tx("sidewalk_n"), her = tx("ground"), her_n = tx("ground_n"), noise = tx("noise")})
+	M.sol = shm("sol", {clair = 0.84 if Gfx.PC else 0.98, detail_ = 1.0 if Gfx.PC else 0.0, usure = tx("decals"), carte = L.call("sol.png"), tex = tx("asphalt"), nrm = tx("asphalt_n"), dal = tx("sidewalk"), dal_n = tx("sidewalk_n"), her = tx("ground"), her_n = tx("ground_n"), noise = tx("noise")})
 	if Carte.VILLE == 1: M.sol.set_shader_parameter("zone", Vector4(Carte.X0, Carte.Z0, Carte.X1 - Carte.X0, Carte.Z1 - Carte.Z0)); M.sol.set_shader_parameter("roche", 1.0); M.sol.set_shader_parameter("roc", load("res://carte/cst/roche.png"))
 	M.marque = shm("marque", {noise = tx("noise")}); M.marque.render_priority = -1
 	M.loin = shm("loin", {tex = L.call("imm.png")}); M.terre = shm("terre", {carte = L.call("sol.png"), noise = tx("noise")})
@@ -323,8 +323,8 @@ var _tm := {}
 func _tree_mesh(n: String, lod: int, lime: float) -> ArrayMesh:
 	var m: ArrayMesh = (load("res://models/trees/%s_%d.res" % [n, lod]) as ArrayMesh).duplicate(); var k := n.substr(0, 3)
 	if not _tm.has(k):
-		var pin := k == "pin"; var b := shm("bark", {tex = load("res://models/trees/%s.png" % ("ecorcep" if pin else "ecorce")), nrm = load("res://models/trees/%s_n.png" % ("ecorcep" if pin else "ecorce")), lime = lime, tint = Color(0.78, 0.70, 0.62) if pin else Color(0.62, 0.58, 0.54)})
-		var l := shm("foliage", {tex = load("res://models/trees/feuille_%s.png" % ("pin" if pin else "rue" if k == "rue" else "grand")), cut = 0.34, sat = 0.66 if not pin else 0.58, gain = 0.70 if not pin else 0.66, vary = 0.75}); _tm[k] = [b, l]
+		var pin := k == "pin"; var b := shm("bark", {tex = load("res://models/trees/%s.png" % ("ecorcep" if pin else "ecorce")), nrm = load("res://models/trees/%s_n.png" % ("ecorcep" if pin else "ecorce")), lime = lime, tige = 1.0 if Gfx.PC else 0.0, tint = Color(0.78, 0.70, 0.62) if pin else Color(0.62, 0.58, 0.54)})
+		var l := shm("foliage", {tex = load("res://models/trees/feuille_%s.png" % ("pin" if pin else "rue" if k == "rue" else "grand")), cut = 0.34, tige = 1.0 if Gfx.PC else 0.0, sat = 0.66 if not pin else 0.58, gain = 0.70 if not pin else 0.66, vary = 0.75}); _tm[k] = [b, l]
 	for i in 2: m.surface_set_material(i, _tm[k][i])
 	return m
 func _flag(g: Geo, o: Vector3, d: Vector3, w: float, h: float) -> void:

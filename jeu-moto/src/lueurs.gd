@@ -2,7 +2,7 @@ class_name Lueurs
 extends Node
 ## Nuit, version PC : tous les lampadaires a 250 m a la ronde eclairent la rue, les trottoirs et le bas des facades.
 ## Une petite carte vue de dessus additionne leur lumiere (une image de temps en temps) ; les shaders de la ville la lisent. Aucune lampe 3D de plus.
-const T := 512.0; const PX := 512; const R := 27.0; const MAX := 1400; const MATS := ["imm", "sol", "pelouse", "trot_b", "trot_d"]
+const T := 512.0; const PX := 512; const R := 27.0; const MAX := 1400; const MATS := ["imm", "sol", "pelouse", "trot_b", "trot_d", "marque"]
 var city: City; var vp: SubViewport; var mm: MultiMesh; var cen := Vector2(INF, INF); var n := -1; var o := Vector2.ZERO
 func setup(c: City) -> void:
 	city = c; vp = SubViewport.new(); vp.size = Vector2i(PX, PX); vp.disable_3d = true; vp.transparent_bg = true; vp.use_hdr_2d = true; vp.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS; vp.render_target_update_mode = SubViewport.UPDATE_DISABLED; add_child(vp)

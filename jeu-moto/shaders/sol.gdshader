@@ -15,6 +15,7 @@ uniform sampler2D usure : source_color, repeat_disable, filter_linear_mipmap_ani
 uniform float roche = 0.0;      // 1 : les pentes raides deviennent de la roche (Constantine)
 uniform sampler2D roc : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform float clair = 0.98;      // clarte de l'enrobe
+uniform float detail_ = 0.0;      // version PC
 varying vec3 wp;
 varying vec3 wn;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); }
@@ -37,6 +38,10 @@ void fragment() {
 	vec3 c = mix(texture(tex, wp.xz * 0.34).rgb, vec3(0.133, 0.133, 0.136), 0.45) * mix(0.70, 1.12, n) * mix(0.9, 1.08, n2) * clair;
 	float tr = exp(-pow((d - 1.05) / 0.26, 2.0)) + exp(-pow((d - 2.45) / 0.26, 2.0)), oil = exp(-pow((d - 1.75) / 0.32, 2.0));      // passages de roues paralleles aux trottoirs
 	c *= 1.0 + (0.07 * tr - 0.15 * oil * mix(0.4, 1.4, n2));
+	if (detail_ > 0.5) {      // grandes nappes de ton, et cordons de bitume sur les fissures reparees
+		c *= mix(0.86, 1.07, texture(noise, wp.xz * 0.0043).r);
+		float co = (1.0 - smoothstep(0.0035, 0.0095, abs(texture(noise, wp.xz * 0.035 + 0.17).r - 0.47))) * smoothstep(0.60, 0.68, n) * smoothstep(0.35, 0.8, d); c = mix(c, c * 0.45, co * 0.55);
+	}
 	float patch_ = smoothstep(0.60, 0.62, texture(noise, floor(wp.xz / vec2(3.1, 4.7)) * 0.173).r) * step(0.5, n); c *= 1.0 - 0.16 * patch_;          // reprises d'enrobe
 	float e = 1.0 - smoothstep(0.05, 1.0, d + (n2 - 0.5) * 0.6); c = mix(c, vec3(0.0455, 0.0365, 0.025) * mix(0.9, 2.1, n2), e * 0.55);
 	if (d > 0.45 && p < 0.5 && g < 0.5) {
@@ -59,6 +64,6 @@ void fragment() {
 		EMISSION += vec3(0.055, 0.060, 0.066) * crepite(wp.xz, smoothstep(9.0, 20.0, dist_) * smoothstep(70.0, 34.0, dist_)) * w * ea.z * (1.0 - 0.75 * nuit_) * 1.3;
 		if (src_n > 0) { vec3 nW = normalize(up + vec3(nm.x * 2.0 - 1.0, 0.0, nm.y * 2.0 - 1.0) * dep * 0.55); vec3 vW = normalize(CAMERA_POSITION_WORLD - wp); EMISSION += reflets(wp, nW, vW, mix(ru, 0.13, puddle)) * w * (1.0 - g * 0.9); }
 	}
-	EMISSION += ALBEDO * AO * lueur(wp, up, 0.0, dist_);
+	EMISSION += ALBEDO * AO * (lueur(wp, up, 0.0, dist_) + vec3(1.0, 0.60, 0.31) * 0.34 * min(lueur_o.w, 1.0) * exp(-d * 0.20) * (0.4 + 1.0 * n2) * (1.0 - g));      // lampadaires, puis la lumiere des boutiques et des portes le long des trottoirs
 	ROUGHNESS = ru; SPECULAR = mix(0.32, 0.95, w); NORMAL_MAP = nm; NORMAL_MAP_DEPTH = dep;
 }

@@ -35,6 +35,7 @@ var rot: Array[Quaternion] = []; var prec: Array[Quaternion] = []; var hp := Vec
 var rel := [Vector3.ZERO, Vector3.ZERO]; var vrel := [Vector3.ZERO, Vector3.ZERO]; var plat := [true, true]
 var pen := Vector2.ZERO; var pv := Vector2.ZERO; var v1 := 0.0; var acc := 0.0; var tors := 0.0; var tete := Vector2.ZERO
 var gk := [0.0, 0.0]; var inc := [0.0, 0.0]; var lk := [Vector2.ZERO, Vector2.ZERO]; var li := [false, false]; var lo := [Vector2.ZERO, Vector2.ZERO]; var bas := 0.0; var dy := 0.0
+var air := 0.0; var flex := 0.0; var fv := 0.0; var souf := 0.0; var rph := 0.0; var vie_t := 0.0      # en l'air, flexion des genoux, essoufflement, respiration
 var bal := Vector3.ZERO      # balancement du bassin, pour la camera
 var pas := Callable()      # a chaque pose de pied : (pied, force)
 var I := {}
@@ -119,6 +120,8 @@ func bute(reel: float) -> void:
 	if p > 0.7: pv += Vector2(clampf(p * 1.3, 0.0, 3.4), 0.0)
 	v = reel
 	if et in ["part", "boucle", "arret"] and reel < 0.25: _va("repos", "repos", 0.0, 0.28)
+## il amortit : les genoux plient selon la vitesse de la chute
+func recoit(vy: float) -> void: fv += clampf(vy * 0.62, 0.0, 2.6); pv += Vector2(clampf(vy * 0.35, 0.0, 1.4), 0.0); li = [false, false]; racc = 0.16
 func pousse(x: float, z: float) -> void: pv += Vector2(z, x)      # coup d'epaule : lateral, avant
 
 ## ---- la pose ----
@@ -146,6 +149,9 @@ func _echant(n: String, f: float, w: float) -> void:      # w = 1 : remplace ; s
 ## pa : distance vraiment parcourue ; T : ou il est, droit ; sol : hauteur du sol en un point ; vue : regard voulu (lacet par rapport au corps, hauteur)
 func pose(dt: float, pa: float, T: Transform3D, sol: Callable, vue: Vector2) -> void:
 	var ar := rel.duplicate()
+	if dt > 0.0:
+		souf = clampf(souf + dt * (0.085 if v > 2.3 else -0.05), 0.0, 1.0); rph = fposmod(rph + dt * lerpf(1.35, 3.6, souf), TAU); vie_t += dt
+		var na := maxi(1, ceili(dt / 0.01)); for i in na: fv += (-flex * 150.0 - fv * 17.0) * dt / na; flex = clampf(flex + fv * dt / na, -0.03, 0.34)
 	if et == "boucle":
 		var V := [1.01, 1.50, 2.39, 2.90]; var s := 0 if v < V[1] else 1 if v < V[2] else 2; var k := clampf((v - V[s]) / (V[s + 1] - V[s]), 0.0, 1.0); if s == 1: k = smoothstep(0.15, 0.75, k)      # entre marcher et courir, on ne reste pas
 		var A: Dictionary = C[BOUCLES[s]]; var B: Dictionary = C[BOUCLES[s + 1]]; ph = fposmod(ph + pa / lerpf(A.L, B.L, k), 1.0); var r0: float = C.marche.av
@@ -171,23 +177,26 @@ func pose(dt: float, pa: float, T: Transform3D, sol: Callable, vue: Vector2) -> 
 	pen = pen.clamp(Vector2(-0.16, -0.30), Vector2(0.42, 0.30)); var Le := Basis(Vector3.RIGHT, -pen.x) * Basis(Vector3.BACK, pen.y); var TL := T * Transform3D(Le, Vector3.ZERO); r.global_transform = TL; r.fondu_k = 1.0
 	bas = lerpf(bas, clampf(minf(minf(gk[0], gk[1]), 0.0), -0.22, 0.0), 1.0 - exp(-dt * 9.0))
 	for b in nb: sk.set_bone_pose_rotation(b, rot[b]); sk.set_bone_pose_position(b, r.rest[b].origin)
-	sk.set_bone_pose_position(0, hp + Vector3.UP * bas); r._fk()
+	sk.set_bone_pose_position(0, hp + Vector3.UP * (bas - flex)); r._fk()
 	# le buste prepare le virage, la tete regarde ou il va
 	tors = lerpf(tors, clampf(om * 0.085, -0.24, 0.24), 1.0 - exp(-dt * 7.0)); tete = tete.lerp(Vector2(clampf(vue.x, -1.05, 1.05), clampf(vue.y, -0.45, 0.45)), 1.0 - exp(-dt * 5.0)); var U := Vector3.UP; var X := Vector3.RIGHT
+	var resp := sin(rph) * lerpf(0.011, 0.034, souf) * (1.0 - 0.5 * clampf(v / 3.0, 0.0, 1.0)); var reg := Vector2(0.10 * sin(vie_t * 0.31) + 0.07 * sin(vie_t * 0.83 + 1.0), 0.05 * sin(vie_t * 0.47 + 2.0)) * (1.0 - air)      # il respire, il regarde autour de lui
+	r._turn(I["Spine1"], Quaternion(X, resp * 0.5 + souf * 0.05 * (1.0 - clampf(v, 0.0, 1.0)))); r._turn(I["Neck"], Quaternion(U, reg.x) * Quaternion(X, reg.y - resp * 0.6))
 	r._turn(I["Spine1"], Quaternion(U, tors * 0.5) * Quaternion(X, pen.x * 0.35)); r._turn(I["Spine2"], Quaternion(U, tors * 0.5 + tete.x * 0.14)); r._turn(I["Neck"], Quaternion(U, tete.x * 0.33) * Quaternion(X, -tete.y * 0.4 - pen.x * 0.5)); r._turn(I["Head"], Quaternion(U, tete.x * 0.45) * Quaternion(X, -tete.y * 0.5 - pen.x * 0.5))
 	# les pieds : poses sur le vrai sol, et tenus en place tant qu'ils portent
 	var TI := TL.affine_inverse(); var Lk := Basis(U, PI) * Le * Basis(U, -PI)
 	for k in 2:
-		var S: String = ["L ", "R "][k]; var f: int = I[S + "Foot"]; var P0: Vector3 = r.gp[f].origin - Vector3.UP * bas; var w := T * r._s(P0); var B0: Basis = r.gp[f].basis.orthonormalized(); var x := Vector2(w.x, w.z)
-		if plat[k]:
+		var S: String = ["L ", "R "][k]; var f: int = I[S + "Foot"]; var P0: Vector3 = r.gp[f].origin - Vector3.UP * (bas - flex); var w := T * r._s(P0); var B0: Basis = r.gp[f].basis.orthonormalized(); var x := Vector2(w.x, w.z)
+		if plat[k] and air < 0.05:
 			if not li[k]: li[k] = true; lk[k] = x + lo[k]; if pas.is_valid() and (v > 0.35 or et == "pivot"): pas.call(k, clampf(v / 3.6, 0.15, 1.0))
 			lo[k] = (lk[k] as Vector2) - x
 			if lo[k].length() > 0.16: lo[k] = (lo[k] as Vector2).limit_length(0.16); lk[k] = x + lo[k]
 		else: li[k] = false; lo[k] = (lo[k] as Vector2) * exp(-dt * 13.0)
-		x += lo[k]; var av := Vector3(-sin(yaw), 0, -cos(yaw)); var hs: float = sol.call(Vector3(x.x, T.origin.y, x.y)) - T.origin.y; if absf(hs) > 0.45: hs = 0.0
-		if not plat[k]: var h2: float = sol.call(Vector3(x.x, T.origin.y, x.y) + av * 0.20) - T.origin.y; if absf(h2) < 0.45: hs = maxf(hs, h2)      # il leve le pied avant la bordure
+		x += lo[k]; var av := Vector3(-sin(yaw), 0, -cos(yaw)); var hs: float = sol.call(Vector3(x.x, T.origin.y, x.y)) - T.origin.y; if absf(hs) > 0.45 or air > 0.0: hs = 0.0
+		if not plat[k] and air <= 0.0: var h2: float = sol.call(Vector3(x.x, T.origin.y, x.y) + av * 0.20) - T.origin.y; if absf(h2) < 0.45: hs = maxf(hs, h2)      # il leve le pied avant la bordure
 		gk[k] = lerpf(gk[k], hs, 1.0 - exp(-dt * (16.0 if not plat[k] else 11.0)))
 		var pt := 0.0; var hb: float = sol.call(Vector3(x.x, T.origin.y, x.y) + av * 0.13) - sol.call(Vector3(x.x, T.origin.y, x.y) - av * 0.07); if absf(hb) < 0.07: pt = atan(hb / 0.20)
-		inc[k] = lerpf(inc[k], pt, 1.0 - exp(-dt * 10.0)); var cib := r._s(TI * Vector3(x.x, w.y + gk[k], x.y)); var A: Vector3 = r.gp[I[S + "Thigh"]].origin; var G: Vector3 = r.gp[I[S + "Calf"]].origin
+		inc[k] = lerpf(inc[k], pt, 1.0 - exp(-dt * 10.0)); if air > 0.0: w.y += air * (0.17 if k == 0 else 0.25); x += Vector2(av.x, av.z) * air * (0.10 if k == 0 else -0.16)      # jambes repliees, l'une devant l'autre
+		var cib := r._s(TI * Vector3(x.x, w.y + gk[k], x.y)); var A: Vector3 = r.gp[I[S + "Thigh"]].origin; var G: Vector3 = r.gp[I[S + "Calf"]].origin
 		r._limb(I[S + "Thigh"], I[S + "Calf"], f, cib, (G - A.lerp(r.gp[f].origin, 0.5)) + Vector3(0, 0, 0.05)); r._set_global_basis(f, Lk.inverse() * Basis(X, -inc[k]) * B0); r._fk(f)
 	r._habille()

@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.50-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.51-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,18 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.51 : marche et corps du joueur (PC)
+
+- **Saut** (Espace, ou R1 à la manette) : flexion, impulsion, jambes repliées en l'air, élan gardé, genoux qui amortissent à l'arrivée. Mesuré : environ 0,35 à 0,45 m de haut.
+- **Renversé par une voiture** : si une voiture n'a pas pu s'arrêter, le joueur devient un corps physique (même moteur que les passants), glisse, reste au sol, puis se relève (capture de mouvement). Mesuré : projeté à 2,4 m pour une voiture à 22 km/h, 5,7 m à 43 km/h. Au pas, elle le bouscule seulement.
+- **Corps vivant** : respiration, essoufflement après une course, regard qui se promène, genoux qui plient selon la chute.
+- **Vérifié** : par script, saut et trois chocs, sans erreur, pieds au sol à l'arrivée. **Non vérifié** : la sensation au clavier.
+- **Casque** : à pied, le joueur enlève son casque et le pose sur la selle ; il le remet pour repartir.
+- **Nuit, suite** : lumière des boutiques et des portes le long de toutes les rues (chaussée, trottoirs, bas des façades), marquage au sol éclairé. Contrôlée sur des images du vrai rendu PC (Vulkan logiciel) : rue sans lampadaire et grande place, à 22 h 30.
+- **Passants** : de près, chacun tourne la tête (vers le joueur qui passe ou klaxonne, vers son ami, autour de lui) ; lumière qui entre dans la peau, grain du tissu, cheveux brillants. Mêmes réglages pour les habitants des missions.
+- **Rue** : enrobé plus sombre avec nappes de ton et fissures réparées, vieux chewing-gums sur les trottoirs, arbres pliés par des rafales de vent (`shaders/vent.gdshaderinc`), plus fort sous la pluie.
+- **Caméras de voiture** : touche C, deux vues de plus, capot et roue.
 
 ## Version 0.50 : lumière du jour et de la nuit (PC)
 

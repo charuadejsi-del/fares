@@ -3,6 +3,8 @@ render_mode cull_disabled, depth_draw_opaque;
 // Feuillages : vent, lumiere a travers les feuilles, teinte propre a chaque arbre.
 // UV2.x = force du vent, UV2.y = 0 : toute la carte bouge, 1 : le haut bouge, -1 : le bas bouge.
 global uniform float night;
+#include "res://shaders/vent.gdshaderinc"
+uniform float tige = 0.0;      // 1 : arbre (le tronc plie aussi), 0 : buisson, drap de fleurs
 uniform sampler2D tex : source_color, filter_linear_mipmap_anisotropic;
 uniform float cut = 0.42;
 uniform float vary = 1.0;
@@ -16,7 +18,10 @@ void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; vec2 o = MODEL_MATRIX[3].xz;
 	float f = UV2.y > 0.5 ? 1.0 - UV.y : (UV2.y < -0.5 ? UV.y : 1.0);
 	float s = sin(TIME * 1.15 + w.x * 0.21 + w.z * 0.17) * 0.6 + sin(TIME * 2.3 + w.x * 0.5) * 0.25 + sin(TIME * 5.1 + dot(w, vec3(2.1, 1.7, 2.6))) * 0.16;
-	float a = (UV2.x + sway) * f; VERTEX.x += s * a * 0.10; VERTEX.z += s * a * 0.06;
+	float g = rafale(o); float a = (UV2.x + sway) * f * (0.45 + 1.25 * g); vec3 dep = vec3(s * a * 0.10, 0.0, s * a * 0.06);
+	if (distance(w, CAMERA_POSITION_WORLD) < 45.0) dep += vec3(sin(TIME * 9.0 + dot(w, vec3(7.1, 5.3, 6.7))), 0.6 * sin(TIME * 11.0 + dot(w, vec3(4.3, 8.1, 3.9))), cos(TIME * 8.3 + dot(w, vec3(6.1, 3.7, 7.9)))) * 0.012 * a * (0.4 + g);
+	if (tige > 0.5) dep += inverse(mat3(MODEL_MATRIX)) * plie(o, max(0.0, w.y - MODEL_MATRIX[3].y));
+	VERTEX += dep;
 	float h = fract(sin(dot(floor(o * 3.0), vec2(12.9898, 78.233))) * 43758.5453), k = fract(h * 57.3);
 	tint = mix(vec3(1.0), mix(vec3(0.80, 0.90, 0.86), vec3(1.22, 1.06, 0.72), h) * mix(0.82, 1.12, k), vary);
 }

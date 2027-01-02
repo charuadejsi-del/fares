@@ -107,14 +107,23 @@ func _arrive() -> void:
 		if Pnj.prise(w, n, 0.70) or _dans_auto(w) or g.garde.mur(n.position, w): continue
 		file = [["marche", [w]], ["face"]]; mv = false; _suivant(); return
 	file = [["face"]]; mv = false; _suivant()
+## a pied il enleve son casque et le pose sur la selle ; il le remet pour repartir
+var cas: Node3D = null
+func _casque(mis: bool) -> void:
+	if auto or not Gfx.PC or not is_instance_valid(r) or r.helmet == null: return
+	if mis: r.helmet.visible = true; if is_instance_valid(cas): cas.queue_free()
+	elif r.helmet.visible:
+		cas = r.helmet.duplicate(); b.chassis.add_child(cas); var bb := AABB(); for q in cas.get_children(): if q is MeshInstance3D and q.mesh != null: bb = q.mesh.get_aabb() if bb.size == Vector3.ZERO else bb.merge(q.mesh.get_aabb())
+		cas.transform = Transform3D(Basis(Vector3.UP, 0.35), Vector3.ZERO); cas.position = Vector3(0, float(b.D.hip.y) - 0.02, float(b.D.hip.z) + 0.10) - cas.basis * Vector3(bb.get_center().x, bb.position.y, bb.get_center().z); cas.visible = true; r.helmet.visible = false
 func _suivant() -> void:
 	if file.is_empty() and et in ["remonte", "entre"]: _fin(); return
 	super()
-	if et == "libre": mv = false; _raccord(0.2); m.pl.clear()
+	if et == "libre": mv = false; _raccord(0.2); m.pl.clear(); _casque(false)
+	elif et == "remonte": _casque(true)
 	elif et == "entre" and not b.auto.hd.has("porte"): _son("choc", -19.0); _fin()
 	elif et == "entre": psi1 = wrapf(yaw - b.yaw, -PI, PI); m.pl.clear(); _raccord(0.3)
 func _fin() -> void:
-	super(); _porte(0.0); if ps != null: ps.queue_free(); ps = null
+	super(); _porte(0.0); _casque(true); if ps != null: ps.queue_free(); ps = null
 	if fl != null: fl.queue_free(); fl = null
 	g.orb = 0.0; g.orp = 0.0
 	if auto and is_instance_valid(r) and b.auto != null: r.transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * float(b.auto.I.sc)), Vector3.ZERO); r.fondu_k = 1.0; b.auto.pose(0.0)
@@ -141,7 +150,8 @@ func tick(dt: float) -> bool:
 	if fini: return true
 	if n != null and not is_instance_valid(n): n = null; X = {}; if et == "face": retour = true; file = [["libre"]]; _suivant()
 	if b.fall > 0.0 or not is_instance_valid(r) or r != b.rider or not r.is_inside_tree():
-		fini = true; _porte(0.0); if is_instance_valid(colis): colis.queue_free()
+		fini = true; _porte(0.0); _casque(true); if is_instance_valid(cas): cas.queue_free()
+		if is_instance_valid(colis): colis.queue_free()
 		if fl != null: fl.queue_free(); fl = null
 		return true
 	if n != null: n.regard = pos
@@ -170,7 +180,9 @@ func tick(dt: float) -> bool:
 		"marche": ok = _marche(dt)
 		"coffre": ok = _coffre(dt)
 		"face": _face(dt)
-		"libre": _flane(dt); _arrive()
+		"libre":
+			_flane(dt); if et == "libre": _arrive()
+		"tombe": ok = _chute(dt)
 	if not fini and is_instance_valid(colis): _objet(dt)
 	_fleche(dt); if ok: _suivant()
 	return fini
@@ -185,18 +197,62 @@ func _flane(dt: float) -> void:
 	elif not mv: mch.prend(yaw)
 	mv = true; ec_ = 0.0; mch.yaw = yaw; var vue := cy + float(g.orb); var d := Basis(Vector3.UP, vue) * Vector3(e.x, 0, -e.y)
 	var dep := mch.avance(dt, d if L > 0.08 else Vector3.ZERO, lerpf(0.55, 1.0, L) * ((2.5 if ou == "pilote" else COURSE) if court else MARCHE), pente); yaw = mch.yaw; al = mch.v
+	# saut : une courte flexion, puis l'impulsion ; en l'air il garde son elan
+	elan_t -= dt; var ap: bool = (Input.is_physical_key_pressed(KEY_SPACE) or g._pad(JOY_BUTTON_RIGHT_SHOULDER)) and g.hud.mode == "play" and not g.headless; if essai.is_valid() and z_saut: ap = true
+	if ap and not ap0 and not en_air and elan_t <= -0.25 and ou != "pilote": elan_t = 0.11; mch.fv += 2.4
+	ap0 = ap
+	if elan_t > 0.0 and elan_t - dt <= 0.0: en_air = true; vs = 2.55 + 0.10 * al; elan = dep / maxf(dt, 0.001); mch.fv -= 2.6; if not g.headless: _pas(0, 0.5)
+	if en_air and dt > 0.0: dep = elan * dt
 	var q := _bute(pos, pos + dep); var pa := Vector2(q.x - pos.x, q.z - pos.z).length(); var y0 := pos.y
 	if dt > 0.0 and dep.length() > 0.004 and pa < dep.length() * 0.55:      # un obstacle l'arrete
 		if al > 2.2 and not g.headless: _son("choc", -24.0)
 		mch.bute(pa / dt); al = mch.v
-	pos = q; _sol(dt); if dt > 0.0 and pa > 0.002: pente = lerpf(pente, clampf((pos.y - y0) / pa, -0.5, 0.5), 1.0 - exp(-dt * 5.0))
-	_coudoie(dt); var rx := wrapf((atan2(-d.x, -d.z) if L > 0.08 else vue) - yaw, -PI, PI); if absf(rx) > 1.9: rx = 0.0      # il regarde ou il va ; a l'arret, ce que regarde le joueur
+	pos = q
+	if en_air:
+		vs -= 9.81 * dt; pos.y += vs * dt; var ys: float = g.city.ground_y(pos + Vector3.UP * 0.5); mch.air = move_toward(mch.air, 1.0 if vs > -2.2 else 0.25, dt * 6.5)
+		if pos.y <= ys and vs < 0.0: pos.y = ys; en_air = false; mch.air = 0.0; mch.recoit(-vs); choc_cam = 1.6; if not g.headless: _pas(0, 1.0); _pas(1, 0.8)
+	else: _sol(dt)
+	if dt > 0.0 and pa > 0.002 and not en_air: pente = lerpf(pente, clampf((pos.y - y0) / pa, -0.5, 0.5), 1.0 - exp(-dt * 5.0))
+	_coudoie(dt); if Gfx.PC and dt > 0.0 and _renverse(): return
+	var rx := wrapf((atan2(-d.x, -d.z) if L > 0.08 else vue) - yaw, -PI, PI); if absf(rx) > 1.9: rx = 0.0      # il regarde ou il va ; a l'arret, ce que regarde le joueur
 	mch.pose(dt, pa, _T(), _h, Vector2(rx, 0.0 if L > 0.08 else -float(g.orp) * 0.6))
 	pk = move_toward(pk, 1.0 if ou == "pilote" else 0.0, dt * 3.0); if ou == "pilote": c = c.lerp(Vector3(0, 1.10 + mch.bal.y * 0.8, -0.335), 1.0 - exp(-dt * 7.0))
 	_mains(dt, _bords(c) if ou == "pilote" else REPOS, 14.0); if pk > 0.0: r.mains(H, smoothstep(0.0, 1.0, pk))
 	aide_t -= dt
+var en_air := false; var vs := 0.0; var elan := Vector3.ZERO; var elan_t := -1.0; var ap0 := false; var z_saut := false
 var pente := 0.0; var ec_ := 0.0; var essai := Callable(); var coud_t := 0.0
 func _h(p: Vector3) -> float: return g.city.ground_y(p + Vector3.UP * 0.5)
+## une voiture qui n'a pas pu s'arreter : il est renverse, puis il se releve (meme corps physique que les passants)
+var corps: Pantin = null; var clip := {}; var ph_c := ""
+func _renverse() -> bool:
+	for c_ in g.life.cars:
+		if c_.v < 2.2 or c_.e == -1 or absf(c_.pos.y - pos.y) > 1.6: continue
+		var d: Vector3 = pos - c_.pos; var f: float = d.dot(c_.dir); var la: float = d.x * c_.dir.z - d.z * c_.dir.x
+		if f < c_.hl * 0.4 or f > c_.hl + 0.42 or absf(la) > c_.hw + 0.20: continue
+		var v_: Vector3 = c_.dir * c_.v; if c_.v < 3.4: mch.pousse(signf(la) * 1.2, -1.4); pos += c_.dir * 0.06; return false      # au pas, elle le bouscule
+		_tombe(v_); c_.v *= 0.55; c_.stun = maxf(float(c_.stun), 1.2); return true
+	return false
+func _tombe(v_: Vector3) -> void:
+	var d := v_.normalized(); var L := v_.length(); Rider.clips_pilote(); r.global_transform = _T(); var P_ := Pantin.points(r)
+	corps = Pantin.new(g.city, g.life, P_, d * minf(L * 0.50, 8.5) + Vector3.UP * (0.30 + L * 0.04), Vector3.UP.cross(d) * -(0.6 + L * 0.12), minf(float(b.wet), 1.0))
+	for i in [Pantin.GG, Pantin.GD, Pantin.PG, Pantin.PD, Pantin.HG, Pantin.HD_]: corps.p[i] -= d * L * 0.34 * Pantin.PAS
+	et = "tombe"; te = 0.0; ph_c = "corps"; en_air = false; mv = false; al = 0.0; _son("crash" if L > 7.0 else "choc", -12.0); choc_cam = 2.0
+	if g.hawma.actif: g.hawma._choc(minf(40.0, L * 4.0))
+	g.hud.say("رد بالك من السيارات!", Color(1.0, 0.6, 0.45), 2.6)
+func _chute(dt: float) -> bool:
+	match ph_c:
+		"corps":
+			corps.avance(dt); pos = Vector3(corps.x[0].x, corps.sol[0], corps.x[0].z); r.global_transform = _T(); corps.applique(r)
+			if corps.fini(): ph_c = "sol"; te = 0.0
+		"sol":
+			if te > 0.9:
+				clip = Rider.CLR.ventre if corps.sur_le_ventre() else Rider.CLR.dos; r.fondu_k = 1.0; r.global_transform = Transform3D.IDENTITY; r.joue(clip, 0.0, Rider.bassin(clip, 0.0)); var q := Pantin.points(r); var dl := q[Pantin.CO] - q[Pantin.BA]; var dm := corps.cap_tete(); yaw = atan2(-dm.x, -dm.z) - atan2(-dl.x, -dl.z)
+				var h_ := Basis(Vector3.UP, yaw) * q[Pantin.BA]; pos = Vector3(corps.x[0].x - h_.x, 0, corps.x[0].z - h_.z); pos.y = g.city.ground_y(Vector3(pos.x, corps.sol[0] + 0.5, pos.z)); r.global_transform = _T(); corps.applique(r); r.fige(); r.fondu_k = 0.0; ph_c = "leve"; te = 0.0
+		"leve":
+			r.fondu_k = minf(1.0, r.fondu_k + dt / 0.6); var f := minf(te * 1.25 * float(clip.fps), clip.n - 1.0); r.global_transform = _T(); r.joue(clip, f, Rider.bassin(clip, f))
+			if f >= clip.n - 2.0:
+				var h2 := Rider.bassin(clip, f); pos = r.global_transform * Vector3(-h2.x, 0, -h2.z); pos.y = g.city.ground_y(pos + Vector3.UP * 0.5); corps = null; ph_c = ""; r.global_transform = _T(); r.fige(); file = [["libre"]]; return true
+	return false
 ## un passant heurte en courant perd l'equilibre ; en marchant, on se frole de l'epaule
 func _coudoie(dt: float) -> void:
 	coud_t -= dt; if al < 0.9 or coud_t > 0.0: return
@@ -240,12 +296,12 @@ func _bute(p0: Vector3, p1: Vector3) -> Vector3:
 		for n_: Pnj in Pnj.tous: var d := q - n_.ici(); d.y = 0.0; var L := d.length(); if L < 0.58 and L > 0.01: q += d / L * (0.58 - L)
 		if not g.city.K.tab.is_empty(): var td: Array = g.city.K.tablier(q.x, q.y + 0.4, q.z); if not td.is_empty() and absf(td[1]) > td[2] - 0.35: var n2: Vector2 = -td[3] * signf(td[1]) * (absf(td[1]) - (td[2] - 0.35)); q.x += n2.x; q.z += n2.y
 	if p0 != p1 and g.city.blocked(Vector2(p0.x, p0.z), Vector2(q.x, q.z)): return p0
-	var y1: float = g.city.ground_y(q + Vector3.UP * 0.5); if absf(y1 - p0.y) > 0.6: return p0
+	var y1: float = g.city.ground_y(q + Vector3.UP * 0.5); if y1 - p0.y > 0.6 or not en_air and p0.y - y1 > 0.6: return p0
 	if Vector2(q.x - b.position.x, q.z - b.position.z).length() > LAISSE:
 		if aide_t < 4.0: aide_t = 8.0; g.hud.say("بعدت بزاف على المركبة تاعك", Color(1, 0.8, 0.45), 2.2)
 		return p0
 	return q
-func _vise_cam() -> Vector3: return b.position.lerp(pos, 0.6) + Vector3.UP * 1.42 if et in ["sort", "entre", "descend", "remonte", "tourne", "coffre"] else pos + Vector3.UP * 1.50
+func _vise_cam() -> Vector3: return b.position.lerp(pos, 0.6) + Vector3.UP * 1.42 if et in ["sort", "entre", "descend", "remonte", "tourne", "coffre"] else pos + Vector3.UP * (0.75 if et == "tombe" and ph_c != "leve" else 1.50)
 var cl := 0.0; var cw := 0.0; var bob := Vector3.ZERO; var vy := 0.0; var cp := 0.0
 ## la camera marche avec lui : derriere l'epaule, elle suit ses virages des que la souris se repose, porte un peu de son pas, recule quand il court
 func filme(cam: Camera3D, dt: float) -> void:
