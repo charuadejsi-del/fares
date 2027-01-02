@@ -206,7 +206,7 @@ func _effets(e: Dictionary) -> void:
 	if e.has("mois") and not P.d.fait.has(M.get("id", "")): P.d.mois = int(e.mois)
 	for k in e.get("use", {}): P.d.use_k[k] = float(e.use[k])
 	if e.has("charge"): P.d.cours.charge = {}; bike.box_case.visible = false; _retire_colis()      # la marchandise n'est plus a livrer
-	if e.has("cash") or e.has("dette") or e.has("verse"): _acquis()
+	if e.has("cash") or e.has("dette") or e.has("verse") or e.has("preuve"): _acquis()
 func _effets_simples(e: Dictionary) -> void:      # hors mission : aucune variable d'etape
 	var q := e.duplicate(); q.erase("v"); _effets(q)
 func _suite() -> void:
@@ -276,6 +276,7 @@ func _pas(n: int, reprise := false) -> void:
 				else: _suite()
 			elif game.time_i != int(S[1]): recit.fondu(1.0, 3.0, ["في الصباح", "في المغرب", "في الليل"][int(S[1])]); st.heure = true
 			else: _suite()
+		"ellipse": recit.fondu(1.0, 2.2, S[1]); st.reste = 2.6; fige = true      # le temps passe ; les personnages cites ne sont plus la quand l'image revient
 		"casse": bike.deg.abime(S[1], float(S[2]), Vector3(0.2, 0.6, 0), Vector3.RIGHT); _suite()
 		"travaux": _travaux_debut()
 		"coupure": city.courant = 0.0 if S[1] else 1.0; game.apply_time(); _suite()
@@ -543,6 +544,11 @@ func tick(dt: float) -> void:
 			var D: Degats = bike.deg; if S[1] is String and D.liste().is_empty() and not D.usee() or S[1] is Array and S[1].all(func(z): return D.g(z) <= 0.02): _suite()
 		"controle": _controle(dt)
 		"attend": st.reste -= dt; if st.reste <= 0.0: _suite()
+		"ellipse":
+			st.reste -= dt
+			if st.reste <= 1.2 and not st.has("ote"):
+				st.ote = true; for q in (S[2] if S.size() > 2 else []): _enleve(q)
+			if st.reste <= 0.0: recit.fondu(0.0, 1.2); _suite()
 		"course": _course(dt)
 		"defi": Defis.tick(self, dt)
 		"file", "semer", "fouille", "ecoute", "cortege": intr.tick(dt)

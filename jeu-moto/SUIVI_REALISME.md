@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.60-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.61-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,16 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.61 : scénario révisé, chapitre 3 (PC)
+
+- **Preuves** : chaque pièce a son identifiant et n'est comptée qu'une fois (les deux moitiés du papier de 1963, pages du carnet, photo du front de mer, mallette) ; la découverte est enregistrée avant la poursuite qui la suit.
+- **p18** : la filature à pied sous les arcades est remplacée par une observation depuis la moto.
+- **p19** : Hichem déverrouille lui-même son téléphone et propose les six photos ; le joueur prend une copie ou lui demande de les envoyer au policier.
+- **p21** : Samir transporte le groupe électrogène en voiture, la moto porte le câble ; trois façons d'aider Khalti Zohra, chacune avec son résultat ; le courant ne revient qu'au matin.
+- **p23** : Yacine, la jambe cassée, est pris en charge par les secours ; il ne monte plus à moto et décide lui-même de son témoignage.
+- **p24** : si le joueur choisit le contrat, la relation avec Amine reste réparable ; délai ramené à trois mois dans la banque du téléphone.
+- **Vérifié** : syntaxe, lieux et personnages de toutes les étapes. **Non vérifié** : le chapitre joué du début à la fin.
 
 ## Version 0.60 : scénario révisé, chapitre 2 (PC)
 
