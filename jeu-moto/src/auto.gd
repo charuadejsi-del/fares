@@ -122,7 +122,7 @@ func code() -> void:
 	if halo != null: halo.set_instance_custom_data(0, Color(dg, fe, clig if cl != 0.0 else 0, 0.0))
 ## le jour, la lumiere renvoyee par le toit et les vitres ; la nuit, la lueur du compteur sur les mains et le volant
 func _plafonnier() -> void:
-	var n := clampf(b.nuit, 0.0, 1.0); var q: Dictionary = Tableau.CPT.get(k, {}); plaf.light_energy = lerpf(0.42, 0.16, n); plaf.light_color = Color(0.94, 0.97, 1.0).lerp((q.get("t", Color.WHITE) as Color).lerp(Color(0.85, 0.92, 1.0), 0.62), n)
+	var n := clampf(b.nuit, 0.0, 1.0); var q: Dictionary = Tableau.CPT.get(k, {}); plaf.light_energy = lerpf(1.05, 0.20, n); plaf.omni_range = lerpf(2.4, 1.7, n); plaf.light_color = Color(0.94, 0.97, 1.0).lerp((q.get("t", Color.WHITE) as Color).lerp(Color(0.85, 0.92, 1.0), 0.62), n)
 	plaf.position = (oeil() + Vector3(-oeil().x * 0.8, 0.16, -0.05)).lerp(q.get("c", oeil()) + Vector3(0.0, 0.10, 0.26), n)
 var tab: Tableau = null; var plaf: OmniLight3D = null; var feu_v := Vector3(-1, -1, -1); var vitre_v := -1.0
 func _teinte(mm: MultiMesh) -> void:

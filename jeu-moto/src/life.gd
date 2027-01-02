@@ -56,15 +56,25 @@ func car_mesh(kind: String, lod: int) -> ArrayMesh:
 	return m
 var taxi_mat: StandardMaterial3D
 
+## ou finit la carrosserie a cet endroit : le nez et les ailes sont arrondis, la lampe est en retrait du pare-chocs
+static func _bout(P: PackedVector3Array, x: float, y: float, sg: float, z: float) -> float:
+	var sx := signf(x); var ax := absf(x)
+	for w: Vector2 in [Vector2(0.02, 0.09), Vector2(0.08, 0.16)]:      # d'abord au droit de l'optique, sinon plus large
+		var o := -INF
+		for p in P: if p.x * sx > ax - w.x and p.x * sx < ax + 0.14 and absf(p.y - y) < w.y: o = maxf(o, p.z * sg)
+		if o > absf(z) * 0.6: return o * sg
+	return z
 ## halos des phares, eclairage de la chaussee, ombre de contact
 func glow_mesh(kind: String, lit := true) -> ArrayMesh:
 	var d: Dictionary = Veh.INFO[_base(kind)]; var L: float = d.L; var wh: float = d.hw; var g := Geo.new()
 	g.quad(blob(), Vector3(-wh - 0.16, 0.03, L / 2 + 0.16), Vector3(wh + 0.16, 0.03, L / 2 + 0.16), Vector3(wh + 0.16, 0.03, -L / 2 - 0.16), Vector3(-wh - 0.16, 0.03, -L / 2 - 0.16))
 	if lit:
+		var P := _pts(Veh.mesh(_base(kind), 2)) if Gfx.PC else PackedVector3Array()
 		for x in [-wh + 0.22, wh - 0.22]:
 			var ca := Color((1.0 if x < 0.0 else 2.0) / 8.0, 0, 0); var cr := Color((3.0 if x < 0.0 else 4.0) / 8.0, 0, 0); var uv := Rect2(0, 0, 1, 1)
 			var q := 0.27 if Gfx.PC else 0.38; var zf := -L / 2 - 0.04; var zr := L / 2 + 0.04; var yh := 0.68 if L < 6.5 else 0.75; var yt := 0.85 if L < 6.5 else 0.95; if Veh.LAMPE.has(kind): yh = Veh.LAMPE[kind].x; yt = Veh.LAMPE[kind].y
-			ca.g = q; cr.g = q; var pa := Vector3(x, yh, zf); var pr := Vector3(x, yt, zr); if kind != "trailer": g.quad(lights[0], pa, pa, pa, pa, uv, ca)
+			ca.g = q; cr.g = q; if not P.is_empty(): zf = _bout(P, x, yh, -1.0, zf); zr = _bout(P, x, yt, 1.0, zr)
+			var pa := Vector3(x, yh, zf); var pr := Vector3(x, yt, zr); if kind != "trailer": g.quad(lights[0], pa, pa, pa, pa, uv, ca)
 			g.quad(lights[1], pr, pr, pr, pr, uv, cr)
 			var xc: float = signf(x) * (wh - 0.10); var qc := 0.20      # clignotants aux quatre coins
 			ca.g = qc; cr.g = qc; pa = Vector3(xc, yh, zf); pr = Vector3(xc, yt - 0.05, zr); if kind != "trailer": g.quad(lights[2], pa, pa, pa, pa, uv, ca)
@@ -103,9 +113,38 @@ var _lows := {}
 func _low(kind: String, m2: ArrayMesh) -> ArrayMesh:      # silhouette lointaine, environ 1200 triangles
 	if not _lows.has(kind): _lows[kind] = Geo.simplify(m2, clampf(1200.0 / maxf(1.0, Geo.tris(m2)), 0.1, 1.0))
 	return _lows[kind]
+## ombre des voitures proches : coque fermee, tendue sur les sections de la carrosserie. La silhouette simplifiee laissait passer le soleil sous la voiture
+static var _mo: StandardMaterial3D
+static func _pts(m: ArrayMesh) -> PackedVector3Array:
+	var o := PackedVector3Array()
+	for i in m.get_surface_count(): o.append_array(m.surface_get_arrays(i)[Mesh.ARRAY_VERTEX])
+	return o
+func _coque(kind: String, m2: ArrayMesh) -> ArrayMesh:
+	var P := _pts(m2); var d: Dictionary = Veh.INFO[_base(kind)]; var wh: float = d.hw; var z0 := 1e9; var z1 := -1e9
+	for p in P: z0 = minf(z0, p.z); z1 = maxf(z1, p.z)
+	z0 += 0.07; z1 -= 0.07; var N := clampi(int((z1 - z0) / 0.20), 14, 60); var pz := (z1 - z0) / N; var A := []; var vu := []; const Q := 16
+	for i in N + 1:
+		var r := PackedVector2Array(); r.resize(Q); r.fill(Vector2(0, -1e9)); A.append(r); var h := PackedFloat32Array(); h.resize(Q); h.fill(-1e9); vu.append(h)
+	for p in P:
+		if absf(p.x) > wh + 0.02 or p.y < -0.05: continue
+		var f := (p.z - z0) / pz; var c := Vector2(p.x, p.y)
+		for i in range(maxi(0, ceili(f - 0.8)), mini(N, floori(f + 0.8)) + 1):
+			for q in Q: var e := c.dot(Vector2.from_angle(TAU * q / Q)); if e > vu[i][q]: vu[i][q] = e; A[i][q] = c
+	var g := Geo.new(); if _mo == null: _mo = StandardMaterial3D.new(); _mo.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var R := []
+	for i in N + 1:
+		if vu[i][0] < -1e8: continue
+		var ce := Vector2(0, (A[i][4].y + A[i][12].y) * 0.5); var r := PackedVector3Array()
+		for q in Q: var c: Vector2 = A[i][q]; c -= (c - ce).limit_length(0.045); r.append(Vector3(c.x, maxf(c.y, 0.05), z0 + i * pz))
+		R.append(r)
+	for i in R.size() - 1:
+		for q in Q: var k := (q + 1) % Q; g.quad(_mo, R[i][q], R[i][k], R[i + 1][k], R[i + 1][q])
+	for r in [R[0], R[-1]]:
+		for q in range(1, Q - 1): g.tri(_mo, r[0], r[q], r[q + 1])
+	return g.mesh()
 func _fleet(kind: String, n: int) -> Array:
 	var m2 := car_mesh(kind, 2); var low := _low(kind, m2); var o := [_mm(car_mesh(kind, 0), n, true, false) if Gfx.PC else null, _mm(car_mesh(kind, 1), n, true, false) if PROCHE else null, _mm(m2, n, true, false), _mm(low, n, true, false), null]
-	if Gfx.HQ: o[4] = _mm(low, n, true, true); (get_child(get_child_count() - 1) as MultiMeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY      # ombre des voitures proches : silhouette, invisible a l'ecran
+	if Gfx.HQ: o[4] = _mm(_coque(kind, m2), n, true, true); (get_child(get_child_count() - 1) as MultiMeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY      # ombre des voitures proches : silhouette, invisible a l'ecran
 	return o
 
 var chau: Chaussee

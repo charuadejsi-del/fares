@@ -11,11 +11,12 @@ void fragment() {
 #endif
 	float nv = clamp(dot(NORMAL, VIEW), 0.0, 1.0); float lum = dot(pc, vec3(0.333)); vec2 q = plan(mp, mn);
 	vec3 c = pc * mix(1.0, mix(0.62, 1.16, pow(nv, 0.9)), 0.85 * flocon * smoothstep(0.66, 0.25, lum));      // la teinte s'assombrit de biais
+	c *= mix(0.60, 0.84, smoothstep(0.22, 0.70, lum));      // sous le vernis la teinte est profonde : c'est la rue et le ciel qui font briller la tole
 	// paillettes : chaque grain a sa pente, il s'allume sous un angle precis
 	vec2 g = q * 1500.0; vec2 fw = fwidth(g); float fp = smoothstep(1.3, 0.45, max(fw.x, fw.y)) * flocon; if (fp > 0.0) { vec2 i = floor(g); vec3 fn = normalize(vec3(h22(i) - 0.5, 0.55)); float s = fract(dot(fn, VIEW * 7.0 + NORMAL * 5.0) + h21(i + 5.1)); c *= 1.0 + fp * (s * s * s * 0.9 - 0.22); }
 	// peau d'orange du vernis
 	float po = smoothstep(4.0, 0.8, dist); if (po > 0.0) NORMAL = normalize(mix(NORMAL, bosse(NORMAL, VERTEX, (n21(q * 210.0) + 0.5 * n21(q * 430.0)) * 0.000016), po));
-	ALBEDO = mix(c, vec3(0.085, 0.075, 0.062), d * 0.8); ROUGHNESS = mix(0.035, 0.75, d); METALLIC = 0.0; SPECULAR = 0.60;
+	ALBEDO = mix(c, vec3(0.085, 0.075, 0.062), d * 0.8); ROUGHNESS = mix(0.035, 0.75, d); METALLIC = 0.0; SPECULAR = 0.90;
 	RAPE(ALBEDO, ROUGHNESS, vc_, vec3(0.09, 0.085, 0.08)) ROUGHNESS = soft(ROUGHNESS, k); CLEARCOAT = 0.6 * vc_ * (1.0 - d); CLEARCOAT_ROUGHNESS = mix(0.42, 0.34, flocon);
 	float cr_ = poudre(mp, mn, 1.0); ALBEDO = mix(ALBEDO, TERRE, cr_ * 0.88); ROUGHNESS = mix(ROUGHNESS, 0.90, cr_); SPECULAR *= 1.0 - 0.6 * cr_; CLEARCOAT *= 1.0 - cr_;
 	PERLES(ALBEDO, ROUGHNESS) LOIN(ROUGHNESS)

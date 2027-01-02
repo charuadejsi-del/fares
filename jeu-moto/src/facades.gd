@@ -35,7 +35,7 @@ const DEV := [
 	{e = [0.27, 0.73, 3.70, 0.46], s = [], p = 0.504, t = [0.17, 0.83], pe = 0.55},
 	{e = [0.355, 0.665, 2.40, 0.46], s = [[0.025, 0.345, 3.00, 2.36, 0.95], [0.675, 0.985, 3.00, 2.36, 0.95]], p = 0.509, t = [0.20, 0.82], pe = 0.95},
 	{e = [0.28, 0.72, 3.18, 0.52], s = [], p = 0.516, t = [0.20, 0.83], pe = 0.8}]
-const OMBRE := {bal = true, cord = false, store = true, ens = false, linge = false, jard = false, croix = false, cafe = true, pot = false, caisse = false, bac = false}
+const OMBRE := {bal = true, cord = false, store = true, ens = false, linge = false, jard = false, croix = false, cafe = true, pot = false, caisse = false, bac = false, clim = true, parab = true}
 const FIN := ["bal", "cord"]      # decoupes en cases de 40 m ; le reste, plus rare, en cases de 80 m : moins d'appels de dessin
 var c: Node; var M: Dictionary; var K: Carte
 var U := {}
@@ -131,6 +131,14 @@ func _meshes() -> void:
 			var o := Vector3(-0.75 + i * 0.5, 0.62 - j * 0.30, -0.12 + j * 0.38); g.box(M.paint, o - Vector3(0, 0.10, 0), Vector3(0.47, 0.18, 0.36), Color(0.42, 0.28, 0.13)); g.box(M.paint, Vector3(o.x, (o.y - 0.19) * 0.5, o.z), Vector3(0.44, o.y - 0.19, 0.30), Color(0.20, 0.13, 0.07)); var col: Color = fr[(i * 2 + j * 3) % 4]
 			for u in 4: for v in 3: var ctr := o + Vector3(-0.165 + u * 0.11 + rg.randf_range(-0.01, 0.01), 0.0, -0.11 + v * 0.11); var k := rg.randf_range(0.8, 1.15); g.tube(M.paint, ctr - Vector3(0, 0.03, 0), ctr + Vector3(0, 0.028, 0), 0.055, 0.042, 6, col * k, Vector2.ONE, false); g.tube(M.paint, ctr + Vector3(0, 0.028, 0), ctr + Vector3(0, 0.05, 0), 0.042, 0.012, 6, col * k * 1.1)
 	U.caisse = g.mesh()
+	# climatiseur sur ses equerres, et antenne parabolique tournee vers le sud : on en voit a chaque immeuble d'Alger
+	g = Geo.new(); var gc_ := Color(0.62, 0.61, 0.57); g.box(M.paint, Vector3(0, 0.29, 0.20), Vector3(0.80, 0.56, 0.30), gc_); g.tube(M.paint, Vector3(-0.12, 0.29, 0.351), Vector3(-0.12, 0.29, 0.358), 0.225, 0.225, 16, Color(0.06, 0.06, 0.06)); g.tube(M.paint, Vector3(-0.12, 0.29, 0.356), Vector3(-0.12, 0.29, 0.372), 0.055, 0.050, 8, gc_ * 0.8)
+	for q_ in 5: g.box(M.paint, Vector3(-0.12, 0.13 + q_ * 0.08, 0.365), Vector3(0.44, 0.008, 0.008), gc_ * 0.9)
+	g.box(M.paint, Vector3(0.28, 0.29, 0.352), Vector3(0.18, 0.44, 0.006), gc_ * 0.85); for x in [-0.28, 0.28]: g.box(M.metal, Vector3(x, 0.0, 0.18), Vector3(0.035, 0.035, 0.36), fe); g.box(M.metal, Vector3(x, -0.13, 0.03), Vector3(0.035, 0.28, 0.03), fe)
+	g.tube(M.paint, Vector3(0.36, 0.20, 0.10), Vector3(0.43, -0.55, 0.02), 0.020, 0.020, 5, Color(0.55, 0.54, 0.50), Vector2.ONE, false); U.clim = g.mesh()
+	g = Geo.new(); var gp_ := Color(0.58, 0.57, 0.54); g.tube(M.metal, Vector3(0, -0.45, 0), Vector3(0, 0.02, 0), 0.020, 0.020, 6, fe * 4.0, Vector2.ONE, false); var ax_ := Vector3(0, 0.62, 0.78).normalized(); var o_ := Vector3(0, 0.05, 0.05)
+	for q_ in [[0.0, 0.05, 0.10, 0.26], [0.05, 0.10, 0.26, 0.36], [0.10, 0.15, 0.36, 0.41]]: g.tube(M.paint, o_ + ax_ * q_[0], o_ + ax_ * q_[1], q_[2], q_[3], 16, gp_, Vector2.ONE, false)
+	g.tube(M.paint, o_ + ax_ * 0.085, o_ + ax_ * 0.090, 0.345, 0.345, 16, gp_ * 1.05); g.tube(M.metal, o_ + ax_ * 0.06 - Vector3(0, 0.30, -0.24) * 0.9, o_ + ax_ * 0.52, 0.012, 0.012, 4, fe * 3.0, Vector2.ONE, false); g.tube(M.paint, o_ + ax_ * 0.50, o_ + ax_ * 0.60, 0.030, 0.038, 7, Color(0.25, 0.25, 0.26)); U.parab = g.mesh()
 	# bac a ordures vert
 	g = Geo.new(); var gv := Color(0.03, 0.16, 0.07); g.box(M.paint, Vector3(0, 0.55, 0), Vector3(0.56, 0.86, 0.62), gv); g.box(M.paint, Vector3(0, 1.02, 0.02), Vector3(0.60, 0.07, 0.70), gv * 0.8); g.box(M.paint, Vector3(0, 0.98, -0.36), Vector3(0.50, 0.05, 0.06), gv * 0.6); for x in [-0.24, 0.24]: g.tube(M.paint, Vector3(x - 0.03, 0.10, -0.26), Vector3(x + 0.03, 0.10, -0.26), 0.10, 0.10, 8, Color(0.02, 0.02, 0.02))
 	U.bac = g.mesh()
@@ -181,7 +189,7 @@ func _pose(k: int, vite: bool) -> void:
 func _noeud(q: Array) -> void:
 	var kd: String = q[1].get_slice(":", 0); var ix := int(q[1].get_slice(":", 1)); var gc := CH if kd in FIN else CH * 2.0; var ch := Vector2(ix % 8, ix / 8) * gc - Vector2(40, 40)
 	var mi: MultiMeshInstance3D = c.mm_node(q[0], U[kd], q[2], true, true, AABB(Vector3(ch.x - 5.0, q[3] - 3.0, ch.y - 5.0), Vector3(gc + 10.0, q[4] - q[3] + 6.0, gc + 10.0)), OMBRE.get(kd, true))
-	if mi: mi.visibility_range_end = 108.0 if kd in FIN else 145.0 if kd in ["store", "ens"] else 118.0 if kd in ["linge", "jard", "croix"] or kd.begins_with("esc") else 96.0; mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	if mi: mi.visibility_range_end = 108.0 if kd in FIN else 145.0 if kd in ["store", "ens", "clim", "parab"] else 118.0 if kd in ["linge", "jard", "croix"] or kd.begins_with("esc") else 96.0; mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 
 func _met(l: Lot, kd: String, p: Vector3, x: Vector3, y: Vector3, z: Vector3, co: Color, cu: Vector4) -> void:
 	var gc := CH if kd in FIN else CH * 2.0; var ix := clampi(floori((p.x + 40.0) / gc), 0, 7) + 8 * clampi(floori((p.z + 40.0) / gc), 0, 7); var k := "%s:%d" % [kd, ix]
@@ -197,7 +205,12 @@ func _calcule(l: Lot) -> void:
 		_met(l, "cord", o + yu * (GR - 0.10) - n * 0.02, r * W, yu * 0.09, n * 0.12, tn * PC, Vector4.ZERO); _met(l, "cord", o + yu * (GR - 0.01) - n * 0.02, r * W, yu * 0.13, n * 0.20, tn * PC * 1.06, Vector4.ZERO)
 		for b in cols:
 			var bo := o + r * bw * b
+			var rc := RandomNumberGenerator.new(); rc.seed = sd * 131 + b * 17 + i * 7      # tirage a part : le reste de la facade ne change pas
 			for f in nf:
+				var yf := GR + f * FL
+				if rc.randf() < (0.48 if pop else 0.32): _met(l, "clim", bo + r * bw * (0.955 if rc.randf() < 0.5 or b == cols - 1 else 1.0) - r * (0.45 if b == cols - 1 else 0.0) + yu * (yf + rc.randf_range(0.35, 1.9)), r, up, n, Color(1, 1, 1) * rc.randf_range(0.82, 1.05), Vector4.ZERO)
+				if rc.randf() < (0.36 if pop else 0.18) and f < nf - 1:
+					var sp := rc.randf_range(-0.22, 0.22); _met(l, "parab", bo + r * bw * rc.randf_range(0.15, 0.85) + yu * (yf + 0.35 * FL + 0.55) + n * (DB + 0.22), Vector3(cos(sp), 0, -sin(sp)), up, Vector3(sin(sp), 0, cos(sp)), Color(1, 1, 1) * rc.randf_range(0.72, 1.0), Vector4.ZERO)
 				var q: Array = BR[st * 4 + etage(sd, b, f, nf)]; var yb: float = (GR + (f + 1.0 - q[1]) * FL); var hr: float = (q[1] - q[0]) * FL * 1.14; var hs: float = (1.0 - q[1]) * FL; var X: Array = q[2]
 				for s in X.size() / 2:
 					var x0: float = X[s * 2] * bw; var w: float = (X[s * 2 + 1] - X[s * 2]) * bw; var p := bo + r * x0 + yu * yb; _met(l, "bal", p, r, yu, n, Color(tn.r, tn.g, tn.b, bw * 0.5 - x0), Vector4(w, hr, hs, st + 8 * fer))

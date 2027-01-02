@@ -42,7 +42,7 @@ const INFO := {
 	tract = {L = 6.35, zf = -1.75, zr = 1.98, r = 0.46, hw = 1.25, seat = Vector3(-0.62, 1.74, -2.10), sc = 1.00},
 	trailer = {L = 12.4, zf = -5.00, zr = 3.16, r = 0.53, hw = 1.28}}
 ## hauteur des phares et des feux arriere quand le modele sort de l'ordinaire
-const LAMPE := {gend = Vector2(1.00, 0.80), gclass = Vector2(1.00, 0.80), pcv1 = Vector2(1.00, 0.90), pcv5 = Vector2(1.00, 0.80), scania = Vector2(0.78, 0.95), coaster = Vector2(0.86, 0.80), tract = Vector2(0.72, 0.70), trailer = Vector2(0.80, 0.92), m800 = Vector2(0.66, 0.80), symb2 = Vector2(0.64, 0.80), may = Vector2(0.66, 0.80)}
+const LAMPE := {ambu = Vector2(1.06, 0.95), gend = Vector2(1.00, 0.80), gclass = Vector2(1.00, 0.80), pcv1 = Vector2(1.00, 0.90), pcv5 = Vector2(1.00, 0.80), scania = Vector2(0.78, 0.95), coaster = Vector2(0.86, 0.80), tract = Vector2(0.72, 0.70), trailer = Vector2(0.80, 0.92), m800 = Vector2(0.66, 0.80), symb2 = Vector2(0.64, 0.80), may = Vector2(0.66, 0.80)}
 ## attelage : recul du pivot derriere le centre du tracteur
 const PIVOT := 1.35
 ## rugosite des textures secondaires (sans vernis)

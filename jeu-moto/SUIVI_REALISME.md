@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.51-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.52-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,15 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.52 : voitures et immeubles (PC)
+
+- **Peinture** : couleur plus profonde, reflets du vernis plus nets, habitacle éclairé le jour (lumière renvoyée par les vitres) et discret la nuit.
+- **Ombre des voitures de trafic** : l'ancienne silhouette simplifiée laissait passer le soleil sous la voiture. Ombre calculée sur une coque fermée, tendue sur les sections de chaque carrosserie (536 à 1 976 triangles selon le véhicule).
+- **Phares et feux la nuit** : les halos étaient posés au bout du pare-chocs, 20 à 40 cm devant la lampe. Chaque halo est maintenant à l'endroit réel de l'optique, calculé sur la carrosserie.
+- **Immeubles** : climatiseurs sur équerres et antennes paraboliques sur les façades, comme à Alger.
+- **Blocage possible au démarrage ou après une mise à jour** : le moteur pouvait s'arrêter quand tous ses fils de travail attendaient le même shader pendant sa compilation. Trouvé ici avec un débogueur (2 fils : blocage trois fois sur trois ; 8 fils : aucun). Le jeu réserve maintenant 16 fils sur PC.
+- **Vérifié** : images du vrai rendu PC (Vulkan logiciel). **Non vérifié** : les FPS sur la GTX 1650 SUPER.
 
 ## Version 0.51 : marche et corps du joueur (PC)
 
