@@ -70,6 +70,7 @@ func _process(dt: float) -> void:
 		var v := Vector2(g._axis(JOY_AXIS_LEFT_X), g._axis(JOY_AXIS_LEFT_Y)); var W := Vector2(DisplayServer.window_get_size())
 		if v != Vector2.ZERO: if cur == Vector2.INF: cur = W * 0.5
 		if v != Vector2.ZERO: cur = (cur + v * v.length() * W.y * 1.15 * dt).clamp(Vector2.ZERO, W - Vector2.ONE); Input.warp_mouse(cur); if g.hud.mode == "tel": g.hawma.tel.sel = -1
+		if g.hud.mode == "map" and g.hud.pv != null and g._axis(JOY_AXIS_RIGHT_X) != 0.0: g.hud.pv.tourne(Vector2(-g._axis(JOY_AXIS_RIGHT_X) * 330.0 * dt, 0))
 		var z: float = g._axis(JOY_AXIS_RIGHT_Y); if z != 0.0: _h0 += dt; if z != 0.0 and _h0 > 0.09: _h0 = 0.0; var e := InputEventMouseButton.new(); e.button_index = MOUSE_BUTTON_WHEEL_DOWN if z > 0.0 else MOUSE_BUTTON_WHEEL_UP; e.pressed = true; e.position = cur if cur != Vector2.INF else W * 0.5; Input.parse_input_event(e)
 		return
 	cur = Vector2.INF

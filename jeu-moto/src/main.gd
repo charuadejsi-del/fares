@@ -51,6 +51,7 @@ func _ready() -> void:
 	_rain(); _coins(); _markers(); _sounds(); if Gfx.PC: gomme = Gomme.new(); add_child(gomme); gomme.setup(self); life.gomme = gomme
 	var cl := CanvasLayer.new(); add_child(cl); hud = Hud.new(); hud.game = self; cl.add_child(hud); hud.pressed.connect(_on_button)
 	garde = Garde.new(); add_child(garde); garde.setup(self); places = Places.new(); add_child(places); places.setup(self); atelier = Atelier.new(); add_child(atelier); atelier.setup(self); if Repaire.possible(): repaire = Repaire.new(); add_child(repaire); repaire.setup(self)
+	hud.pv = PlanVue.pour(hud)
 	meteo = Meteo.new(); add_child(meteo); meteo.setup(self)
 	var cf := ConfigFile.new(); if cf.load(SAVE) == OK: best = cf.get_value("s", "best", 0)
 	var pz = cf.get_value("s", "perso", {}); if pz is Dictionary: Perso.C = pz
@@ -317,7 +318,8 @@ func _on_button(id: String) -> void:
 		"map":
 			if hud.mode == "map": hud.mode = carte_de
 			elif hud.mode in ["play", "pause"]: carte_de = hud.mode; hud.mode = "map"; hud.ouvre_carte()
-		"zmoi": hud.mc_ = Vector2(bike.position.x, bike.position.z)
+		"zmoi": hud.mc_ = Vector2(bike.position.x, bike.position.z); if hud.pv != null: hud.pv.centre()
+		"nord": if hud.pv != null: hud.pv.droit = true
 		"va": hud.bascule_route()
 		"zcp": hud.zoom_carte(1.35, hud.size * 0.5)
 		"zcm": hud.zoom_carte(1.0 / 1.35, hud.size * 0.5)
@@ -688,7 +690,7 @@ var cap_i := 0; var idle := false; var carte_de := "play"      # ecran d'ou la c
 func cap_name() -> String: return "%d FPS" % CAPS[cap_i] if CAPS[cap_i] > 0 else "FPS ∞"
 ## menu, pause et carte : la ville n'est plus dessinee (image figee en fond de pause), la carte graphique se repose
 func _rest(on: bool) -> void:
-	var want: int = 60 if hud.mode == "menu" else 30 if on else CAPS[cap_i]; if Engine.max_fps != want: Engine.max_fps = want
+	var want: int = 60 if hud.mode == "menu" or hud.mode == "map" and hud.pv != null else 30 if on else CAPS[cap_i]; if Engine.max_fps != want: Engine.max_fps = want
 	if on != idle: idle = on; get_viewport().disable_3d = on
 func pause_game() -> void:
 	if hud.mode != "play": return

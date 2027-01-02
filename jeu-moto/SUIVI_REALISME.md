@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.68-test (PC ; site et APK restent en 0.48) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.69-test (PC ; site et APK restent en 0.48) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,23 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.69 : la carte en relief (PC)
+
+Demande : « زيد طور خريطة الي حاجة عالمية » et « الايقونة للتحت منقدرش نشوف واش كاين تحتها ».
+
+| Lot | Contenu | Fichiers |
+|---|---|---|
+| Ville en volume | Les 90 201 bâtiments, le relief, les 16 883 arbres, la mer et les monuments (Grande Poste, Maqam, grande mosquée), dans un monde à part, caméra inclinée | `src/plan3d.gd`, `carte/plan3d.bin`, `carte/plan_sols.png`, `tools/pc/plan3d.py` |
+| Jour et nuit | La carte suit l'heure du jeu : ombres le jour, fenêtres et avenues éclairées la nuit | `src/plan3d.gd` |
+| Repères | Un dessin et une couleur par genre de lieu (36 icônes) à la place des points bleus ; les repères s'écartent au lieu de se couvrir ; nom et genre sous la souris | `src/reperes.gd`, `src/plan_vue.gd`, `assets/ui/p_*.svg` |
+| Noms | Rues le long de leur tracé, quartiers, mer ; échelle | `src/plan_vue.gd` |
+| Itinéraire | Ruban posé sur la rue, qui avance vers l'arrivée | `src/plan3d.gd` |
+| Commandes | Molette : zoom sous la souris ; clic droit tenu, ou stick droit à la manette : tourner et incliner ; boussole : retour au nord ; glissé avec élan | `src/plan_vue.gd`, `src/hud.gd`, `src/manette.gd` |
+| Filtres | « ماكلة » et « حوانت » en plus | `src/hud.gd` |
+
+Téléphone et site : carte d'avant, les nouvelles données ne sont pas dans leurs téléchargements.
+Contrôlé ici : ouverture, zoom, rotation, glissé, choix d'un lieu, retour au nord, fermeture, sans erreur de script ; images de jour, de près et de nuit. Non mesuré : images par seconde de la carte sur la GTX 1650 SUPER.
 
 ## Version 0.68 : le garage dans la ville (PC)
 

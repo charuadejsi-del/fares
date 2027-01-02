@@ -109,10 +109,11 @@ func _input(e: InputEvent) -> void:
 			if mode == "map" and touches.get(e.index, "-") == "" and glisse >= 0.0 and glisse < 9.0: _tap_map(p)
 			glisse = -1.0; if touches.get(e.index, "") == "stick": stick = Vector2.ZERO
 			touches.erase(e.index)
+	elif e is InputEventMouseMotion and mode == "map" and pv != null and e.button_mask & MOUSE_BUTTON_MASK_RIGHT: pv.tourne(e.relative); get_viewport().set_input_as_handled()
 	elif e is InputEventMouseButton and mode == "map" and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]: zoom_carte(1.22 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.22, get_local_mouse_position()); get_viewport().set_input_as_handled()
 	elif e is InputEventScreenDrag:
 		if mode == "map":
-			if glisse >= 0.0 and touches.size() == 1: glisse += e.relative.length(); pan_carte(e.relative)
+			if glisse >= 0.0 and touches.size() == 1: glisse += e.relative.length(); pan_carte(e.relative, e.position - position)
 			return
 		if touches.get(e.index, "") == "stick": _manche(get_viewport().get_canvas_transform().affine_inverse() * e.position); return
 		var id := _hit(e.position)
@@ -169,6 +170,8 @@ func _process(dt: float) -> void:
 	msg_t -= dt; rep_t -= dt; sur_t -= dt; _place(dt)
 	if mode == "map": if touches.is_empty() and btn.has("fiche") and _sur("fiche"): fv = 1.0
 	if mode == "map": fk = move_toward(fk, fv, dt * 5.0)
+	if pv != null and mode == "map": pv.tick(minf(dt, 0.05))
+	elif pv != null and pv.p.vp.render_target_update_mode == SubViewport.UPDATE_ALWAYS: pv.ferme()
 	layout()
 	if Gfx.WEB and game.web_q.contains("mesure"): JavaScriptBridge.eval("window.dzMenu='%s';window.dzMoto='%s'" % [rapport(), game.bike.modele])
 	if mode == "play": hint = maxf(0.0, hint - dt)
@@ -349,9 +352,10 @@ var zm := 0.4
 func _uvp(w: Vector2) -> Vector2: return Vector2((w.x - Carte.X0) / (Carte.X1 - Carte.X0), (w.y - Carte.Z0) / (Carte.Z1 - Carte.Z0))
 ## vue : toute la ville au zoom 1, une rue lisible au zoom 9 ; la molette, les fleches ou deux doigts la deplacent
 var mz := 3.0; var mc_ := Vector2.ZERO; var glisse := -1.0
+var pv: PlanVue      # PC : carte en relief
 var fk := 1.0; var fv := 1.0      # fiche du lieu : 1 entiere, 0 reduite a une ligne pendant qu'on deplace la carte
 func ouvre_carte() -> void:
-	fv = 1.0; fk = 1.0; mz = 3.2; mc_ = Vector2(game.bike.position.x, game.bike.position.z); filtre = "t"; choisi = {}
+	fv = 1.0; fk = 1.0; mz = 3.2; mc_ = Vector2(game.bike.position.x, game.bike.position.z); filtre = "t"; choisi = {}; if pv != null: pv.ouvre()
 	if game.gps != null: choisi = {d = game.gps, genre = "الطريق اللي راك فيها", m = _longueur(game.gps.pos)}
 	elif game.target != null: choisi = {d = {name = game.target.name, pos = game.target.pos, quarter = ""}, genre = "المهمة" if game.hawma.actif else "التوصيلة", m = _longueur(game.target.pos)}
 func _km() -> float: return minf(size.x / (Carte.X1 - Carte.X0), size.y / (Carte.Z1 - Carte.Z0)) * mz
@@ -361,15 +365,22 @@ func _vue() -> Rect2:
 	for i in 2: c[i] = (a[i] + b[i]) * 0.5 if e[i] >= b[i] - a[i] else clampf(c[i], a[i] + e[i] * 0.5 - MARGE[i] * u / _km(), b[i] - e[i] * 0.5 + MARGE[i + 2] * u / _km())      # le bord de la ville sort de sous les boutons et la fiche
 	mc_ = c; return Rect2(c - e * 0.5, e)
 func _map_rect() -> Rect2: return Rect2(Vector2.ZERO, size)
-func _on_map(p: Vector3) -> Vector2: return (Vector2(p.x, p.z) - _vue().position) * _km()
+func _on_map(p: Vector3) -> Vector2: return pv.ecran(p) if pv != null else (Vector2(p.x, p.z) - _vue().position) * _km()
 func zoom_carte(f: float, p: Vector2) -> void:
+	if pv != null: pv.zoom(f, p); return
 	fv = 0.0; var w := _vue().position + p / _km(); mz = clampf(mz * f, 1.0, 11.0); mc_ = w - (p - size * 0.5) / _km(); _vue()
-func pan_carte(d: Vector2) -> void: fv = 0.0; mc_ -= d / _km(); _vue()
+func pan_carte(d: Vector2, p := Vector2.INF) -> void:
+	if pv != null and p == Vector2.INF: pv.pousse(d); return
+	if pv != null: pv.glisse(d, p); return
+	fv = 0.0; mc_ -= d / _km(); _vue()
 ## repere du garage : carre citron et porte a lames
 func _garage_i(p: Vector2, r: float) -> void:
 	var q := Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0); panel(q.grow(2.0), NUIT, int(r * 0.55)); panel(q, LIME, int(r * 0.45)); var k := r * 0.60
 	cv.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -k * 1.25), p + Vector2(k * 1.25, -k * 0.35), p + Vector2(k * 1.25, k * 1.05), p + Vector2(-k * 1.25, k * 1.05), p + Vector2(-k * 1.25, -k * 0.35)]), NUIT); for i in 3: cv.draw_rect(Rect2(p + Vector2(-k * 0.75, -k * 0.10 + i * k * 0.36), Vector2(k * 1.5, k * 0.20)), LIME)
 func _tap_map(p: Vector2) -> void:
+	if pv != null:
+		var t := pv.touche(p - position); if not t.is_empty(): choisit(t.d, t.ge)
+		return
 	p -= position; var b = null; var bd := 28.0 * u; var ge := ""
 	if game.hawma.marques.libre() and filtre in ["t", "m"]: for q in game.hawma.marques.L: var d := _on_map(q.l.pos).distance_to(p); if d < bd: bd = d; b = {name = "تحديات الساحة" if q.g == "d" else Contenu.mission(q.ids[0]).t, pos = q.l.pos, quarter = ""}; ge = "مهمة   ·   " + Marques.NOM[q.g]
 	if b == null:
@@ -584,14 +595,14 @@ func _glyphe(c: Vector2, r: float, k: int, col: Color) -> void:
 ## ---- carte
 var filtre := "t"; var choisi := {}
 const FILTRES := [["t", "الكل"], ["m", "المهمات"], ["w", "ورشات"], ["e", "بنزين"]]; const C_MIS := Color(1.0, 0.42, 0.506); const C_ATE := Color(0.184, 0.545, 1.0)
-func _filtres() -> Array: return FILTRES if game.hawma.actif else FILTRES.filter(func(q): return q[0] != "m")
-func _couleur(k: String) -> Color: return C_MIS if k == "m" else C_ATE if k == "w" else CARB
+func _filtres() -> Array: return (FILTRES if pv == null else FILTRES + [["f", "ماكلة"], ["c", "حوانت"]]).filter(func(q): return q[0] != "m" or game.hawma.actif)
+func _couleur(k: String) -> Color: return C_MIS if k == "m" else C_ATE if k == "w" else Reperes.M if k == "f" else Reperes.V if k == "c" else CARB
 func _carte_layout() -> void:
 	var W := size.x / u - bords.z / u; var H := size.y / u; var L := _filtres(); var w := 8.0 + 3.0 * (L.size() - 1); var lw := []
 	for q in L: lw.append(_lg(q[1], 17) + 36.0 + (0.0 if q[0] == "t" else 19.0)); w += lw[-1]
 	var x := size.x / u * 0.5 + w * 0.5 - 4.0
 	for i in L.size(): _bu("g_" + L[i][0], Rect2(x - lw[i], 24, lw[i], 44)); x -= lw[i] + 3.0
-	_bu("map", Rect2(W - 80.0, 20, 54, 54)); _bu("zcp", Rect2(W - 80.0, 94, 54, 50)); _bu("zcm", Rect2(W - 80.0, 145, 54, 50)); _bu("zmoi", Rect2(W - 80.0, 196, 54, 50))
+	_bu("map", Rect2(W - 80.0, 20, 54, 54)); _bu("zcp", Rect2(W - 80.0, 94, 54, 50)); _bu("zcm", Rect2(W - 80.0, 145, 54, 50)); _bu("zmoi", Rect2(W - 80.0, 196, 54, 50)); if pv != null: _bu("nord", Rect2(W - 80.0, 247, 54, 50))
 	var k := smoothstep(0.0, 1.0, fk); var hf := lerpf(46.0, 95.0 if choisi.is_empty() else 169.0, k); var wf := lerpf(300.0, 356.0, k)
 	if not choisi.is_empty() and fk > 0.9: _bu("va", Rect2(W - 362.0, H - 104.0, 316, 60))
 	_bu("fiche", Rect2(W - 26.0 - wf, H - 24.0 - hf, wf, hf))
@@ -609,6 +620,7 @@ func bascule_route() -> void:
 		return
 	game.gps = choisi.d if game.target == null or game.target.pos != choisi.d.pos else null; game._reroute()
 func _carte_fond() -> void:      # sous le verre : plan, rues, reperes, itineraire
+	if pv != null: pv.dessine(); return
 	cv.draw_rect(plein(), Color(0.035, 0.094, 0.149)); var v := _vue(); var km := _km(); _fond(v); var W: Hawma = game.hawma
 	if Centre.en_cours() and km > 0.42: _noms_rues(v)
 	if km > 0.26 and filtre == "t": _adresses(v)
@@ -647,16 +659,18 @@ func _map() -> void:      # dessus : filtres, zoom, fiche du lieu
 		text(Vector2(r.end.x - 18.0 * u - (0.0 if q[0] == "t" else 19.0 * u), r.get_center().y), q[1], roundi(17 * u), Color(NUIT if on else Color.WHITE, a), 2, false)
 		if q[0] != "t": var c := Vector2(r.end.x - 23.5 * u, r.get_center().y); if on: cv.draw_circle(c, 7.0 * u, Color(NUIT, a), true, -1.0, true)
 		if q[0] != "t": cv.draw_circle(Vector2(r.end.x - 23.5 * u, r.get_center().y), 5.5 * u, Color(_couleur(q[0]), a), true, -1.0, true)
-	dec = Vector2(g0, 0); var R := _bt("map", 27.0 * u, Verre.VERRE, a); ic("croix", R.get_center(), 22.0 * u, Color(1, 1, 1, a)); var z := _re("zcp"); gl(Rect2(z.position.x, 92.0 * u, z.size.x, 156.0 * u), 27.0 * u, 0, a)
+	dec = Vector2(g0, 0); var R := _bt("map", 27.0 * u, Verre.VERRE, a); ic("croix", R.get_center(), 22.0 * u, Color(1, 1, 1, a)); var z := _re("zcp"); gl(Rect2(z.position.x, 92.0 * u, z.size.x, (156.0 if pv == null else 207.0) * u), 27.0 * u, 0, a)
 	for q in [["zcp", "plus"], ["zcm", "moins"], ["zmoi", "ici"]]:
 		R = _re(q[0]); if held(q[0]) or _sur(q[0]): gl(R.grow(-3.0 * u), 22.0 * u, Verre.TUILE, a)
 		ic(q[1], R.get_center(), 22.0 * u, Color(1, 1, 1, a) if q[0] != "zmoi" else Color(0.424, 0.706, 1.0, a)); if q[0] != "zmoi": cv.draw_rect(Rect2(R.position.x + 12.0 * u, R.end.y, R.size.x - 24.0 * u, 1.0), Color(1, 1, 1, 0.22 * a))
+	if pv != null: R = _re("nord"); if held("nord") or _sur("nord"): gl(R.grow(-3.0 * u), 22.0 * u, Verre.TUILE, a)
+	if pv != null: cv.draw_rect(Rect2(R.position.x + 12.0 * u, R.position.y, R.size.x - 24.0 * u, 1.0), Color(1, 1, 1, 0.22 * a)); pv.boussole(R.get_center(), 13.0 * u, a)
 	dec = Vector2(0, g0); R = _re("fiche"); gl(R, lerpf(23.0, 36.0, fk) * u, 0, a); var xd := R.end.x - 26.0 * u; var a0 := a; a *= smoothstep(0.55, 1.0, fk)
 	if fk < 0.5:      # une seule ligne : le nom, puis la distance
 		var am := a0 * (1.0 - smoothstep(0.1, 0.5, fk)); var ym := R.get_center().y; var s_ := roundi(17 * u); var dl := ""
 		if not choisi.is_empty(): dl = ("%.1f كم" % (float(choisi.m) / 1000.0)) if choisi.m >= 950.0 else "%d متر" % (int(choisi.m / 10.0) * 10); text(Vector2(R.position.x + 20.0 * u, ym), dl, s_, Color(LIME, am), 0, false)
 		text(Vector2(R.end.x - 20.0 * u, ym), _coupe("وين حاب تروح؟" if choisi.is_empty() else str(choisi.d.name), s_, R.size.x - 54.0 * u - _lg(dl, s_)), s_, Color(1, 1, 1, am), 2, false)
-	if choisi.is_empty(): text(Vector2(xd, R.position.y + 36.0 * u), "وين حاب تروح؟", roundi(25 * u), Color(1, 1, 1, a), 2, false); text(Vector2(xd, R.position.y + 66.0 * u), "اضغط على بلاصة   ·   " + ("العجلة: تقريب" if desk else "اسحب: تحريك"), roundi(15 * u), Color(1, 1, 1, 0.8 * a), 2, false)
+	if choisi.is_empty(): text(Vector2(xd, R.position.y + 36.0 * u), "وين حاب تروح؟", roundi(25 * u), Color(1, 1, 1, a), 2, false); text(Vector2(xd, R.position.y + 66.0 * u), ("اضغط على بلاصة   ·   " + ("العجلة: تقريب" if desk else "اسحب: تحريك")) if pv == null else "العجلة: تقريب   ·   الزر اليمين: دوران", roundi(15 * u), Color(1, 1, 1, 0.8 * a), 2, false)
 	else:
 		var d: float = choisi.m; var km := "%.1f" % (d / 1000.0) if d >= 950.0 else str(int(d / 10.0) * 10); var mn := str(maxi(1, ceili(d / 633.0))); var x := R.position.x + 26.0 * u
 		for q in [[mn, "دقيقة" if mn == "1" else "دقايق"], [km, "كم" if d >= 950.0 else "متر"]]: var w := maxf(_lg(q[0], roundi(25 * u)), _lg(q[1], roundi(15 * u))); text(Vector2(x + w * 0.5, R.position.y + 36.0 * u), q[0], roundi(25 * u), Color(1, 1, 1, a), 1, false); text(Vector2(x + w * 0.5, R.position.y + 62.0 * u), q[1], roundi(15 * u), Color(1, 1, 1, 0.8 * a), 1, false); x += w + 18.0 * u
