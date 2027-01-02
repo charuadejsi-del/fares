@@ -195,12 +195,18 @@ func _fouille(dt: float) -> void:
 ## ---- ecouter sans se montrer ----
 func _bavards() -> void:
 	var l: Dictionary = h.lieu(S[1]); var T: Array = h.trottoir(l.pos); for z in o.qui: h._enleve(z)
-	n = h.amene(o.qui[0], l.pos); var d := Vector3(T[1].z, 0, -T[1].x); var p: Vector3 = n.position + d * 1.35; p.y = g.city.ground_y(p + Vector3.UP * 0.5); n2 = h.amene(o.qui[1], p); n2.position = p; n2.but = Vector3.INF; n2.maison = p; n.cap = atan2(-d.x, -d.z); n2.cap = atan2(d.x, d.z); n.regard = p; n2.regard = n.position
+	var d := Vector3(T[1].z, 0, -T[1].x); var ou: Vector3 = l.pos
+	if h.loin(T[0]) < 15.0:      # il est deja sur place : ils parlent plus loin sur le trottoir, pas sous son nez
+		for s_: float in [19.0, -19.0, 25.0, -25.0]:
+			var q: Vector3 = T[0] + d * s_; var T2: Array = h.trottoir(q); if h.loin(T2[0]) > 14.0 and h.loin(T2[0]) < 32.0 and absf(T2[0].y - T[0].y) < 3.0: ou = q; T = T2; d = Vector3(T[1].z, 0, -T[1].x); break
+	n = h.amene(o.qui[0], ou); var p: Vector3 = n.position + d * 1.35; p.y = g.city.ground_y(p + Vector3.UP * 0.5); n2 = h.amene(o.qui[1], p); n2.position = p; n2.but = Vector3.INF; n2.maison = p; n.cap = atan2(-d.x, -d.z); n2.cap = atan2(d.x, d.z); n.regard = p; n2.regard = n.position
 func _ecoute(dt: float) -> void:
 	if not is_instance_valid(n) or not is_instance_valid(n2): fini = true; return
 	var d: float = h.loin(n.position); var moi: float = g.vis.al if g.vis is Balade else absf(g.bike.v); n.regard = n2.position; n2.regard = n.position
 	if d < 24.0 and h.game.target != null: h.game.target = null; g.beacon.visible = false; g.route = PackedVector3Array(); g.route_node.mesh = null
-	if d < 6.0 or d < 13.0 and moi > 4.0: sus += dt * 0.45
+	if d < 6.0 and t < 8.0 and moi < 4.0:      # le temps de s'ecarter
+		if g.hud.msg_t <= 0.0: g.hud.say("بعّد شوية باش ما يشوفوكش", Color(1, 0.8, 0.45), 1.2)
+	elif d < 6.0 or d < 13.0 and moi > 4.0: sus += dt * 0.45
 	else: sus = maxf(0.0, sus - dt * 0.08)
 	if g.hon_on and d < 30.0: sus = 1.0
 	if sus >= 1.0: h.rate(o.get("vu", "شافوك! سكتو وراحو"), o.get("vu_fr", "Ils t’ont vu et se sont tus")); return
