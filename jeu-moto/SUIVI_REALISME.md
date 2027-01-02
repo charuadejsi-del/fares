@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.48-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.49-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,14 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.49 : chapitre 2 (PC)
+
+- **Missions 09 à 16 réécrites** autour de la bande : le dossier livré à l'hôtel était celui du quartier (09), la voiture noire appartient à une société immobilière (10), le cortège de mariage (11), le frère d'Amine travaille pour le Tigre (12), un policier prêt à écouter (13), la troisième pizza est un piège (14), Reda parle du carnet rouge (15), la vitrine cassée et la photo du grand-père (16).
+- **Nouvelle étape `cortege`** (`src/intrigue.gd`) : quatre voitures roulent ensemble en klaxonnant, la moto reste avec elles, le pourboire suit la joie du cortège.
+- **Décisions suivies** : `adel_sait`, `anis_enquete`, `celia_libre`, `hichem`, `hichem_doute`, `police`, `mois1`, `reda_allie`, `cap2`.
+- **Vérifié** : déroulé par script sans image, missions 12 à 15 jusqu'au bilan, 09, 10, 11 et 16 jusqu'à leur dernière question. **Non vérifié** : la conduite réelle derrière le cortège.
+- **Fabrication** : PC seulement à partir de cette version ; fichiers temporaires gardés un jour (dépôt privé).
 
 ## Version 0.48 : la bande, chapitre 1
 

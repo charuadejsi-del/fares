@@ -24,7 +24,7 @@ const GENS := {      # cle : [nom, nom francais, modele, role arabe, role franca
 	pere = ["بابا", "Papa", "m15", "باباك", "Ton père"],
 	nadia = ["مدام نادية", "Mme Nadia", "bf1", "البنكة والعقار", "Banque et immobilier"],
 	client = ["الزبون", "Le client", "m02", "زبون", "Client"], cliente = ["الزبونة", "La cliente", "f09", "زبونة", "Cliente"],
-	kader = ["سي قادر", "Si Kader", "m13", "يسلّف الدراهم... ويدّي الحوانت", "Prêteur, il prend les magasins"], nmer = ["النمر", "Le Tigre", "m08", "ذراع سي قادر", "Homme de main de Si Kader"], zaki = ["زاكي", "Zaki", "m10", "عين العصابة في الحومة", "Guetteur de la bande"],
+	kader = ["سي قادر", "Si Kader", "m13", "يسلّف الدراهم... ويدّي الحوانت", "Prêteur, il prend les magasins"], nmer = ["النمر", "Le Tigre", "m08", "ذراع سي قادر", "Homme de main de Si Kader"], zaki = ["زاكي", "Zaki", "m10", "عين العصابة في الحومة", "Guetteur de la bande"], hichem = ["هشام", "Hichem", "m07", "خو أمين الصغير", "Petit frère d’Amine"],
 	pompiste = ["عمي رابح", "Ammi Rabah", "m05", "عامل محطة البنزين", "Pompiste"],
 	agent = ["الشرطي", "Le policier", "pol", "شرطي في الفوريار", "Policier au guichet"],
 	vieux = ["عمي الطاهر", "Ammi Tahar", "m15", "جار قديم", "Vieux voisin"], hadja = ["الحاجة فاطمة", "Hadja Fatma", "f10", "جارة", "Voisine"], jeune = ["الشاب", "Un jeune", "m20", "شاب من الحومة", "Jeune du quartier"], moi = ["أنت", "Toi", "", "", ""]}

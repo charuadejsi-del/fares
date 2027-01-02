@@ -1,8 +1,8 @@
 class_name Intrigue
 extends Node3D
 ## Suspense de la campagne : filer quelqu'un sans se faire voir (en voiture ou a pied), semer une voiture de la bande, chercher des indices a pied, ecouter de loin.
-## Etapes : ["file", {quoi, qui, b, ...}]  ["semer", {...}]  ["fouille", lieu, {l, ...}]  ["ecoute", lieu, {qui, l, ...}]
-const ETAPES := ["file", "semer", "fouille", "ecoute"]
+## Etapes : ["file", {quoi, qui, b, ...}]  ["semer", {...}]  ["fouille", lieu, {l, ...}]  ["ecoute", lieu, {qui, l, ...}]  ["cortege", {b, ...}] (suivre un cortege de mariage)
+const ETAPES := ["file", "semer", "fouille", "ecoute", "cortege"]
 const NOIRES := ["passat", "golf4", "skoda", "toyota", "tipo", "logan", "symbol"]      # la bande roule en noir
 const VITE := [0.74, 0.82, 0.90, 0.97, 1.0]      # part de la vitesse de la moto du joueur, selon le chapitre
 var h: Node; var g: Node; var S: Array = []; var o := {}; var t := 0.0; var sus := 0.0; var perdu := 0.0; var fini := false
@@ -18,6 +18,7 @@ func debut(E: Array) -> void:
 		"file":
 			if o.get("quoi", "auto") == "pied": _ombre()
 			else: _voiture()
+		"cortege": _cortege()
 		"semer": pass      # la voiture surgit une fois la moto lancee
 		"fouille": h._cible(h.lieu(S[1])); _indices()
 		"ecoute": h._cible(h.lieu(S[1])); _bavards()
@@ -26,6 +27,8 @@ var garee = null; var garee_t := 0.0      # apres une filature, la voiture reste
 func _process(dt: float) -> void:
 	if garee != null: garee_t -= dt; if garee_t <= 0.0: _libere(garee); garee = null
 func fin() -> void:
+	for z in noces: _libere(z.c)
+	noces.clear()
 	if garee != null: _libere(garee); garee = null
 	if c != null:
 		if fini_file: garee = c; garee_t = 16.0; c.v = 0.0
@@ -81,6 +84,36 @@ func _file_auto(dt: float) -> void:
 	av -= dt; if sus >= 1.0: h.rate(o.get("vu", "شافك في المراية! هرب"), o.get("vu_fr", "Il t’a vu dans le rétroviseur ! Il s’est enfui")); return
 	if perdu > float(P[1]) * 0.7: h.rate("ضيّعتو!", "Tu l’as perdu de vue"); return
 	if s >= lg - 3.0 and d < 75.0: fini = true; fini_file = true
+## ---- le cortege de mariage : les voitures roulent ensemble, klaxon ouvert, et la moto reste avec elles ----
+var noces: Array = []; var joie := 0.0; var hon_t := 0.0
+func _cortege() -> void:
+	L = _trace(g.bike.position, h.lieu(o.b).pos, 2.0); lg = minf(maxf(0.0, (L.size() - 1) * 2.0), float(o.get("long", 620.0))); joie = 0.3; hon_t = 1.0; if L.size() < 40: fini = true; return
+	var x := minf(64.0, lg * 0.4)
+	for z in g.life.cars:
+		if noces.size() >= int(o.get("nb", 4)): break
+		if z.fix or z.chase or z.rem != null or z.tire != null or z.hl > 2.7 or z.sir or z.e >= 0 and z.pos.distance_to(g.bike.position) < 80.0: continue
+		if z.kind in Life.POLICE or str(z.kind) in ["ambu", "bus", "taxi", "van", "camion"]: continue
+		noces.append({c = z, s = x}); x -= z.hl * 2.0 + 5.0; if x < 9.0: break
+	if noces.is_empty(): fini = true; return
+	for m in noces:
+		var z = m.c; g.life._out(z); g.life._calm(z); z.e = -3; z.fix = true; z.chase = true; z.sir = false; z.v = 0.0; var F := _a(m.s); var d := (_a(m.s + 2.0) - F).normalized(); m.r = F - d * (z.zf + z.za); z.pos = Vector3(F.x, g.city.ground_y(Vector3(F.x, g.bike.position.y + 1.0, F.y)), F.y); z.fp = F; z.rp = m.r; g.life._pose(z, F, d)
+	noces[0].c.col = Color(0.90, 0.90, 0.88); v = 0.0; att = 3.0
+func _cortege_suit(dt: float) -> void:
+	var m0: Dictionary = noces[0]; var d0 := (_a(m0.s + 2.0) - _a(m0.s)).normalized(); var d1 := (_a(m0.s + 11.0) - _a(m0.s + 8.0)).normalized(); var vx := float(o.get("v", 8.5)) * clampf(1.15 - absf(d0.angle_to(d1)) * 1.1, 0.35, 1.0); if m0.s > lg - 16.0: vx = minf(vx, maxf(0.0, (lg - m0.s) * 0.5))
+	var der = noces[-1].c; var d: float = h.loin(der.pos); if g.vis != null and m0.s < 70.0: att = 1.5
+	if d > 55.0: vx = minf(vx, 3.0)      # le cortege ralentit pour attendre
+	for z in g.life._near(m0.c.pos):
+		if coince > 4.0 or noces.any(func(q_): return is_same(q_.c, z)): continue
+		var e: Vector3 = z.pos - m0.c.pos; var f: float = e.dot(m0.c.dir); if f < 0.5 or f > 16.0 or absf(e.cross(m0.c.dir).y) > 1.7 or absf(e.y) > 2.0: continue
+		vx = minf(vx, maxf(0.0, z.v + (f - m0.c.hl - z.hl - 2.2) * 0.9))
+	coince = coince + dt if vx < 0.4 and att <= 0.0 else maxf(0.0, coince - dt * 0.5); att -= dt
+	for i in noces.size():
+		var m: Dictionary = noces[i]; var z = m.c; var vb: float = vx if i == 0 else clampf(noces[i - 1].c.v + (noces[i - 1].s - m.s - noces[i - 1].c.hl - z.hl - 4.0) * 0.8, 0.0, 14.0)
+		var v0: float = z.v; z.v = move_toward(v0, vb if att <= 0.0 else 0.0, dt * (2.4 if vb > v0 else 6.0)); m.s = minf(m.s + z.v * dt, lg); var F := _a(m.s); m.r = F + (m.r - F).normalized() * (z.zf + z.za); z.fp = F; z.rp = m.r; g.life._pose(z, F, (F - m.r).normalized()); z.spin = fposmod(float(z.get("spin", 0.0)) + z.v * dt / 0.31, TAU); z.fre = 1.0 if vb < v0 - 0.5 else 0.0
+	hon_t -= dt; if hon_t < 0.0 and att <= 0.0: hon_t = randf_range(0.5, 2.2); g.life.klaxon.emit(noces[randi() % noces.size()].c.pos)
+	joie = clampf(joie + dt * (0.05 if d < 26.0 else -0.02) + (dt * 0.12 if g.hon_on and d < 40.0 else 0.0), 0.0, 1.0); perdu = perdu + dt if d > 95.0 else maxf(0.0, perdu - dt)
+	if perdu > 10.0: h.rate("ضيّعت الموكب", "Tu as perdu le cortège"); return
+	if m0.s >= lg - 3.0 and d < 60.0: fini = true; h._effets({cash = int(joie * 50.0) * 10, mot = "بروڤة العرس", mot_fr = "Pourboire du cortège"})
 ## ---- filer quelqu'un a pied ----
 var W: Array = []
 func _ombre() -> void:
@@ -186,6 +219,7 @@ func tick(dt: float) -> void:
 				if o.get("quoi", "auto") == "pied": _file_pied(dt)
 				else: _file_auto(dt)
 			"semer": _semer(dt)
+			"cortege": _cortege_suit(dt)
 			"fouille": _fouille(dt)
 			"ecoute": _ecoute(dt)
 	if fini and not h.echec: fini = false; h.suite_intrigue()
@@ -202,6 +236,9 @@ func texte() -> Dictionary:
 			if x.ar == "": x.ar = "حوّس على الأثر"; x.fr = "Cherche des indices"
 		"ecoute":
 			if x.ar == "": x.ar = "اسمعهم من بعيد"; x.fr = "Écoute-les de loin"
+	if S[0] == "cortege" and not noces.is_empty():
+		if x.ar == "": x.ar = "ابقى مع الموكب وكلاكسوني"; x.fr = "Reste avec le cortège et klaxonne"
+		x.dist = "%d م" % int(h.loin(noces[-1].c.pos)); x.barres = [["الفرحة", joie, Dessin.VERT]]
 	if S[0] == "semer" and c != null: x.dist = "%d م" % int(h.loin(c.pos)); x.barres = [["بعّد عليهم", clampf(h.loin(c.pos) / 95.0, 0.0, 1.0), Dessin.VERT if h.loin(c.pos) > 50.0 else Dessin.ROUGE]]
 	if S[0] == "fouille": var vus := M.filter(func(z): return z.vu).size(); x.barres = [["لقيت %d من %d" % [vus, M.size()], vus / maxf(1.0, M.size()), Dessin.VERT]]
 	if S[0] == "ecoute" and h.game.target == null: x.barres = [["الشك", clampf(sus, 0.0, 1.0), Dessin.ROUGE if sus > 0.5 else Dessin.OR]]

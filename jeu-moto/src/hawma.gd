@@ -8,7 +8,7 @@ var M := {}; var i := -1; var S: Array = []; var st := {}      # mission, etape,
 var pnjs := {}; var passager: Passager = null; var rival: Rival = null; var decor: Node3D = null; var fuyard: Fuyard = null
 var attente := 8.0; var offre := ""; var libre := {}      # delai avant la prochaine proposition, mission proposee, commande libre
 var intr: Intrigue; var fige := false; var sauve_t := 0.0; var echec := false; var photo := false; var hors_t := 0.0; var indice := 0
-const REPRISE := ["va", "cherche", "photo", "sonnerie", "course", "defi", "atelier", "controle", "attend", "choix", "diag", "travaux", "achat", "ordre", "finance", "poursuite", "file", "semer", "fouille", "ecoute"]
+const REPRISE := ["va", "cherche", "photo", "sonnerie", "course", "defi", "atelier", "controle", "attend", "choix", "diag", "travaux", "achat", "ordre", "finance", "poursuite", "file", "semer", "fouille", "ecoute", "cortege"]
 
 func setup(g: Node) -> void:
 	game = g; city = g.city; K = city.K; bike = g.bike; P = Partie.new(); recit = Recit.new(); recit.h = self; g.hud.get_parent().add_child(recit); recit.set_anchors_preset(Control.PRESET_TOP_LEFT); recit.choisi.connect(_choisi)
@@ -269,7 +269,7 @@ func _pas(n: int, reprise := false) -> void:
 		"attend": st.reste = float(S[1]); if S.size() > 2: recit.dit(S[2], S[3], S[4])
 		"course": _course_debut()
 		"defi": Defis.debut(self, S[1])
-		"file", "semer", "fouille", "ecoute": intr.debut(S)
+		"file", "semer", "fouille", "ecoute", "cortege": intr.debut(S)
 		"part": _sen_va(S[1]); _suite()
 		"entend":      # il parle au telephone sans savoir qu'on l'ecoute
 			recit.dit(S[1], S[2], S[3]); var e := _pnj(S[1]); if e != null: e.geste = "tel"; e.regard = Vector3.INF
@@ -503,7 +503,7 @@ func tick(dt: float) -> void:
 		"attend": st.reste -= dt; if st.reste <= 0.0: _suite()
 		"course": _course(dt)
 		"defi": Defis.tick(self, dt)
-		"file", "semer", "fouille", "ecoute": intr.tick(dt)
+		"file", "semer", "fouille", "ecoute", "cortege": intr.tick(dt)
 func verbalise(f: int, m: String) -> void: P.d.amendes.append({n = f * (1 if vie.assuree(bike.modele) else 2), m = m if m != "" else "مخالفة مرورية", j = int(P.d.jour)}); if tel != null: tel.nouvelle("amende")
 func heure(n: int) -> void: game.time_i = n; P.d.heure = n; game.apply_time()
 
@@ -929,7 +929,7 @@ func objectif() -> Dictionary:
 			"poursuite":
 				o.ar = "اتبعو وما تضيّعوش!"; o.fr = "Suis-le de près sans le perdre"; o.chrono = st.reste; o.dist = "%d م" % int(loin(fuyard.position))
 				if not S[2].get("suit", false): b = [["قريب", clampf(float(st.colle) / 14.0, 0.0, 1.0), Dessin.VERT]]
-			"file", "semer", "fouille", "ecoute": var q := intr.texte(); o.ar = q.ar; o.fr = q.fr; b = q.get("barres", b); if q.has("dist"): o.dist = q.dist
+			"file", "semer", "fouille", "ecoute", "cortege": var q := intr.texte(); o.ar = q.ar; o.fr = q.fr; b = q.get("barres", b); if q.has("dist"): o.dist = q.dist
 			"defi": var q := Defis.texte(self); o.ar = q.ar; o.fr = q.fr; b = q.get("barres", b); if q.has("chrono"): o.chrono = q.chrono
 			_:
 				if b.is_empty(): return {}      # pendant un dialogue, le bandeau s'efface
