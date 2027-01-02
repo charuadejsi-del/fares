@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.47-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.48-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,15 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.48 : la bande, chapitre 1
+
+- **Nouvelle histoire, mêmes missions.** Les huit missions du chapitre 1 gardent leur numéro, leur ordre et leurs lieux. Le fil : le père a emprunté 800 000 dinars à Si Kader quand la mère était à l'hôpital, le magasin sert de garantie, et la bande tourne déjà autour de la maison. Trois nouveaux personnages (Si Kader, le Tigre, Zaki) avec leurs propres vêtements (`tools/pc/agents/teintes.py`).
+- **Cinq nouvelles étapes** (`src/intrigue.gd`) : filer une voiture ou une personne sans se faire voir (`file`), semer la voiture noire (`semer`), chercher des indices à pied (`fouille`), écouter de loin (`ecoute`), entendre quelqu'un au téléphone (`entend`).
+- **Décisions suivies** : `a_entendu`, `plaque`, `sait_dette`, `cache_pere`, `enveloppe`, `secret_yacine`, `franc_pere`, `face_kader`. Elles serviront aux chapitres 2 à 5 et à la fin.
+- **Sauvegardes** : une mission en cours dont le contenu a changé reprend à son début (`cours.nb`) ; les missions déjà finies restent finies.
+- **Vérifié** : les huit missions déroulées par script sans image jusqu'au bout (épreuves de conduite passées d'office), sans erreur de script. **Non vérifié** : la difficulté de la filature et de la fuite au volant, sur un vrai téléphone et un vrai PC.
+- **Fabrication** : l'étape « Photos du jeu sur Windows » est sautée quand le message contient `[vite]`, car le dépôt est devenu privé et ses minutes sont comptées.
 
 ## Version 0.47 : tout se joue au téléphone (site et APK)
 

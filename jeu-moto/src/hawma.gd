@@ -7,13 +7,13 @@ var actif := false; var cine: Cine; var marques: Marques
 var M := {}; var i := -1; var S: Array = []; var st := {}      # mission, etape, etat de l'etape
 var pnjs := {}; var passager: Passager = null; var rival: Rival = null; var decor: Node3D = null; var fuyard: Fuyard = null
 var attente := 8.0; var offre := ""; var libre := {}      # delai avant la prochaine proposition, mission proposee, commande libre
-var fige := false; var sauve_t := 0.0; var echec := false; var photo := false; var hors_t := 0.0; var indice := 0
-const REPRISE := ["va", "cherche", "photo", "sonnerie", "course", "defi", "atelier", "controle", "attend", "choix", "diag", "travaux", "achat", "ordre", "finance", "poursuite"]
+var intr: Intrigue; var fige := false; var sauve_t := 0.0; var echec := false; var photo := false; var hors_t := 0.0; var indice := 0
+const REPRISE := ["va", "cherche", "photo", "sonnerie", "course", "defi", "atelier", "controle", "attend", "choix", "diag", "travaux", "achat", "ordre", "finance", "poursuite", "file", "semer", "fouille", "ecoute"]
 
 func setup(g: Node) -> void:
 	game = g; city = g.city; K = city.K; bike = g.bike; P = Partie.new(); recit = Recit.new(); recit.h = self; g.hud.get_parent().add_child(recit); recit.set_anchors_preset(Control.PRESET_TOP_LEFT); recit.choisi.connect(_choisi)
 	vie = Vie.new(self); evts = Evts.new(self); Gens.ville = city; tel = Telephone.new(); tel.h = self; tel.P = P; tel.monte_dans(g.hud.get_parent())
-	cine = Cine.new(); add_child(cine); cine.setup(self); marques = Marques.new(); add_child(marques); marques.setup(self); marques.visible = false
+	intr = Intrigue.new(); add_child(intr); intr.setup(self); cine = Cine.new(); add_child(cine); cine.setup(self); marques = Marques.new(); add_child(marques); marques.setup(self); marques.visible = false
 	bike.crashed.connect(func(): if actif: P.d.chutes = int(P.d.chutes) + 1; _choc(38.0))
 
 ## ---------------------------------------------------------------- a pied (PC)
@@ -37,6 +37,11 @@ var partis: Array = []      # ceux qu'on vient de quitter : ils restent dans la 
 func _laisse(q: String) -> void:
 	var n: Pnj = pnjs[q]; if not Gfx.PIED or n.a == null or loin(n.position) > 45.0: _enleve(q); return
 	pnjs.erase(q); partis.append(n)
+func _sen_va(q: String) -> void:      # il quitte la scene a pied, le long du trottoir
+	if not pnjs.has(q): return
+	var n: Pnj = pnjs[q]; _laisse(q); if not partis.has(n): return
+	var T := trottoir(n.position); var d := Vector3(T[1].z, 0, -T[1].x); if d.dot(n.position - lui()) < 0.0: d = -d
+	n.geste = ""; n.regard = Vector3.INF; n.maison = Vector3.INF; n.va(trottoir(n.position + d * 12.0)[0], 1.4); n.chemin = [trottoir(n.position + d * 26.0)[0], trottoir(n.position + d * 42.0)[0]]
 func _tick_partis(dt: float) -> void:
 	for j in range(partis.size() - 1, -1, -1):
 		var n: Pnj = partis[j]; var d := loin(n.position); n.tick(dt, d)
@@ -63,7 +68,9 @@ func ouvre(neuve: bool) -> void:
 	game.place_bike(p, y); M = {}; i = -1; st = {}; attente = 5.0 if neuve else 6.0; offre = ""
 	casque(); if neuve: vie.message("mere", "وليدي، رد بالك على روحك في الطريق. الكاسك!", "Mon fils, fais attention sur la route. Le casque !"); P.sauve()
 	tel.compte(); service = false; marques.cle = ""; if neuve: game.hud.say("العب كيما تحب: دور، وصّل (J)، ولا المهمات (!)" if game.hud.desk else "العب كيما تحب: دور، وصّل من التيليفون، ولا المهمات (!)", Hud.GOLD, 7.0)
-	var c: Dictionary = P.d.cours; if c.has("id") and Contenu.existe(c.id): _charge_mission(c.id); recit.fondu(0.0); _pas(clampi(int(c.i), 0, M.E.size() - 1), true); recit.dit("moi", "نكمّل من وين حبست", "Je reprends où je m’étais arrêté", false, 2.6)
+	var c: Dictionary = P.d.cours; if c.has("id") and Contenu.existe(c.id): _charge_mission(c.id); recit.fondu(0.0)
+	if c.has("id") and not M.is_empty() and int(c.get("nb", -1)) != M.E.size(): c.i = 0; c.v = {}; c.charge = {}; c.erase("charge0"); c.erase("passager"); c.nb = M.E.size()      # l'histoire de cette mission a change : on la reprend au debut
+	if c.has("id") and not M.is_empty(): _pas(clampi(int(c.i), 0, M.E.size() - 1), true); recit.dit("moi", "نكمّل من وين حبست", "Je reprends où je m’étais arrêté", false, 2.6)
 func ferme() -> void:      # retour au menu : la campagne est ecrite, l'etat du mode libre revient
 	if not actif: return
 	game.coupe_visite(); sauve(true); _nettoie(); for z in partis: z.queue_free()
@@ -94,7 +101,7 @@ static func _aplatit(E: Array) -> Array:      # « si » devient un saut : l'ind
 func V() -> Dictionary: return P.d.cours.get("v", {})
 func lance(id: String) -> bool:
 	if not Contenu.existe(id): return false
-	_nettoie(); _charge_mission(id); libre = {}; offre = ""; echec = false; P.d.refus.erase(id); recit.annonce(M, id); P.d.cours = {id = id, i = 0, v = {}, charge = {}, t0 = P.d.km, chutes = P.d.chutes}; _pas(0); sauve(); return true
+	_nettoie(); _charge_mission(id); libre = {}; offre = ""; echec = false; P.d.refus.erase(id); recit.annonce(M, id); P.d.cours = {id = id, nb = M.E.size(), i = 0, v = {}, charge = {}, t0 = P.d.km, chutes = P.d.chutes}; _pas(0); sauve(); return true
 func abandonne() -> void:
 	if M.is_empty(): return
 	var id: String = M.id; _nettoie(); M = {}; P.d.cours = {}; P.d.refus[id] = int(P.d.refus.get(id, 0)) + 1; attente = 40.0; echec = false; game.hud.say("حبّست المهمة، تقدر تعاودها من التيليفون", Color.WHITE, 3.0); sauve()
@@ -180,7 +187,9 @@ func _suite() -> void:
 	if M.is_empty(): return
 	if i + 1 >= M.E.size(): _fin(); return
 	_pas(i + 1)
+func suite_intrigue() -> void: intr.fin(); _suite()
 func _pas(n: int, reprise := false) -> void:
+	if intr.actif(): intr.fin()
 	i = n; S = M.E[n]; st = {t = 0.0}; fige = false; var c: Dictionary = P.d.cours
 	if S[0] in REPRISE or n == 0: c.i = n; c.charge0 = c.get("charge", {}).duplicate(true); if not reprise: sauve()
 	if reprise and c.has("passager") and passager == null: _embarque(str(c.passager))
@@ -260,7 +269,10 @@ func _pas(n: int, reprise := false) -> void:
 		"attend": st.reste = float(S[1]); if S.size() > 2: recit.dit(S[2], S[3], S[4])
 		"course": _course_debut()
 		"defi": Defis.debut(self, S[1])
-		"part": _enleve(S[1]); _suite()
+		"file", "semer", "fouille", "ecoute": intr.debut(S)
+		"part": _sen_va(S[1]); _suite()
+		"entend":      # il parle au telephone sans savoir qu'on l'ecoute
+			recit.dit(S[1], S[2], S[3]); var e := _pnj(S[1]); if e != null: e.geste = "tel"; e.regard = Vector3.INF
 		"fin": _suite_de(M.E.size())
 		_: push_error("etape inconnue " + str(S[0])); _suite()
 func _suite_de(n: int) -> void: i += n; _suite()
@@ -300,7 +312,7 @@ func _nettoie() -> void:
 	rues_f.clear()
 	if city.courant < 1.0: city.courant = 1.0; game.apply_time()
 	if recit.voile_but > 0.0: recit.fondu(0.0, 2.0)      # une mission quittee pendant un fondu ne laisse pas l'ecran noir
-	Defis.fin(self); photo = false; fige = false; recit.retire(); recit.tais(); bike.box_case.visible = false; game.target = null; game.beacon.visible = false; game.route = PackedVector3Array(); game.route_node.mesh = null; for b in game.garde.posts: b.oblige = false
+	intr.fin(); Defis.fin(self); photo = false; fige = false; recit.retire(); recit.tais(); bike.box_case.visible = false; game.target = null; game.beacon.visible = false; game.route = PackedVector3Array(); game.route_node.mesh = null; for b in game.garde.posts: b.oblige = false
 	if game.snd.has("tel_perdu") and not game.headless: game.snd.tel_perdu.stop()
 
 ## ---------------------------------------------------------------- lieux
@@ -439,7 +451,7 @@ func tick(dt: float) -> void:
 	if not guichet.is_empty(): _guichet(dt); return
 	if game.garde.en_controle() or echec: return
 	_suivi_charge(dt)
-	if game.vis != null and not (game.libre_a_pied() and (M.is_empty() and not libre.is_empty() or not M.is_empty() and S[0] in ["va", "cherche"])):      # a pied : la suite attend qu'il soit remonte en selle, sauf s'il va voir quelqu'un a pied
+	if game.vis != null and not (game.libre_a_pied() and (M.is_empty() and not libre.is_empty() or not M.is_empty() and S[0] in ["va", "cherche", "file", "fouille", "ecoute", "entend"])):      # a pied : la suite attend qu'il soit remonte en selle, sauf s'il va voir quelqu'un a pied
 		if M.is_empty() and libre.is_empty() and not recit.parle(): game.vis.repart()
 		if not M.is_empty() and not st.has("vient") and not st.has("joint") and (not S[0] in PARLE or S[0] == "tel"):
 			game.vis.repart()
@@ -451,6 +463,10 @@ func tick(dt: float) -> void:
 	if passager != null and float(P.d.cours.confort) <= 0.0: rate("حبّس! ما نزيدش نركب معاك هكذا!", "Arrête ! Je ne monte plus avec toi comme ça !"); return
 	match S[0]:
 		"tel", "moi": if not recit.parle(): _suite()
+		"entend":
+			if not recit.parle():
+				var e := _pnj(S[1]); if e != null: e.geste = ""
+				_suite()
 		"dit":
 			var p := _pnj(S[1]); if p != null: p.regard = lui()
 			if not recit.parle():
@@ -487,6 +503,7 @@ func tick(dt: float) -> void:
 		"attend": st.reste -= dt; if st.reste <= 0.0: _suite()
 		"course": _course(dt)
 		"defi": Defis.tick(self, dt)
+		"file", "semer", "fouille", "ecoute": intr.tick(dt)
 func verbalise(f: int, m: String) -> void: P.d.amendes.append({n = f * (1 if vie.assuree(bike.modele) else 2), m = m if m != "" else "مخالفة مرورية", j = int(P.d.jour)}); if tel != null: tel.nouvelle("amende")
 func heure(n: int) -> void: game.time_i = n; P.d.heure = n; game.apply_time()
 
@@ -509,6 +526,7 @@ func _va(dt: float) -> void:
 		return
 	var l: Dictionary = game.target if game.target != null else lieu(S[1]); var o: Dictionary = S[2] if S.size() > 2 else {}; var d := loin(l.pos)
 	if st.has("pnj") and d < 160.0 and not pnjs.has(st.pnj): var n := amene(st.pnj, l.pos); if o.get("porte", false): n.porte()
+	if d < 150.0 and o.has("avec") and not st.has("avec"): st.avec = true; for q in o.avec: amene(q, l.pos)
 	if st.has("pnj") and pnjs.has(st.pnj): var n: Pnj = pnjs[st.pnj]; n.regard = bike.position if d < 40.0 else Vector3.INF; if not o.get("porte", false): n.geste = "signe" if d < 45.0 and d > 7.0 else ""
 	if st.has("reste"): st.reste -= dt; if st.reste <= 0.0: rate(o.get("rate", "فات الوقت"), o.get("rate_fr", "Trop tard")); return
 	if o.has("doux") and float(P.d.cours.get("confort", 100.0)) < float(o.doux): rate("بالعقل! راني خايف", "Doucement ! J’ai peur"); return
@@ -911,6 +929,7 @@ func objectif() -> Dictionary:
 			"poursuite":
 				o.ar = "اتبعو وما تضيّعوش!"; o.fr = "Suis-le de près sans le perdre"; o.chrono = st.reste; o.dist = "%d م" % int(loin(fuyard.position))
 				if not S[2].get("suit", false): b = [["قريب", clampf(float(st.colle) / 14.0, 0.0, 1.0), Dessin.VERT]]
+			"file", "semer", "fouille", "ecoute": var q := intr.texte(); o.ar = q.ar; o.fr = q.fr; b = q.get("barres", b); if q.has("dist"): o.dist = q.dist
 			"defi": var q := Defis.texte(self); o.ar = q.ar; o.fr = q.fr; b = q.get("barres", b); if q.has("chrono"): o.chrono = q.chrono
 			_:
 				if b.is_empty(): return {}      # pendant un dialogue, le bandeau s'efface

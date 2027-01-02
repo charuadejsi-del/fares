@@ -276,13 +276,13 @@ func _remet(b: Dictionary) -> void:      # loin du joueur, le barrage retrouve s
 var chase: Array = []; var trail := PackedVector3Array(); var faute := 0; var ch_t := 0.0; var loin_t := 0.0; var pris_t := 0.0; var arret := 0.0; var stop_ag = null
 var libres: Array = []; var equipe: Array = []; var repliques: Array = []      # patrouilles reparties, patrouilles qui embarquent, phrases dites
 var stop_t := 0.0; var stop_ok := false; var stop_p := Vector3.ZERO; var bouge_t := 0.0; var cause := ""; var ctl := {}; var evades := 0
-var der_p := Vector3.INF
+var der_p := Vector3.INF; var bande: Array = []      # voitures de la bande (intrigue.gd) : elles suivent la meme trace
 func _trail() -> void:
-	var p := bike.position; if trail.is_empty() or (chase.is_empty() and equipe.is_empty() and der_p.distance_to(p) > 40.0): trail = PackedVector3Array([_rue(p)]); der_p = p; return
+	var p := bike.position; if trail.is_empty() or (chase.is_empty() and bande.is_empty() and equipe.is_empty() and der_p.distance_to(p) > 40.0): trail = PackedVector3Array([_rue(p)]); der_p = p; return
 	if der_p.distance_to(p) > 1.5: der_p = p; var z := _rue(p); if trail[-1].distance_to(z) > 0.6: trail.append(z)
 	var mx := 260 if equipe.is_empty() else 900
 	if trail.size() > mx:
-		var cut := trail.size() - mx + 40; trail = trail.slice(cut); for q in chase: q.i -= cut
+		var cut := trail.size() - mx + 40; trail = trail.slice(cut); for q in chase + bande: q.i -= cut
 
 func poursuite(n: int, f: int, b = null) -> void:
 	faute = maxi(faute, f); ch_t = 0.0; loin_t = 0.0; ctl = {}

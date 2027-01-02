@@ -4,8 +4,10 @@ from PIL import Image
 from scipy import ndimage as nd
 D='models/peds/'
 # qui : modele, teinte cible (0-1), saturation, luminosite, part de la teinte cible
-T={'nabil':('m08',.36,.45,1.0),'reda':('m10',.60,.95,1.0),'anis':('m20',.60,.50,1.55),'walid':('m07',.62,.32,.95),'farid':('b07',.57,.22,.97),'mehdi':('m05',.60,.38,.95),'adel':('m13',.98,.42,.95),'client':('m02',.55,.34,.92),'cliente':('f09',.93,.36,1.12),'vieux':('m15',.10,.16,.82),'hadja':('f10',.63,.42,1.7),'jeune':('m20',.36,.42,1.35)}
+T={'kader':('m13',.62,.30,.42),'nmer':('m08',.62,.18,.34),'zaki':('m10',.03,.55,.46),'nabil':('m08',.36,.45,1.0),'reda':('m10',.60,.95,1.0),'anis':('m20',.60,.50,1.55),'walid':('m07',.62,.32,.95),'farid':('b07',.57,.22,.97),'mehdi':('m05',.60,.38,.95),'adel':('m13',.98,.42,.95),'client':('m02',.55,.34,.92),'cliente':('f09',.93,.36,1.12),'vieux':('m15',.10,.16,.82),'hadja':('f10',.63,.42,1.7),'jeune':('m20',.36,.42,1.35)}
+import sys
 for q,(m,h,s,v) in T.items():
+    if len(sys.argv)>1 and q not in sys.argv[1:]: continue
     im=Image.open(D+m+'_color.png').convert('RGB'); im=im.resize((1024,1024),Image.LANCZOS) if im.width>1024 else im
     a=np.asarray(im.convert('HSV')).astype(np.float32)/255; H,S,V=a[...,0],a[...,1],a[...,2]
     peau=((H<.095)|(H>.985))&(S>.24)&(S<.72)&(V>.40)
