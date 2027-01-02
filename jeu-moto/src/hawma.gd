@@ -17,7 +17,7 @@ func setup(g: Node) -> void:
 	bike.crashed.connect(func(): if actif: P.d.chutes = int(P.d.chutes) + 1; _choc(38.0))
 
 ## ---------------------------------------------------------------- a pied (PC)
-const PARLE := ["dit", "moi", "choix", "prend", "remet", "diag", "ordre", "finance", "achat", "effet", "saut", "saut_si_pas", "equip", "local", "embauche", "revise", "rend_moto", "coupure", "meteo", "foule", "histoire_fin", "repare", "casse", "heure", "tel"]
+const PARLE := ["dit", "moi", "choix", "prend", "remet", "diag", "ordre", "finance", "achat", "effet", "saut", "saut_si_pas", "equip", "local", "embauche", "revise", "rend_moto", "coupure", "meteo", "foule", "histoire_fin", "repare", "casse", "heure", "tel", "ellipse", "saut_si_riche"]
 func lui() -> Vector3: return game.vis.pos if game.vis != null else bike.position
 func _apres() -> Array:      # ce qui se passe sur place, avant de reprendre la route
 	var L := []
@@ -167,9 +167,16 @@ func _choisi(k: int) -> void:
 		"diag": _diag(k)
 		"ordre": _ordre(k)
 		"finance":
-			if k == 0: P.d.pret = int(P.d.pret) + int(int(st.man) * 1.12); P.gagne(int(st.man), "قرض من البنكة", "Prêt bancaire", true); _effets({axe = {ent = 1}, choix = {finance = "banque"}})
-			elif k == 1: P.d.pret = int(P.d.pret) + int(st.man); P.gagne(int(st.man), "جمعية الحومة", "Tontine du quartier"); _effets({axe = {quart = 2}, choix = {finance = "quartier"}})
-			else: P.d.pret = int(P.d.pret) + int(st.man); P.gagne(int(st.man), "تسبيق من عادل", "Avance d’Adel", true); _effets({axe = {ent = 1}, rel = {adel = 1}, choix = {finance = "adel"}})
+			match str(st.fi[k][2]):
+				"banque": P.d.pret = int(P.d.pret) + int(int(st.man) * 1.12); P.gagne(int(st.man), "قرض من البنكة", "Prêt bancaire", true); _effets({axe = {ent = 1}, choix = {finance = "banque"}})
+				"quartier": P.d.pret = int(P.d.pret) + int(st.man); P.gagne(int(st.man), "جمعية الحومة", "Tontine du quartier"); _effets({axe = {quart = 2}, choix = {finance = "quartier"}})
+				"adel": P.d.pret = int(P.d.pret) + int(st.man); P.gagne(int(st.man), "تسبيق من عادل", "Avance d’Adel", true); _effets({axe = {ent = 1}, rel = {adel = 1}, choix = {finance = "adel"}})
+				"r15": st.sur = true; recit.demande(S[2], "نعطيك 62 ألف على الـ R15. متأكد؟", "Je reprends ta R15 à 62 000. Tu confirmes ?", [["إيه، خذها", "Oui, prends-la"], ["لا، نخليها", "Non, je la garde"]]); st.fi = [["", "", "oui"], ["", "", "non"]]; return
+				"oui":
+					if bike.modele == "r15": monte("cuxi")
+					P.d.motos.erase("r15"); P.gagne(62000, "الـ R15 في الصفقة", "Reprise de la R15"); P.d.choix.r15 = "vendue"; sauve(true); _finance(); return
+				"non": _finance(); return
+				_: abandonne(); return
 			_suite()
 		"achat":
 			var paye: bool = k == 0 and P.depense(int(S[1]), S[2], S[3]); if paye and not game.headless: game.snd.coin.play()
@@ -181,6 +188,11 @@ func _sus(x) -> bool:      # une information, ou plusieurs a la fois
 	if x is String: return su(x)
 	for k in x: if not su(k): return false
 	return true
+func _finance() -> void:
+	var man := maxi(0, int(S[1]) + 2000 - P.total()); st.man = man; if man <= 0: _suite(); return
+	st.fi = [["قرض من البنكة", "Un prêt de la banque (+12 %)", "banque"], ["جمعية تاع الحومة", "La tontine du quartier", "quartier"]]
+	st.fi.append(["نعطي الـ R15 في الصفقة (62 ألف)", "Je donne la R15 en reprise (62 000)", "r15"] if P.d.motos.has("r15") else ["تسبيق من عادل على الخدمة", "Une avance d’Adel sur le travail", "adel"]); st.fi.append(["نزيد نخدم ونرجع", "Je travaille encore et je reviens", "tard"])
+	recit.demande(S[2], S[3] + "   (عندك %s، ناقص %s)" % [Dessin.da(P.total()), Dessin.da(man)], S[4] + " — tu as %d DZD, il manque %d DZD" % [P.total(), man], st.fi)
 func _choix() -> void:      # une reponse qui coute affiche le solde ; celles qui dependent d'une information ne sortent que si elle est connue
 	st.op = []; var cher := false
 	for c: Array in S[4]:
@@ -283,8 +295,7 @@ func _pas(n: int, reprise := false) -> void:
 		"ordre": fige = true; st.k = 0; _ordre_menu()
 		"foule": _foule(int(S[1])); _suite()
 		"finance":
-			fige = true; var man := maxi(0, int(S[1]) + 2000 - P.total()); st.man = man; if man <= 0: _suite()
-			else: recit.demande(S[2], S[3] + "   (ناقص " + Dessin.da(man) + ")", S[4] + " — il manque %d DZD" % man, [["قرض من البنكة", "Un prêt de la banque"], ["جمعية تاع الحومة", "La tontine du quartier"], ["تسبيق من عادل على الخدمة", "Une avance d’Adel sur le travail"]])
+			fige = true; _finance()
 		"histoire_fin": _histoire_fin()
 		"poursuite":
 			if fuyard == null: fuyard = Fuyard.new(); add_child(fuyard); fuyard.prepare(self, S[1], bike.position + bike.fwd() * 8.0, float(S[2].long))
@@ -689,18 +700,19 @@ func _histoire_suite() -> void:
 	elif k == L.size(): recit.generique = GENERIQUE.duplicate(); recit.gen_t = 0.0; recit.dit("", " ", "", false, GENERIQUE.size() * 2.4)
 	else: recit.generique = []; _suite()
 
-## ---- diagnostic : deux essais au plus, puis un verdict
-func _diag_menu() -> void:
-	var o: Dictionary = S[1]
-	if st.essais < 2: st.phase = "test"; recit.demande("moi", o.ar if st.essais == 0 else "نزيد نجرّب حاجة ولا نعطي رايي؟", o.fr if st.essais == 0 else "J’essaie autre chose ou je donne mon avis ?", o.tests.map(func(q): return [q[0], q[1]]) + ([["عرفت المشكل", "J’ai trouvé la panne"]] if st.essais > 0 else []))
+## ---- diagnostic : chaque controle une fois, puis un verdict
+func _diag_menu() -> void:      # tous les controles sont permis, un par un ; chacun n'est propose qu'une fois
+	var o: Dictionary = S[1]; if not st.has("fa"): st.fa = []
+	st.re = range(o.tests.size()).filter(func(q): return not q in st.fa)
+	if st.essais < 9 and not st.re.is_empty(): st.phase = "test"; recit.demande("moi", o.ar if st.essais == 0 else "نزيد نجرّب حاجة ولا نعطي رايي؟", o.fr if st.essais == 0 else "J’essaie autre chose ou je donne mon avis ?", st.re.map(func(q): return [o.tests[q][0], o.tests[q][1]]) + ([["عرفت المشكل", "J’ai trouvé la panne"]] if st.essais > 0 else []))
 	else: st.phase = "verdict"; recit.demande("moi", "واش راه المشكل؟", "Quelle est la panne ?", o.pannes)
 func _diag(k: int) -> void:
 	var o: Dictionary = S[1]
 	if st.phase == "test":
-		if k < o.tests.size(): st.essais += 1; recit.dit("moi", o.tests[k][2], o.tests[k][3]); st.rep = true
+		if k < st.re.size(): var q: int = st.re[k]; st.fa.append(q); st.essais += 1; recit.dit("moi", o.tests[q][2], o.tests[q][3]); st.rep = true
 		else: st.essais = 9; _diag_menu()
 	elif k == int(o.bon): st.ok = true; st.rep = true; recit.dit(o.get("qui", "moi"), o.oui[0], o.oui[1])
-	else: st.essais = 0; st.rep = true; V().erreurs = int(V().get("erreurs", 0)) + 1; V().tip = maxi(0, int(V().get("tip", 0)) - 100); recit.dit(o.get("qui", "moi"), "لا لا، ماشي هذا. عاود شوف مليح", "Non non, ce n’est pas ça. Regarde mieux")
+	else: st.essais = 1; st.rep = true; V().erreurs = int(V().get("erreurs", 0)) + 1; V().tip = maxi(0, int(V().get("tip", 0)) - 100); recit.dit(o.get("qui", "moi"), "لا لا، ماشي هذا. عاود شوف مليح", "Non non, ce n’est pas ça. Regarde mieux")
 
 ## ---- photo : le sujet doit etre cadre, moto arretee
 func _photo(_dt: float) -> void:
@@ -832,9 +844,12 @@ func _livraison(dt: float) -> void:
 		_cible(libre.b); if int(P.d.livr) >= 5: libre.reste = maxf(40.0, game.path_len() / 7.0 * maxf(1.35, 2.4 - 0.03 * int(P.d.livr)) + 30.0)
 		if not game.headless: game.snd.pick.play()
 		amene("client", libre.b.pos); return
-	var k := note_charge(libre.charge); var tip := int(k * libre.prix * 0.25 / 10.0) * 10; var pr: int = libre.prix; libre = {}; _nettoie(); P.d.livr = int(P.d.livr) + 1; P.d.xp = int(P.d.xp) + 14; P.gagne(pr, "توصيلة", "Livraison"); _retenue(pr); if tip > 0: P.gagne(tip, "بقشيش", "Pourboire")
+	var k := note_charge(libre.charge); var tip := int(k * libre.prix * 0.25 / 10.0) * 10; var pr: int = libre.prix; var vip := int(P.d.choix.get("vip", 0)); if vip > 0: P.d.choix.vip = vip - 1; pr = 0
+	libre = {}; _nettoie(); P.d.livr = int(P.d.livr) + 1; P.d.xp = int(P.d.xp) + 14; if pr > 0: P.gagne(pr, "توصيلة", "Livraison"); _retenue(pr)
+	if vip == 1: P.lie("adel", 2); _effets_simples({axe = {ent = 2}})      # contrat VIP termine
+	pass; if tip > 0: P.gagne(tip, "بقشيش", "Pourboire")
 	if not game.headless: game.snd.win.play()
-	game.hud.say("تم التوصيل  +%d دج" % (pr + tip), Hud.GOLD, 3.0); sauve()
+	game.hud.say("تم التوصيل  +%d دج" % (pr + tip) if vip <= 0 else "توصيلة VIP مخلوصة مسبقا، باقي %d" % (vip - 1) if vip > 1 else "عقد الـ VIP كمل، صحّيت", Hud.GOLD, 3.0); sauve()
 
 func _retenue(pr: int) -> void:      # avance d'Adel : un cinquieme de chaque course jusqu'au dernier dinar, inscrit au registre
 	var du := int(P.d.dettes.get("adel", 0)); if int(P.d.choix.get("nego_ouverte", 0)) == 1: P.d.choix.nego_n = int(P.d.choix.get("nego_n", 0)) + 1

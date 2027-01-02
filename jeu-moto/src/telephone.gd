@@ -294,6 +294,7 @@ func _livraison() -> void:
 	if not h.libre.is_empty(): rang("عندك طلبية في الطريق", h.libre.n + " ← " + h.libre.b.name, "حبّس", "libre:stop", CARTE, ROUGE)
 	elif not h.M.is_empty(): txt("كمّل المهمة تاعك قبل ما تاخذ طلبية أخرى"); return
 	rang("الخدمة المتواصلة", "Les courses s’enchaînent toutes seules (touche J)", "حبّس" if h.service else "ابدا", "service", CARTE, ROUGE if h.service else VERT)
+	if int(P.d.choix.get("vip", 0)) > 0: rang("عقد VIP", "Payé d’avance : encore %d livraisons à faire" % int(P.d.choix.vip), "", "", CARTE, OR)
 	if int(P.d.choix.get("nego_ouverte", 0)) == 1:
 		var nn := int(P.d.choix.get("nego_n", 0)); rang("عاود ناقش 15 % مع عادل", "Après 10 livraisons : %d / 10" % mini(nn, 10), "ناقش" if nn >= 10 else "", "nego" if nn >= 10 else "", CARTE, VERT)
 	rang("وصّلت %d طلبية" % int(P.d.livr), "Livraisons libres terminées", "", ""); var L: Array = h.vie.offres()
