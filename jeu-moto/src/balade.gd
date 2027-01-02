@@ -14,7 +14,17 @@ static func lance(jeu: Node, demande := false, vers := Vector3.INF) -> Balade:  
 	else:
 		var c1 := -1.0 if vers == Vector3.INF or b_.fwd().cross(Vector3.UP).dot(vers - b_.position) < 0.0 else 1.0      # du cote de la personne qu'il va voir
 		for z: float in [c1, -c1]: v.s = z; var p := v._monte_pt(); if not v._dans_auto(p) and not jeu.garde.mur(b_.position, p): ok = true; break
-	if not ok: jeu.hud.say("ما كاش بلاصة باش تهبط هنا", Color(1, 0.8, 0.45), 1.8); return null
+	if not ok:      # coince entre un arbre, un mur ou une voiture : il pousse un peu son vehicule, puis il descend
+		var p0 := b_.position; var fw := b_.fwd(); var rt := fw.cross(Vector3.UP)
+		for z: Vector3 in [rt * 0.5, -rt * 0.5, fw * 0.9, -fw * 0.9, rt * 1.0, -rt * 1.0, fw * 1.8, -fw * 1.8]:
+			if jeu.garde.mur(p0, p0 + z) or jeu.garde.mur(p0 + z, p0 + z * 1.5): continue
+			b_.position = Vector3(p0.x + z.x, p0.y, p0.z + z.z); b_.position.y = jeu.city.ground_y(b_.position + Vector3.UP * 0.5)
+			for c_: float in [-1.0] if v.auto else [-1.0, 1.0]: v.s = c_; var p := v._dehors() if v.auto else v._monte_pt(); if not v._dans_auto(p) and not jeu.garde.mur(b_.position, p) and absf(p.y - b_.position.y) < 0.6: ok = true; break
+			if ok: break
+		if not ok: b_.position = p0
+	if not ok:
+		jeu.hud.say("ما كاش بلاصة باش تهبط هنا", Color(1, 0.8, 0.45), 1.8); if demande: jeu.inv.rep = "E"      # la mission continue sans descendre
+		return null
 	v._commence(); return v
 func _base() -> Transform3D: return Transform3D(Basis(Vector3.UP, b.yaw), b.position)
 func _dehors() -> Vector3:      # debout a cote de la porte ouverte

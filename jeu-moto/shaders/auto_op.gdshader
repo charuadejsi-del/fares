@@ -1,6 +1,6 @@
 shader_type spatial;
 #include "res://shaders/auto.gdshaderinc"
-void vertex() { ly = VERTEX.y; mp = VERTEX; mn = NORMAL; cd = UV2.x > 0.01 ? 0.0 : floor(UV2.y + 0.5); DECODE(true); }
+void vertex() { ly = VERTEX.y; mp = VERTEX; mn = NORMAL; cd = UV2.x > 0.01 ? 0.0 : floor(UV2.y + 0.5); DECODE(true); ROULE }
 void fragment() {
 	vec3 c = lin(COLOR.rgb); float d = dirt(NORMAL) * 0.6; float r = UV.x; float m = UV.y; float dist = -VERTEX.z; float k = fold(NORMAL);
 	if (cd > 0.5 && cd < 3.5 && dist < 3.2) { float fa = smoothstep(3.2, 1.0, dist); float h = relief(plan(mp, mn), cd); NORMAL = normalize(mix(NORMAL, bosse(NORMAL, VERTEX, h), fa)); r = mix(r, cd < 1.5 ? 0.52 : 0.92, fa * (cd < 2.5 ? 1.0 : 0.0)); if (cd > 1.5 && cd < 2.5) c *= mix(1.0, 0.75 + 0.5 * tissu(plan(mp, mn)), fa); }

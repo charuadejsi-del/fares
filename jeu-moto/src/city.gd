@@ -800,6 +800,7 @@ func _more_add(a: Vector2, b: Vector2, k: int, o) -> void:
 			_more[q][k].append(o)
 ## murs provisoires (travaux, deviations) : les cellules deja calculees autour sont refaites
 func mur_ajoute(a: Vector2, b: Vector2) -> Array: var w := [a, b]; _more_add(a, b, 0, w); _oublie(a); _oublie(b); return w
+func rond_ajoute(p: Vector2, r: float) -> void: _more_add(p, p, 1, Vector3(p.x, p.y, r)); _oublie(p)
 func mur_retire(w: Array) -> void:
 	for q in _more: _more[q][0].erase(w)
 	_oublie(w[0]); _oublie(w[1])

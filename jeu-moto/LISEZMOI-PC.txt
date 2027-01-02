@@ -31,6 +31,7 @@ CARTE (touche M) : cliquer sur un lieu, sa fiche donne la distance et la duree, 
 QUALITE (menu ou pause) : 4 niveaux. Si le jeu n'est pas fluide, choisir un niveau plus bas.
 Carte graphique conseillee : compatible Vulkan, 4 Go de memoire ou plus.
 
+NOUVEAU DANS LA 0.57 : manette complete, retroviseurs, lunette arriere, trottoirs et amortisseurs, panneau des ronds-points solide, virages plus faciles.
 NOUVEAU DANS LA 0.56 : chapitre 5 et les trois fins de l'histoire, selon tes choix.
 NOUVEAU DANS LA 0.55 : chapitre 4 de l'histoire : frein coupe, Passat noire, carnet rouge ; l'ecoute laisse le temps de s'ecarter.
 NOUVEAU DANS LA 0.54 : chapitre 3 de l'histoire : huit missions reecrites avec la bande du Tigre et Si Kader.

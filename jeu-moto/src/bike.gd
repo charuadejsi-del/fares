@@ -247,6 +247,12 @@ func tick(dt: float) -> void:
 	shown = lerpf(shown, position.distance_to(p0) / maxf(dt, 0.0001), 1.0 - exp(-dt * 9.0))
 	if fall <= 0.0 and absf(v) > shown + 6.0 and hit_force > 0.0: v = move_toward(v, shown * signf(v), dt * 30.0)      # bloque : la vitesse interne suit le reel
 
+## aide en virage : guidon ou volant tenu a fond, l'allure descend d'elle-meme vers celle qui permet de tourner court ; rien sur une grande voie rapide, ni pour changer de file
+var tour := 0.0
+func _tour(dt: float) -> float:      # 0 : rien, 1 : il faut ralentir
+	var sp := absf(v); var tenu := smoothstep(0.55, 0.95, absf(in_steer)) if v > 2.0 and not in_wheelie else 0.0
+	tour = move_toward(tour, tenu, dt * (4.0 if tenu > tour else 7.0)); var vs := 7.6 if auto != null else 8.6
+	return tour * smoothstep(vs, vs + 2.6, sp) * (1.0 - smoothstep(21.0, 27.0, sp)) * clampf(1.15 - wet * 0.3, 0.6, 1.0)
 func _tick(dt: float) -> void:
 	hit_force = 0.0
 	if auto != null: auto.tick(dt); return
@@ -273,7 +279,8 @@ func _tick(dt: float) -> void:
 	var lk_f := clampf((fb - rest_f) / maxf(rest_f, 60.0), 0.0, 1.0); var lk_r := clampf(rb / maxf(rest_r, 60.0) - 1.0, 0.0, 1.0) * lerpf(0.10, 0.45, minf(wet, 1.0)) + clampf(absf(drive) / maxf(rest_r, 60.0) - 1.0, 0.0, 1.0) * lerpf(0.04, 0.30, wet)      # antipatinage : la roue ne patine un peu que sous la pluie
 	skid_f = lerpf(skid_f, lk_f, 1.0 - exp(-dt * 14.0)); skid_r = lerpf(skid_r, lk_r, 1.0 - exp(-dt * 10.0))
 	fb = minf(fb, rest_f * 0.97); rb = minf(rb, rest_r * lerpf(1.0, 0.82, skid_r)); drive = clampf(drive, -rest_r, rest_r * lerpf(1.0, 0.85, skid_r))
-	var F := drive - fb - rb
+	var aide := _tour(dt); drive *= 1.0 - 0.95 * aide if drive > 0.0 else 1.0
+	var F := drive - fb - rb - M * 4.6 * aide * (1.0 if v > 0.0 else 0.0)
 	if sp > 0.05: F -= signf(v) * (ROLL + drag * v * v + (260.0 * smoothstep(1.0, 7.0, sp) if thr < 0.05 else 0.0) + (700.0 if curb > 0.05 and sp > 9.0 else 0.0))      # frein moteur gaz coupes
 	F -= M * G * slope
 	var pv := v; v += F / M * dt
@@ -281,9 +288,9 @@ func _tick(dt: float) -> void:
 	if in_gas <= 0.0 and in_brake <= 0.0 and absf(v) < 0.3 and absf(slope) < 0.25: v = 0.0
 	acc = lerpf(acc, (v - pv) / maxf(dt, 0.0001) + G * slope, 1.0 - exp(-dt * 16.0))
 	# --- inclinaison : le scooter a une inertie, il bascule d'autant moins vite qu'il roule vite ---
-	steer = move_toward(steer, in_steer * (0.72 + 0.28 * absf(in_steer)), dt * lerpf(1.7, 1.0, smoothstep(10.0, 24.0, sp)) * (4.6 if signf(in_steer) == signf(steer) or in_steer == 0.0 else 7.0))
+	steer = move_toward(steer, in_steer * (0.72 + 0.28 * absf(in_steer)), dt * lerpf(2.3, 1.35, smoothstep(10.0, 24.0, sp)) * (4.6 if signf(in_steer) == signf(steer) or in_steer == 0.0 else 7.0))
 	var maxl := deg_to_rad(lerpf(18.0, D.inc, smoothstep(1.5, 9.0, sp))) * lerpf(1.0, 0.80, wet) * lerpf(1.0, 0.86, brk)
-	var kl := lerpf(190.0, 74.0, smoothstep(6.0, 30.0, sp)); lean_v += ((steer * maxl + deg.tire * smoothstep(3.0, 12.0, sp) - lean) * kl - lean_v * 2.0 * sqrt(kl) * 0.86) * dt; lean = clampf(lean + lean_v * dt, -0.95, 0.95)
+	var kl := lerpf(230.0, 105.0, smoothstep(6.0, 30.0, sp)); lean_v += ((steer * maxl + deg.tire * smoothstep(3.0, 12.0, sp) - lean) * kl - lean_v * 2.0 * sqrt(kl) * 0.86) * dt; lean = clampf(lean + lean_v * dt, -0.95, 0.95)
 	# --- glisse : la trajectoire suit le cap tant que les pneus fournissent l'effort lateral ---
 	yaw -= rate * dt
 	if sp > 2.5 and v > 0.0:

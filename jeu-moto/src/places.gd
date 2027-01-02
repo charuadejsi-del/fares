@@ -11,7 +11,7 @@ func setup(jeu: Node) -> void:
 	_plaque(b, m, 2, 0.78, 0.62); var zones := {}
 	for r in ronds:
 		for p in r.get("p", []): _ajoute(zones, 0, Vector2(p[0], p[1]), Vector2(p[2], p[3]))
-		for q in r.b: var d := Vector2(cos(float(q[0])), -sin(float(q[0]))); _ajoute(zones, 1, Vector2(r.c[0], r.c[1]) + d * (float(r.r) - float(r.h) - 0.75), d)
+		for q in r.b: var d := Vector2(cos(float(q[0])), -sin(float(q[0]))); var z_ := Vector2(r.c[0], r.c[1]) + d * (float(r.r) - float(r.h) - 0.75); _ajoute(zones, 1, z_, d); for x_: float in [-0.42, 0.0, 0.42]: g.city.rond_ajoute(z_ + Vector2(-d.y, d.x) * x_, 0.22)      # le panneau bleu est solide
 	for z in zones:
 		for k in 2: if not zones[z][k].is_empty(): g.city.mm_node(self, [a.mesh(), b.mesh()][k], zones[z][k], false, false, AABB(Vector3(z.x * 320.0 - 10, -2, z.y * 320.0 - 10), Vector3(340, 240, 340)), true, 260.0)
 func _ajoute(zones: Dictionary, k: int, p: Vector2, d: Vector2) -> void:      # d : vers le conducteur

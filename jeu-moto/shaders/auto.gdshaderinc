@@ -4,6 +4,8 @@
 uniform float frein = 0.0;      // pedale de frein
 uniform float phare = 0.0;      // projecteurs
 uniform float clign = 0.0;      // -1 gauche, 1 droite, deja cadence
+uniform vec4 roues = vec4(0.0);      // debattement de chaque roue (m) : avant gauche, avant droite, arriere gauche, arriere droite
+#define ROULE if (UV2.x > 0.01) VERTEX.y += UV2.y < 0.0 ? (VERTEX.x < 0.0 ? roues.x : roues.y) : (VERTEX.x < 0.0 ? roues.z : roues.w);
 varying vec3 mp; varying vec3 mn; varying flat float cd;
 float h21(vec2 p) { vec3 a = fract(vec3(p.xyx) * 0.1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); }
 vec2 h22(vec2 p) { return vec2(h21(p), h21(p + 17.3)); }

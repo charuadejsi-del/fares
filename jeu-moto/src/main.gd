@@ -72,6 +72,7 @@ func _ready() -> void:
 	if Gfx.PC and not headless: reflets = Reflets.new(); add_child(reflets); reflets.regle(QUAL_PC[quality].refl)
 	if not headless and not cas: hangar = Hangar.new(); add_child(hangar); hangar.setup(self); hud.cover = null; Gfx.marque("garage")
 	if boot != null: await _chauffe()
+	if Gfx.PC and (not headless or OS.get_environment("DZ_PAD") != ""): manette = Manette.new(); add_child(manette); manette.setup(self)      # tous les boutons ; gachettes et sticks sont lus dans _controls
 	if Dev.permis() and (not headless or OS.get_environment("DZ_STAT") == "8"): dev = Dev.new(); add_child(dev); dev.init(self)
 	if OS.get_environment("DZ_CAMP") != "": var es := EssaiCampagne.new(); es.g = self; add_child(es); return
 	if OS.get_environment("DZ_STAT") == "8": set_process(false); _dev_ok(); get_tree().quit(); return
@@ -827,6 +828,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN: wheel(-1.0)
 		elif e.button_index == MOUSE_BUTTON_MIDDLE: orb = 0.0; orp = 0.0; zoom = 1.0
 		elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and hud._hit(e.position) == "": take_mouse()
+var manette: Manette = null
 func _axis(a: int, dead := 0.18) -> float:
 	if headless or Input.get_connected_joypads().is_empty(): return 0.0
 	var v := Input.get_joy_axis(Input.get_connected_joypads()[0], a); return 0.0 if absf(v) < dead else (v - signf(v) * dead) / (1.0 - dead)
@@ -917,7 +919,7 @@ func _camera(dt: float) -> void:
 	if ctl_on and orb_t > 0.8: orb = lerp_angle(orb, (PI - 0.42) * float(garde.pap.C.s), 1.0 - exp(-dt * 1.7)); orp = lerpf(orp, 0.02, 1.0 - exp(-dt * 2.0))
 	if cam_mode != 3 and orb_t > 1.4 and absf(bike.v) > 2.0:      # en roulant, la camera revient derriere
 		var bk := 1.0 - exp(-dt * lerpf(0.8, 2.6, clampf(orb_t - 1.4, 0.0, 1.0)) * clampf(absf(bike.v) / 9.0, 0.35, 1.3)); orb = lerp_angle(orb, 0.0, bk); orp = lerpf(orp, 0.0, bk)
-	cam_yaw = lerp_angle(cam_yaw, bike.yaw + bike.slip * 0.45, 1.0 - exp(-dt * lerpf(4.6, 6.6, sp)))
+	cam_yaw = lerp_angle(cam_yaw, bike.yaw + bike.slip * 0.45 - bike.steer * 0.17 * smoothstep(2.0, 7.0, absf(bike.v)) * (1.0 if bike.v > 0.0 else 0.0), 1.0 - exp(-dt * lerpf(4.6, 6.6, sp)))
 	var foc := bike.position; var road := (bike.zf + bike.zr) * 0.10
 	if bike.rel != null: foc = foc.lerp(bike.rel.pos, 0.35 * smoothstep(0.0, 0.6, bike.fall)); foc.y = bike.position.y; cam_rel = foc if cam_rel == Vector3.INF else cam_rel.lerp(foc, 1.0 - exp(-dt * (30.0 if bike.rel.et == "glisse" else 5.0))); foc = cam_rel
 	elif cam_rel != Vector3.INF: cam_rel = cam_rel.lerp(foc, 1.0 - exp(-dt * 5.0)); foc = cam_rel if cam_rel.distance_to(foc) > 0.03 and cam_rel.distance_to(foc) < 12.0 else foc; if foc == bike.position: cam_rel = Vector3.INF

@@ -700,10 +700,10 @@ func _boite_touche() -> StyleBoxFlat:
 	if _bt_s == null: _bt_s = StyleBoxFlat.new(); _bt_s.bg_color = LIME
 	_bt_s.set_corner_radius_all(roundi(9 * u)); return _bt_s
 func _man() -> bool: return Gfx.PC and not Input.get_connected_joypads().is_empty()
-func _invitation() -> void: _puce(size.y * 0.70, [["مثلث" if _man() else "F", "اهبط وروح لـ " + Pnj.nom(game.inv.n.qui)], ["X" if _man() else "E", "ابقى راكب"]])
+func _invitation() -> void: _puce(size.y * 0.70, [["F / مثلث" if _man() else "F", "اهبط وروح لـ " + Pnj.nom(game.inv.n.qui)], ["E / X" if _man() else "E", "ابقى راكب"]])
 func _guide(G: Array) -> void:
 	if G.is_empty() or not desk and G[0] != "": return      # au doigt, le bouton le dit deja
-	_puce(size.y * (0.80 if desk else 0.86 if _act.is_empty() else 0.70), [[("مثلث" if _man() else "F") if G[0] == "F" else "", str(G[1]) + ("   %d م" % roundi(G[2]) if G[2] > 2.5 else "")]])
+	_puce(size.y * (0.80 if desk else 0.86 if _act.is_empty() else 0.70), [[("F / مثلث" if _man() else "F") if G[0] == "F" else "", str(G[1]) + ("   %d م" % roundi(G[2]) if G[2] > 2.5 else "")]])
 func _touch_buttons() -> void:
 	for i in _act.size():
 		var k: String = "a:" + str(_act[i][0]); if not btn.has(k): continue

@@ -1,6 +1,7 @@
 shader_type spatial;
-render_mode depth_draw_never, cull_disabled;      // dans certains modeles, une facette sur deux est a l'envers : on dessine les deux sens
+render_mode blend_premul_alpha, depth_draw_never, cull_disabled;      // dans certains modeles, une facette sur deux est a l'envers : on dessine les deux sens
 #include "res://shaders/auto.gdshaderinc"
+uniform float dedans = 0.0;      // vu de la place du conducteur, le verre renvoie peu
 uniform vec4 vitre = vec4(-1.0, 0.0, 0.0, 0.0);      // cote, z avant, z arriere, ouverture
 // essuie-glaces : temps ecoule depuis le passage du balai a cet endroit (es_t : tours du mecanisme, negatif quand il est arrete)
 uniform vec3 es_p1 = vec3(0.0); uniform vec3 es_p2 = vec3(0.0); uniform vec3 es_n = vec3(0.0, 1.0, 0.0); uniform vec2 es_l = vec2(0.0); uniform float es_t = -1.0; uniform float es_d = 1.5;
@@ -27,4 +28,5 @@ void fragment() {
 	if (cd > 5.5 && cd < 6.5) EMISSION = c * step(0.0, mp.z) * (0.06 + 1.6 * phare + 6.5 * frein);
 	else if (cd > 7.5) { if (mp.z < 0.0) { EMISSION = vec3(1.0, 1.0, 1.06) * (1.1 + 7.0 * phare); ALPHA = 0.80; } }      // feux de jour derriere leur verre
 	else if (cd > 6.5) EMISSION = vec3(1.0, 0.30, 0.01) * 5.0 * step(0.5, clign * sign(mp.x));
+	SPECULAR *= mix(1.15, 0.22, dedans); ALBEDO *= ALPHA;      // le verre n'attenue pas son propre reflet : de dos, de face ou de cote, la vitre se voit
 }

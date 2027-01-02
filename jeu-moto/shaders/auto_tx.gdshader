@@ -5,7 +5,7 @@ uniform sampler2D nrm : hint_normal, filter_linear_mipmap_anisotropic, repeat_en
 uniform float use_n = 0.0; uniform float rough = 0.45; uniform float metal = 0.0;
 uniform int genre = 0;      // 0 simple, 1 decoupe par la transparence, 2 ecran allume, 3 pneu deroule, 4 feu arriere, 5 pneu photographie
 varying flat vec2 axe_;
-void vertex() { ly = VERTEX.y; mp = VERTEX; mn = NORMAL; cd = UV2.x; axe_ = UV2; DECODE(true); }
+void vertex() { ly = VERTEX.y; mp = VERTEX; mn = NORMAL; cd = UV2.x; axe_ = UV2; DECODE(true); ROULE }
 void fragment() {
 	vec4 t = texture(tex, UV); if (genre == 1 && t.a < 0.42) discard;
 	float d = dirt(NORMAL) * (genre == 3 || genre == 5 ? 1.5 : 0.6); vec3 c = t.rgb; float lum = dot(c, vec3(0.333)); float r = rough; float m = metal;

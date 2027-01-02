@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.56-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.57-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,19 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.57 : corrections demandées après essai (PC)
+
+- **Manette** : ses boutons n'avaient jamais été branchés au jeu depuis la 0.15 ; seuls les sticks et les gâchettes marchaient. Triangle, croix, rond, carré, croix directionnelle, Options, Share, L3 et R3 répondent maintenant.
+- **Messages d'action** : la touche du clavier est toujours écrite, avec le bouton de la manette à côté quand elle est branchée (F / triangle, E / X).
+- **Descendre quand il n'y a pas de place** (arbre, mur, voiture contre la moto) : le véhicule se pousse un peu ; si c'est impossible, la mission continue sans descendre.
+- **Rétroviseurs qui devenaient gris** : la glace de la portière ne suivait pas les ressorts de la caisse et passait derrière son boîtier. Corrigé ; image une fois et demie plus fine.
+- **Lunette arrière des six voitures** : bord noir cuit dans le verre, fils du dégivrage, reflets visibles de dos comme de côté ; les trous sous l'essuie-glace de la Golf R ne se voient plus. Outil : `tools/pc/vitres.py`.
+- **Monter un trottoir en voiture** : le pneu roule sur l'arête de la bordure, chaque roue a son propre débattement dans l'aile, ressorts et amortisseurs visibles derrière la jante. Mesuré sur 9 montées : le pneu entre au plus de 17 mm dans la pierre (jusqu'à 160 mm avant).
+- **Pieds du conducteur** : posés sur le plancher, ils ne dépassent plus sous la voiture.
+- **Panneau bleu des ronds-points** : il est solide, il ne traverse plus l'habitacle.
+- **Virages** : volant et guidon plus vifs, aide qui ralentit quand on braque à fond, caméra tournée vers l'intérieur. Mesuré, gaz à fond à 50 km/h, distance pour tourner à 90 degrés : Golf R 40,6 m avant, 12,3 m après ; TMAX 25,1 m avant, 13,2 m après. Rien ne change au-dessus de 97 km/h ni en dérive.
+- **Vérifié** : par script (manette simulée, descente, trottoirs, virages) et sur des images du rendu PC. **Non vérifié** : une vraie manette, la sensation au volant.
 
 ## Version 0.56 : chapitre 5 et les trois fins (PC)
 
