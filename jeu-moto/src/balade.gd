@@ -199,14 +199,14 @@ func _flane(dt: float) -> void:
 	var k := func(a, c_): return 1.0 if Input.is_physical_key_pressed(a) or Input.is_physical_key_pressed(c_) else 0.0
 	var e := Vector2(k.call(KEY_RIGHT, KEY_D) - k.call(KEY_LEFT, KEY_A) + g._axis(JOY_AXIS_LEFT_X, 0.17), k.call(KEY_UP, KEY_W) - k.call(KEY_DOWN, KEY_S) - g._axis(JOY_AXIS_LEFT_Y, 0.17)) if g.hud.mode == "play" and not g.headless else Vector2.ZERO
 	e += Vector2(g.hud.stick.x, -g.hud.stick.y)
-	var L := minf(1.0, e.length()); var court: bool = Input.is_physical_key_pressed(KEY_SHIFT) or g._axis(JOY_AXIS_TRIGGER_RIGHT, 0.1) > 0.4 or g.hud.held("court"); if essai.is_valid(): var z_: Array = essai.call(); e = z_[0]; L = minf(1.0, e.length()); court = z_[1]
+	var L := minf(1.0, e.length()); var court: bool = Input.is_physical_key_pressed(KEY_SHIFT) or g.cde("gaz") > 0.4 or g.hud.held("court"); if essai.is_valid(): var z_: Array = essai.call(); e = z_[0]; L = minf(1.0, e.length()); court = z_[1]
 	if mch == null:
 		mch = Marcheur.new(r); mch.pas = _pas; mch.prend(yaw)
 	elif not mv: mch.prend(yaw)
 	mv = true; ec_ = 0.0; mch.yaw = yaw; var vue := cy + float(g.orb); var d := Basis(Vector3.UP, vue) * Vector3(e.x, 0, -e.y)
 	var dep := mch.avance(dt, d if L > 0.08 else Vector3.ZERO, lerpf(0.55, 1.0, L) * ((2.5 if ou == "pilote" else COURSE) if court else MARCHE), pente); yaw = mch.yaw; al = mch.v
 	# saut : une courte flexion, puis l'impulsion ; en l'air il garde son elan
-	elan_t -= dt; var ap: bool = (Input.is_physical_key_pressed(KEY_SPACE) or g._pad(JOY_BUTTON_RIGHT_SHOULDER)) and g.hud.mode == "play" and not g.headless; if essai.is_valid() and z_saut: ap = true
+	elan_t -= dt; var ap: bool = (Input.is_physical_key_pressed(KEY_SPACE) or g.cde("main") > 0.4) and g.hud.mode == "play" and not g.headless; if essai.is_valid() and z_saut: ap = true
 	if ap and not ap0 and not en_air and elan_t <= -0.25 and ou != "pilote": elan_t = 0.11; mch.fv += 2.4
 	ap0 = ap
 	if elan_t > 0.0 and elan_t - dt <= 0.0: en_air = true; vs = 2.55 + 0.10 * al; elan = dep / maxf(dt, 0.001); mch.fv -= 2.6; if not g.headless: _pas(0, 0.5)

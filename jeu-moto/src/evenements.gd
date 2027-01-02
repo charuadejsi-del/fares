@@ -99,7 +99,7 @@ func _suit(dt: float) -> void:
 			if a.t > 26.0: arrete()
 		"foule":
 			for k in 6: if h.pnjs.has("evt%d" % k): h.pnjs["evt%d" % k].regard = h.bike.position if d < 26.0 else Vector3.INF
-			if d < 24.0 and not a.fait and (Input.is_physical_key_pressed(KEY_H) or a.has("klaxon")): a.fait = true; P.d.suivis = int(P.d.suivis) + 6; _effets({axe = {quart = 1}, xp = 10}); h.recit.dit("", "يوووووو! الناس فرحت بيك", "Youyou ! Les gens t’acclament", false, 2.4)
+			if d < 24.0 and not a.fait and (Input.is_physical_key_pressed(KEY_H) or h.game.cde("klaxon") > 0.4 or a.has("klaxon")): a.fait = true; P.d.suivis = int(P.d.suivis) + 6; _effets({axe = {quart = 1}, xp = 10}); h.recit.dit("", "يوووووو! الناس فرحت بيك", "Youyou ! Les gens t’acclament", false, 2.4)
 			if d > VIE or a.t > 170.0 and d > 45.0: arrete()
 func _loin_rue() -> bool: var A: PackedVector2Array = h.K.edge_pts(a.rue.e); return A[0].distance_to(Vector2(h.bike.position.x, h.bike.position.z)) > 60.0
 func _repond(k: int) -> void:

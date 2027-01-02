@@ -52,6 +52,7 @@ func _ready() -> void:
 	var cl := CanvasLayer.new(); add_child(cl); hud = Hud.new(); hud.game = self; cl.add_child(hud); hud.pressed.connect(_on_button)
 	garde = Garde.new(); add_child(garde); garde.setup(self); places = Places.new(); add_child(places); places.setup(self); atelier = Atelier.new(); add_child(atelier); atelier.setup(self); meteo = Meteo.new(); add_child(meteo); meteo.setup(self)
 	var cf := ConfigFile.new(); if cf.load(SAVE) == OK: best = cf.get_value("s", "best", 0)
+	Commandes.lit(cf.get_value("s", "manette", {})); fil = bool(cf.get_value("s", "fil", not Gfx.PC))
 	Miroirs.ACTIF = clampi(int(cf.get_value("s", "mir", 1)), 0, 1); var cra = cf.get_value("s", "crasse", {}); if cra is Dictionary: Auto.SALE = cra
 	bike.deg.unpack(cf.get_value("s", "deg", {})); meteo.visiere = clampi(int(cf.get_value("s", "vis", 0)), 0, 2); var tz = cf.get_value("s", "teinte", {}); if tz is Dictionary: bike.teintes = tz
 	bike.repeindre(int(bike.teintes.get(bike.modele, 0))); var mo := str(cf.get_value("s", "moto", "tmax")); bike.chaussure = str(cf.get_value("s", "shoe", "tn")); if Bike.dispo(mo) and Rider.SHOES.has(bike.chaussure) and (mo != "tmax" or bike.chaussure != "tn"): bike.build(mo)
@@ -216,7 +217,7 @@ var hon_on := false; var hon_t := 0.0; var hon_v := 0.0
 func klaxonne(on: bool) -> void:
 	hon_on = on; if on: hon_t = 0.16; life.klax_t = 1.6
 func _avertisseur(dt: float) -> void:
-	hon_t = maxf(0.0, hon_t - dt); if hon_on and not (hud.held("horn") or Input.is_physical_key_pressed(KEY_H) or _pad(JOY_BUTTON_LEFT_SHOULDER)): hon_on = false
+	hon_t = maxf(0.0, hon_t - dt); if hon_on and not (hud.held("horn") or Input.is_physical_key_pressed(KEY_H) or cde("klaxon") > 0.4): hon_on = false
 	var on: bool = (hon_on or hon_t > 0.0) and hud.mode == "play"; hon_v = move_toward(hon_v, 1.0 if on else 0.0, dt * (28.0 if on else 18.0)); var p: AudioStreamPlayer = snd.horn if bike.modele in ["cuxi", "r15"] else snd.horn2
 	if hon_v > 0.0 and not p.playing: p.play()
 	elif hon_v <= 0.0: for q in [snd.horn, snd.horn2]: if q.playing: q.stop()
@@ -277,6 +278,7 @@ func _on_button(id: String) -> void:
 	if id.begins_with("a:"):      # boutons du telephone : ils parlent le meme langage que le clavier
 		for on in [true, false]: var ev := InputEventKey.new(); ev.physical_keycode = TOUCHES[id.substr(2)]; ev.keycode = ev.physical_keycode; ev.pressed = on; Input.parse_input_event(ev)
 		return
+	if hud.cmd: hud.action_cmd(id); return
 	if hud.mode == "garage": atelier.action(id); return
 	if id.begins_with("m_"): _moto(0, id.substr(2)); return
 	if id.begins_with("cat_"): if (bike.auto != null) != (id == "cat_auto"): _moto(0, dernier[id.substr(4)] if Bike.dispo(dernier[id.substr(4)]) else Auto.premiere() if id == "cat_auto" else "tmax")
@@ -331,6 +333,7 @@ func _on_button(id: String) -> void:
 		"rc": hangar.recentre()
 		"shoe": bike.chaussure = "nike" if bike.chaussure == "tn" else "tn"; bike.build(bike.modele); _save()
 		"cred": hud.cred = not hud.cred
+		"cmd": hud.ouvre_cmd()
 
 ## autre moto : d sens dans la liste, ou modele demande
 var dernier := {moto = "tmax", auto = "golfr"}      # dernier choix de chaque famille
@@ -412,7 +415,7 @@ func _save(ville := -1) -> void:
 	var hw: bool = hawma != null and hawma.actif; if hw: hawma.sauve()
 	if not hw: best = maxi(best, money - BOURSE)
 	var cf := ConfigFile.new(); cf.set_value("s", "centre", true); cf.set_value("s", "best", best); cf.set_value("s", "soft", soft); cf.set_value("s", "quality" if Gfx.PC else "qualite2", quality); cf.set_value("s", "fps", show_fps); if temps != null: cf.set_value("s", "h24", temps.h)
-	cf.set_value("s", "papiers", garde.pap.retenus_ if garde != null else {}); cf.set_value("s", "cap2", cap_i); cf.set_value("s", "mir", Miroirs.ACTIF); cf.set_value("s", "crasse", Auto.SALE); cf.set_value("s", "ville", ville if ville >= 0 else Carte.VILLE); cf.set_value("s", "moto", hawma.garde_libre.moto if hw else bike.modele); cf.set_value("s", "shoe", hawma.garde_libre.shoe if hw else bike.chaussure); cf.set_value("s", "deg", hawma.garde_libre.deg if hw else bike.deg.pack()); cf.set_value("s", "teinte", hawma.garde_libre.teintes if hw else bike.teintes); cf.set_value("s", "vis", meteo.visiere); cf.save(SAVE)
+	cf.set_value("s", "papiers", garde.pap.retenus_ if garde != null else {}); cf.set_value("s", "cap2", cap_i); cf.set_value("s", "mir", Miroirs.ACTIF); cf.set_value("s", "manette", Commandes.C); cf.set_value("s", "fil", fil); cf.set_value("s", "crasse", Auto.SALE); cf.set_value("s", "ville", ville if ville >= 0 else Carte.VILLE); cf.set_value("s", "moto", hawma.garde_libre.moto if hw else bike.modele); cf.set_value("s", "shoe", hawma.garde_libre.shoe if hw else bike.chaussure); cf.set_value("s", "deg", hawma.garde_libre.deg if hw else bike.deg.pack()); cf.set_value("s", "teinte", hawma.garde_libre.teintes if hw else bike.teintes); cf.set_value("s", "vis", meteo.visiere); cf.save(SAVE)
 
 ## moteur mort : on previent, avec la solution
 var panne_t := 0.0
@@ -566,8 +569,10 @@ func _follow() -> void:
 	if route_off >= 3: _reroute()
 	route_left = Vector2(route[r_i + 1].x, route[r_i + 1].z).distance_to(p) if r_i + 1 < route.size() else 0.0; for i in range(r_i + 1, route.size() - 1): route_left += route[i].distance_to(route[i + 1])
 	if route_off < 3: _draw_route()
+var fil := false      # trait vert sur la chaussee : au PC, seulement si le joueur le remet
 func _draw_route() -> void:
 	if headless: return
+	if not fil: route_node.mesh = null; return
 	# points regulierement espaces, virages adoucis, ruban pose sur la chaussee
 	var p0 := Vector2(bike.position.x, bike.position.z); var Q := PackedVector2Array(); var L := 0.0; var nx := 3.0; var yd := bike.position.y; var pont := not K.tab.is_empty()
 	for i in range(r_i, route.size() - 1):
@@ -776,6 +781,9 @@ var sea_d := 200.0
 ## clavier : raccourcis hors conduite
 func _unhandled_key_input(e: InputEvent) -> void:
 	if not e.pressed or e.echo: return
+	if hud.cmd:
+		if (e as InputEventKey).physical_keycode in [KEY_ESCAPE, KEY_BACKSPACE]: hud.action_cmd("k_stop" if hud.attente != "" else "k_fin")
+		return
 	if dev != null and dev.touche((e as InputEventKey).physical_keycode): return
 	if (e as InputEventKey).physical_keycode == KEY_E and hud.mode == "play" and invite_on() and not (hawma.actif and hawma.recit.parle()): inv.rep = "E"; return
 	if Gfx.PC and (e as InputEventKey).physical_keycode == KEY_E and atelier.sert_pompe(): return
@@ -824,6 +832,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if hud != null and hud.mode == "menu" and hangar != null and hangar.visible:
 		if hangar.etat != "choix":
 			if (e is InputEventMouseButton or e is InputEventJoypadButton) and e.pressed: hangar.saute()
+		elif hud.cmd: pass
 		elif e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT and hud.touches.values().all(func(i): return i == ""): hangar.orbite(e.relative)
 		elif e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]: hangar.zoome(1.0 if e.button_index == MOUSE_BUTTON_WHEEL_UP else -1.0)
 		return
@@ -840,6 +849,10 @@ func _axis(a: int, dead := 0.18) -> float:
 	var v := Input.get_joy_axis(Input.get_connected_joypads()[0], a); return 0.0 if absf(v) < dead else (v - signf(v) * dead) / (1.0 - dead)
 func _pad(b: int) -> bool: return not headless and not Input.get_connected_joypads().is_empty() and Input.is_joy_button_pressed(Input.get_connected_joypads()[0], b)
 
+## force d'une action a la manette, 0 a 1 : gachette progressive ou simple bouton
+func cde(id: String) -> float:
+	var c := Commandes.code(id); return _axis(c - 100, 0.05) if c >= 100 else float(_pad(c))
+
 ## guidon relache dans une rue : la moto se remet doucement dans l'axe
 func _aide_voie(dt: float) -> void:
 	if Gfx.PC: return      # au PC, le vehicule ne tourne que si le joueur tourne
@@ -848,15 +861,15 @@ func _aide_voie(dt: float) -> void:
 	var d: Vector2 = A[6]; var f := bike.fwd(); if d.dot(Vector2(f.x, f.z)) < 0.0: d = -d
 	var e := wrapf(atan2(-d.x, -d.y) - bike.yaw, -PI, PI); if absf(e) < 0.26: bike.yaw += clampf(e * 1.5, -0.22, 0.22) * dt * smoothstep(5.0, 9.0, bike.v)
 var places: Places
-func gaz_voulu() -> bool: return hud.held("gas") or Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_W) or _axis(JOY_AXIS_TRIGGER_RIGHT, 0.05) > 0.3
+func gaz_voulu() -> bool: return hud.held("gas") or Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_W) or cde("gaz") > 0.3
 func _controls() -> void:
 	var k := func(a, b): return Input.is_physical_key_pressed(a) or Input.is_physical_key_pressed(b)
 	bike.in_gas = 1.0 if hud.held("gas") or hud.held("wheelie") and bike.auto == null or k.call(KEY_UP, KEY_W) else 0.0
 	bike.in_brake = 1.0 if hud.held("brake") or k.call(KEY_DOWN, KEY_S) else 0.0
 	bike.in_steer = (1.0 if hud.held("right") or k.call(KEY_RIGHT, KEY_D) else 0.0) - (1.0 if hud.held("left") or k.call(KEY_LEFT, KEY_A) else 0.0)
-	bike.in_wheelie = hud.held("wheelie") or Input.is_physical_key_pressed(KEY_SPACE) or _pad(JOY_BUTTON_RIGHT_SHOULDER)
+	bike.in_wheelie = hud.held("wheelie") or Input.is_physical_key_pressed(KEY_SPACE) or cde("main") > 0.4
 	# manette : gachettes et stick
-	bike.in_gas = maxf(bike.in_gas, _axis(JOY_AXIS_TRIGGER_RIGHT, 0.05)); bike.in_brake = maxf(bike.in_brake, _axis(JOY_AXIS_TRIGGER_LEFT, 0.05)); var sx := _axis(JOY_AXIS_LEFT_X, 0.17 if Gfx.PC else 0.10); bike.in_steer = clampf(bike.in_steer + signf(sx) * pow(absf(sx), 1.35 if bike.auto == null else 1.7), -1.0, 1.0)
+	bike.in_gas = maxf(bike.in_gas, cde("gaz")); bike.in_brake = maxf(bike.in_brake, cde("frein")); var sx := _axis(JOY_AXIS_LEFT_X, 0.17 if Gfx.PC else 0.10); bike.in_steer = clampf(bike.in_steer + signf(sx) * pow(absf(sx), 1.35 if bike.auto == null else 1.7), -1.0, 1.0)
 	var jx := Vector2(_axis(JOY_AXIS_RIGHT_X), _axis(JOY_AXIS_RIGHT_Y)); if jx != Vector2.ZERO: orbit(jx * 14.0)
 	_aide_voie(get_process_delta_time())
 

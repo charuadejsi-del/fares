@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.64-test (PC ; site et APK restent en 0.48) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.65-test (PC ; site et APK restent en 0.48) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,14 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.65 : boutons de la manette au choix, plus de trait vert (PC)
+
+- **Page « إعدادات المانيطة »** (pause et garage) : 17 actions, chacune avec son bouton et sa touche de clavier. Un appui sur la ligne, puis le nouveau bouton ; si ce bouton servait déjà, les deux actions échangent. Gâchettes comprises. Choix gardé d'une partie à l'autre, retour à l'origine en un appui (`src/commandes.gd`, `src/manette.gd`, `src/hud.gd`).
+- **Nouveaux boutons d'origine** : Triangle descend et remonte partout, la croix haut ouvre le téléphone, X fait le plein et parle.
+- **À l'écran** : quand la manette sert, les messages citent ses boutons (« اضغط X باش تعمّر ») au lieu des lettres du clavier ; la première touche du clavier remet les lettres.
+- **Trait vert** : retiré de la route. L'itinéraire reste sur la mini-carte avec l'indication du prochain virage ; un interrupteur de la même page le remet.
+- **Vérifié** : syntaxe, image de la page. **Non vérifié** : vraie manette en jeu (essai fait par l'auteur du jeu).
 
 ## Version 0.64 : plein d'essence pendant une commande (PC)
 

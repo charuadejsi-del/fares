@@ -127,7 +127,7 @@ func _fin() -> void:
 	b.couvercle(0.0); b.reset_to(b.position, b.yaw); g.plan = {}; g.cam_pos = Vector3.ZERO
 func _T() -> Transform3D: return Transform3D(Basis(Vector3.UP, yaw), pos)
 func _local(p: Vector3) -> Vector3: return _T().affine_inverse() * p
-func _presse() -> bool: return Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_UP)
+func _presse() -> bool: return Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_UP) or g.cde("gaz") > 0.5
 func _vise(p: Vector3, dt: float, v := 3.4) -> float:
 	var d := p - pos; var e := wrapf(atan2(-d.x, -d.z) - yaw, -PI, PI); yaw += clampf(e * minf(1.0, dt * 9.0), -v * dt, v * dt); return absf(e)
 func _sol(dt: float) -> void: var y: float = g.city.ground_y(pos + Vector3.UP * 0.6); pos.y = lerpf(pos.y, y, 1.0 - exp(-dt * 16.0)) if absf(pos.y - y) < 0.6 else y

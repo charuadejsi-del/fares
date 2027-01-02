@@ -44,8 +44,9 @@ func _dessous() -> void:
 func layout() -> void:
 	var s := size; btn = {}; m_la = mode
 	ech = clampf(minf(s.x / 950.0, s.y / 530.0), 0.8, 1.34) if mode == "menu" and not desk and game != null and game.hangar != null else 1.0; B0 = Transform2D(0.0, Vector2.ONE * ech, 0.0, Vector2.ZERO)      # garage au doigt : boutons et textes plus grands
-	u = minf(s.x / 1170.0, s.y / 540.0) if mode in ["pause", "map"] or not desk else 1.0      # unite des maquettes
-	if mode == "menu" and game != null and game.hangar != null: _hg_layout()
+	u = minf(s.x / 1170.0, s.y / 540.0) if mode in ["pause", "map"] or cmd or not desk else 1.0      # unite des maquettes
+	if cmd: _cmd_layout()
+	elif mode == "menu" and game != null and game.hangar != null: _hg_layout()
 	elif mode == "menu":
 		var y := s.y * 0.525
 		btn.start = [Vector2(s.x - 250, y), Vector2(360, 82)]
@@ -156,7 +157,7 @@ func dit(q: String, t: String, d: float) -> void:
 	else: qui = q; rep = t; rep_t = d
 func say(t: String, c := Color.WHITE, d := 3.0) -> void:
 	if not desk and t.length() > 3 and t[1] == ":" and t[0] in "ENBI": return      # au doigt, c'est un bouton
-	msg = t; msg_c = c; msg_t = d
+	msg = Commandes.phrase(t); msg_c = c; msg_t = d
 func pop(t: String) -> void:
 	pops.append([t, 0.0])
 	if pops.size() > 3: pops.pop_front()
@@ -201,6 +202,7 @@ func _draw() -> void:
 	if game == null or btn.is_empty() and (mode != "menu" or game.hangar == null): return
 	if game.prep >= 0.0:      # la nuit se prepare
 		draw_rect(plein(), Color(0.012, 0.014, 0.018)); text(size / 2 - Vector2(0, 20), "الليل راه طايح على العاصمة", 40, Color.WHITE); panel(Rect2(size.x / 2 - 130, size.y / 2 + 34, 260, 5), Color(1, 1, 1, 0.14), 2); panel(Rect2(size.x / 2 - 130, size.y / 2 + 34, maxf(5.0, 260 * game.prep), 5), LIME, 2); return
+	if cmd: _cmd(); return
 	match mode:
 		"menu":
 			if game.hangar != null: draw_set_transform_matrix(B0); _hg(); draw_set_transform_matrix(Transform2D.IDENTITY)
@@ -232,7 +234,7 @@ func _hg_layout() -> void:
 	x = s.x - 34.0
 	for q in ([["rc", 44.0], ["zp", 44.0], ["zm", 44.0], ["rot", 92.0]] if desk else []): btn[q[0]] = [Vector2(x - q[1] / 2, s.y - 54), Vector2(q[1], 42)]; x -= q[1] + 3.0
 	var y := 122.0
-	for k in ["shoe", "qual", "cap", "cred"]: btn[k] = [Vector2(s.x - 118, y), Vector2(168, 40)]; y += 48.0
+	for k in (["shoe", "qual", "cap", "cmd", "cred"] if Gfx.PC else ["shoe", "qual", "cap", "cred"]): btn[k] = [Vector2(s.x - 118, y), Vector2(168, 40)]; y += 48.0
 	btn.fps = [Vector2(s.x - 226, btn.cap[0].y), Vector2(40, 40)]
 func _pil(id: String, t: String, a: float, on := false, sz := 19) -> void:
 	if not btn.has(id): return
@@ -273,8 +275,8 @@ func _hg() -> void:
 		# outils de vue
 		if desk: var w: float = s.x - 34.0 - (btn.rot[0].x - btn.rot[1].x / 2); gl(Rect2(s.x - 34 - w - 5, s.y - 80, w + 10, 52), 26, 0, a); _pil("rot", "دوران", a, H.auto); _pil("zm", "−", a, false, 26); _pil("zp", "+", a, false, 26); _pil("rc", "", a); draw_arc(btn.rc[0], 7.0, 0, TAU, 28, Color(1, 1, 1, a), 2.0, true)
 		# reglages
-		for k in ["shoe", "time", "rain", "qual", "cap", "cred", "fps"]: if btn.has(k): var b = btn[k]; gl(Rect2(b[0] - b[1] / 2, b[1]), 20, 0, a)
-		_pil("shoe", "الحذاء: " + {tn = "TN", nike = "Blazer"}[B.chaussure], a, false, 17); _pil("time", game.time_name(), a, false, 17); _pil("rain", "مطر: " + game.meteo.nom(), a, false, 17); _pil("qual", "جودة: " + game.quality_name(), a, false, 17); _pil("cap", game.cap_name(), a, false, 17); _pil("cred", "المصادر", a, cred, 17); _pil("fps", "", a)
+		for k in ["shoe", "time", "rain", "qual", "cap", "cmd", "cred", "fps"]: if btn.has(k): var b = btn[k]; gl(Rect2(b[0] - b[1] / 2, b[1]), 20, 0, a)
+		_pil("shoe", "الحذاء: " + {tn = "TN", nike = "Blazer"}[B.chaussure], a, false, 17); _pil("time", game.time_name(), a, false, 17); _pil("rain", "مطر: " + game.meteo.nom(), a, false, 17); _pil("qual", "جودة: " + game.quality_name(), a, false, 17); _pil("cap", game.cap_name(), a, false, 17); _pil("cmd", "المانيطة", a, false, 17); _pil("cred", "المصادر", a, cred, 17); _pil("fps", "", a)
 		var f = btn.fps; for i in 3: draw_rect(Rect2(f[0] + Vector2(-11 + i * 8, 8 - i * 6), Vector2(5, 5 + i * 6)), Color(LIME if game.show_fps else Color(1, 1, 1, 0.55), a))
 		# depart
 		var st = btn.histoire; var r := Rect2(st[0] - st[1] / 2, st[1]); var ho := r.has_point(get_local_mouse_position() / ech); gl(r.grow(2.0 if ho else 0.0), 38, Verre.CITRON, a); text(st[0] - Vector2(0, 9), "ولد الحومة", 32, Color(NUIT, a), 1, false); text(st[0] + Vector2(0, 21), "كمّل القصة" if btn.has("neuve") else "ابدا القصة", 16, Color(NUIT, 0.8 * a), 1, false)
@@ -403,11 +405,13 @@ func _pause_h() -> Array:      # ligne en plus : abandon de la mission (campagne
 	return []
 func _groupes() -> Array: return [["q", "الجودة", ["خفيفة", "متوسطة", "عالية", "قصوى"], game.quality], ["f", "الصور في الثانية", ["60", "90", "120", "بلا حد"], game.cap_i], ["v", "قطرات الماء على الكاسك", ["كاملة", "خفيفة", "بدون"], game.meteo.visiere]] + ([["r", "مرايات السيارة", ["مطفية", "مشعولة"], Miroirs.ACTIF]] if Gfx.PC else [])
 func _ht() -> float: return 368.0 + 90.0 * (_groupes().size() - 3)
+func _pause_n() -> int: return (1 if not _pause_h().is_empty() else 0) + (1 if Gfx.PC else 0)      # lignes ajoutees au panneau de droite
 func _pause_layout() -> void:
-	var W := size.x / u; var H := size.y / u; var S := _pause_h(); var x := W - 350.0; var h := 370.0 + (68.0 if not S.is_empty() else 0.0); var y := (H - h) * 0.5 + 102.0
+	var W := size.x / u; var H := size.y / u; var S := _pause_h(); var x := W - 350.0; var h := 370.0 + 68.0 * _pause_n(); var y := (H - h) * 0.5 + 102.0
 	_bu("resume", Rect2(x, y, 302, 68)); y += 82.0; _bu("map", Rect2(x + 157, y, 145, 96)); _bu("tow", Rect2(x, y, 145, 96)); y += 110.0
 	if S.size() == 1: _bu(S[0], Rect2(x, y, 302, 54)); y += 68.0
 	elif S.size() == 2: _bu(S[0], Rect2(x + 157, y, 145, 54)); _bu(S[1], Rect2(x, y, 145, 54)); y += 68.0
+	if Gfx.PC: _bu("cmd", Rect2(x, y, 302, 54)); y += 68.0
 	_bu("menu", Rect2(x, y, 302, 54)); x = 48.0; y = (H - _ht()) * 0.5 + 22.0
 	for g in _groupes():
 		y += 27.0; var n: int = g[2].size(); var w := 296.0 / n
@@ -428,7 +432,7 @@ func _pause() -> void:
 		else: text(Vector2(x, y), q[1], roundi(17 * u), Color(1, 1, 1, a), 2, false); x -= _lg(q[1], roundi(17 * u))
 		if i < E.size() - 1: _trait(x - 16.5 * u, y, 20.0 * u, a); x -= 33.0 * u
 	# panneau de droite
-	dec = Vector2(g, 0); var R := _re("resume"); var hp := (370.0 + (68.0 if not S.is_empty() else 0.0)) * u; var P := Rect2(R.position.x - 22.0 * u, size.y * 0.5 - hp * 0.5, 346.0 * u, hp); gl(P, 38.0 * u, 0, a)
+	dec = Vector2(g, 0); var R := _re("resume"); var hp := (370.0 + 68.0 * _pause_n()) * u; var P := Rect2(R.position.x - 22.0 * u, size.y * 0.5 - hp * 0.5, 346.0 * u, hp); gl(P, 38.0 * u, 0, a)
 	text(Vector2(P.end.x - 30.0 * u, P.position.y + 43.0 * u), "استراحة", roundi(36 * u), Color(1, 1, 1, a), 2, false); if game.zone != null: text(Vector2(P.end.x - 30.0 * u, P.position.y + 75.0 * u), game.zone.name, roundi(16 * u), Color(1, 1, 1, 0.82 * a), 2, false)
 	R = _bt("resume", 34.0 * u, Verre.CITRON, a); var lt := _lg("تابع", roundi(25 * u)); text(R.get_center() + Vector2(-17.0 * u, 0), "تابع", roundi(25 * u), Color(NUIT, a), 1, false); ic("joue", R.get_center() + Vector2(lt * 0.5 + 6.0 * u, 0), 22.0 * u, Color(NUIT, a))
 	for q in [["map", "carte", "الخريطة", Color(0.863, 1.0, 0.439)], ["tow", "depanne", "القاطرة", Color(0.424, 0.706, 1.0)]]:
@@ -436,6 +440,7 @@ func _pause() -> void:
 		if q[0] == "tow": text(Vector2(R.position.x + 16.0 * u, R.position.y + 27.0 * u), "%d دج" % mini(game.money, Atelier.REMORQUE), roundi(15 * u), Color(ARGENT, a), 0, false)
 	if btn.has("abandon"): R = _bt("abandon", 27.0 * u, Verre.TUILE, a); ic("stop", Vector2(R.end.x - 30.0 * u, R.get_center().y), 20.0 * u, Color(ALERTE, a)); text(Vector2(R.end.x - 50.0 * u, R.get_center().y), _coupe("حبّس المهمة: " + game.hawma.M.t, roundi(17 * u), 234.0 * u), roundi(17 * u), Color(ALERTE, a), 2, false)
 	if btn.has("time"): R = _bt("time", 27.0 * u, Verre.TUILE, a); text(R.get_center(), game.time_name(), roundi(17 * u), Color(1, 1, 1, a), 1, false); R = _bt("rain", 27.0 * u, Verre.TUILE, a); text(R.get_center(), "مطر: " + game.meteo.nom(), roundi(17 * u), Color(1, 1, 1, a), 1, false)
+	if btn.has("cmd"): R = _bt("cmd", 27.0 * u, Verre.TUILE, a); text(R.get_center(), "إعدادات المانيطة", roundi(18 * u), Color(1, 1, 1, a), 1, false)
 	R = _bt("menu", 27.0 * u, Verre.TUILE, a); lt = _lg("القائمة الرئيسية", roundi(18 * u)); text(R.get_center() + Vector2(-15.0 * u, 0), "القائمة الرئيسية", roundi(18 * u), Color(1, 1, 1, a), 1, false); ic("maison", R.get_center() + Vector2(lt * 0.5 + 7.0 * u, 0), 20.0 * u, Color(1, 1, 1, a))
 	# panneau de gauche : reglages
 	dec = Vector2(-g, 0); var x0 := 48.0 * u - g; P = Rect2(x0 - 22.0 * u, size.y * 0.5 - _ht() * 0.5 * u, 346.0 * u, _ht() * u); gl(P, 38.0 * u, 0, a)
@@ -447,6 +452,58 @@ func _coupe(t: String, sz: int, w: float) -> String:
 	if _lg(t, sz) <= w: return t
 	while t.length() > 2 and _lg(t + "…", sz) > w: t = t.left(t.length() - 1)
 	return t + "…"
+
+## ---- boutons de la manette : une ligne par action, un appui puis le nouveau bouton
+var cmd := false; var attente := ""; var attente_t := 0.0; var cmd_t := 0.0
+func ouvre_cmd() -> void: cmd = true; attente = ""; cmd_t = 0.0; layout()
+func prend_bouton(c: int) -> void: Commandes.met(attente, c); attente = ""; game._save()
+func action_cmd(id: String) -> void:
+	if id == "k_fin": cmd = false; attente = ""; layout()
+	elif id == "k_stop": attente = ""
+	elif id == "k_orig": Commandes.C = {}; attente = ""; game._save()
+	elif id == "k_fil": game.fil = not game.fil; game._draw_route(); game._save()
+	elif id.begins_with("k:"): var z := id.substr(2); attente = "" if attente == z else z; attente_t = 0.0
+func _cmd_layout() -> void:
+	var W := size.x / u; var H := size.y / u; var x := (W - 1060.0) * 0.5; var y := (H - 512.0) * 0.5 + 76.0
+	for i in Commandes.LISTE.size(): var c := i / 9; _bu("k:" + str(Commandes.LISTE[i][0]), Rect2(x + 540.0 - 530.0 * c, y + (i % 9) * 41.0, 510, 37))
+	_bu("k_fil", Rect2(x + 10.0, y + 8 * 41.0, 510, 37)); y += 9 * 41.0 + 12.0
+	_bu("k_fin", Rect2(x + 740.0, y, 310, 46)); _bu("k_orig", Rect2(x + 10.0, y, 240, 46))
+func _cmd() -> void:
+	var dt := minf(get_process_delta_time(), 0.05); cmd_t += dt; attente_t += dt; var a := smoothstep(0.0, 0.18, cmd_t); dec = Vector2.ZERO; draw_rect(plein(), Color(INK, 0.55 * a))
+	var W := size.x / u; var H := size.y / u; var P := Rect2(Vector2((W - 1092.0) * 0.5, (H - 526.0) * 0.5) * u, Vector2(1092, 526) * u); gl(P, 38.0 * u, 0, a); var la := Manette.la() >= 0
+	text(Vector2(P.end.x - 32.0 * u, P.position.y + 40.0 * u), "إعدادات المانيطة", roundi(32 * u), Color(1, 1, 1, a), 2, false)
+	var tx := "اضغط الزر الجديد:  %s     (Esc بلا تبديل)" % _nom_cmd(attente) if attente != "" else "اختار الحركة، ومن بعد اضغط الزر اللي تحب" if la else "وصّل المانيطة بالـ USB ولا البلوتوث"; text(Vector2(P.position.x + 32.0 * u, P.position.y + 41.0 * u), tx, roundi(18 * u), Color(LIME if attente != "" else Color(1, 1, 1, 0.8) if la else CARB, a), 0, false)
+	for q in Commandes.LISTE:
+		var R := _bt("k:" + str(q[0]), 18.0 * u, Verre.TUILE, a); var on: bool = attente == q[0]; var cy := R.get_center().y; var v := 0.55 + 0.45 * sin(attente_t * 7.0) if on else 1.0
+		text(Vector2(R.end.x - 18.0 * u, cy), q[1], roundi(18 * u), Color(LIME if on else Color.WHITE, a), 2, false)
+		if q[2] != "": text(Vector2(R.position.x + 205.0 * u, cy), "كلافيي: " + str(q[2]), roundi(14 * u), Color(1, 1, 1, 0.58 * a), 0, false)
+		if on: text(Vector2(R.position.x + 92.0 * u, cy), "اضغط زر...", roundi(17 * u), Color(LIME, a * v), 1, false)
+		else: _glyphe(Vector2(R.position.x + 92.0 * u, cy), 13.5 * u, Commandes.code(q[0]), Color(1, 1, 1, a * v))
+	var F := _bt("k_fil", 18.0 * u, Verre.TUILE, a); text(Vector2(F.end.x - 18.0 * u, F.get_center().y), "الخيط الأخضر في الطريق", roundi(18 * u), Color(1, 1, 1, a), 2, false); _levier(Vector2(F.position.x + 92.0 * u, F.get_center().y), "fil", game.fil, a)
+	var b := _bt("k_fin", 23.0 * u, Verre.CITRON, a); text(b.get_center(), "خلاص", roundi(21 * u), Color(NUIT, a), 1, false); b = _bt("k_orig", 23.0 * u, Verre.TUILE, a); text(b.get_center(), "رجّع الأصلي", roundi(18 * u), Color(1, 1, 1, a), 1, false)
+	if not Commandes.actif: text(Vector2(size.x * 0.5 - 60.0 * u, b.get_center().y), "الدوران: الستيك اليسار     الكاميرا: الستيك اليمين", roundi(15 * u), Color(1, 1, 1, 0.65 * a), 1, false)
+func _nom_cmd(id: String) -> String:
+	for q in Commandes.LISTE: if q[0] == id: return q[1]
+	return ""
+func _levier(c: Vector2, id: String, on: bool, a: float) -> void:
+	var z := clampf(_glisse_vers(id, 1.0 if on else 0.0), 0.0, 1.0); var r := Rect2(c - Vector2(26, 15) * u, Vector2(52, 30) * u); panel(r, Color(Color.WHITE.lerp(LIME, z), lerpf(0.24, 1.0, z) * a), roundi(15 * u)); cv.draw_circle(Vector2(r.position.x + (15.0 + 22.0 * z) * u, c.y), 12.0 * u, Color(Color.WHITE.lerp(NUIT, z), a), true, -1.0, true)
+## dessin d'un bouton : la forme que le joueur a sous le pouce
+func _glyphe(c: Vector2, r: float, k: int, col: Color) -> void:
+	var t := Commandes.nom(k)
+	if k in [JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_X, JOY_BUTTON_Y]:
+		cv.draw_circle(c, r, Color(0.05, 0.07, 0.10, 0.85 * col.a), true, -1.0, true); cv.draw_arc(c, r, 0, TAU, 36, Color(col, 0.45 * col.a), 1.2 * u, true); var e := 1.9 * u; var d := r * 0.46
+		if Commandes._xbox(): text(c, t, roundi(r * 1.25), col, 1, false); return
+		match k:
+			JOY_BUTTON_A: for s_ in [-1.0, 1.0]: cv.draw_line(c + Vector2(-d, -d * s_), c + Vector2(d, d * s_), Color(0.55, 0.72, 1.0, col.a), e, true)
+			JOY_BUTTON_B: cv.draw_arc(c, d * 1.15, 0, TAU, 30, Color(1.0, 0.45, 0.45, col.a), e, true)
+			JOY_BUTTON_X: cv.draw_polyline(PackedVector2Array([c + Vector2(-d, -d), c + Vector2(d, -d), c + Vector2(d, d), c + Vector2(-d, d), c + Vector2(-d, -d * 1.1)]), Color(1.0, 0.62, 0.88, col.a), e, true)
+			JOY_BUTTON_Y: cv.draw_polyline(PackedVector2Array([c + Vector2(0, -d * 1.2), c + Vector2(d * 1.15, d * 0.8), c + Vector2(-d * 1.15, d * 0.8), c + Vector2(0, -d * 1.2)]), Color(0.45, 0.95, 0.78, col.a), e, true)
+		return
+	if k in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT]:
+		panel(Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), Color(0.05, 0.07, 0.10, 0.85 * col.a), roundi(6 * u)); var an: float = {JOY_BUTTON_DPAD_UP: 0.0, JOY_BUTTON_DPAD_RIGHT: PI / 2, JOY_BUTTON_DPAD_DOWN: PI, JOY_BUTTON_DPAD_LEFT: -PI / 2}[k]; var T := PackedVector2Array()
+		for q in [Vector2(0, -0.58), Vector2(0.52, 0.42), Vector2(-0.52, 0.42)]: T.append(c + (q as Vector2).rotated(an) * r)
+		cv.draw_colored_polygon(T, col); return
+	var w := maxf(r * 2.4, _lg(t, roundi(16 * u)) + 20.0 * u); panel(Rect2(c - Vector2(w * 0.5, r), Vector2(w, r * 2.0)), Color(0.05, 0.07, 0.10, 0.85 * col.a), roundi(8 * u)); text(c, t, roundi(16 * u), col, 1, false)
 
 ## ---- carte
 var filtre := "t"; var choisi := {}
@@ -685,6 +742,7 @@ func _touches_clavier() -> void:
 	var camp: bool = game.hawma.actif; var L := [["M", "الخريطة"], ["Tab", "التيليفون"], ["J", "حبّس الخدمة" if game.hawma.service else "خدمة توصيل"]] if camp else [["M", "الخريطة"], ["C", "الكاميرا"], ["R", "ارجع للطريق"]]; var n := L.size(); var a2 := clampf(hint, 0.0, 1.0)
 	if a2 > 0.0: L = ([["E", "اهدر، بنزين"], ["Space", "فران باليد" if game.bike.auto != null else "ويلي"], ["H", "كلاكسون"], ["F", "اهبط وامشي"]] if camp else [["F", "اهبط وامشي"], ["E", "بنزين"], ["Space", "فران باليد" if game.bike.auto != null else "ويلي"], ["H", "كلاكسون"]]) + L
 	if game.vis is Balade: L = [["M", "الخريطة"], ["Shift", "اجري"], ["Space", "انقز"], ["F", "اركب"]]; n = 4
+	if Commandes.actif: for q in L: q[0] = Commandes.t(q[0], q[1] == "بنزين")
 	var wx := 0.0; for q in L: wx = maxf(wx, _lg(q[1], 16) + maxf(36.0, _lg(q[0], 15) + 20.0) + 10.0)
 	for i in L.size():
 		var q: Array = L[L.size() - 1 - i]; var y := size.y - 47.0 - i * 43.0; var a := 1.0 if i < n else a2; var kw := maxf(36.0, _lg(q[0], 15) + 20.0); gl(Rect2(26.0 + wx - kw, y - 17.0, kw, 34.0), 12.0, 0, a); text(Vector2(26.0 + wx - kw * 0.5, y), q[0], 15, Color(1, 1, 1, a), 1, false); text(Vector2(26.0 + wx - kw - 10.0, y), q[1], 16, Color(1, 1, 1, a), 2)
@@ -700,10 +758,10 @@ func _boite_touche() -> StyleBoxFlat:
 	if _bt_s == null: _bt_s = StyleBoxFlat.new(); _bt_s.bg_color = LIME
 	_bt_s.set_corner_radius_all(roundi(9 * u)); return _bt_s
 func _man() -> bool: return Gfx.PC and not Input.get_connected_joypads().is_empty()
-func _invitation() -> void: _puce(size.y * 0.70, [["F / مثلث" if _man() else "F", "اهبط وروح لـ " + Pnj.nom(game.inv.n.qui)], ["E / X" if _man() else "E", "ابقى راكب"]])
+func _invitation() -> void: _puce(size.y * 0.70, [[Commandes.t("F"), "اهبط وروح لـ " + Pnj.nom(game.inv.n.qui)], [Commandes.t("E"), "ابقى راكب"]])
 func _guide(G: Array) -> void:
 	if G.is_empty() or not desk and G[0] != "": return      # au doigt, le bouton le dit deja
-	_puce(size.y * (0.80 if desk else 0.86 if _act.is_empty() else 0.70), [[("F / مثلث" if _man() else "F") if G[0] == "F" else "", str(G[1]) + ("   %d م" % roundi(G[2]) if G[2] > 2.5 else "")]])
+	_puce(size.y * (0.80 if desk else 0.86 if _act.is_empty() else 0.70), [[Commandes.t("F") if G[0] == "F" else "", str(G[1]) + ("   %d م" % roundi(G[2]) if G[2] > 2.5 else "")]])
 func _touch_buttons() -> void:
 	for i in _act.size():
 		var k: String = "a:" + str(_act[i][0]); if not btn.has(k): continue

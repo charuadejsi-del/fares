@@ -66,6 +66,7 @@ func regle_essence(n: int) -> void:
 	if _camp(): game.hawma.P.depense(n, "ليسانس", "Carburant"); game.hawma.sauve()
 	else: game.money = maxi(0, int(game.money) - n)
 	game.hud.pop("-%d دج" % n)
+func a_portee() -> bool: return not pompes.is_empty() and pompe_pres(game.bike.position).distance_to(game.bike.position) < 9.0
 ## E devant une pompe : vrai si la touche est prise
 func sert_pompe() -> bool:
 	if game.vis is Plein: game.vis.arrete_toi(); return true
