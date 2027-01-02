@@ -50,6 +50,9 @@ func _nouveau_jour() -> void:
 	P.d.jour = int(P.d.jour) + 1; commandes.clear(); P.d.annonces = []; var j := int(P.d.jour); P.d.appels = []
 	var l := int(LOGIS[P.d.logement][2])
 	if l > 0 and not P.depense(l, "كراء الدار", "Loyer"): message("nadia", "الكراء ما خلصتوش. رجّعنا المفتاح، رجعت لدار والديك", "Loyer impayé : la clé est rendue, tu retournes chez tes parents"); P.d.logement = "parents"
+	var fixe := 400 if str(P.d.choix.get("contrat_adel", "")) == "regulier" or P.d.fait.has("p16") else 0      # contrat regulier : une part fixe par jour, si le joueur a livre la veille
+	if fixe > 0 and int(P.d.livr) > int(P.d.choix.get("livr_veille", 0)): P.gagne(fixe, "الأجرة الثابتة تاع عادل", "Part fixe du contrat d’Adel", true)
+	P.d.choix.livr_veille = int(P.d.livr)
 	if int(P.d.pret) > 0:
 		var r := mini(int(P.d.pret), maxi(400, int(P.d.pret) / 12)); if P.depense(r, "قسط القرض", "Mensualité du prêt"): P.d.pret = int(P.d.pret) - r
 		else: P.d.pret = int(P.d.pret) + 200; message("nadia", "قسط القرض ما داش. زدنا 200 دج", "La mensualité n’est pas passée : 200 DZD de frais")
@@ -76,7 +79,7 @@ func offres() -> Array:
 	var mx := minf(800.0 + 130.0 * int(P.d.livr), 6500.0); var garde := 0
 	while commandes.size() < 5 and garde < 400:
 		garde += 1; var a: Dictionary = L[rng.randi() % pres]; var b: Dictionary = L[rng.randi() % L.size()]; var d: float = a.pos.distance_to(b.pos); if d < 260.0 or d > maxf(mx, 800.0 + garde * 12.0) or a.name == b.name: continue
-		var m: Array = MARCH[rng.randi() % MARCH.size()]; commandes.append({a = a, b = b, n = m[0], f = m[1], chaud = m[2], fragile = m[3], prix = int((190 + d * 0.42 + (60 if m[3] else 0)) / 10.0) * 10 + 12 * P.niveau(), d = int(d)})
+		var m: Array = MARCH[rng.randi() % MARCH.size()]; commandes.append({a = a, b = b, n = m[0], f = m[1], chaud = m[2], fragile = m[3], prix = int((190 + d * 0.42 + (60 if m[3] else 0) + 12 * P.niveau()) * P.tarif() / 10.0) * 10, d = int(d)})
 	var pain := str(P.d.choix.get("contrat_pain", ""))      # mission 02 : le pain de Hakim, une fois par matin, jamais obligatoire
 	if pain != "" and int(P.d.heure) == 0 and int(P.d.choix.get("pain_jour", 0)) != int(P.d.jour) and not commandes.any(func(o): return o.has("pain")):
 		var a: Dictionary = h.lieu("خبازة لالة الزهرة"); var b: Dictionary = h.lieu("قهوة الرايس"); commandes.push_front({a = a, b = b, n = "خبز الصباح تاع حكيم", f = "pain du matin pour Hakim", chaud = true, fragile = false, prix = 560 if pain == "matin" else 420, d = int(a.pos.distance_to(b.pos)), pain = true})

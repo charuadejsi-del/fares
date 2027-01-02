@@ -77,6 +77,8 @@ func depense(n: int, ar: String, fr: String) -> bool:      # poche d'abord, puis
 func verse(cle: String, qui: String, n: int) -> bool:
 	for z in d.registre: if z[0] == cle: return false
 	d.registre.append([cle, qui, n, int(d.jour)]); d.dettes[qui] = maxi(0, int(d.dettes.get(qui, 0)) - n); return true
+func tarif() -> float:      # ce que le contrat avec Adel change sur chaque course
+	var c: Dictionary = d.choix; return (1.15 if str(c.get("tarif15", "")) == "1" else 1.0) * (1.08 if str(c.get("contrat_adel", "")) == "libre" and not d.fait.has("p16") else 1.0)
 func verse_total(qui: String) -> int:
 	var t := 0; for z in d.registre: if z[1] == qui: t += int(z[2])
 	return t

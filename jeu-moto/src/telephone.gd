@@ -286,6 +286,7 @@ func _banque() -> void:
 	sec("العمليات المالية  ·  Opérations"); for q in P.d.releve: rang(q[2], q[3] + "  ·  يوم %d" % int(q[0]), da(int(q[1])), "", CARTE, VERT if int(q[1]) > 0 else ROUGE)
 func _dettes() -> void:      # dettes de l'histoire, separees du pret de la banque
 	var K := int(P.d.dettes.get("kader", 0)); if K > 0: rang("دين بابا عند سي قادر", "Dette de la famille, montant réclamé  ·  versé : %d DZD%s" % [P.verse_total("kader"), "  ·  reste %d mois" % int(P.d.mois) if int(P.d.mois) > 0 else ""], da(K), "", CARTE, ROUGE)
+	var A := int(P.d.dettes.get("adel", 0)); if A > 0: rang("تسبيق عادل", "Avance sur le contrat : 20 % de chaque course jusqu’au remboursement", da(A), "", CARTE, ROUGE)
 	for q in ["pere", "mourad"]:
 		var n := int(P.d.dettes.get(q, 0)); if n > 0: rang("سلفة من بابا" if q == "pere" else "سلفة من مراد", "Emprunté à " + ("papa" if q == "pere" else "Mourad") + ", sans intérêt  ·  " + da(n), "رجّعها", "rend:" + q)
 func plafond() -> int: return int((8000 + P.niveau() * 2600 + int(P.d.sante) * 120) / 1000.0) * 1000
@@ -293,6 +294,8 @@ func _livraison() -> void:
 	if not h.libre.is_empty(): rang("عندك طلبية في الطريق", h.libre.n + " ← " + h.libre.b.name, "حبّس", "libre:stop", CARTE, ROUGE)
 	elif not h.M.is_empty(): txt("كمّل المهمة تاعك قبل ما تاخذ طلبية أخرى"); return
 	rang("الخدمة المتواصلة", "Les courses s’enchaînent toutes seules (touche J)", "حبّس" if h.service else "ابدا", "service", CARTE, ROUGE if h.service else VERT)
+	if int(P.d.choix.get("nego_ouverte", 0)) == 1:
+		var nn := int(P.d.choix.get("nego_n", 0)); rang("عاود ناقش 15 % مع عادل", "Après 10 livraisons : %d / 10" % mini(nn, 10), "ناقش" if nn >= 10 else "", "nego" if nn >= 10 else "", CARTE, VERT)
 	rang("وصّلت %d طلبية" % int(P.d.livr), "Livraisons libres terminées", "", ""); var L: Array = h.vie.offres()
 	for i in L.size(): var o: Dictionary = L[i]; rang("%s: %s ← %s" % [o.n, o.a.name, o.b.name], "%s · %d m%s%s" % [o.f, o.d, " · chaud" if o.chaud else "", " · fragile" if o.fragile else ""], da(o.prix), "cmd:%d" % i)
 func _marche() -> void:
@@ -392,6 +395,7 @@ func fais(id: String) -> void:
 		"ret": var n := int(P.d.banque) if a == "0" else mini(int(a), int(P.d.banque)); h.game.money += n; P.d.banque = int(P.d.banque) - n; dis("خرّجت " + da(n))
 		"pret": var n := plafond(); P.d.pret = int(n * 1.12); P.gagne(n, "قرض من البنكة", "Prêt bancaire", true); dis("القرض وصل للبنكة")
 		"remb": var n := mini(int(P.d.pret), P.total() if a == "0" else mini(int(a), P.total())); if P.depense(n, "ترجيع القرض", "Remboursement"): P.d.pret = int(P.d.pret) - n
+		"nego": P.d.choix.nego_ouverte = 0; P.d.choix.tarif15 = 1; P.lie("adel", 1); dis("عادل قبل: +15 % من الطلبية الجاية")
 		"rend":
 			var n := int(P.d.dettes.get(a, 0)); if n <= 0: return
 			if P.depense(n, "ترجيع السلفة", "Prêt rendu"): P.verse("rendu-%s-%d-%d" % [a, int(P.d.jour), P.d.registre.size()], a, n); P.lie(a, 2); if a == "pere": P.d.choix.pret_pere = 2

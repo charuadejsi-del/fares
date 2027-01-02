@@ -160,6 +160,7 @@ func _choisi(k: int) -> void:
 		"choix":
 			var c: Array = st.op[k]; var e: Dictionary = c[2] if c.size() > 2 else {}
 			if int(e.get("cash", 0)) < 0 and P.total() < -int(e.cash): game.hud.say("ما عندكش الدراهم الكافية", Color(1, 0.5, 0.4)); _choix(); return
+			if e.get("report", false): abandonne(); return      # il remet la mission a plus tard, sans rien perdre
 			_effets(e); if S.size() > 5: V()[S[5]] = S[4].find(c)
 			if e.has("dit"): recit.dit(e.dit[0], e.dit[1], e.dit[2]); st.rep = true
 			else: _suite()
@@ -176,11 +177,15 @@ func _choisi(k: int) -> void:
 			elif k == 0: game.hud.say("ما عندكش الدراهم الكافية", Color(1, 0.5, 0.4)); _achat(); return
 			else: abandonne(); return
 			_suite()
+func _sus(x) -> bool:      # une information, ou plusieurs a la fois
+	if x is String: return su(x)
+	for k in x: if not su(k): return false
+	return true
 func _choix() -> void:      # une reponse qui coute affiche le solde ; celles qui dependent d'une information ne sortent que si elle est connue
 	st.op = []; var cher := false
 	for c: Array in S[4]:
 		var e: Dictionary = c[2] if c.size() > 2 else {}
-		if e.has("si") and not su(e.si) or e.has("sauf") and su(e.sauf) or e.has("pauvre") and P.total() >= int(e.pauvre): continue
+		if e.has("si") and not _sus(e.si) or e.has("sauf") and _sus(e.sauf) or e.has("pauvre") and P.total() >= int(e.pauvre): continue
 		st.op.append(c); cher = cher or int(e.get("cash", 0)) < 0
 	recit.demande(S[1], S[2] + ("   (عندك %s)" % Dessin.da(P.total()) if cher else ""), S[3] + (" — tu as %d DZD" % P.total() if cher else ""), st.op)
 var evt_choix := Callable()
@@ -317,6 +322,7 @@ func _fin() -> void:
 		L.append(["النتيجة", Defis.valeur(o, sc) + "  " + ["", "برونز", "فضة", "ذهب"][m]]); if mieux and not a.is_empty(): L.append(["رقم جديد", Defis.valeur(o, float(a.s)) + " ←"])
 		if m > m0 and m == 3: P.d.axe.cond = float(P.d.axe.cond) + 0.25
 	var ps := int(v.get("passe", 0)); if ps > 0 and tag != "d": prix = int(prix * maxf(0.25, 1.0 - 0.25 * ps) / 10.0) * 10; xp = int(xp * maxf(0.4, 1.0 - 0.2 * ps)); L.append(["خطوات ما كملتش", str(ps)])
+	if v.has("rabais"): prix = int(prix * float(v.rabais) / 10.0) * 10; L.append(["تفاهم على السعر", "×%.2f" % float(v.rabais)])
 	if deja: prix = prix / 4; xp = xp / 5      # rejouer une mission reste possible, sans double recompense
 	var n0 := P.niveau(); P.d.fait[id] = {j = P.d.jour, r = int(v.get("ratages", 0))}; P.d.cours = {}      # notee faite avant le versement, dans la meme ecriture
 	if prix > 0: P.gagne(prix, M.t, M.f); L.append(["الأجرة", "+" + Dessin.da(prix)])
@@ -454,6 +460,7 @@ static func note_charge(c: Dictionary) -> float:      # 0 a 1 : ce que le client
 func _remet() -> void:
 	var c := charge(); var q: String = S[1]; var n := _pnj(q); if c.is_empty(): _suite(); return
 	var k := note_charge(c); V().note = k; var tip := int(roundf(float(S[2] if S.size() > 2 else 300) * k / 10.0)) * 10; var tard: bool = V().get("tard", false); V().erase("tard"); if tard: tip = 0
+	V().intact = 1 if k > 0.38 and not tard else 0; if tard or k <= 0.38: V().abime = int(V().get("abime", 0)) + 1
 	V().tip = int(V().get("tip", 0)) + tip; P.d.cours.charge = {}; bike.box_case.visible = false; if not game.headless: game.snd.pick.play()
 	if n != null: n.regard = lui(); if not (game.vis != null and game.vis.echange("remet", tip > 0)) and not cine.echange(n, "remet", tip > 0): n.porte(); n.geste = "donne"
 	var L := [["يعطيك الصحة، كلش مليح!", "Que Dieu te donne la santé, tout est parfait !"], ["صحّيت خويا، شوية متخبّط بصح معليش", "Merci mon frère, un peu secoué mais ça va"], ["واش هذا؟ راه تخبّط كامل...", "C’est quoi ça ? Tout a pris des coups…"]]
@@ -819,9 +826,14 @@ func _livraison(dt: float) -> void:
 		_cible(libre.b); if int(P.d.livr) >= 5: libre.reste = maxf(40.0, game.path_len() / 7.0 * maxf(1.35, 2.4 - 0.03 * int(P.d.livr)) + 30.0)
 		if not game.headless: game.snd.pick.play()
 		amene("client", libre.b.pos); return
-	var k := note_charge(libre.charge); var tip := int(k * libre.prix * 0.25 / 10.0) * 10; var pr: int = libre.prix; libre = {}; _nettoie(); P.d.livr = int(P.d.livr) + 1; P.d.xp = int(P.d.xp) + 14; P.gagne(pr, "توصيلة", "Livraison"); if tip > 0: P.gagne(tip, "بقشيش", "Pourboire")
+	var k := note_charge(libre.charge); var tip := int(k * libre.prix * 0.25 / 10.0) * 10; var pr: int = libre.prix; libre = {}; _nettoie(); P.d.livr = int(P.d.livr) + 1; P.d.xp = int(P.d.xp) + 14; P.gagne(pr, "توصيلة", "Livraison"); _retenue(pr); if tip > 0: P.gagne(tip, "بقشيش", "Pourboire")
 	if not game.headless: game.snd.win.play()
 	game.hud.say("تم التوصيل  +%d دج" % (pr + tip), Hud.GOLD, 3.0); sauve()
+
+func _retenue(pr: int) -> void:      # avance d'Adel : un cinquieme de chaque course jusqu'au dernier dinar, inscrit au registre
+	var du := int(P.d.dettes.get("adel", 0)); if int(P.d.choix.get("nego_ouverte", 0)) == 1: P.d.choix.nego_n = int(P.d.choix.get("nego_n", 0)) + 1
+	if du <= 0: return
+	var n := mini(du, int(pr * 0.2 / 10.0) * 10); if n > 0 and P.depense(n, "اقتطاع من تسبيق عادل", "Retenue sur l’avance d’Adel"): P.verse("adel-livr-%d" % int(P.d.livr), "adel", n)
 
 ## ---------------------------------------------------------------- carburant, limites du secteur, clavier
 func _essence(dt: float) -> void:

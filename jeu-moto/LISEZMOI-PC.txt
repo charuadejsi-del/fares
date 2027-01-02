@@ -31,6 +31,7 @@ CARTE (touche M) : cliquer sur un lieu, sa fiche donne la distance et la duree, 
 QUALITE (menu ou pause) : 4 niveaux. Si le jeu n'est pas fluide, choisir un niveau plus bas.
 Carte graphique conseillee : compatible Vulkan, 4 Go de memoire ou plus.
 
+NOUVEAU DANS LA 0.60 : scenario revise du chapitre 2, contrats, avance et course.
 NOUVEAU DANS LA 0.59 : scenario revise du chapitre 1, consequences des echecs, dettes et registre.
 NOUVEAU DANS LA 0.58 : interieurs des voitures refaits, casque enleve et remis, film d'ouverture.
 NOUVEAU DANS LA 0.57 : manette complete, retroviseurs, lunette arriere, trottoirs et amortisseurs, panneau des ronds-points solide, virages plus faciles.
