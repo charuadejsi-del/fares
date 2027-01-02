@@ -5,7 +5,8 @@ var h: Node; var g: Node; var b: Bike; var L := PackedVector2Array(); var s := 0
 var _y := INF; var _l := 0.0; var tit := 0.0; var t := 0.0; var bloc := 0.0; var son: AudioStreamPlayer3D
 func prepare(H: Node, m: String, teinte: int) -> void:
 	h = H; g = H.game; b = Bike.new(); b.city = H.city; b.life = g.life; b.sans_fx = true; add_child(b); if not Bike.dispo(m) or Auto.AUTOS.has(m): m = "cuxi"
-	b.teintes[m] = clampi(teinte, 0, (Bike.MOTOS[m].paints as Array).size() - 1); b.build(m); b.deg.actif = false; b.set_light(g.night); b.visible = false
+	b.teintes[m] = clampi(teinte, 0, (Bike.MOTOS[m].paints as Array).size() - 1); b.build(m); b.deg.actif = false; b.set_light(g.night); b.visible = false; var no := ["%05d" % (1000 + randi() % 88000), "%d%02d 16" % [randi_range(1, 4), randi_range(8, 26)]]; var k := 0
+	for x in b.find_children("*", "Label3D", true, false): if x.text in ["02947", "126 06"]: x.text = no[k % 2]; k += 1      # sa propre immatriculation
 	if not g.headless and Gfx.PC: son = AudioStreamPlayer3D.new(); son.stream = Life.loop_wav("mot_%s_1c" % m); son.unit_size = 7.0; son.max_distance = 90.0; son.volume_db = -6.0; b.add_child(son)
 func lg() -> float: return maxf(0.0, (L.size() - 1) * 2.0)
 func a(x: float) -> Vector2:      # point du trajet a x metres ; au-dela, tout droit dans le sens du bout

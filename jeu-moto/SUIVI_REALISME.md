@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.67-test (PC ; site et APK restent en 0.48) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.68-test (PC ; site et APK restent en 0.48) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,21 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.68 : le garage dans la ville (PC)
+
+Demande : « حاب كي نحب طونوبيل نروح من خريطة باش نبدلها ، نروح حتي نلحق و يتفتح القراج ».
+
+| Lot | Contenu | Fichiers |
+|---|---|---|
+| Bâtiment | Garage 03 sur le front de mer, près de la Grande Poste : bardage noir, lames de bois, enseigne, porte à lames qui s'ouvre quand le joueur arrive, intérieur visible par la porte | `src/repaire.gd`, `assets/garage_porte.jpg` |
+| Carte | Repère du garage sur la grande carte et la mini-carte ; un appui dessus donne la route | `src/hud.gd` |
+| Entrée | On entre en roulant, on change de véhicule ou on le prépare, puis « اخرج للمدينة » : sortie par la même porte, la partie continue | `src/main.gd`, `src/hangar.gd` |
+| Campagne | Seuls les véhicules achetés sont proposés ; pas d'entrée pendant une mission ni avec la police derrière | `src/main.gd`, `src/repaire.gd` |
+| Abords | Palmiers, bancs et buissons retirés à cet endroit | `src/city.gd` |
+| Motos des autres | Chacune a sa propre immatriculation | `src/motard.gd` |
+
+Contrôlé ici : vues de la rue, entrée par la porte, menu du garage, sortie devant la porte avec la campagne toujours active, sans erreur de script. Non fait : essai sur le PC de l'utilisateur.
 
 ## Version 0.67 : missions reliées et nouvelles façons de jouer (PC)
 

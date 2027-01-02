@@ -5,12 +5,19 @@ extends Node3D
 const LIEU := Vector2(-2836, -2108); const L := 13.0; const P := 9.6; const H := 5.5      # largeur, profondeur, hauteur
 const PORTE := 2.35; const HP := 3.45      # demi-largeur et hauteur de la porte
 var g: Node; var volet: Node3D; var o := 0.0; var clos: Array = []; var avis := 0.0; var lampes: Array = []; var lum: Array = []; var seuil := 0.0; var devant := Vector3.ZERO; var cap := 0.0; var jour_k := -1.0; var dit := false
-const PRET := false      # visible a partir de la 0.68
+const PRET := true
+static var _em: Array = []      # emprise : centre et cap, connus avant que le batiment soit construit
+static func cap_de(K: Carte) -> float: var A: Array = K.nearest(LIEU, [0, 1, 2, 4, 6, 7]); var v: Vector2 = ((A[3] as Vector2) - LIEU).normalized(); return atan2(-v.x, -v.y)
+static func occupe(K: Carte, p: Vector2) -> bool:      # arbre, banc ou buisson a l'endroit du garage ou devant sa porte
+	if p.distance_squared_to(LIEU) > 400.0: return false
+	if _em.is_empty(): _em = [cap_de(K)]
+	var d := p - LIEU; var c: float = _em[0]; var x := d.x * cos(c) - d.y * sin(c); var z := d.x * sin(c) + d.y * cos(c)
+	return absf(x) < L * 0.5 + 1.4 and absf(z) < P * 0.5 + 1.4 or absf(x) < 4.4 and z < 0.0 and z > -P * 0.5 - 11.0
 static func possible() -> bool: return PRET and Gfx.PC and Centre.en_cours()
 func lieu() -> Dictionary: return {name = "القراج تاعي", fr = "Mon garage", pos = devant, quarter = "واجهة البحر"}
 func setup(jeu: Node) -> void:
 	g = jeu; var K: Carte = g.K; var A: Array = K.nearest(LIEU, [0, 1, 2, 4, 6, 7]); var v: Vector2 = ((A[3] as Vector2) - LIEU).normalized(); cap = atan2(-v.x, -v.y); rotation.y = cap
-	position = Vector3(LIEU.x, K.height(LIEU.x, LIEU.y), LIEU.y); var d := LIEU + v * (P * 0.5 + 4.2); devant = Vector3(d.x, K.height(d.x, d.y), d.y); _murs(); _batiment()
+	position = Vector3(LIEU.x, K.height(LIEU.x, LIEU.y) + City.CURB - 0.01, LIEU.y); var d := LIEU + v * (P * 0.5 + 4.2); devant = Vector3(d.x, K.height(d.x, d.y), d.y); _murs(); _batiment()
 func _m2(x: float, z: float) -> Vector2: var q := global_transform * Vector3(x, 0, z) if is_inside_tree() else transform * Vector3(x, 0, z); return Vector2(q.x, q.z)
 func _murs() -> void:
 	var x := L * 0.5; var z := P * 0.5
@@ -20,7 +27,7 @@ func _lum(c: Color, e: float, tj := false) -> StandardMaterial3D: var m := Stand
 func _batiment() -> void:
 	var q := Geo.new(); var x := L * 0.5; var z := P * 0.5; var beton := _mat(Color(0.50, 0.50, 0.49), 0.85); beton.albedo_texture = City.tx("plaster"); beton.uv1_triplanar = true; beton.uv1_scale = Vector3.ONE * 0.35; var noir := _mat(Color(0.030, 0.032, 0.037), 0.45, 0.3); var tole := _mat(Color(0.060, 0.064, 0.072), 0.50, 0.55); var bois := _mat(Color(0.36, 0.19, 0.09), 0.55); var alu := _mat(Color(0.55, 0.56, 0.58), 0.35, 0.9); var dalle := _mat(Color(0.20, 0.205, 0.21), 0.55)
 	# dalle et rampe
-	q.box(dalle, Vector3(0, 0.02, 0), Vector3(L + 0.5, 0.05, P + 0.3)); q.box(dalle, Vector3(0, 0.005, -z - 1.3), Vector3(6.4, 0.03, 2.5))
+	q.box(dalle, Vector3(0, 0.02, 0), Vector3(L + 0.5, 0.05, P + 0.3)); q.box(dalle, Vector3(0, 0.005, -z - 1.75), Vector3(6.4, 0.03, 3.4))
 	for i in 7: q.box(_mat(Color(0.62, 0.78, 0.16), 0.5), Vector3(-2.7 + i * 0.9, 0.024, -z - 2.2), Vector3(0.42, 0.006, 0.22), Color.WHITE, 1.0, 0.5)
 	# murs : beton sur les cotes et derriere, acrotere noir, toit
 	for s in [-1.0, 1.0]: q.box(beton, Vector3(s * (x - 0.12), H * 0.5, 0), Vector3(0.24, H, P), Color.WHITE, 1.0, 0.0, true); q.box(noir, Vector3(s * (x - 0.10), H + 0.12, 0), Vector3(0.34, 0.26, P + 0.1), Color.WHITE, 1.0, 0.0, true)

@@ -387,22 +387,22 @@ func _stage1(t: Tuile) -> void:
 const ROUTE_LIBRE := [Vector2(-2945.04, -1993.61), Vector2(-2927.21, -1955.35), Vector2(-2928.61, -1955.89), Vector2(-2930.02, -1956.42), Vector2(-2931.42, -1956.96), Vector2(-2932.82, -1957.49), Vector2(-2934.22, -1958.02), Vector2(-2935.62, -1958.56), Vector2(2563.03, 2010.64), Vector2(2572.74, 2008.52)]
 func _hors_route(a: PackedFloat32Array, n: int, ix: int, iz: int, o := Vector3.ZERO) -> PackedFloat32Array:
 	if Carte.VILLE != 0 or a.is_empty(): return a
-	var z := Rect2(a[ix] + o.x, a[iz] + o.z, 0, 0).grow(260.0); var L := ROUTE_LIBRE.filter(func(q): return z.has_point(q)); if L.is_empty(): return a
+	var z := Rect2(a[ix] + o.x, a[iz] + o.z, 0, 0).grow(260.0); var L := ROUTE_LIBRE.filter(func(q): return z.has_point(q)); var ga: bool = Repaire.possible() and z.has_point(Repaire.LIEU); if L.is_empty() and not ga: return a
 	var r := PackedFloat32Array()
-	for i in a.size() / n: var p := Vector2(a[i * n + ix] + o.x, a[i * n + iz] + o.z); if not L.any(func(q): return p.distance_squared_to(q) < 0.06): r.append_array(a.slice(i * n, i * n + n))
+	for i in a.size() / n: var p := Vector2(a[i * n + ix] + o.x, a[i * n + iz] + o.z); if not L.any(func(q): return p.distance_squared_to(q) < 0.06) and not (ga and Repaire.occupe(K, p)): r.append_array(a.slice(i * n, i * n + n))
 	return r
 func _stage2(t: Tuile) -> void:
 	var d := Node3D.new(); t.detail = d; var b := _box(t); t.stage = 2
 	if Carte.G < 8.0 and t.sol: _terrain(t, 1, d); t.sol.visible = false      # de pres : sol fin
 	mm_node(d, U.trot, t.arr(1), false, true, b, false); mm_node(d, U.mark, t.arr(2), false, true, b, false)
-	mm_node(d, U.shrub, t.arr(7), false, false, b, false); mm_node(d, U.lamp, t.arr(8), false, false, b, true); if facades == null: mm_node(d, U.sign, t.arr(10), false, true, b, false)
-	mm_node(d, U.banc, t.arr(13).slice(0, 0) if t.cnt[13] == 0 else _strip4(t.arr(13)), false, false, b, true)
+	mm_node(d, U.shrub, _hors_route(t.arr(7), 12, 3, 11, t.o), false, false, b, false); mm_node(d, U.lamp, t.arr(8), false, false, b, true); if facades == null: mm_node(d, U.sign, t.arr(10), false, true, b, false)
+	mm_node(d, U.banc, t.arr(13).slice(0, 0) if t.cnt[13] == 0 else _hors_route(_strip4(t.arr(13)), 12, 3, 11, t.o), false, false, b, true)
 	mm_node(d, U.bal, t.arr(17), false, false, b, true); mm_node(d, U.born, _hors_route(t.arr(18), 12, 3, 11, t.o), false, false, b, false)
 	var h := mm_node(d, U.halo, t.arr(8), false, false, b, false); if h: h.visible = _night > 0.05; h.add_to_group("halo")
 	_roofs(t, d, b); t.node.add_child(d)
 	t.park = _free_parks(t.arr(9), t); t.mur = Centre.degage(t.arr(11), 6, 0, 1); t.rond = _hors_route(Centre.degage(t.arr(12), 3, 0, 1), 3, 0, 1); var L := t.arr(8)
 	for i in L.size() / 12: var k := i * 12; t.lamps.append(Vector3(L[k + 3] + L[k + 2] * 1.44, L[k + 7] + 5.0 * L[k + 5], L[k + 11] + L[k + 10] * 1.44) + t.o)
-	for q in [["rue", 3], ["grand", 4], ["pin", 5], ["palm", 6]]: t.trees[q[0]] = t.arr(q[1])
+	for q in [["rue", 3], ["grand", 4], ["pin", 5], ["palm", 6]]: t.trees[q[0]] = _hors_route(t.arr(q[1]), 12, 3, 11, t.o)
 	var I := t.arr(14); var p := 0
 	while p < I.size(): var n := int(I[p]); t.polys.append([int(I[p + 1]), I.slice(p + 2, p + 2 + n * 2).to_byte_array().to_vector2_array()]); p += 2 + n * 2
 func _strip4(a: PackedFloat32Array) -> PackedFloat32Array:
