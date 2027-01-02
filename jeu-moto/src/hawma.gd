@@ -94,6 +94,7 @@ func _charge_mission(id: String) -> void: M = Contenu.mission(id).duplicate(true
 static func _aplatit(E: Array) -> Array:      # « si » devient un saut : l'indice d'etape reste un simple nombre a sauvegarder
 	var o := []
 	for s in E:
+		if s[0] == "tant_pauvre": var b2 := _aplatit(s[2]); o.append(["saut_si_riche", s[1], b2.size() + 1]); o.append_array(b2); o.append(["saut", -(b2.size() + 2)]); continue      # petites courses tant que la somme n'est pas reunie
 		if s[0] != "si": o.append(s); continue
 		var a := _aplatit(s[3]); var b := _aplatit(s[4]) if s.size() > 4 else []; o.append(["saut_si_pas", s[1], s[2], a.size() + (1 if not b.is_empty() else 0)]); o.append_array(a)
 		if not b.is_empty(): o.append(["saut", b.size()]); o.append_array(b)
@@ -109,6 +110,9 @@ func delai(o: Dictionary) -> float:      # trajet reel, marge de la mission et d
 	return maxf(25.0, game.path_len() / 7.2 * maxf(1.3, float(o.temps)) + 14.0) * float(Dosage.TEMPS[rang()]) * (1.0 + 0.25 * mini(3, int(V().get("rep%d" % i, 0))))
 func rang() -> int: return Dosage.rang(M, P)
 func aise() -> bool: return V().get("aise%d" % i, false)      # etape passee apres deux echecs : plus aucune condition
+func _opt() -> Dictionary: return S[-1] if not S.is_empty() and S[-1] is Dictionary else {}      # « cle » : le resultat de l'etape (1 reussie, 0 manquee) decide de la suite du recit
+func _acquis() -> void: if not M.is_empty() and i + 1 < M.E.size(): P.d.cours.i = i + 1      # argent verse, dette notee : recharger la partie ne repasse jamais par cette etape
+func su(k: String, v = 1) -> bool: return str(V().get(k, P.d.choix.get(k, ""))) == str(v)      # le joueur sait, ou a choisi
 func _chrono(o: Dictionary) -> void: if o.has("temps") and Dosage.TEMPS[rang()] > 0.0 and not aise(): st.max = delai(o); st.reste = st.max
 func rate(a: String, f: String) -> void:
 	if echec or M.is_empty(): return
@@ -116,7 +120,8 @@ func rate(a: String, f: String) -> void:
 	V().ratages = int(V().get("ratages", 0)) + 1; if not game.headless: game.snd.fail.play()
 	if S[0] == "defi" and rang() == 0 and int(V()["rep%d" % i]) < 2: game.hud.say(a, Color(1, 0.75, 0.45), 2.2); _reprend(); return      # premieres lecons : on recommence aussitot, sans question
 	echec = true; var L := [["نعاود من آخر نقطة", "Reprendre au dernier point"], ["نحبّس المهمة", "Abandonner la mission"]]
-	if int(V()["rep%d" % i]) >= 2 and Contenu.genre(M.id) != "d": L.insert(1, ["فوّت هاذ الخطوة وكمّل", "Passer cette étape et continuer"])
+	if _opt().has("cle") and Contenu.genre(M.id) != "d": L.insert(1, ["كمّل القصة هكذا", "Continuer l’histoire avec cette conséquence"])
+	elif int(V()["rep%d" % i]) >= 2 and Contenu.genre(M.id) != "d": L.insert(1, ["فوّت هاذ الخطوة وكمّل", "Passer cette étape et continuer"])
 	recit.demande("", a, f, L)
 ## nouvel essai : chargement, passager et compte des chutes repartent sur une base jouable
 func _reprend() -> void:
@@ -132,7 +137,7 @@ func _passe() -> void:
 		"va", "travaux":
 			var o: Dictionary = S[2] if S.size() > 2 else {}; if o.has("change"): var c: Dictionary = o.change; st.chg = true; _cible(lieu(c.l)); st.pnj = c.get("pnj", st.get("pnj", c.qui))      # directement a la derniere adresse
 			recit.voile = 1.0; recit.voile_txt = ""; var p: Vector3 = game.target.pos if game.target != null else lieu(S[1]).pos; var z := devant(p); st.ray = rayon(p); if (z[0] as Vector3).distance_to(p) > st.ray: z[0] = p
-			game.garde.remise(); game.place_bike(z[0], z[1])
+			game.garde.remise(); game.place_bike(z[0], z[1]); V().tard = true
 		"defi": V().medaille = 1; V().score = 0.0; Defis.fin(self); _suite()
 		"poursuite": st.colle = 99.0; fuyard.fini = true; bike.v = 0.0; var z := devant(fuyard.position, 7.0); recit.voile = 1.0; recit.voile_txt = ""; game.place_bike(z[0], z[1])
 		_: _suite()
@@ -153,7 +158,9 @@ func _choisi(k: int) -> void:
 	if M.is_empty(): return
 	match S[0]:
 		"choix":
-			var c: Array = S[4][k]; var e: Dictionary = c[2] if c.size() > 2 else {}; _effets(e); if S.size() > 5: V()[S[5]] = k
+			var c: Array = st.op[k]; var e: Dictionary = c[2] if c.size() > 2 else {}
+			if int(e.get("cash", 0)) < 0 and P.total() < -int(e.cash): game.hud.say("ما عندكش الدراهم الكافية", Color(1, 0.5, 0.4)); _choix(); return
+			_effets(e); if S.size() > 5: V()[S[5]] = S[4].find(c)
 			if e.has("dit"): recit.dit(e.dit[0], e.dit[1], e.dit[2]); st.rep = true
 			else: _suite()
 		"diag": _diag(k)
@@ -165,10 +172,17 @@ func _choisi(k: int) -> void:
 			_suite()
 		"achat":
 			var paye: bool = k == 0 and P.depense(int(S[1]), S[2], S[3]); if paye and not game.headless: game.snd.coin.play()
-			if paye: pass
+			if paye: _acquis()
 			elif k == 0: game.hud.say("ما عندكش الدراهم الكافية", Color(1, 0.5, 0.4)); _achat(); return
 			else: abandonne(); return
 			_suite()
+func _choix() -> void:      # une reponse qui coute affiche le solde ; celles qui dependent d'une information ne sortent que si elle est connue
+	st.op = []; var cher := false
+	for c: Array in S[4]:
+		var e: Dictionary = c[2] if c.size() > 2 else {}
+		if e.has("si") and not su(e.si) or e.has("sauf") and su(e.sauf) or e.has("pauvre") and P.total() >= int(e.pauvre): continue
+		st.op.append(c); cher = cher or int(e.get("cash", 0)) < 0
+	recit.demande(S[1], S[2] + ("   (عندك %s)" % Dessin.da(P.total()) if cher else ""), S[3] + (" — tu as %d DZD" % P.total() if cher else ""), st.op)
 var evt_choix := Callable()
 func _effets(e: Dictionary) -> void:
 	for q in e.get("rel", {}): P.lie(q, int(e.rel[q]))
@@ -178,13 +192,21 @@ func _effets(e: Dictionary) -> void:
 	if e.has("cash") and int(e.cash) >= 0: P.gagne(int(e.cash), e.get("mot", "مبلغ"), e.get("mot_fr", "Somme reçue"))
 	elif e.has("cash"): P.depense(mini(-int(e.cash), P.total()), e.get("mot", "مصروف"), e.get("mot_fr", "Dépense"))
 	for k in e.get("v", {}): V()[k] = e.v[k]
-	for k in e.get("objet", []): P.d.objets[k] = int(P.d.objets.get(k, 0)) + 1
+	for k in e.get("objet", []): P.d.objets[k] = int(P.d.objets.get(k, 0)) + 1; game.hud.say("عندك: " + k, Hud.GOLD, 2.2)
 	if e.has("rep"): P.d.sante = clampi(int(P.d.sante) + int(e.rep), 0, 100)
 	if e.has("xp"): P.d.xp = int(P.d.xp) + int(e.xp)
+	for k in e.get("dette", {}): if k != "kader" or not P.d.dettes.has(k): P.d.dettes[k] = int(P.d.dettes.get(k, 0)) + int(e.dette[k])
+	for k in e.get("preuve", []): if not P.d.preuves.has(k): P.d.preuves[k] = int(P.d.jour)
+	if e.has("verse"): P.verse("%s-%d" % [M.get("id", "x"), i], str(e.verse[0]), int(e.verse[1]))
+	if e.has("mois") and not P.d.fait.has(M.get("id", "")): P.d.mois = int(e.mois)
+	for k in e.get("use", {}): P.d.use_k[k] = float(e.use[k])
+	if e.has("charge"): P.d.cours.charge = {}; bike.box_case.visible = false; _retire_colis()      # la marchandise n'est plus a livrer
+	if e.has("cash") or e.has("dette") or e.has("verse"): _acquis()
 func _effets_simples(e: Dictionary) -> void:      # hors mission : aucune variable d'etape
 	var q := e.duplicate(); q.erase("v"); _effets(q)
 func _suite() -> void:
 	if M.is_empty(): return
+	var o := _opt(); if o.has("cle"): V()[o.cle] = 0 if aise() else 1
 	if i + 1 >= M.E.size(): _fin(); return
 	_pas(i + 1)
 func suite_intrigue() -> void: intr.fin(); _suite()
@@ -202,13 +224,19 @@ func _pas(n: int, reprise := false) -> void:
 			recit.dit(S[1], S[2], S[3]); fige = absf(bike.v) < 4.0; var p := _pnj(S[1])
 			if p != null: p.geste = S[4] if S.size() > 4 else "parle"; p.regard = lui()
 		"moi": recit.dit("moi", S[1], S[2])
-		"choix": fige = true; recit.demande(S[1], S[2], S[3], S[4])
+		"choix": fige = true; _choix()
 		"saut": _suite_de(int(S[1]))
 		"saut_si_pas":
 			if str(V().get(S[1], P.d.choix.get(S[1], ""))) == str(S[2]): _suite()
 			else: _suite_de(int(S[3]))
+		"saut_si_riche":
+			if P.total() >= int(S[1]): _suite_de(int(S[2]))
+			else: _suite()
 		"va":
 			var l := lieu(S[1]); var o: Dictionary = S[2] if S.size() > 2 else {}; _cible(l); if o.has("pnj"): st.pnj = o.pnj
+			if not aise(): V().erase("tard")
+			if o.has("tard") and aise():      # arrive trop tard : ceux qui l'attendaient sont partis
+				st.pnj = o.tard; st.avec = true; for q in [o.pnj] + o.get("avec", []): if q != o.tard and pnjs.has(q): _laisse(q)
 			if Gfx.PIED and not st.has("pnj") and n + 1 < M.E.size() and M.E[n + 1][0] == "prend": st.pnj = "cliente" if n % 2 == 0 else "jeune"      # il y a toujours quelqu'un pour donner le colis
 			_chrono(o)
 		"cherche": _cherche_debut()
@@ -232,7 +260,7 @@ func _pas(n: int, reprise := false) -> void:
 		"local": P.d.local = S[1]; _suite()
 		"equip": P.d.equip.append_array(S[1]); _suite()
 		"embauche": P.d.perso.append(str(P.d.choix.get("meca", "jeune"))); _suite()
-		"revise": P.d.usure[S[1]] = 0.0; P.d.sale[S[1]] = 0.0; bike.usure = float(P.d.usure.get(bike.modele, 0.0)); _suite()
+		"revise": P.d.use_k.erase(S[1]); P.d.usure[S[1]] = 0.0; P.d.sale[S[1]] = 0.0; bike.usure = float(P.d.usure.get(bike.modele, 0.0)); _suite()
 		"diag": fige = true; st.essais = 0; _diag_menu()
 		"photo": _cible(lieu(S[1]))
 		"sonnerie": _sonnerie_debut()
@@ -288,16 +316,22 @@ func _fin() -> void:
 		P.d.defis[id] = {m = maxi(m, m0), s = sc if mieux else float(a.s)}; prix = 0; for k in range(m0 + 1, m + 1): prix += [0, 250, 450, 800][k]; xp += int(M.xp) * k / 3
 		L.append(["النتيجة", Defis.valeur(o, sc) + "  " + ["", "برونز", "فضة", "ذهب"][m]]); if mieux and not a.is_empty(): L.append(["رقم جديد", Defis.valeur(o, float(a.s)) + " ←"])
 		if m > m0 and m == 3: P.d.axe.cond = float(P.d.axe.cond) + 0.25
+	var ps := int(v.get("passe", 0)); if ps > 0 and tag != "d": prix = int(prix * maxf(0.25, 1.0 - 0.25 * ps) / 10.0) * 10; xp = int(xp * maxf(0.4, 1.0 - 0.2 * ps)); L.append(["خطوات ما كملتش", str(ps)])
 	if deja: prix = prix / 4; xp = xp / 5      # rejouer une mission reste possible, sans double recompense
 	var n0 := P.niveau(); P.d.fait[id] = {j = P.d.jour, r = int(v.get("ratages", 0))}; P.d.cours = {}      # notee faite avant le versement, dans la meme ecriture
 	if prix > 0: P.gagne(prix, M.t, M.f); L.append(["الأجرة", "+" + Dessin.da(prix)])
 	if tip > 0 and not deja: P.gagne(tip, "بقشيش", "Pourboire"); L.append(["البقشيش", "+" + Dessin.da(tip)])
 	if not deja: _effets(M.get("gain", {}))
 	P.d.xp = int(P.d.xp) + xp; L.append(["الخبرة", "+%d" % xp]); var n1 := P.niveau(); if n1 > n0: L.append(["المستوى", "%d  %s" % [n1, P.titre()[1]]])
-	_nettoie(); var t: String = M.t; var f: String = M.f; M = {}; i = -1; S = []; attente = 14.0 if tag == "p" else 9.0
+	var mot := _mot_fin(); _nettoie(); var t: String = M.t; var f: String = M.f; M = {}; i = -1; S = []; attente = 14.0 if tag == "p" else 9.0
 	recit.bilan = {ar = t, fr = f + " — terminé", c = Dessin.OR, t = 0.0, d = 6.0, lignes = L}; if not game.headless: game.snd.win.play()
 	if not deja and tag != "d": P.d.suivis = int(P.d.suivis) + 4 + randi() % 9; vie.publie(str(Contenu.mission(id).appel[0]), "ولد الحومة كمّل «%s». صحّيت!" % t, "Mission « %s » accomplie. Bravo !" % f)
+	if mot != "": recit.dit("moi", mot, "", false, maxf(4.0, recit.duree(mot)))
 	sauve(); if tel != null: tel.nouvelle(id)
+func _mot_fin() -> String:      # « suite » : une phrase, ou une liste [information, valeur, phrase] dont la premiere vraie est dite
+	var x = M.get("suite", ""); if x is String: return x
+	for z in x: if z is String or su(z[0], z[1]): return z if z is String else z[2]
+	return ""
 func _nettoie() -> void:
 	cine.arrete()
 	if not guichet.is_empty(): game.garde.pap.ferme(); guichet = {}
@@ -419,11 +453,12 @@ static func note_charge(c: Dictionary) -> float:      # 0 a 1 : ce que le client
 	return k
 func _remet() -> void:
 	var c := charge(); var q: String = S[1]; var n := _pnj(q); if c.is_empty(): _suite(); return
-	var k := note_charge(c); V().note = k; var tip := int(roundf(float(S[2] if S.size() > 2 else 300) * k / 10.0)) * 10; V().tip = int(V().get("tip", 0)) + tip; P.d.cours.charge = {}; bike.box_case.visible = false; if not game.headless: game.snd.pick.play()
+	var k := note_charge(c); V().note = k; var tip := int(roundf(float(S[2] if S.size() > 2 else 300) * k / 10.0)) * 10; var tard: bool = V().get("tard", false); V().erase("tard"); if tard: tip = 0
+	V().tip = int(V().get("tip", 0)) + tip; P.d.cours.charge = {}; bike.box_case.visible = false; if not game.headless: game.snd.pick.play()
 	if n != null: n.regard = lui(); if not (game.vis != null and game.vis.echange("remet", tip > 0)) and not cine.echange(n, "remet", tip > 0): n.porte(); n.geste = "donne"
 	var L := [["يعطيك الصحة، كلش مليح!", "Que Dieu te donne la santé, tout est parfait !"], ["صحّيت خويا، شوية متخبّط بصح معليش", "Merci mon frère, un peu secoué mais ça va"], ["واش هذا؟ راه تخبّط كامل...", "C’est quoi ça ? Tout a pris des coups…"]]
 	if c.chaud: L = [["سخونة كيما خرجت من الفور! يعطيك الصحة", "Chaude comme à la sortie du four ! Merci"], ["بردت شوية، بصح معليش", "Un peu refroidie, mais ça va"], ["باردة ومتخبطة... خسارة", "Froide et secouée… dommage"]]
-	var z: Array = L[0 if k > 0.72 else 1 if k > 0.38 else 2]; fige = true; recit.dit(q, z[0], z[1]); st.rep = true
+	var z: Array = ["وصلت بعد الوقت... هاذ المرة بلا بقشيش", "Tu arrives après l’heure… pas de pourboire cette fois"] if tard else L[0 if k > 0.72 else 1 if k > 0.38 else 2]; fige = true; recit.dit(q, z[0], z[1]); st.rep = true
 
 ## ---------------------------------------------------------------- chaque image
 func arrete() -> bool: return absf(bike.v) < 1.2 and bike.fall <= 0.0
@@ -751,6 +786,7 @@ func _prochaine_course() -> void:      # la plus proche du joueur
 	if L.is_empty(): return
 	var o: Dictionary = L[b]; L.remove_at(b); commande(o)
 func commande(o: Dictionary) -> void:
+	if o.has("pain"): P.d.choix.pain_jour = int(P.d.jour)
 	_nettoie(); libre = o; libre.et = 0; libre.charge = {}; _cible(o.a); game.hud.say("طلبية: خذها من " + o.a.name, Hud.GOLD, 3.0)
 func _livraison(dt: float) -> void:
 	if libre.et == 1 and libre.has("reste") and game.vis == null:
@@ -791,7 +827,7 @@ func _livraison(dt: float) -> void:
 func _essence(dt: float) -> void:
 	var m: String = bike.modele; var q := float(P.d.essence.get(m, 1.0)); var v := absf(bike.shown); if plein: _plein(dt, m); return      # avant le test suivant : pendant le plein, la moto est retenue (fige)
 	if fige or bike.fall > 0.0: return
-	var conso: float = Partie.CONSO[m] / 100000.0 * Partie.ACCELERE; var eff := 0.55 + 0.75 * bike.load_e + 0.35 * pow(v / maxf(10.0, bike.VMAX), 2.0); P.d.km = float(P.d.km) + v * dt / 1000.0; P.d.usure[m] = minf(1.0, float(P.d.usure.get(m, 0.2)) + v * dt * 0.0000028); P.d.sale[m] = minf(1.0, float(P.d.sale.get(m, 0.1)) + v * dt * (0.0000045 + 0.00002 * game.meteo.H))
+	var conso: float = Partie.CONSO[m] / 100000.0 * Partie.ACCELERE; var eff := 0.55 + 0.75 * bike.load_e + 0.35 * pow(v / maxf(10.0, bike.VMAX), 2.0); P.d.km = float(P.d.km) + v * dt / 1000.0; P.d.usure[m] = minf(1.0, float(P.d.usure.get(m, 0.2)) + v * dt * 0.0000028 * float(P.d.use_k.get(m, 1.0))); P.d.sale[m] = minf(1.0, float(P.d.sale.get(m, 0.1)) + v * dt * (0.0000045 + 0.00002 * game.meteo.H))
 	q = maxf(0.0, q - v * dt * conso * eff - dt * 0.00012); P.d.essence[m] = q; bike.sec = q <= 0.0; bike.usure = float(P.d.usure[m])
 	if q <= 0.0 and v < 1.0: sec_t -= dt
 	if q <= 0.0 and v < 1.0 and sec_t <= 0.0: sec_t = 10.0; game.hud.say("خلاص ليسانس: اضغط T للقاطرة أو عيّط لجارك من التيليفون", Color(1, 0.6, 0.35), 4.0)
@@ -844,7 +880,7 @@ func sert() -> void:
 	if not P.depense(int(z[2]), z[0], z[1]): game.hud.say("ما عندكش الدراهم الكافية", Color(1, 0.5, 0.4), 2.0); return
 	match srv:
 		"lv": P.d.sale[m] = 0.0; recit.dit("", "الموتو تلمع كي الجديدة", "La moto brille comme neuve", false, 2.4)
-		"at": P.d.usure[m] = 0.0; bike.usure = 0.0; recit.dit("mourad", "زيت، فيلتر، فرانات. راهي كي الساعة", "Huile, filtre, freins. Elle tourne comme une horloge", false, 3.0)
+		"at": P.d.use_k.erase(m); P.d.usure[m] = 0.0; bike.usure = 0.0; recit.dit("mourad", "زيت، فيلتر، فرانات. راهي كي الساعة", "Huile, filtre, freins. Elle tourne comme une horloge", false, 3.0)
 		"cf": P.d.fatigue = maxf(0.0, float(P.d.fatigue) - 0.45); recit.dit("moi", "آه... القهوة تاع الحومة", "Ah… le café du quartier", false, 2.2)
 		_: P.d.faim = 0.0; recit.dit("moi", "بنين! دروك نقدر نكمّل", "Délicieux ! Je peux continuer", false, 2.2)
 	if not game.headless: game.snd.coin.play()

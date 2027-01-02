@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.58-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.59-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,15 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.59 : scénario révisé, règles générales et chapitre 1 (PC)
+
+- **Conséquences** : une étape importante manquée (écoute, filature, semer, livraison en retard) ne joue plus la scène de réussite. Le joueur reprend au dernier point sûr ou continue avec la conséquence prévue ; ce qui n'a pas été accompli réduit la paie et l'expérience, une livraison hors délai ne donne pas de pourboire.
+- **Informations** : plaque, nom de Si Kader, dette et indices ne sont connus que si le joueur les a vraiment obtenus ; répliques, réponses et phrase de fin de mission en dépendent. Les anciennes parties gardent ce qu'elles savaient.
+- **Argent** : une réponse payante affiche le solde et reste refusée si la somme manque ; une solution existe toujours. Un versement ou un emprunt n'est enregistré qu'une fois, même après rechargement. Banque du téléphone : dette de la famille envers Si Kader (800 000 DA), mois restants, prêt du père et de Mourad à rendre.
+- **Chapitre 1 (p01 à p08)** : répliques du script en place ; filatures à pied de p04 et p07 remplacées par une observation depuis la moto ; p05 avec Mourad et le père selon le choix ; bougie copie qui use le moteur 1,6 fois plus vite jusqu'à la révision ; p08 : le père révèle toujours la dette, petites courses s'il manque l'argent de la révision, appel de Si Kader en cas de retard.
+- **Pain de Hakim** : proposé une fois par matin dans les livraisons, selon la réponse de p02, jamais obligatoire.
+- **Vérifié** : syntaxe, lieux et personnages de toutes les étapes. **Non vérifié** : le chapitre joué du début à la fin (essai fait par l'auteur du jeu).
 
 ## Version 0.58 : intérieurs, casque, film d'ouverture (PC)
 

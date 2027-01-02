@@ -280,10 +280,14 @@ func _banque() -> void:
 		verre(Rect2(r.position + Vector2(20, 62), Vector2(44, 32)), Color(0.88, 0.74, 0.40), 7, 0); for i in 3: draw_arc(r.position + Vector2(78, 78), 8.0 + i * 6.0, -0.8, 0.8, 12, Color(1, 1, 1, 0.8 * al_), 2.4, true)
 		texte(Vector2(r.end.x - 20, r.position.y + 28), "بنكة الحومة", 17, Color(1, 1, 1, 0.9), 2); texte(Vector2(r.position.x + 20, r.position.y + 28), "CIB", 20, Color.WHITE, 0); texte(Vector2(r.end.x - 20, r.position.y + 96), da(int(P.d.banque)), 31, Color.WHITE, 2); texte(Vector2(r.position.x + 20, r.position.y + 136), "6280  ••••  ••••  1605", 17, Color(1, 1, 1, 0.82), 0); texte(Vector2(r.position.x + 20, r.position.y + 164), "OULD EL HOUMA", 14, Color(1, 1, 1, 0.7), 0); texte(Vector2(r.end.x - 20, r.position.y + 164), "12/29", 14, Color(1, 1, 1, 0.7), 2)
 	y += 204.0; al_ = a0; rang("في الجيب", "Espèces", da(P.cash()), ""); if int(P.d.pret) > 0: rang("القرض الباقي", "Prêt restant, prélevé chaque jour", da(int(P.d.pret)), "", CARTE, ROUGE)
-	sec("حط في البنكة  ·  Déposer"); duo([["1 000", "dep:1000"], ["5 000", "dep:5000"], ["كلش", "dep:0"]]); sec("خرّج  ·  Retirer"); duo([["1 000", "ret:1000"], ["5 000", "ret:5000"], ["كلش", "ret:0"]])
+	_dettes(); sec("حط في البنكة  ·  Déposer"); duo([["1 000", "dep:1000"], ["5 000", "dep:5000"], ["كلش", "dep:0"]]); sec("خرّج  ·  Retirer"); duo([["1 000", "ret:1000"], ["5 000", "ret:5000"], ["كلش", "ret:0"]])
 	if int(P.d.pret) > 0: duo([["رجّع 5 000", "remb:5000"], ["رجّع كلش", "remb:0"]])
 	else: rang("قرض صغير: %s" % da(plafond()), "Remboursé un peu chaque jour ; plafond selon ton niveau et ta réputation", "خذ", "pret")
-	sec("آخر الحركات  ·  Relevé"); for q in P.d.releve: rang(q[2], q[3] + "  ·  يوم %d" % int(q[0]), da(int(q[1])), "", CARTE, VERT if int(q[1]) > 0 else ROUGE)
+	sec("العمليات المالية  ·  Opérations"); for q in P.d.releve: rang(q[2], q[3] + "  ·  يوم %d" % int(q[0]), da(int(q[1])), "", CARTE, VERT if int(q[1]) > 0 else ROUGE)
+func _dettes() -> void:      # dettes de l'histoire, separees du pret de la banque
+	var K := int(P.d.dettes.get("kader", 0)); if K > 0: rang("دين بابا عند سي قادر", "Dette de la famille, montant réclamé  ·  versé : %d DZD%s" % [P.verse_total("kader"), "  ·  reste %d mois" % int(P.d.mois) if int(P.d.mois) > 0 else ""], da(K), "", CARTE, ROUGE)
+	for q in ["pere", "mourad"]:
+		var n := int(P.d.dettes.get(q, 0)); if n > 0: rang("سلفة من بابا" if q == "pere" else "سلفة من مراد", "Emprunté à " + ("papa" if q == "pere" else "Mourad") + ", sans intérêt  ·  " + da(n), "رجّعها", "rend:" + q)
 func plafond() -> int: return int((8000 + P.niveau() * 2600 + int(P.d.sante) * 120) / 1000.0) * 1000
 func _livraison() -> void:
 	if not h.libre.is_empty(): rang("عندك طلبية في الطريق", h.libre.n + " ← " + h.libre.b.name, "حبّس", "libre:stop", CARTE, ROUGE)
@@ -298,7 +302,7 @@ func _marche() -> void:
 		rang("السعر", "Prix demandé", da(int(a.px)), ""); if not a.vu: bouton("افحص الموتو (200 دج)", "insp:%s" % arg, BLEU)
 		if int(a.neg) < 3: bouton("ناقش السعر", "neg:%s" % arg, Color(0.85, 0.85, 0.88))
 		bouton("اشريها", "ach:%s" % arg); return
-	duo([["شرا موتو", "ong:p", onglet != "v" and onglet != "a"], ["بيع موتو", "ong:v", onglet == "v"], ["كاسكات", "ong:a", onglet == "a"]])
+	duo([["شراء موتو", "ong:p", onglet != "v" and onglet != "a"], ["بيع موتو", "ong:v", onglet == "v"], ["كاسكات", "ong:a", onglet == "a"]])
 	if onglet == "v":
 		for m in P.d.motos: rang(Bike.MOTOS[m].nom, "Reprise immédiate par Sofiane", da(int(h.vie.cote(m) * 0.86)), "vend:" + m if P.d.motos.size() > 1 else "")
 		if P.d.motos.size() == 1: txt("ما تقدرش تبيع الموتو الوحيدة تاعك")
@@ -388,6 +392,10 @@ func fais(id: String) -> void:
 		"ret": var n := int(P.d.banque) if a == "0" else mini(int(a), int(P.d.banque)); h.game.money += n; P.d.banque = int(P.d.banque) - n; dis("خرّجت " + da(n))
 		"pret": var n := plafond(); P.d.pret = int(n * 1.12); P.gagne(n, "قرض من البنكة", "Prêt bancaire", true); dis("القرض وصل للبنكة")
 		"remb": var n := mini(int(P.d.pret), P.total() if a == "0" else mini(int(a), P.total())); if P.depense(n, "ترجيع القرض", "Remboursement"): P.d.pret = int(P.d.pret) - n
+		"rend":
+			var n := int(P.d.dettes.get(a, 0)); if n <= 0: return
+			if P.depense(n, "ترجيع السلفة", "Prêt rendu"): P.verse("rendu-%s-%d-%d" % [a, int(P.d.jour), P.d.registre.size()], a, n); P.lie(a, 2); if a == "pere": P.d.choix.pret_pere = 2
+			dis("رجّعت السلفة، صحّيت" if int(P.d.dettes.get(a, 0)) == 0 else "ما عندكش الدراهم الكافية")
 		"cmd" when int(a) < h.vie.commandes.size(): var o: Dictionary = h.vie.commandes[int(a)]; h.vie.commandes.remove_at(int(a)); ferme(); h.commande(o)
 		"libre": h.libre = {}; h._nettoie(); dis("حبّست الطلبية")
 		"insp":
@@ -448,7 +456,7 @@ func _negocie(i: int) -> void:
 	else: dis("لا لا، ما يساعدنيش")
 func _achete(i: int) -> void:
 	var a: Dictionary = P.d.annonces[i]; if P.d.motos.has(a.m): dis("عندك وحدة كيفها"); return
-	if not P.depense(int(a.px), "شرا " + Hud.COURT[a.m], "Achat " + Hud.COURT[a.m]): dis("ما عندكش الدراهم"); return
+	if not P.depense(int(a.px), "شراء " + Hud.COURT[a.m], "Achat " + Hud.COURT[a.m]): dis("ما عندكش الدراهم"); return
 	P.d.motos.append(a.m); P.d.essence[a.m] = Partie.RESERVOIR[a.m] * 0.25; P.d.usure[a.m] = 1.0 - float(a.e); P.d.sale[a.m] = 0.4; P.d.annonces.remove_at(i); P.d.deg[a.m] = {g = {a.defaut: 0.6}, m = [], f = {}, s = 1.0}; h.recharge_deg(a.m); page = ""; h.vie.publie("sofiane", "ولد الحومة شرى %s! مبروك" % Hud.COURT[a.m], "Le gamin du quartier a acheté une %s !" % Hud.COURT[a.m]); dis("مبروك! راهي في الكراج تاعك")
 func _monte(m: String) -> void:
 	if P.d.fourriere.has(m): dis("راهي في الفوريار"); return

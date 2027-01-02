@@ -77,6 +77,9 @@ func offres() -> Array:
 	while commandes.size() < 5 and garde < 400:
 		garde += 1; var a: Dictionary = L[rng.randi() % pres]; var b: Dictionary = L[rng.randi() % L.size()]; var d: float = a.pos.distance_to(b.pos); if d < 260.0 or d > maxf(mx, 800.0 + garde * 12.0) or a.name == b.name: continue
 		var m: Array = MARCH[rng.randi() % MARCH.size()]; commandes.append({a = a, b = b, n = m[0], f = m[1], chaud = m[2], fragile = m[3], prix = int((190 + d * 0.42 + (60 if m[3] else 0)) / 10.0) * 10 + 12 * P.niveau(), d = int(d)})
+	var pain := str(P.d.choix.get("contrat_pain", ""))      # mission 02 : le pain de Hakim, une fois par matin, jamais obligatoire
+	if pain != "" and int(P.d.heure) == 0 and int(P.d.choix.get("pain_jour", 0)) != int(P.d.jour) and not commandes.any(func(o): return o.has("pain")):
+		var a: Dictionary = h.lieu("خبازة لالة الزهرة"); var b: Dictionary = h.lieu("قهوة الرايس"); commandes.push_front({a = a, b = b, n = "خبز الصباح تاع حكيم", f = "pain du matin pour Hakim", chaud = true, fragile = false, prix = 560 if pain == "matin" else 420, d = int(a.pos.distance_to(b.pos)), pain = true})
 	return commandes
 ## annonces du jour : une moto d'occasion vaut selon son etat ; le vendeur a son prix plancher
 func annonces() -> Array:

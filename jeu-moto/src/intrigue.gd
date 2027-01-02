@@ -199,10 +199,11 @@ func _bavards() -> void:
 	if h.loin(T[0]) < 15.0:      # il est deja sur place : ils parlent plus loin sur le trottoir, pas sous son nez
 		for s_: float in [19.0, -19.0, 25.0, -25.0]:
 			var q: Vector3 = T[0] + d * s_; var T2: Array = h.trottoir(q); if h.loin(T2[0]) > 14.0 and h.loin(T2[0]) < 32.0 and absf(T2[0].y - T[0].y) < 3.0: ou = q; T = T2; d = Vector3(T[1].z, 0, -T[1].x); break
-	n = h.amene(o.qui[0], ou); var p: Vector3 = n.position + d * 1.35; p.y = g.city.ground_y(p + Vector3.UP * 0.5); n2 = h.amene(o.qui[1], p); n2.position = p; n2.but = Vector3.INF; n2.maison = p; n.cap = atan2(-d.x, -d.z); n2.cap = atan2(d.x, d.z); n.regard = p; n2.regard = n.position
+	n = h.amene(o.qui[0], ou); n.cap = atan2(-d.x, -d.z); n2 = null; if o.qui.size() < 2: n.geste = "tel"; n.regard = Vector3.INF; return      # seul, au telephone
+	var p: Vector3 = n.position + d * 1.35; p.y = g.city.ground_y(p + Vector3.UP * 0.5); n2 = h.amene(o.qui[1], p); n2.position = p; n2.but = Vector3.INF; n2.maison = p; n.cap = atan2(-d.x, -d.z); n2.cap = atan2(d.x, d.z); n.regard = p; n2.regard = n.position
 func _ecoute(dt: float) -> void:
-	if not is_instance_valid(n) or not is_instance_valid(n2): fini = true; return
-	var d: float = h.loin(n.position); var moi: float = g.vis.al if g.vis is Balade else absf(g.bike.v); n.regard = n2.position; n2.regard = n.position
+	var seul: bool = o.qui.size() < 2; if not is_instance_valid(n) or not seul and not is_instance_valid(n2): fini = true; return
+	var d: float = h.loin(n.position); var moi: float = g.vis.al if g.vis is Balade else absf(g.bike.v); if not seul: n.regard = n2.position; n2.regard = n.position
 	if d < 24.0 and h.game.target != null: h.game.target = null; g.beacon.visible = false; g.route = PackedVector3Array(); g.route_node.mesh = null
 	if d < 6.0 and t < 8.0 and moi < 4.0:      # le temps de s'ecarter
 		if g.hud.msg_t <= 0.0: g.hud.say("بعّد شوية باش ما يشوفوكش", Color(1, 0.8, 0.45), 1.2)
@@ -210,9 +211,12 @@ func _ecoute(dt: float) -> void:
 	else: sus = maxf(0.0, sus - dt * 0.08)
 	if g.hon_on and d < 30.0: sus = 1.0
 	if sus >= 1.0: h.rate(o.get("vu", "شافوك! سكتو وراحو"), o.get("vu_fr", "Ils t’ont vu et se sont tus")); return
+	if seul and h.recit.parle(): n.geste = "tel"; return
 	if h.recit.parle(): n.geste = "parle" if h.recit.qui == n.qui else ""; n2.geste = "parle" if h.recit.qui == n2.qui else ""; return
 	if d < 17.0 and moi < 2.2:
-		if li >= o.l.size(): n.geste = ""; n2.geste = ""; fini = true; return
+		if li >= o.l.size():
+			n.geste = ""; fini = true; if not seul: n2.geste = ""
+			return
 		h.recit.dit(o.l[li][0], o.l[li][1], o.l[li][2]); li += 1
 	elif d < 30.0 and g.hud.msg_t <= 0.0: g.hud.say("قرّب شوية باش تسمع، بصح ما يشوفوكش", Color.WHITE, 1.4)
 ## ---- chaque image ----

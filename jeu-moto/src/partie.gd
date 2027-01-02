@@ -13,7 +13,7 @@ var d := {}
 static func neuf() -> Dictionary:
 	return {v = VERSION, jour = 1, heure = 0, cash = 1200, banque = 0, dette = 0, xp = 0, moto = "cuxi", motos = ["cuxi"], essence = {cuxi = 2.6}, usure = {cuxi = 0.35}, sale = {cuxi = 0.3}, deg = {}, teinte = {cuxi = 0},
 		casque = "noir", casques = ["noir"], chaussure = "tn", logement = "parents", loyer = 0, local = "", equip = [], perso = [], clients = 0, sante = 70, assure = {}, amendes = [], papiers = {}, fourriere = [], fatigue = 0.0, faim = 0.0, vie = false,
-		rel = {}, axe = {ent = 0.0, cond = 0.0, quart = 0.0}, choix = {}, fait = {}, refus = {}, defis = {}, evts = {}, objets = {}, cours = {}, msgs = [], releve = [], photos = [], suivis = 34, temps = 0.0, prev = [0, 0, 1, 0], pret = 0, param = {fr = true, amende = 2, vie = false}, appels = [], posts = [], annonces = [], fin = "", pos = [], livr = 0, km = 0.0, chutes = 0, prop = 0, stats = {}, annonce = ""}
+		rel = {}, axe = {ent = 0.0, cond = 0.0, quart = 0.0}, choix = {}, fait = {}, refus = {}, defis = {}, evts = {}, objets = {}, cours = {}, msgs = [], releve = [], photos = [], suivis = 34, temps = 0.0, prev = [0, 0, 1, 0], pret = 0, dettes = {}, registre = [], preuves = {}, mois = 0, use_k = {}, param = {fr = true, amende = 2, vie = false}, appels = [], posts = [], annonces = [], fin = "", pos = [], livr = 0, km = 0.0, chutes = 0, prop = 0, stats = {}, annonce = ""}
 func _init() -> void: d = neuf()
 static func existe() -> bool: return FileAccess.file_exists(F) or FileAccess.file_exists(F2)
 static func _lis(f: String) -> Dictionary:
@@ -22,7 +22,14 @@ static func _lis(f: String) -> Dictionary:
 func charge() -> bool:
 	var j := _lis(F); if j.is_empty(): j = _lis(F2)
 	if j.is_empty(): return false
-	d = neuf(); _verse(d, j); return true
+	d = neuf(); _verse(d, j); _savoir(); return true
+func _savoir() -> void:      # parties commencees avant la 0.59 : ce que le joueur avait deja appris garde son nouveau nom
+	var c: Dictionary = d.choix
+	if str(c.get("a_entendu", "")) == "1" or str(c.get("sait_dette", "")) == "1": c.kader_connu = 1
+	if str(c.get("sait_dette", "")) == "1": c.dette_connue = 1
+	if c.has("plaque") and not c.has("plaque_connue"): c.plaque_connue = 1
+	if d.fait.has("p08") and not d.dettes.has("kader"): d.dettes.kader = 800000; c.kader_connu = 1; c.dette_connue = 1; d.mois = 3 if d.fait.has("p24") else 5 if d.fait.has("p14") else 6
+	if str(c.get("pret_pere", "")) == "1" and not d.dettes.has("pere"): d.dettes.pere = 1800
 static func _verse(a: Dictionary, b: Dictionary) -> void:      # garde les cles nouvelles, reprend tout ce qui etait enregistre
 	for k in b:
 		if a.has(k) and a[k] is int and b[k] is float: a[k] = int(b[k])
@@ -65,6 +72,14 @@ func depense(n: int, ar: String, fr: String) -> bool:      # poche d'abord, puis
 	var c := mini(cash(), n); if jeu != null: jeu.money -= c
 	else: d.cash = int(d.cash) - c
 	d.banque = int(d.banque) - (n - c); note(-n, ar, fr); return true
+
+## dettes de l'histoire : chaque versement porte la cle de son etape et n'entre qu'une fois au registre
+func verse(cle: String, qui: String, n: int) -> bool:
+	for z in d.registre: if z[0] == cle: return false
+	d.registre.append([cle, qui, n, int(d.jour)]); d.dettes[qui] = maxi(0, int(d.dettes.get(qui, 0)) - n); return true
+func verse_total(qui: String) -> int:
+	var t := 0; for z in d.registre: if z[1] == qui: t += int(z[2])
+	return t
 
 ## --- fins : la plus haute des trois notes ; a egalite, la derniere grande decision tranche, puis quartier, entreprise, conduite ---
 const FINS := {ent = ["رجل أعمال معروف", "Entrepreneur reconnu"], cond = ["بطل السياقة", "Champion de conduite"], quart = ["عماد الحومة", "Pilier du quartier"]}
