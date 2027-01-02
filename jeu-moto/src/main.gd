@@ -271,7 +271,11 @@ func _touche_pieton(p: Dictionary, m: Vector2) -> void:      # contact avec un p
 		return
 	pieton_t = 1.2; bike.v *= 0.45; bike.zfv += 0.4; hud.say(["رد بالك على الناس!", "بالعقل يا خو!", "الرصيف للناس!"][randi() % 3], Color(1, 0.6, 0.4), 1.6)
 
+const TOUCHES := {F = KEY_F, E = KEY_E, N = KEY_N, B = KEY_B, I = KEY_I, ENTER = KEY_ENTER, ESC = KEY_ESCAPE}
 func _on_button(id: String) -> void:
+	if id.begins_with("a:"):      # boutons du telephone : ils parlent le meme langage que le clavier
+		for on in [true, false]: var ev := InputEventKey.new(); ev.physical_keycode = TOUCHES[id.substr(2)]; ev.keycode = ev.physical_keycode; ev.pressed = on; Input.parse_input_event(ev)
+		return
 	if hud.mode == "garage": atelier.action(id); return
 	if id.begins_with("m_"): _moto(0, id.substr(2)); return
 	if id.begins_with("cat_"): if (bike.auto != null) != (id == "cat_auto"): _moto(0, dernier[id.substr(4)] if Bike.dispo(dernier[id.substr(4)]) else Auto.premiere() if id == "cat_auto" else "tmax")
@@ -415,7 +419,7 @@ func _panne(dt: float) -> void:
 ## ---- PC : le pilote descend et va voir la personne a pied (visite.gd) ----
 var vis: Visite = null
 func visite(q: Pnj, avec: bool, f := "", lourd := 0.0, caisse := true) -> bool:
-	if not Gfx.PC or auto: return false
+	if not Gfx.PIED or auto: return false
 	if inv.get("n") == q and inv.rep == "E": return false      # il prefere rester en selle
 	if vis is Balade: return vis.et == "libre" and vis.va_voir(q, avec, f, lourd, caisse)
 	if vis != null: return vis.n == q and not vis.retour
@@ -425,7 +429,7 @@ func visite(q: Pnj, avec: bool, f := "", lourd := 0.0, caisse := true) -> bool:
 var vis_ms := 0.0
 ## le joueur descend et marche lui-meme (les essais sans ecran gardent l'aller-retour automatique)
 var main_forcee := false
-func joueur_a_pied() -> bool: return Gfx.PC and not auto and (not headless or main_forcee)
+func joueur_a_pied() -> bool: return Gfx.PIED and not auto and (not headless or main_forcee)
 ## a l'arret pres de quelqu'un : F pour descendre et aller le voir, E pour rester en selle. Vrai tant qu'il n'a pas choisi.
 var inv := {}
 func invite(q: Pnj) -> bool:
@@ -787,7 +791,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		KEY_M, KEY_TAB: if hud.mode in ["play", "map"]: _on_button("map")
 		KEY_F3: _on_button("fps")
 		KEY_F:
-			if Gfx.PC: a_pied()
+			if Gfx.PIED: a_pied()
 			else: _on_button("fps")
 		KEY_ENTER, KEY_KP_ENTER:
 			if hud.mode == "menu":
@@ -846,7 +850,7 @@ func _controls() -> void:
 	_aide_voie(get_process_delta_time())
 
 func _mission(dt: float) -> void:
-	if Gfx.PC and (bike.auto == null or joueur_a_pied()) and _clients(dt): return      # en voiture, E : la livraison se fait a la portiere
+	if Gfx.PIED and (bike.auto == null or joueur_a_pied()) and _clients(dt): return      # en voiture, E : la livraison se fait a la portiere
 	if vis != null: return
 	if target == null: return
 	beacon.rotation.y += dt; route_t += dt

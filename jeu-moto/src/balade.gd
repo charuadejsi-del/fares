@@ -6,7 +6,7 @@ const MARCHE := 1.50; const COURSE := 3.45; const RAYON := 0.30; const LAISSE :=
 var auto := false; var lx := 0.5; var lz := 1.1; var P0 := {}; var cy := 0.0; var psi1 := 0.0; var ouv := 0.0; var mv := false; var ec := 1.0; var aide_t := 1.2; var of := Vector3.ZERO; var oc := 3.2; var ferme := false
 static func lance(jeu: Node, demande := false, vers := Vector3.INF) -> Balade:      # demande : il a choisi de descendre voir quelqu'un, meme si on lui parle encore
 	var b_: Bike = jeu.bike; var h_ = jeu.hawma
-	if not Gfx.PC or jeu.vis != null or jeu.auto or jeu.hud.mode != "play" or b_.fall > 0.0 or b_.rider == null or not b_.rider.visible: return null
+	if not Gfx.PIED or jeu.vis != null or jeu.auto or jeu.hud.mode != "play" or b_.fall > 0.0 or b_.rider == null or not b_.rider.visible: return null
 	if absf(b_.v) > 0.8: jeu.hud.say("حبّس باش تهبط", Color(1, 0.8, 0.45), 1.6); return null
 	if not jeu.garde.chase.is_empty() or jeu.garde.en_controle() or h_.actif and (h_.fige or not demande and (h_.cine.on or h_.recit.parle())): return null
 	var v := Balade.new(jeu, null); v.auto = b_.auto != null; v.prox = jeu.life.cars.filter(func(c_): return c_.pos.distance_squared_to(b_.position) < 900.0); var ok := false
@@ -25,6 +25,7 @@ func _commence() -> void:
 		ec = float(b.auto.I.sc); var A: Dictionary = b.auto.der; var X_ := _base().affine_inverse() * b.chassis.global_transform.orthonormalized(); P0 = {hip = X_ * (A.hip * ec), tilt = A.tilt, h = [], f = []}
 		for i in 2: P0.h.append([X_ * (A.h[i][0] * ec), X_.basis * (A.h[i][1] as Vector3), X_.basis * (A.h[i][2] as Vector3), A.h[i][3]]); P0.f.append([X_ * (A.f[i][0] * ec), A.f[i][1]])
 		r.reparent(b, true); b.auto.dedans = false; pos = _dehors(); psi1 = 0.9; et = "sort"; te = 0.0; _son("choc", -26.0)
+		if not b.auto.hd.has("porte"): yaw = b.yaw + psi1; _droit_pose(); file = [["libre"]]; _suivant()      # modele leger, sans porte mobile : il est dehors
 	else: pos = _monte_pt(); yaw = b.yaw; file = [["descend"], ["libre"]]; _suivant()
 ## x : 0 assis au volant, 1 debout dehors
 func _portiere(x: float) -> void:
@@ -110,6 +111,7 @@ func _suivant() -> void:
 	if file.is_empty() and et in ["remonte", "entre"]: _fin(); return
 	super()
 	if et == "libre": mv = false; _raccord(0.2); m.pl.clear()
+	elif et == "entre" and not b.auto.hd.has("porte"): _son("choc", -19.0); _fin()
 	elif et == "entre": psi1 = wrapf(yaw - b.yaw, -PI, PI); m.pl.clear(); _raccord(0.3)
 func _fin() -> void:
 	super(); _porte(0.0); if ps != null: ps.queue_free(); ps = null
@@ -176,7 +178,8 @@ func tick(dt: float) -> bool:
 func _flane(dt: float) -> void:
 	var k := func(a, c_): return 1.0 if Input.is_physical_key_pressed(a) or Input.is_physical_key_pressed(c_) else 0.0
 	var e := Vector2(k.call(KEY_RIGHT, KEY_D) - k.call(KEY_LEFT, KEY_A) + g._axis(JOY_AXIS_LEFT_X, 0.17), k.call(KEY_UP, KEY_W) - k.call(KEY_DOWN, KEY_S) - g._axis(JOY_AXIS_LEFT_Y, 0.17)) if g.hud.mode == "play" and not g.headless else Vector2.ZERO
-	var L := minf(1.0, e.length()); var court: bool = Input.is_physical_key_pressed(KEY_SHIFT) or g._axis(JOY_AXIS_TRIGGER_RIGHT, 0.1) > 0.4; if essai.is_valid(): var z_: Array = essai.call(); e = z_[0]; L = minf(1.0, e.length()); court = z_[1]
+	e += Vector2(g.hud.stick.x, -g.hud.stick.y)
+	var L := minf(1.0, e.length()); var court: bool = Input.is_physical_key_pressed(KEY_SHIFT) or g._axis(JOY_AXIS_TRIGGER_RIGHT, 0.1) > 0.4 or g.hud.held("court"); if essai.is_valid(): var z_: Array = essai.call(); e = z_[0]; L = minf(1.0, e.length()); court = z_[1]
 	if mch == null:
 		mch = Marcheur.new(r); mch.pas = _pas; mch.prend(yaw)
 	elif not mv: mch.prend(yaw)
@@ -201,7 +204,7 @@ func _coudoie(dt: float) -> void:
 	for p in g.life.peds:
 		var d: Vector3 = p.pos - pos; if absf(d.y) > 1.2 or d.x * d.x + d.z * d.z > 0.36 or d.dot(f) < 0.05 or p.et == 9: continue
 		var c := signf(f.cross(Vector3.UP).dot(d)); coud_t = 0.8; mch.pousse(-c * 0.9, -0.5 - 0.4 * al); mch.v *= 0.55
-		if al > 2.4 and g.renverses.size() < 4 and Agent.dispo(p.k): g.renverses.append(Renverse.new(g, p, f * al * 0.55 + f.cross(Vector3.UP) * c * 0.7, true)); _son("choc", -22.0)
+		if al > 2.4 and g.renverses.size() < 4 and Gfx.PC and Agent.dispo(p.k): g.renverses.append(Renverse.new(g, p, f * al * 0.55 + f.cross(Vector3.UP) * c * 0.7, true)); _son("choc", -22.0)
 		return
 ## bruit de pas : talon puis semelle, plus clair sur le mouille
 static var _pw: Array = []; var ps: AudioStreamPlayer = null

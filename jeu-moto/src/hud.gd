@@ -100,15 +100,18 @@ func _input(e: InputEvent) -> void:
 			var id := _hit(p); touches[e.index] = id
 			if mode == "map" and id == "": glisse = 0.0      # on ne choisit qu'au relachement : tirer deplace la carte
 			if id == "neuve" and sur_t <= 0.0: sur_t = 3.5; return      # une nouvelle partie efface la campagne : deux appuis
-			if id != "" and not (id in ["left", "right", "gas", "brake", "wheelie"]): pressed.emit(id); if desk: game.take_mouse()
+			if mode == "play" and _marche_() and (id == "stick" or id == "" and p.x < size.x * 0.42 and p.y > size.y * 0.34): touches[e.index] = "stick"; stick_c = p if p.distance_to(btn.stick[0]) > btn.stick[1] * 0.9 else btn.stick[0]; _manche(p); return      # le manche se pose sous le pouce
+			if id != "" and not (id in ["left", "right", "gas", "brake", "wheelie", "court", "stick"]): pressed.emit(id); if desk: game.take_mouse()
 		else:
 			if mode == "map" and touches.get(e.index, "-") == "" and glisse >= 0.0 and glisse < 9.0: _tap_map(p)
-			glisse = -1.0; touches.erase(e.index)
+			glisse = -1.0; if touches.get(e.index, "") == "stick": stick = Vector2.ZERO
+			touches.erase(e.index)
 	elif e is InputEventMouseButton and mode == "map" and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]: zoom_carte(1.22 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.22, get_local_mouse_position()); get_viewport().set_input_as_handled()
 	elif e is InputEventScreenDrag:
 		if mode == "map":
 			if glisse >= 0.0 and touches.size() == 1: glisse += e.relative.length(); pan_carte(e.relative)
 			return
+		if touches.get(e.index, "") == "stick": _manche(get_viewport().get_canvas_transform().affine_inverse() * e.position); return
 		var id := _hit(e.position)
 		if touches.get(e.index, "") in ["left", "right", ""] and id in ["left", "right"]: touches[e.index] = id
 		elif not desk and mode == "play" and touches.get(e.index, "-") == "": game.orbit(e.relative, 1.5)
@@ -118,6 +121,30 @@ func rapport() -> String:
 	var t := mode
 	for k in btn: var b = btn[k]; var d: Vector2 = b[1] if b[1] is Vector2 else Vector2.ONE * b[1] * 2.0; var r := Rect2((b[0] - d / 2) * ech + position, d * ech); t += "|%s,%.4f,%.4f,%.4f,%.4f" % [k, r.position.x / ecran.x, r.position.y / ecran.y, r.end.x / ecran.x, r.end.y / ecran.y]
 	return t
+## a pied, au doigt : un manche, courir, et les actions du moment
+var stick := Vector2.ZERO; var stick_c := Vector2.ZERO
+func _marche_() -> bool: return not desk and game != null and game.vis is Balade and game.vis.et == "libre"
+func _manche(p: Vector2) -> void: stick = ((p - stick_c) / maxf(1.0, btn.stick[1] * 0.80)).limit_length(1.0); if stick.length() < 0.14: stick = Vector2.ZERO
+## ce qu'on peut faire ici et maintenant : [touche du clavier, libelle]
+func actions() -> Array:
+	var L := []; if desk or mode != "play" or game.bike.fall > 0.0: return L
+	var W: Hawma = game.hawma; var c: bool = W.actif
+	if c and (W.recit.parle() or not W.recit.choix.is_empty()): return L      # on touche la replique pour passer
+	if c and W.photo: return [["ENTER", "صوّر"]] + ([["ESC", "خروج"]] if W.M.is_empty() else [])
+	if game.invite_on(): return [["F", "اهبط وروح لـ " + Pnj.nom(game.inv.n.qui)], ["E", "ابقى راكب"]]
+	var pied: bool = game.vis is Balade
+	if game.vis != null and not pied or pied and game.vis.et != "libre": return L
+	if pied and game.vis._pres() and not game.vis.doit: L.append(["F", "اركب"])
+	if absf(game.bike.v) < 1.2 and game.garde.chase.is_empty() and not game.garde.en_controle():
+		if c and not W.fige:
+			if not W.marques.ici.is_empty(): L.append(["N", "ابدا المهمة"])
+			if not pied and W.a_la_pompe() and not W.plein and Partie.RESERVOIR[game.bike.modele] - float(W.P.d.essence[game.bike.modele]) > 0.15: L.append(["E", "عمّر ليسانس"])
+			elif W.M.is_empty() and W.d_voisin() < 9.0: L.append(["E", "اهدر مع " + Pnj.nom(W.voisin)])
+			if W.srv != "" and not btn.has("garage"): L.append(["B", str(W.SERVICES[W.srv][0]) if W.SERVICES.has(W.srv) else "الخدمة"])
+		if not pied and not (c and W.fige) and game.joueur_a_pied(): L.append(["F", "اهبط"])
+	if c and not W.M.is_empty() and W.S[0] == "cherche" and not pied: L.append(["I", "وين راه؟"])
+	return L.slice(0, 3)
+var _act := []
 func held(id: String) -> bool:
 	return touches.values().has(id)
 
@@ -127,7 +154,9 @@ func dit(q: String, t: String, d: float) -> void:
 	if game != null and game.hawma != null and game.hawma.actif:
 		if t != "": game.hawma.recit.dit(q, t, FRP.get(t, "Vous êtes en infraction, voici le procès-verbal" if t.contains("مخالفة") else "Vous pouvez y aller. Que Dieu vous garde" if t.contains("تروح") else ""), false, d)
 	else: qui = q; rep = t; rep_t = d
-func say(t: String, c := Color.WHITE, d := 3.0) -> void: msg = t; msg_c = c; msg_t = d
+func say(t: String, c := Color.WHITE, d := 3.0) -> void:
+	if not desk and t.length() > 3 and t[1] == ":" and t[0] in "ENBI": return      # au doigt, c'est un bouton
+	msg = t; msg_c = c; msg_t = d
 func pop(t: String) -> void:
 	pops.append([t, 0.0])
 	if pops.size() > 3: pops.pop_front()
@@ -506,13 +535,20 @@ func _jeu_layout() -> void:
 	_ro("map", Vector2(m + rm, m + rm), rm)
 	if game != null and game.atelier != null and game.atelier.ici >= 0: _bu("garage", Rect2(W * 0.5 - 160.0, H * 0.60, 320, 62))
 	if desk: return
-	_ro("left", Vector2(m + 56.0, H - 80.0), 56.0); _ro("right", Vector2(m + 188.0, H - 80.0), 56.0); _ro("gas", Vector2(W - m - 68.0, H - 92.0), 68.0); _ro("brake", Vector2(W - m - 208.0, H - 76.0), 52.0); _ro("wheelie", Vector2(W - m - 171.0, H - 181.0), 37.0); _ro("horn", Vector2(W - m - 65.0, H - 217.0), 37.0)
+	_act = actions()
+	for i in _act.size():
+		var w := clampf(_lg(_act[i][1], roundi(21 * u)) / u + 46.0, 120.0, 330.0); _bu("a:" + str(_act[i][0]), Rect2(W * 0.5 + 46.0 - w * 0.5, H - 76.0 - i * 64.0, w, 54.0))
+	if game != null and game.vis != null:
+		if _marche_(): _ro("stick", Vector2(m + 112.0, H - 122.0), 92.0); _ro("court", Vector2(W - m - 78.0, H - 96.0), 62.0)
+		else: stick = Vector2.ZERO
+		return
+	stick = Vector2.ZERO; _ro("left", Vector2(m + 56.0, H - 80.0), 56.0); _ro("right", Vector2(m + 188.0, H - 80.0), 56.0); _ro("gas", Vector2(W - m - 68.0, H - 92.0), 68.0); _ro("brake", Vector2(W - m - 208.0, H - 76.0), 52.0); _ro("wheelie", Vector2(W - m - 171.0, H - 181.0), 37.0); _ro("horn", Vector2(W - m - 65.0, H - 217.0), 37.0)
 func _jeu() -> void:
 	if blanc > 0.0: draw_rect(plein(), Color(1, 1, 1, blanc * blanc))      # sortie du garage : l'oeil s'habitue au jour
 	_gyro(); _mini(); _coin(); _carte_haut(); _poursuite(); _banner()
 	if game.vis is Balade: _guide(game.vis.guide())
 	else: _compteur()      # a pied, pas de compteur
-	if Gfx.PC and game.invite_on(): _invitation()
+	if desk and game.invite_on(): _invitation()
 	if desk: _touches_clavier()
 	else: _touch_buttons()
 	for i in pops.size():
@@ -666,9 +702,17 @@ func _boite_touche() -> StyleBoxFlat:
 func _man() -> bool: return Gfx.PC and not Input.get_connected_joypads().is_empty()
 func _invitation() -> void: _puce(size.y * 0.70, [["مثلث" if _man() else "F", "اهبط وروح لـ " + Pnj.nom(game.inv.n.qui)], ["X" if _man() else "E", "ابقى راكب"]])
 func _guide(G: Array) -> void:
-	if G.is_empty(): return
-	_puce(size.y * 0.80, [[("مثلث" if _man() else "F") if G[0] == "F" else "", str(G[1]) + ("   %d م" % roundi(G[2]) if G[2] > 2.5 else "")]])
+	if G.is_empty() or not desk and G[0] != "": return      # au doigt, le bouton le dit deja
+	_puce(size.y * (0.80 if desk else 0.86 if _act.is_empty() else 0.70), [[("مثلث" if _man() else "F") if G[0] == "F" else "", str(G[1]) + ("   %d م" % roundi(G[2]) if G[2] > 2.5 else "")]])
 func _touch_buttons() -> void:
+	for i in _act.size():
+		var k: String = "a:" + str(_act[i][0]); if not btn.has(k): continue
+		var q := _bt(k, btn[k][1].y * 0.5, Verre.CITRON if i == 0 else Verre.VERRE, 0.95); text(q.get_center(), _act[i][1], roundi(21 * u), NUIT if i == 0 else Color.WHITE, 1, false)
+	if game.vis != null:
+		if btn.has("stick"):
+			var R: float = btn.stick[1]; var c0: Vector2 = stick_c if stick != Vector2.ZERO else btn.stick[0]; vr.rond(c0, R); draw_circle(c0 + stick * R * 0.62, R * 0.40, Color(1, 1, 1, 0.82), true, -1.0, true)
+			var q := _bt("court", btn.court[1], Verre.CITRON if held("court") else Verre.VERRE); text(q.get_center(), "اجري", roundi(24 * u), NUIT if held("court") else Color.WHITE, 1, false)
+		return
 	for q in [["left", "v_gauche"], ["right", "v_droite"]]: var r := _bt(q[0], btn[q[0]][1], Verre.VERRE); ic(q[1], r.get_center(), 46.0 * u)
 	var g := _bt("gas", btn.gas[1], Verre.CITRON, 0.94); text(g.get_center(), "غاز", roundi(31 * u), NUIT, 1, false); g = _bt("brake", btn.brake[1], Verre.ROUGE); text(g.get_center(), "فرامل", roundi(22 * u), Color.WHITE, 1, false); g = _bt("wheelie", btn.wheelie[1], Verre.VERRE); text(g.get_center(), "فران" if game.bike.auto != null else "ويلي", roundi(19 * u), Color.WHITE, 1, false); g = _bt("horn", btn.horn[1], Verre.VERRE); ic("klaxon", g.get_center(), 31.0 * u)
 

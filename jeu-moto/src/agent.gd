@@ -19,7 +19,7 @@ var pen_a := 0.0; var pen_r := 0.0; var v_0 := 0.0; var y_0 := 0.0      # le bus
 var penche := 0.0                   # 0 debout, 1 accroupi, buste vers l'avant
 var humeur := 0.0                   # decalage propre : deux agents ne bougent jamais ensemble
 
-static func dispo(k := "pol") -> bool: return Gfx.PC and ResourceLoader.exists("res://models/agents/%s.scn" % k)
+static func dispo(k := "pol") -> bool: return Gfx.PIED and ResourceLoader.exists("res://models/agents/%s.scn" % k)
 static func clips() -> void:
 	if not CL.is_empty(): return
 	var f := FileAccess.open("res://models/agents/gestes.bin", FileAccess.READ); var n := f.get_32(); CL = bytes_to_var(f.get_buffer(f.get_length() - 4).decompress(n, FileAccess.COMPRESSION_ZSTD))

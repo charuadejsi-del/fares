@@ -4,6 +4,8 @@ static var PC: bool = RenderingServer.get_current_rendering_method() == "forward
 ## grand parc de vehicules, garage et effets : programme Windows et site ouvert sur un ordinateur (le paquet du telephone n'a pas ces modeles)
 static var HQ: bool = PC or ResourceLoader.exists("res://models/expert_1.glb")
 static var WEB: bool = OS.has_feature("web")
+## descendre, marcher, parler face a face : partout ou les personnages et la marche sont dans le paquet
+static var PIED: bool = PC or ResourceLoader.exists("res://models/agents/m20.scn") and FileAccess.file_exists("res://models/rider/marche.bin")
 ## mode leger demande par la page du site apres une panne de memoire graphique
 static var LEGER: bool = "--leger" in OS.get_cmdline_user_args()
 ## textes geants : chaque taille de police occupe sa propre image en memoire graphique (2 Mo au-dela de 64). Hors PC, on ecrit en 60 et on agrandit.

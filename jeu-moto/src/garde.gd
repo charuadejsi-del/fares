@@ -231,7 +231,7 @@ func _controle_poste(b: Dictionary, dt: float) -> bool:
 ## --- vie du barrage : quatre personnages distincts, chacun son horloge, son regard et ses petites marches ---
 const PRES := 46.0
 func _vie_posts(dt: float) -> void:
-	if not Agent.dispo("pol"): return
+	if not Gfx.PC or not Agent.dispo("pol"): return
 	for b in posts:
 		var d: float = b.pos.distance_to(bike.position)
 		if d > PRES + 14.0:

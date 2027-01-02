@@ -25,17 +25,17 @@ func _apres() -> Array:      # ce qui se passe sur place, avant de reprendre la 
 		L.append(M.E[j][0]); if not M.E[j][0] in PARLE: break
 	return L
 func _a_voir(n: Pnj) -> bool:      # cette etape se joue a pied, face a la personne
-	if not Gfx.PC or n == null or passager != null: return false
+	if not Gfx.PIED or n == null or passager != null: return false
 	var L := _apres(); return not (L.is_empty() or L.all(func(z): return not z in ["dit", "choix", "prend", "remet", "diag", "achat", "ordre", "finance"]) or L[-1] in ["passager", "moto", "poursuite"])
 func _descend_voir(n: Pnj) -> bool:
-	if not Gfx.PC or n == null or passager != null: return false
+	if not Gfx.PIED or n == null or passager != null: return false
 	var L := _apres(); if L.is_empty() or L.all(func(z): return not z in ["dit", "choix", "prend", "remet", "diag", "achat", "ordre", "finance"]) or L[-1] in ["passager", "moto", "poursuite"]: return false
 	var c := charge(); var av: bool = L.has("remet") and not c.is_empty(); var f := str(c.get("f", "")); var lo := float(c.get("lourd", 0.0))
 	if not av and L.has("prend"): for j in range(i + 1, M.E.size()): if M.E[j][0] == "prend": f = str(M.E[j][1].f); lo = float(M.E[j][1].get("lourd", 0.0)); break
 	return game.visite(n, av, f, lo, av or L.has("prend") or not c.is_empty())
 var partis: Array = []      # ceux qu'on vient de quitter : ils restent dans la rue et rentrent a pied
 func _laisse(q: String) -> void:
-	var n: Pnj = pnjs[q]; if not Gfx.PC or n.a == null or loin(n.position) > 45.0: _enleve(q); return
+	var n: Pnj = pnjs[q]; if not Gfx.PIED or n.a == null or loin(n.position) > 45.0: _enleve(q); return
 	pnjs.erase(q); partis.append(n)
 func _tick_partis(dt: float) -> void:
 	for j in range(partis.size() - 1, -1, -1):
@@ -62,7 +62,7 @@ func ouvre(neuve: bool) -> void:
 	else: var z := devant(lieu("maison").pos, 26.0); p = z[0]; y = z[1]      # nouvelle partie, ou position perdue : devant la maison des parents
 	game.place_bike(p, y); M = {}; i = -1; st = {}; attente = 5.0 if neuve else 6.0; offre = ""
 	casque(); if neuve: vie.message("mere", "وليدي، رد بالك على روحك في الطريق. الكاسك!", "Mon fils, fais attention sur la route. Le casque !"); P.sauve()
-	tel.compte(); service = false; marques.cle = ""; if neuve: game.hud.say("العب كيما تحب: دور، وصّل (J)، ولا المهمات (!)", Hud.GOLD, 7.0)
+	tel.compte(); service = false; marques.cle = ""; if neuve: game.hud.say("العب كيما تحب: دور، وصّل (J)، ولا المهمات (!)" if game.hud.desk else "العب كيما تحب: دور، وصّل من التيليفون، ولا المهمات (!)", Hud.GOLD, 7.0)
 	var c: Dictionary = P.d.cours; if c.has("id") and Contenu.existe(c.id): _charge_mission(c.id); recit.fondu(0.0); _pas(clampi(int(c.i), 0, M.E.size() - 1), true); recit.dit("moi", "نكمّل من وين حبست", "Je reprends où je m’étais arrêté", false, 2.6)
 func ferme() -> void:      # retour au menu : la campagne est ecrite, l'etat du mode libre revient
 	if not actif: return
@@ -200,7 +200,7 @@ func _pas(n: int, reprise := false) -> void:
 			else: _suite_de(int(S[3]))
 		"va":
 			var l := lieu(S[1]); var o: Dictionary = S[2] if S.size() > 2 else {}; _cible(l); if o.has("pnj"): st.pnj = o.pnj
-			if Gfx.PC and not st.has("pnj") and n + 1 < M.E.size() and M.E[n + 1][0] == "prend": st.pnj = "cliente" if n % 2 == 0 else "jeune"      # il y a toujours quelqu'un pour donner le colis
+			if Gfx.PIED and not st.has("pnj") and n + 1 < M.E.size() and M.E[n + 1][0] == "prend": st.pnj = "cliente" if n % 2 == 0 else "jeune"      # il y a toujours quelqu'un pour donner le colis
 			_chrono(o)
 		"cherche": _cherche_debut()
 		"prend":
@@ -331,9 +331,9 @@ func trottoir(p: Vector3) -> Array:
 	K.ouvertes = true; var A := K.nearest(Vector2(p.x, p.z), [], p.y); K.ouvertes = false
 	if A.is_empty(): return [p, Vector3.FORWARD]
 	var d: Vector2 = A[6]; var n := Vector2(-d.y, d.x); var s := signf((Vector2(p.x, p.z) - A[3]).dot(n)); if s == 0.0: s = 1.0
-	if Gfx.PC and A[4] > 16.0:      # superette, station : sur une esplanade loin de la rue, la personne attend sur place
+	if Gfx.PIED and A[4] > 16.0:      # superette, station : sur une esplanade loin de la rue, la personne attend sur place
 		for a in 8: var z := Vector2(p.x, p.z) + n.rotated(a * PI / 4.0) * s * 2.6; if not city.blocked(Vector2(p.x, p.z), z): return [Vector3(z.x, p.y, z.y), Vector3(p.x - z.x, 0, p.z - z.y).normalized()]
-	var q: Vector2 = A[3] + n * s * (K.half(A[0]) + 0.75); if not Gfx.PC or _hors_chaussee(q, p.y): return [Vector3(q.x, p.y, q.y), Vector3(-n.x * s, 0, -n.y * s)]
+	var q: Vector2 = A[3] + n * s * (K.half(A[0]) + 0.75); if not Gfx.PIED or _hors_chaussee(q, p.y): return [Vector3(q.x, p.y, q.y), Vector3(-n.x * s, 0, -n.y * s)]
 	for l: float in [5.0, -5.0, 9.0, -9.0, 13.0, -13.0, 18.0, -18.0, 24.0, -24.0]:      # pres d'un carrefour, ce point tomberait sur l'autre rue : on longe jusqu'a un vrai trottoir
 		for c: float in [s, -s]:
 			var z: Vector2 = A[3] + d * l + n * c * (K.half(A[0]) + 0.75); if _hors_chaussee(z, p.y) and not city.blocked(A[3] + d * l, z): return [Vector3(z.x, p.y, z.y), Vector3(-n.x * c, 0, -n.y * c)]
@@ -346,7 +346,7 @@ func libre_a(p: Vector3, vers: Vector3, moi: Pnj = null, pas := 2.1) -> Vector3:
 		for o: float in [1.0, -1.0, 0.62, -0.62, 1.6, -1.6, 2.3, -2.3, 3.2, -3.2, 4.4, -4.4]:
 			for rec: float in [0.0, 0.7]:
 				var z := p + ax * o * pas - vers * rec; z.y = city.ground_y(z + Vector3.UP * 0.6); if absf(z.y - p.y) > 0.7 or Pnj.prise(z, moi) or city.blocked(Vector2(p.x, p.z), Vector2(z.x, z.z)) or game._in_car(z + Vector3.UP * 0.4): continue
-				if strict and (_passant(z) or Gfx.PC and not _hors_chaussee(Vector2(z.x, z.z), p.y)): continue
+				if strict and (_passant(z) or Gfx.PIED and not _hors_chaussee(Vector2(z.x, z.z), p.y)): continue
 				return z
 	return p
 func _passant(p: Vector3) -> bool:      # un passant arrete a cet endroit
@@ -375,7 +375,7 @@ func _pnj(q: String) -> Pnj: return pnjs.get(q, null)
 func amene(q: String, p: Vector3, y := INF) -> Pnj:
 	if q == voisin and pnjs.has(q) and pnjs[q].position.distance_to(p) > 12.0: _enleve(q); voisin = ""      # il est attendu ailleurs : jamais deux fois le meme personnage
 	if q == voisin: voisin = ""
-	if pnjs.has(q) and Gfx.PC and q in ["client", "cliente", "jeune", "vieux", "hadja"] and pnjs[q].position.distance_to(p) > 70.0: _laisse(q)
+	if pnjs.has(q) and Gfx.PIED and q in ["client", "cliente", "jeune", "vieux", "hadja"] and pnjs[q].position.distance_to(p) > 70.0: _laisse(q)
 	if pnjs.has(q): return pnjs[q]
 	for n in partis:
 		if n.qui == q and n.position.distance_to(p) < 16.0: partis.erase(n); pnjs[q] = n; return n
@@ -746,7 +746,7 @@ func _livraison(dt: float) -> void:
 			if not game.headless: game.snd.fail.play()
 	if libre.is_empty(): game.hud.say("فات الوقت، ضاعت الطلبية", Color(1, 0.45, 0.35), 3.0); return
 	if game.target == null: _cible(libre.a if libre.et == 0 else libre.b)
-	if Gfx.PC:      # un vrai vendeur, un vrai client
+	if Gfx.PIED:      # un vrai vendeur, un vrai client
 		var q: String = ["jeune", "cliente", "vieux", "samir"][int(absf(libre.a.pos.x)) % 4] if libre.et == 0 else "client"; var D := loin(game.target.pos)
 		if game.vis != null and not game.libre_a_pied():
 			if game.vis.retour or not game.vis.place(): return
@@ -765,7 +765,7 @@ func _livraison(dt: float) -> void:
 				libre.non = true
 	if loin(game.target.pos) > 14.0 or not arrete() or loin(game.target.pos) > rayon(game.target.pos): return
 	if libre.et == 0:
-		libre.et = 1; libre.charge = {n = libre.n, f = libre.f, chaud = libre.chaud, fragile = libre.fragile, temp = 82.0, choc = 0.0, lourd = 0.0}; bike.box_case.visible = true; libre.erase("non"); if Gfx.PC: for k in pnjs.keys(): if k != voisin: _laisse(k)
+		libre.et = 1; libre.charge = {n = libre.n, f = libre.f, chaud = libre.chaud, fragile = libre.fragile, temp = 82.0, choc = 0.0, lourd = 0.0}; bike.box_case.visible = true; libre.erase("non"); if Gfx.PIED: for k in pnjs.keys(): if k != voisin: _laisse(k)
 		_cible(libre.b); if int(P.d.livr) >= 5: libre.reste = maxf(40.0, game.path_len() / 7.0 * maxf(1.35, 2.4 - 0.03 * int(P.d.livr)) + 30.0)
 		if not game.headless: game.snd.pick.play()
 		amene("client", libre.b.pos); return
@@ -872,7 +872,7 @@ func recharge_deg(m: String) -> void: var o := bike.deg.pack(); o[m] = P.d.deg[m
 func refait_route() -> void:
 	if game.target != null or game.gps != null: game._reroute()
 	else: game.route = PackedVector3Array(); game.route_node.mesh = null
-func photo_libre() -> void: photo = true; game.cam_mode = 2; game.orb = 0.0; game.orp = 0.0; game.hud.say("Enter: صوّر    Esc: خروج", Color.WHITE, 3.0)
+func photo_libre() -> void: photo = true; game.cam_mode = 2; game.orb = 0.0; game.orp = 0.0; game.hud.say("Enter: صوّر    Esc: خروج" if game.hud.desk else "وجّه الكاميرا بصبعك", Color.WHITE, 3.0)
 func touche(k: int) -> bool:
 	if not actif or game.hud.mode != "play": return false
 	if k == KEY_ESCAPE and photo and M.is_empty(): photo = false; game.cam_mode = 0; return true

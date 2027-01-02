@@ -13,7 +13,7 @@ var ca := 1.0; var pln := ""; var pt := 0.0; var cote := 1.0; var nr := 0; var d
 
 ## ---- peut-il y aller ? ----
 static func essaie(jeu: Node, q: Pnj, avec: bool, f := "", lourd := 0.0, box := true) -> Visite:
-	if not Gfx.PC or q == null or q.a == null or q.chute != null or jeu.bike.fall > 0.0 or absf(jeu.bike.v) > 1.4 or not jeu.garde.chase.is_empty() or jeu.garde.en_controle(): return null
+	if not Gfx.PIED or q == null or q.a == null or q.chute != null or jeu.bike.fall > 0.0 or absf(jeu.bike.v) > 1.4 or not jeu.garde.chase.is_empty() or jeu.garde.en_controle(): return null
 	if q.position.distance_to(jeu.bike.position) > 17.0 or absf(q.position.y - jeu.bike.position.y) > 2.2: return null
 	var v := Visite.new(jeu, q); var ko := 0; v.prox = jeu.life.cars.filter(func(c_): return c_.pos.distance_squared_to(q.position) < 900.0); var r0: Vector3 = v.b.fwd().cross(Vector3.UP); var s0 := 1.0 if r0.dot(q.position - v.b.position) >= 0.0 else -1.0
 	for z: float in [s0, -s0]:
