@@ -471,6 +471,7 @@ func _clients(dt: float) -> bool:      # vrai : la remise est en cours, la missi
 		var z: Pnj = clis[i]; var D := z.position.distance_to(bike.position); z.tick(dt, D)
 		if D > 60.0 or clis.size() > 4 and i == 0 and vis == null and not is_same(z, cli): clis.remove_at(i); z.queue_free()
 	if target == null or auto: return false
+	if vis is Plein: return true      # il fait le plein : le pompiste n'est pas le client, la commande attend
 	var ou_ := vis.pos if libre_a_pied() else bike.position; var d := Vector2(ou_.x - target.pos.x, ou_.z - target.pos.z).length()
 	if vis != null and not libre_a_pied():
 		if vis.retour or not vis.place(): return true

@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.63-test (PC ; site et APK restent en 0.48) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.64-test (PC ; site et APK restent en 0.48) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,12 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.64 : plein d'essence pendant une commande (PC)
+
+- **Cause** : avec une commande en cours, le jeu prenait le pompiste pour le client. Il lançait la remise du colis pendant le plein, le téléphone affichait « طلبية » et la scène ne se terminait plus.
+- **Correction** : le pompiste n'est plus un client ; la commande et son temps attendent la fin du plein, en balade libre comme dans la campagne (`src/main.gd`, `src/hawma.gd`).
+- **Vérifié** : syntaxe. **Non vérifié** : le plein en jeu (essai fait par l'auteur du jeu).
 
 ## Version 0.63 : scénario révisé, chapitre 5 et trois fins (PC)
 

@@ -31,6 +31,7 @@ CARTE (touche M) : cliquer sur un lieu, sa fiche donne la distance et la duree, 
 QUALITE (menu ou pause) : 4 niveaux. Si le jeu n'est pas fluide, choisir un niveau plus bas.
 Carte graphique conseillee : compatible Vulkan, 4 Go de memoire ou plus.
 
+NOUVEAU DANS LA 0.64 : le plein d'essence ne se bloque plus pendant une commande.
 NOUVEAU DANS LA 0.63 : scenario revise du chapitre 5 et trois fins selon tes actes.
 NOUVEAU DANS LA 0.62 : scenario revise du chapitre 4, R15, carnet rouge et TMAX.
 NOUVEAU DANS LA 0.61 : scenario revise du chapitre 3, registre des preuves, secours pour Yacine.

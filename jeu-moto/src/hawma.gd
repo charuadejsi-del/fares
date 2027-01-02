@@ -832,6 +832,7 @@ func _livraison(dt: float) -> void:
 			if not game.headless: game.snd.fail.play()
 	if libre.is_empty(): game.hud.say("فات الوقت، ضاعت الطلبية", Color(1, 0.45, 0.35), 3.0); return
 	if game.target == null: _cible(libre.a if libre.et == 0 else libre.b)
+	if game.vis is Plein: return      # le pompiste n'est pas le client : la commande attend la fin du plein
 	if Gfx.PIED:      # un vrai vendeur, un vrai client
 		var q: String = ["jeune", "cliente", "vieux", "samir"][int(absf(libre.a.pos.x)) % 4] if libre.et == 0 else "client"; var D := loin(game.target.pos)
 		if game.vis != null and not game.libre_a_pied():
