@@ -532,7 +532,7 @@ func _cede(c, S: Array, fwd: Vector3, two: bool, N: Array, pp: Vector3) -> void:
 	c.yl = clampf(K.wide(c.e) * 0.5 - K.lane(c.e, c.rev, c.ln) - c.hw - 0.12, 0.15, 1.5)
 ## un vehicule est arrete devant (le joueur gare, une patrouille en controle, un agent a pied) : on deboite de la largeur qu'il faut, seulement si personne n'arrive en face ni par derriere, puis on se rabat
 ## le joueur roule au pas devant lui : s'il n'y a personne en face, il le double franchement ; et s'il se fait klaxonner par lui, il se pousse
-func _double(c, fwd: Vector3, N: Array, pd: Vector3, pf: float, pv: float, want: float, left: float, two: bool, ty: int) -> void:
+func _double(c, fwd: Vector3, N: Array, pd: Vector3, pf: float, pv: float, want: float, left: float, two: bool, ty: int, dt: float) -> void:
 	var r := Vector3(-fwd.z, 0, fwd.x); var la := K.lane(c.e, c.rev, c.ln); var haut := absf(pd.y - pf * c.pt) < 3.0
 	if klax_t > 1.5 and haut and pf < 0.0 and pf > -24.0 and absf(pd.dot(r)) < 2.4 and fwd.dot(pfw) > 0.6: c.pousse = 3.5
 	if c.pousse > 0.0 and c.dbl <= 0.0:
@@ -541,19 +541,19 @@ func _double(c, fwd: Vector3, N: Array, pd: Vector3, pf: float, pv: float, want:
 	if two or scene or a_terre or au_barrage or c.cdt > 0.0 or c.dep > 0.0 or c.big or K.rond(c.e, c.rev): c.dbl = 0.0; c.imp = 0.0; return
 	var lent: bool = haut and pv > 0.8 and pf > 0.0 and pf < 20.0 and c.moto and pv < want * 0.66 and fwd.dot(pfw) > 0.75
 	if c.dbl <= 0.0:
-		c.imp = c.imp + 0.05 if lent else maxf(0.0, c.imp - 0.03)
-		if not lent or c.imp < lerpf(4.5, 1.2, c.nerf) or left < 42.0 or c.turn > 0.5 and left < 70.0: return
+		c.imp = c.imp + dt if lent else maxf(0.0, c.imp - dt * 0.3)
+		if not lent or c.imp < lerpf(4.5, 1.2, c.nerf) or left < 30.0 or c.turn > 0.5 and left < 44.0: return
 		var y: float = pd.dot(r) + c.yo + c.lat - 0.42 - gab.x - c.hw - 0.85; if y < -(la + K.wide(c.e) * 0.5 - c.hw - 0.12) or y > -0.4: return
 		c.dby = y
-		for o in N: if not is_same(o, c) and _en_face(c, o, fwd, r, 26.0): return
+		for o in N: if not is_same(o, c) and _en_face(c, o, fwd, r, 14.0): return
 		c.dbl = 7.0; c.imp = 0.0; c.clt = -1.6; if c.nerf > 0.45 and c.hon <= 0.0: klaxon.emit(c.pos)
 	else:
 		if pf < -(c.hl + 3.2): c.dbl = 0.0; c.clt = 1.2; return
-		if pf > 1.0: for o in N: if not is_same(o, c) and _en_face(c, o, fwd, r, 12.0): c.dbl = 0.0; return      # quelqu'un arrive : il se rabat derriere
+		if pf > 1.0: for o in N: if not is_same(o, c) and _en_face(c, o, fwd, r, 4.0): c.dbl = 0.0; return      # quelqu'un arrive : il se rabat derriere
 		c.yl = c.dby
 func _en_face(c, o, fwd: Vector3, r: Vector3, m: float) -> bool:
 	var d: Vector3 = o.pos - c.pos; var f := d.dot(fwd); var x: float = d.dot(r) + c.yo; if absf(d.y) > 3.0 or absf(x - c.dby) > c.hw + o.hw + 0.4: return false
-	return o.dir.dot(fwd) < 0.3 and f > -3.0 and f < m + (o.v + 9.0) * 3.0 or o.dir.dot(fwd) >= 0.3 and f > -14.0 - maxf(0.0, o.v - c.v) * 2.5 and f < 22.0 and absf(x - c.dby) < c.hw + o.hw + 0.2
+	return o.dir.dot(fwd) < 0.3 and f > -3.0 and f < m + (o.v + 9.0) * 2.3 or o.dir.dot(fwd) >= 0.3 and f > -14.0 - maxf(0.0, o.v - c.v) * 2.5 and f < 22.0 and absf(x - c.dby) < c.hw + o.hw + 0.2
 func _deboite(c, fwd: Vector3, N: Array, pd: Vector3, pf: float, pv: float) -> void:
 	var r := Vector3(-fwd.z, 0, fwd.x); var O := []; var dy: float = c.yo + c.lat      # obstacles : ecart a la ligne de la file, avance, demi-largeur, demi-longueur
 	if pv < 0.6 and absf(pd.y - pf * c.pt) < 3.0: O.append([pd.dot(r) + dy, pf, 0.42 + gab.x, 1.0 + gab.y])
@@ -883,11 +883,11 @@ func tick(dt: float, time: float, pp: Vector3, pv: float) -> void:
 			c.gap = gap; c.gv = gv; c.yl = 0.0
 			if c.dep > 0.0 or c.wait > 3.0 and c.rem == null and not c.sir and not a_terre and not scene and not au_barrage and c.cdt <= 0.0: _deboite(c, fwd, N, pd, pf, pv)
 			var lp := pd.cross(fwd).y; if pv > 1.0 and pf > -5.0 and pf < 30.0 and pd.dot(Vector3(-fwd.z, 0, fwd.x)) < 0.0 and absf(lp) > 0.8 and absf(lp) < 2.4 and absf(pd.y - pf * c.pt) < 2.0 and c.yl == 0.0 and not two: c.yl = 0.34      # la moto remonte la file ou vient en face pres de l'axe : on serre un peu a droite
-			if Gfx.PC and not c.sir: _double(c, fwd, N, pd, pf, pv, want, left, two, ty)
+			if Gfx.PC and not c.sir: _double(c, fwd, N, pd, pf, pv, want, left, two, ty, dt * 3.0)
 			if not c.sir and not S.is_empty(): _cede(c, S, fwd, two, N, pp)
 			if c.sir: _force_passage(c, two, gap)
-			c.lt -= dt * 3.0
-			if two and c.lt <= 0.0 and not K.rond(c.e, c.rev) and left > (34.0 if c.tr == 0 else 60.0) and c.hn != c.node and c.s > 6.0 and absf(c.lat) < 0.3 and c.stun <= 0.0 and c.v > 2.5:      # changement de voie : depasser, ou se rabattre
+			c.lt -= dt * 3.0; if Gfx.PC and gap < 24.0 and c.v < want * 0.7 and not c.lit: c.lt = minf(c.lt, lerpf(1.6, 0.3, c.nerf))      # coince derriere quelqu'un de lent : il cherche l'autre file
+			if two and c.lt <= 0.0 and not K.rond(c.e, c.rev) and left > ((34.0 if c.tr == 0 else 60.0) if not Gfx.PC else 9.0 + c.v if c.tr == 0 else 34.0) and c.hn != c.node and c.s > (6.0 if not Gfx.PC else 2.0) and absf(c.lat) < 0.3 and c.stun <= 0.0 and c.v > 2.5:      # changement de voie : depasser, ou se rabattre
 				c.lt = rng.randf_range(1.0, 2.2) if c.sir else rng.randf_range(2.5, 9.0) * (1.0 if not Gfx.PC else lerpf(1.3, 0.45, c.nerf)); var ln: int = c.ln % nl; var go := -1
 				if barr.any(func(b): return b.e == c.e and b.rev == c.rev and (b.pos - c.pos).dot(b.dir) > -34.0 and (b.pos - c.pos).dot(b.dir) < 125.0): pass      # devant un barrage on ne double pas
 				elif gap < (28.0 if not Gfx.PC else 22.0 + 1.3 * c.v) and c.v < want * (0.86 if not Gfx.PC else lerpf(0.78, 0.95, c.nerf)): go = ln - 1 if ln > 0 and _free(c, ln - 1, N, pp) else ln + 1 if ln < nl - 1 and _free(c, ln + 1, N, pp) else -1

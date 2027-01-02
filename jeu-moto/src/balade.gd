@@ -2,7 +2,8 @@ class_name Balade
 extends Visite
 ## PC : le joueur sort de sa voiture (ou descend de sa moto) quand il veut et marche librement dans la ville : touche F, ou Triangle a la manette.
 ## La porte s'ouvre vraiment, un pied sort apres l'autre, la tete passe sous le toit. A pied : marche, course, camera libre, murs, voitures et passants solides.
-const MARCHE := 1.50; const COURSE := 3.45; const RAYON := 0.30; const LAISSE := 140.0; const OUVERT := 1.12
+const MARCHE := 1.80; const TROT := 2.75; const COURSE := 5.10; const VIF := 1.35;      # marche, petit trot quand il insiste, course ; VIF : gestes plus rapides autour du vehicule
+const RAYON := 0.30; const LAISSE := 140.0; const OUVERT := 1.12
 var auto := false; var lx := 0.5; var lz := 1.1; var P0 := {}; var cy := 0.0; var psi1 := 0.0; var ouv := 0.0; var mv := false; var ec := 1.0; var aide_t := 1.2; var of := Vector3.ZERO; var oc := 3.2; var ferme := false
 static func lance(jeu: Node, demande := false, vers := Vector3.INF) -> Balade:      # demande : il a choisi de descendre voir quelqu'un, meme si on lui parle encore
 	var b_: Bike = jeu.bike; var h_ = jeu.hawma
@@ -162,6 +163,7 @@ func tick(dt: float) -> bool:
 		if fl != null: fl.queue_free(); fl = null
 		return true
 	if n != null: n.regard = pos
+	if et in ["sort", "entre", "descend", "remonte", "casque", "tourne"]: dt *= VIF
 	te += dt; tps += dt; b.v = 0.0; if auto: b.auto.dedans = false
 	else:
 		if caisse: b.box_case.visible = true
@@ -204,7 +206,10 @@ func _flane(dt: float) -> void:
 		mch = Marcheur.new(r); mch.pas = _pas; mch.prend(yaw)
 	elif not mv: mch.prend(yaw)
 	mv = true; ec_ = 0.0; mch.yaw = yaw; var vue := cy + float(g.orb); var d := Basis(Vector3.UP, vue) * Vector3(e.x, 0, -e.y)
-	var dep := mch.avance(dt, d if L > 0.08 else Vector3.ZERO, lerpf(0.55, 1.0, L) * ((2.5 if ou == "pilote" else COURSE) if court else MARCHE), pente); yaw = mch.yaw; al = mch.v
+	# il marche ; s'il continue tout droit, il presse le pas ; Ctrl garde la marche, Maj fait courir
+	droit_t = droit_t + dt if L > 0.75 and not Input.is_physical_key_pressed(KEY_CTRL) and not _but_pres() else 0.0
+	var allure_ := (3.3 if ou == "pilote" else COURSE) if court else (2.2 if ou == "pilote" else TROT) if droit_t > 1.3 else MARCHE
+	var dep := mch.avance(dt, d if L > 0.08 else Vector3.ZERO, lerpf(0.55, 1.0, L) * allure_, pente); yaw = mch.yaw; al = mch.v
 	# saut : une courte flexion, puis l'impulsion ; en l'air il garde son elan
 	elan_t -= dt; var ap: bool = (Input.is_physical_key_pressed(KEY_SPACE) or g.cde("main") > 0.4) and g.hud.mode == "play" and not g.headless; if essai.is_valid() and z_saut: ap = true
 	if ap and not ap0 and not en_air and elan_t <= -0.25 and ou != "pilote": elan_t = 0.11; mch.fv += 2.4
@@ -213,7 +218,7 @@ func _flane(dt: float) -> void:
 	if en_air and dt > 0.0: dep = elan * dt
 	var q := _bute(pos, pos + dep); var pa := Vector2(q.x - pos.x, q.z - pos.z).length(); var y0 := pos.y
 	if dt > 0.0 and dep.length() > 0.004 and pa < dep.length() * 0.55:      # un obstacle l'arrete
-		if al > 2.2 and not g.headless: _son("choc", -24.0)
+		if al > 3.2 and not g.headless: _son("choc", -24.0)
 		mch.bute(pa / dt); al = mch.v
 	pos = q
 	if en_air:
@@ -227,6 +232,9 @@ func _flane(dt: float) -> void:
 	pk = move_toward(pk, 1.0 if ou == "pilote" else 0.0, dt * 3.0); if ou == "pilote": c = c.lerp(Vector3(0, 1.10 + mch.bal.y * 0.8, -0.335), 1.0 - exp(-dt * 7.0))
 	_mains(dt, _bords(c) if ou == "pilote" else REPOS, 14.0); if pk > 0.0: r.mains(H, smoothstep(0.0, 1.0, pk))
 	aide_t -= dt
+var droit_t := 0.0
+func _but_pres() -> bool:      # pres de la personne ou de la moto, il reste au pas
+	return n != null and is_instance_valid(n) and pos.distance_to(n.position) < 5.0 or pos.distance_to(b.position) < 3.2
 var en_air := false; var vs := 0.0; var elan := Vector3.ZERO; var elan_t := -1.0; var ap0 := false; var z_saut := false
 var pente := 0.0; var ec_ := 0.0; var essai := Callable(); var coud_t := 0.0
 func _h(p: Vector3) -> float: return g.city.ground_y(p + Vector3.UP * 0.5)
@@ -268,7 +276,7 @@ func _coudoie(dt: float) -> void:
 	for p in g.life.peds:
 		var d: Vector3 = p.pos - pos; if absf(d.y) > 1.2 or d.x * d.x + d.z * d.z > 0.36 or d.dot(f) < 0.05 or p.et == 9: continue
 		var c := signf(f.cross(Vector3.UP).dot(d)); coud_t = 0.8; mch.pousse(-c * 0.9, -0.5 - 0.4 * al); mch.v *= 0.55
-		if al > 2.4 and g.renverses.size() < 4 and Gfx.PC and Agent.dispo(p.k): g.renverses.append(Renverse.new(g, p, f * al * 0.55 + f.cross(Vector3.UP) * c * 0.7, true)); _son("choc", -22.0)
+		if al > 3.6 and g.renverses.size() < 4 and Gfx.PC and Agent.dispo(p.k): g.renverses.append(Renverse.new(g, p, f * al * 0.55 + f.cross(Vector3.UP) * c * 0.7, true)); _son("choc", -22.0)
 		return
 ## bruit de pas : talon puis semelle, plus clair sur le mouille
 static var _pw: Array = []; var ps: AudioStreamPlayer = null
@@ -315,15 +323,15 @@ var cl := 0.0; var cw := 0.0; var bob := Vector3.ZERO; var vy := 0.0; var cp := 
 func filme(cam: Camera3D, dt: float) -> void:
 	if fini: return
 	if et == "face": super(cam, dt); return      # seulement quand il parle a quelqu'un : un cadre pour les deux
-	var lb := et == "libre"; cl = move_toward(cl, 1.0 if lb or et == "marche" else 0.0, dt * 1.6); var k := smoothstep(0.0, 1.0, cl); var co := smoothstep(1.9, 3.4, al) * k
+	var lb := et == "libre"; cl = move_toward(cl, 1.0 if lb or et == "marche" else 0.0, dt * 1.6); var k := smoothstep(0.0, 1.0, cl); var co := smoothstep(2.4, 4.8, al) * k
 	var o := _vise_cam(); if of == Vector3.ZERO or of.distance_to(o) > 6.0: of = o
 	var s1 := 1.0 - exp(-dt * lerpf(9.0, 13.0, k)); of = Vector3(lerpf(of.x, o.x, s1), lerpf(of.y, o.y, 1.0 - exp(-dt * 6.5)), lerpf(of.z, o.z, s1))
 	if et in ["sort", "entre", "descend", "remonte", "casque"] and g.orb_t > 0.6: g.orb = lerp_angle(g.orb, wrapf(b.yaw + 0.75 * -s - cy, -PI, PI), 1.0 - exp(-dt * 2.2))      # de trois quarts arriere, cote portiere
 	# elle revient dans son dos ; s'il marche vers elle, elle le laisse venir
-	var ec1 := wrapf(yaw - cy - float(g.orb), -PI, PI); var wv := clampf(ec1 * 1.9, -1.0, 1.0) * lerpf(1.25, 1.9, co) * smoothstep(0.35, 1.1, al) * (1.0 - smoothstep(2.2, 2.9, absf(ec1))) * smoothstep(0.5, 1.3, float(g.orb_t)) if lb or et == "marche" else 0.0
+	var ec1 := wrapf(yaw - cy - float(g.orb), -PI, PI); var wv := clampf(ec1 * 1.9, -1.0, 1.0) * lerpf(1.7, 2.5, co) * smoothstep(0.35, 1.1, al) * (1.0 - smoothstep(2.2, 2.9, absf(ec1))) * smoothstep(0.5, 1.3, float(g.orb_t)) if lb or et == "marche" else 0.0
 	cw = lerpf(cw, wv, 1.0 - exp(-dt * 4.5)); g.orb = wrapf(float(g.orb) + cw * dt, -PI, PI); if lb and g.orb_t > 1.6 and al > 0.5: g.orp = lerpf(g.orp, 0.0, 1.0 - exp(-dt * 1.1))
 	cp = lerpf(cp, clampf(pente * 0.45, -0.16, 0.16) if lb else 0.0, 1.0 - exp(-dt * 2.0)); var a: float = cy + float(g.orb); var ti := clampf(lerpf(0.20, 0.13, k) + float(g.orp) - cp, -0.30, 1.15); var vo := Vector3(sin(a) * cos(ti), sin(ti), cos(a) * cos(ti)); var dr := Vector3(cos(a), 0, -sin(a))
-	var but: float = lerpf(3.1 + (1.5 if auto else 0.0), 2.35 + 0.65 * co, k) * clampf(float(g.zoom), 0.6, 1.8); var ep := 0.36 * k * clampf(but / 2.4, 0.5, 1.2); var lib := but
+	var but: float = lerpf(3.1 + (1.5 if auto else 0.0), 2.45 + 0.85 * co, k) * clampf(float(g.zoom), 0.6, 1.8); var ep := 0.36 * k * clampf(but / 2.4, 0.5, 1.2); var lib := but
 	# l'epaule d'abord, puis le recul : jamais dans un mur, une voiture ou le sol
 	var X_ := _base().affine_inverse(); var lc := X_ * of; if auto and absf(lc.x) < lx + 1.3 and absf(lc.z) < lz + 2.2 and (X_.basis * dr).x * lc.x < 0.0: ep = -ep      # sa voiture est a droite : l'autre epaule
 	for i in range(1, 5):
@@ -337,6 +345,6 @@ func filme(cam: Camera3D, dt: float) -> void:
 	# le pas se sent dans l'image : une partie du mouvement du bassin, et un petit choc a chaque appui en courant
 	choc_cam = move_toward(choc_cam, 0.0, dt * 5.0); var bb: Vector3 = mch.bal if mch != null and lb else Vector3.ZERO; bob = bob.lerp(bb * lerpf(0.42, 0.62, co) * k, 1.0 - exp(-dt * 16.0))
 	var c0 := of2 + vo * oc + dr * bob.x + Vector3.UP * (bob.y - choc_cam * 0.010 * co); c0.y = maxf(c0.y, g.city.base_y(c0) + 0.25); cam.position = c0
-	cam.look_at(c0 - vo * 4.0 + Vector3.UP * (bob.y * 0.5)); cam.rotate_object_local(Vector3.BACK, clampf(bob.x * 0.22 + cw * 0.012 * k, -0.03, 0.03)); cam.fov = lerpf(cam.fov, lerpf(58.0, 61.0 + 7.0 * co, k), 1.0 - exp(-dt * 4.0)); cam.h_offset = 0.0; cam.v_offset = 0.0
+	cam.look_at(c0 - vo * 4.0 + Vector3.UP * (bob.y * 0.5)); cam.rotate_object_local(Vector3.BACK, clampf(bob.x * 0.22 + cw * 0.012 * k, -0.03, 0.03)); cam.fov = lerpf(cam.fov, lerpf(58.0, 61.0 + 9.0 * co, k), 1.0 - exp(-dt * 4.0)); cam.h_offset = 0.0; cam.v_offset = 0.0
 	if absf(cam.near - 0.1) > 0.001: cam.near = 0.1
 var epl := 0.0

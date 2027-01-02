@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.70-test (PC ; site et APK restent en 0.48) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.71-test (PC ; site et APK restent en 0.48) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -82,6 +82,26 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
 
+## Version 0.71 : la marche et la course du joueur (PC)
+
+Demande : « و المشي تاعي » (trop faible).
+
+| Mesure (sans écran) | Avant | Maintenant |
+|---|---|---|
+| Marche | 1,50 m/s | 1,80 m/s, puis petit trot à 2,75 m/s s'il continue tout droit |
+| Course (Maj, ou gaz à la manette) | 3,45 m/s | 5,10 m/s |
+| Arrivée à 1,5 m/s | 1,03 s | 0,67 s |
+| Quart de tour en marchant | 0,42 s | 0,30 s |
+| Arrêt depuis la marche | 1,03 s et 0,77 m | 0,42 s et 0,33 m |
+| Arrêt depuis la course | 1,12 s et 1,66 m (à 3,45 m/s) | 0,68 s et 1,28 m (à 5,10 m/s) |
+| Descendre de la moto et ôter le casque | 4,6 s | 3,4 s |
+
+Aussi : foulée de sprint allongée (cuisses et bras), buste plus penché, caméra qui recule et suit plus vite en courant ; Ctrl garde la marche ; il reste au pas près d'une personne ou de son véhicule ; au trot, il bouscule un passant de l'épaule, en course il le renverse.
+
+Circulation : sur les avenues à deux files, coupées tous les 50 m environ, une voiture bloquée derrière quelqu'un de lent change maintenant de file (avant, il fallait 34 m libres devant elle, ce qui n'arrivait presque jamais). Joueur à 16 km/h sur trois trajets : 109 s de voitures collées derrière lui, contre 189 s avant.
+
+Fichiers : `src/balade.gd`, `src/marcheur.gd`, `src/life.gd`. Contrôlé ici : mesures ci-dessus et planche d'images de la course et du trot. Non fait : essai à la manette et sur le PC de l'utilisateur.
+
 ## Version 0.70 : la conduite des autres, et personne au milieu de la route (PC)
 
 Demande : « سياقة ناس ليلعبو ف مهمة ضعيفة جدا و سياقة ناس بلا مهمة ف حر ثاني ضعيفة جدا », puis « بلاكة في نص طريق و مينداك عبد ذيما نلقاه في نص طريق بدون سبب ».
@@ -94,7 +114,7 @@ Demande : « سياقة ناس ليلعبو ف مهمة ضعيفة جدا و س�
 | Panneaux | Panneaux de barrage et radars au bord du trottoir, jamais dans un carrefour (deux panneaux sans place retirés) | `src/garde.gd`, `src/carte.gd` |
 | Piétons | Plus personne sur les terre-pleins et les îlots ; traversée sans arrêt et plus vive ; personne ne s'engage si le joueur arrive ; un habitant laissé sur la chaussée rejoint le trottoir | `src/life.gd`, `src/hawma.gd` |
 
-Mesuré ici, sans écran (trois minutes de ville, quatre motards) : 38 à 46 km/h de moyenne, pointe à 100, aucune sortie de route, contact avec une voiture 0 à 0,7 % du temps. Vitesse moyenne des voitures presque inchangée en centre-ville (21 km/h dans les petites rues) : les pâtés de maisons y sont courts. Non fait : essai sur le PC de l'utilisateur.
+Mesuré ici, sans écran (trois minutes de ville, quatre motards) : 34 à 44 km/h de moyenne, pointe à 99, à moins de 25 cm de la bordure 0 à 4 % du temps, aucun contact avec une voiture sur la dernière mesure (0 à 0,7 % sur la précédente). Vitesse moyenne des voitures presque inchangée en centre-ville (21 km/h dans les petites rues) : les pâtés de maisons y sont courts. Non fait : essai sur le PC de l'utilisateur.
 
 ## Version 0.69 : la carte en relief (PC)
 

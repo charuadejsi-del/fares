@@ -54,10 +54,10 @@ func prend(cap_: float) -> void:
 ## ---- ce qu'il fait ----
 func _va(e: String, n: String, f: float, d: float) -> void: et = e; nm = n; fr = f; racc = d
 func _part(vt: float) -> void:
-	if vt > 2.2: _va("part", "part_c", 3.0, 0.16); cad = 1.30
-	else: _va("part", "part", 6.0, 0.18); cad = 1.55
+	if vt < 1.2: _va("part", "part", 6.0, 0.18); cad = 1.55; return
+	ph = fposmod(0.02 if randf() < 0.5 else 0.52, 1.0); v = maxf(v, 0.55); _va("boucle", "marche", 0.0, 0.17)      # il part tout de suite : le corps penche, les jambes suivent la vitesse
 func _pivote(er: float) -> void:
-	var a := absf(er); var n := ("g" if er > 0.0 else "d") + ("60" if a < 1.3 else "90" if a < 2.2 else "180"); var c: Dictionary = C[n]; _va("pivot", n, float(c.deb), 0.16); cad = (c.fin - c.deb) / 30.0 / (0.40 + 0.15 * a)
+	var a := absf(er); var n := ("g" if er > 0.0 else "d") + ("60" if a < 1.3 else "90" if a < 2.2 else "180"); var c: Dictionary = C[n]; _va("pivot", n, float(c.deb), 0.16); cad = (c.fin - c.deb) / 30.0 / (0.26 + 0.10 * a)
 ## l'arret part de l'image ou les pieds sont comme maintenant
 func _arrete() -> void:
 	var best := 1e9; var bn := ""; var bi := 0
@@ -67,7 +67,7 @@ func _arrete() -> void:
 			var s: float = (c.v[i] - v) * (c.v[i] - v) * 0.05 + 0.0022 * (c.n - i)
 			for k in 2: s += (c.rel[k][i] - rel[k]).length_squared() * 1.6 + ((c.rel[k][i + 1] - c.rel[k][i]) * 30.0 - vrel[k]).length_squared() * 0.010
 			if s < best: best = s; bn = n; bi = i
-	var v_: float = C[bn].v[bi]; cad = clampf(v / maxf(v_, 0.3), 0.85, 1.30); ech = clampf(v / maxf(v_ * cad, 0.2), 0.4, 1.6); _va("arret", bn, float(bi), 0.20)
+	var v_: float = C[bn].v[bi]; cad = clampf(v / maxf(v_, 0.3), 1.25, 1.90); ech = clampf(v / maxf(v_ * cad, 0.2), 0.4, 1.6); _va("arret", bn, float(bi), 0.20)
 ## reprend la marche a la bonne phase
 func _reprend() -> void:
 	var n := "marche" if v < 1.9 else "trot"; var c: Dictionary = C[n]; var best := 1e9; var b := 0
@@ -84,7 +84,7 @@ func avance(dt: float, veut: Vector3, vt: float, pente := 0.0) -> Vector3:
 			v = move_toward(v, 0.0, dt * 6.0); fr += dt * 30.0
 			if fr >= c.n - 1: _va("repos", "repos2" if nm == "repos" and randf() < 0.6 else "repos", 0.0, 0.6)
 			if a:
-				if absf(er) > 0.95: _pivote(er)
+				if absf(er) > 1.9: _pivote(er)
 				else: _part(vt)
 		"pivot":      # demi-tour sur place : les pas de la capture, ajustes pour finir face a la direction voulue
 			v = move_toward(v, 0.0, dt * 6.0); var f2 := minf(fr + dt * 30.0 * cad, c.fin); var q: float = _lit(c.cap, f2) - _lit(c.cap, fr); var reste: float = c.cap[c.fin] - _lit(c.cap, fr); var k := 1.0
@@ -102,16 +102,16 @@ func avance(dt: float, veut: Vector3, vt: float, pente := 0.0) -> Vector3:
 				else: _arrete()
 			elif fr >= c.n - 1.5: ph = 0.0; et = "boucle"; racc = 0.14
 		"boucle":
-			var vv := vt * (1.0 - 0.74 * smoothstep(0.7, 2.5, absf(er))); v = move_toward(v, vv, dt * ((3.0 if vt < 2.0 else 4.4) if vv > v else 5.2)); ot = clampf(er * 6.5, -1.0, 1.0) * lerpf(4.6, 3.0, clampf(v / 4.0, 0.0, 1.0)) if absf(er) > 0.15 else er * 6.5 * 0.6
+			var vv := vt * (1.0 - 0.74 * smoothstep(0.7, 2.5, absf(er))); v = move_toward(v, vv, dt * ((5.0 if vt < 2.0 else lerpf(6.5, 3.6, clampf(v / 5.0, 0.0, 1.0))) if vv > v else 7.0)); ot = clampf(er * 6.5, -1.0, 1.0) * lerpf(6.4, 4.2, clampf(v / 5.0, 0.0, 1.0)) if absf(er) > 0.15 else er * 6.5 * 0.6
 			if not a: _arrete()
 		"arret":
-			fr = minf(fr + dt * 30.0 * cad, c.n - 1); ech = lerpf(ech, 1.0, 1.0 - exp(-dt * 4.0)); cad = lerpf(cad, 1.15, 1.0 - exp(-dt * 3.0)); v = maxf(_lit(c.v, fr), 0.0) * cad * ech
+			fr = minf(fr + dt * 30.0 * cad, c.n - 1); ech = lerpf(ech, 1.0, 1.0 - exp(-dt * 4.0)); cad = lerpf(cad, 1.75, 1.0 - exp(-dt * 4.0)); v = minf(maxf(_lit(c.v, fr), 0.0) * cad * ech, maxf(0.0, v - dt * (3.4 + 0.9 * v)))
 			if a:
 				if v > 0.55: _reprend()
-				elif absf(er) > 0.95: _pivote(er)
+				elif absf(er) > 1.9: _pivote(er)
 				else: _part(vt)
 			elif fr >= c.n - 1.5: _va("repos", "repos", 0.0, 0.35)
-	if et != "pivot": om = move_toward(om, ot, dt * 24.0); var t := om * dt; yaw += t if not a or absf(t) < absf(er) or t * er < 0.0 else er
+	if et != "pivot": om = move_toward(om, ot, dt * 42.0); var t := om * dt; yaw += t if not a or absf(t) < absf(er) or t * er < 0.0 else er
 	return Vector3(-sin(yaw), 0, -cos(yaw)) * v * dt
 static func _lit(t: PackedFloat32Array, f: float) -> float: var i := clampi(int(f), 0, t.size() - 1); return lerpf(t[i], t[mini(i + 1, t.size() - 1)], clampf(f - i, 0.0, 1.0))
 ## un mur, une voiture, quelqu'un : il ne continue pas a courir sur place, le buste encaisse
@@ -146,17 +146,33 @@ func _echant(n: String, f: float, w: float) -> void:      # w = 1 : remplace ; s
 	for z in 2:
 		var l: Vector3 = (c.rel[z][i] as Vector3).lerp(c.rel[z][j], k); rel[z] = l if w >= 1.0 else (rel[z] as Vector3).lerp(l, w)
 		if w >= 0.5: plat[z] = c.plat[z][j if k > 0.5 else i] == 1
+## sprint : les cuisses et les bras vont plus loin de part et d'autre de leur position moyenne
+var fo := 1.0; var _moy: Array = []
+func _allonge(a: float) -> void:
+	if _moy.is_empty():
+		var T := _table("court")
+		for n in ["L Thigh", "R Thigh", "L UpperArm", "R UpperArm", "L Calf", "R Calf"]:
+			var i := r.bi(n); if i < 0 or T[i] == null: continue
+			var q: Quaternion = T[i][0]; var w := 1.0
+			for x: Quaternion in T[i]: w += 1.0; q = q.slerp(x if q.dot(x) >= 0.0 else -x, 1.0 / w).normalized()
+			_moy.append([i, q, 1.0 if n.contains("Thigh") else 0.75 if n.contains("Arm") else 0.45])
+	for z in _moy:
+		var q: Quaternion = z[1]; var x := rot[z[0]]; if q.dot(x) < 0.0: x = -x
+		var d := (q.inverse() * x).normalized(); var ax := Vector3(d.x, d.y, d.z); if ax.length() < 0.002: continue
+		rot[z[0]] = (q * Quaternion(ax.normalized(), 2.0 * acos(clampf(d.w, -1.0, 1.0)) * (1.0 + (a - 1.0) * float(z[2])))).normalized()
+	for z in 2: rel[z] = Vector3(rel[z].x, rel[z].y, rel[z].z * a)
 ## pa : distance vraiment parcourue ; T : ou il est, droit ; sol : hauteur du sol en un point ; vue : regard voulu (lacet par rapport au corps, hauteur)
 func pose(dt: float, pa: float, T: Transform3D, sol: Callable, vue: Vector2) -> void:
 	var ar := rel.duplicate()
 	if dt > 0.0:
-		souf = clampf(souf + dt * (0.085 if v > 2.3 else -0.05), 0.0, 1.0); rph = fposmod(rph + dt * lerpf(1.35, 3.6, souf), TAU); vie_t += dt
+		souf = clampf(souf + dt * (0.085 if v > 3.4 else -0.05), 0.0, 1.0); rph = fposmod(rph + dt * lerpf(1.35, 3.6, souf), TAU); vie_t += dt
 		var na := maxi(1, ceili(dt / 0.01)); for i in na: fv += (-flex * 150.0 - fv * 17.0) * dt / na; flex = clampf(flex + fv * dt / na, -0.03, 0.34)
 	if et == "boucle":
 		var V := [1.01, 1.50, 2.39, 2.90]; var s := 0 if v < V[1] else 1 if v < V[2] else 2; var k := clampf((v - V[s]) / (V[s + 1] - V[s]), 0.0, 1.0); if s == 1: k = smoothstep(0.15, 0.75, k)      # entre marcher et courir, on ne reste pas
-		var A: Dictionary = C[BOUCLES[s]]; var B: Dictionary = C[BOUCLES[s + 1]]; ph = fposmod(ph + pa / lerpf(A.L, B.L, k), 1.0); var r0: float = C.marche.av
+		var A: Dictionary = C[BOUCLES[s]]; var B: Dictionary = C[BOUCLES[s + 1]]; fo = 1.0 + 0.42 * smoothstep(2.7, 5.2, v); ph = fposmod(ph + pa / (lerpf(A.L, B.L, k) * fo), 1.0); var r0: float = C.marche.av
 		_echant(BOUCLES[s], fposmod(ph + A.av - r0, 1.0) * (A.n - 1), 1.0)
 		if k > 0.001: _echant(BOUCLES[s + 1], fposmod(ph + B.av - r0, 1.0) * (B.n - 1), k)
+		if fo > 1.001: _allonge(fo)
 	else: _echant(nm, fr, 1.0)
 	if et == "pivot": var q := Quaternion(Vector3.UP, -_lit(C[nm].cap, fr)); rot[0] = q * rot[0]; hp = q * hp; for z in 2: rel[z] = q * (rel[z] as Vector3)
 	if dt > 0.0: for z in 2: vrel[z] = (vrel[z] as Vector3).lerp(((rel[z] - ar[z]) / dt).limit_length(8.0), 0.6)
@@ -172,7 +188,7 @@ func pose(dt: float, pa: float, T: Transform3D, sol: Callable, vue: Vector2) -> 
 	prec_h = hp; bal = Vector3(-hp.x, hp.y - 0.90, 0.0)
 	# le poids du corps : un ressort, pas une consigne
 	var e := 1.0 - exp(-dt * 12.0); acc = lerpf(acc, clampf((v - v1) / maxf(dt, 0.004), -9.0, 7.0), e); v1 = v
-	var but := Vector2(clampf(acc * (0.026 if et == "boucle" else 0.006), -0.12, 0.15) + 0.012 * v, clampf(v * om / 9.81 * 0.70, -0.17, 0.17)); var n2 := maxi(1, ceili(dt / 0.012)); var h := dt / n2
+	var but := Vector2(clampf(acc * (0.026 if et == "boucle" else 0.006), -0.12, 0.15) + 0.012 * v + 0.05 * smoothstep(2.9, 5.0, v), clampf(v * om / 9.81 * 0.70, -0.17, 0.17)); var n2 := maxi(1, ceili(dt / 0.012)); var h := dt / n2
 	for i in n2: pv += ((but - pen) * 105.0 - pv * 11.5) * h; pen += pv * h
 	pen = pen.clamp(Vector2(-0.16, -0.30), Vector2(0.42, 0.30)); var Le := Basis(Vector3.RIGHT, -pen.x) * Basis(Vector3.BACK, pen.y); var TL := T * Transform3D(Le, Vector3.ZERO); r.global_transform = TL; r.fondu_k = 1.0
 	bas = lerpf(bas, clampf(minf(minf(gk[0], gk[1]), 0.0), -0.22, 0.0), 1.0 - exp(-dt * 9.0))
