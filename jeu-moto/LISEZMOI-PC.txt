@@ -31,6 +31,7 @@ CARTE (touche M) : cliquer sur un lieu, sa fiche donne la distance et la duree, 
 QUALITE (menu ou pause) : 4 niveaux. Si le jeu n'est pas fluide, choisir un niveau plus bas.
 Carte graphique conseillee : compatible Vulkan, 4 Go de memoire ou plus.
 
+NOUVEAU DANS LA 0.53 : camera qui ne saute plus pres des murs, la moto ne traverse plus un mur quand l'image ralentit, potelets retires du milieu des rues.
 NOUVEAU DANS LA 0.52 : peinture et ombres des voitures, phares a leur place, climatiseurs et paraboles sur les immeubles, blocage possible au demarrage corrige.
 NOUVEAU DANS LA 0.51 : marche : saut (Espace), renverse par une voiture, souffle, casque pose sur la selle ; passants qui regardent ; nuit eclairee par les boutiques ; arbres au vent ; deux cameras de voiture.
 NOUVEAU DANS LA 0.50 : lumiere : jour moins blanc, nuit eclairee par tous les lampadaires et les vitrines, nuages qui passent, phares plus longs.

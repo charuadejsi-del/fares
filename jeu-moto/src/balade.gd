@@ -321,8 +321,10 @@ func filme(cam: Camera3D, dt: float) -> void:
 	for i in range(1, 5):
 		var z := of + dr * (ep * i / 4.0 + 0.18 * signf(ep)); if g.city.blocked(Vector2(of.x, of.z), Vector2(z.x, z.z)): ep = ep * (i - 1) / 4.0; break
 	epl = lerpf(epl, ep, 1.0 - exp(-dt * (12.0 if absf(ep) < absf(epl) and ep * epl > 0.0 else 3.5))); var of2 := of + dr * epl
+	var o_ := Vector2(of2.x, of2.z); var v_ := Vector2(vo.x, vo.z) * (but + 0.35); lib = clampf(g.city.degage(o_, o_ + v_) * (but + 0.35) - 0.35, 0.45, but)      # mur : distance exacte
 	for i in range(1, 11):
-		var l := but * i / 10.0; var p := of2 + vo * (l + 0.15); var lp := X_ * p; if k > 0.5 and auto and absf(lp.x) < lx + 0.15 and absf(lp.z) < lz + 0.15 and lp.y < 1.85 or g.city.blocked(Vector2(of2.x, of2.z), Vector2(p.x, p.z)) or p.y < g.city.base_y(p) + 0.25 or l > 1.0 and m._hors_auto(p - Vector3.UP * 1.2, 0.15) != Vector3.ZERO and p.y < g.city.base_y(p) + 1.7: lib = maxf(0.55, but * (i - 1) / 10.0); break
+		var l := but * i / 10.0; if l > lib: break
+		var p := of2 + vo * (l + 0.15); var lp := X_ * p; if k > 0.5 and auto and absf(lp.x) < lx + 0.15 and absf(lp.z) < lz + 0.15 and lp.y < 1.85 or p.y < g.city.base_y(p) + 0.25 or l > 1.0 and m._hors_auto(p - Vector3.UP * 1.2, 0.15) != Vector3.ZERO and p.y < g.city.base_y(p) + 1.7: lib = maxf(0.55, but * (i - 1) / 10.0); break
 	oc = lerpf(oc, lib, 1.0 - exp(-dt * (18.0 if lib < oc else 3.0)))
 	# le pas se sent dans l'image : une partie du mouvement du bassin, et un petit choc a chaque appui en courant
 	choc_cam = move_toward(choc_cam, 0.0, dt * 5.0); var bb: Vector3 = mch.bal if mch != null and lb else Vector3.ZERO; bob = bob.lerp(bb * lerpf(0.42, 0.62, co) * k, 1.0 - exp(-dt * 16.0))

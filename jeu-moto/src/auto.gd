@@ -209,7 +209,7 @@ func tick(dt: float) -> void:
 	b.skid_f = lerpf(b.skid_f, clampf(gf * 3.0 + smoothstep(0.90, 1.0, b.brk) * smoothstep(8.0, 16.0, sp) * 0.55, 0.0, 1.0), 1.0 - exp(-dt * 12.0)); b.skid_r = lerpf(b.skid_r, clampf(gr * 3.0, 0.0, 1.0), 1.0 - exp(-dt * 12.0))
 	var re := clampf(0.16 + 0.84 * sp / maxf(1.0, b.VMAX * R[rap - 1]), 0.14, 1.05); b.rpm = lerpf(b.rpm, re, 1.0 - exp(-dt * 8.0)); b.load_e = lerpf(b.load_e, b.thr if passe <= 0.0 else 0.1, 1.0 - exp(-dt * 12.0))
 	_pose(u, w)
-	if not b.libre: _chocs(dt)
+	if not b.libre: b._franchit(); _chocs(dt)
 	_suspend(dt, ay); clig = 1 if b.steer < -0.5 and sp < 11.0 and sp > 0.5 else 2 if b.steer > 0.5 and sp < 11.0 and sp > 0.5 else 0
 	braq = lerpf(braq, de, 1.0 - exp(-dt * 16.0)); visuel(dt)
 ## vitesse dans le repere de la voiture -> vitesse et angle de derive de l'objet moto

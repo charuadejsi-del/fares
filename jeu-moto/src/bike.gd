@@ -243,7 +243,7 @@ func fwd() -> Vector3: return Vector3(-sin(yaw), 0, -cos(yaw))
 func vel_dir() -> Vector3: return Vector3(-sin(yaw + slip), 0, -cos(yaw + slip))
 
 func tick(dt: float) -> void:
-	var p0 := position; pas = dt; _tick(dt); deg.tick(dt)
+	var p0 := position; p_av = p0; pas = dt; _tick(dt); deg.tick(dt)
 	shown = lerpf(shown, position.distance_to(p0) / maxf(dt, 0.0001), 1.0 - exp(-dt * 9.0))
 	if fall <= 0.0 and absf(v) > shown + 6.0 and hit_force > 0.0: v = move_toward(v, shown * signf(v), dt * 30.0)      # bloque : la vitesse interne suit le reel
 
@@ -303,7 +303,7 @@ func _tick(dt: float) -> void:
 	rpm = lerpf(rpm, clampf(want, 0.14, 1.08), 1.0 - exp(-dt * (5.0 if want > rpm else 2.6))); load_e = lerpf(load_e, thr, 1.0 - exp(-dt * 9.0))
 	# --- deplacement et collisions ---
 	position += vel_dir() * v * dt; sp = absf(v)
-	if not libre: _collide()
+	if not libre: _franchit(); _collide()
 	if fall > 0.0: return
 	var ng := city.base_y(position); var nc := city.ground_y(position) - ng; var f := fwd()      # le relief porte la moto, les bordures la secouent
 	var s0 := slope; slope = lerpf(slope, clampf((city.base_y(position + f) - city.base_y(position - f)) * 0.5, -0.4, 0.4), 1.0 - exp(-dt * 10.0))
@@ -367,6 +367,11 @@ func _push(n: Vector2, pen: float, soft := false, cv := Vector2.ZERO, mr := 1.0,
 	v = nv * sg if nv > (0.15 if thr < 0.05 and in_brake <= 0.0 else 0.004) else 0.0
 	return vn
 
+## a grande vitesse, ou quand l'image ralentit, un pas de calcul peut depasser l'epaisseur d'un mur : il s'arrete devant, jamais de l'autre cote
+var p_av := Vector3.ZERO
+func _franchit() -> void:
+	var a := Vector2(p_av.x, p_av.z); var b_ := Vector2(position.x, position.z); var L := a.distance_to(b_); if L < 0.45 or L > 8.0: return
+	var k := city.degage(a, b_); if k < 1.0: var q := a.lerp(b_, maxf(0.0, k - 0.06 / L)); position.x = q.x; position.z = q.y
 func _collide() -> void:
 	var p := Vector2(position.x, position.z); var R := 0.55
 	var C := city.cell(p)

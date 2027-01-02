@@ -901,7 +901,7 @@ func orbit(d: Vector2, k := 1.0) -> void:
 	orb = wrapf(orb - d.x * 0.0042 * k, -PI, PI); orp = clampf(orp + d.y * 0.0032 * k, -0.42, 1.05); orb_t = 0.0
 func wheel(d: float) -> void: zoom = clampf(zoom * (1.0 - d * 0.10), 0.42, 2.4); orb_t = minf(orb_t, 0.6)
 
-var cam_k := 1.0; var cam_l := 0.0; var cam_h := 0.0      # recul permis par les obstacles, delai avant de reculer, hauteur gagnee au-dessus d'une voiture
+var cam_k := 1.0; var cam_kv := 0.0; var cam_l := 0.0; var cam_h := 0.0      # recul permis par les obstacles, delai avant de reculer, hauteur gagnee au-dessus d'une voiture
 var ctl_k := 0.0
 func _camera(dt: float) -> void:
 	rain_mesh.position = cam.position
@@ -946,9 +946,11 @@ func _camera(dt: float) -> void:
 		var want := foc + B * Vector3(0, hh, dist)
 		# obstacles entre la moto et la camera. Un mur rapproche la camera tout de suite ; une voiture qui suit la fait monter en douceur ; le recul revient lentement
 		var km := 1.0; var kv := 1.0; var saute := false; var N_ := 14
-		for i in N_:
-			var f := 0.14 + 0.86 * float(i + 1) / N_; var q := foc.lerp(want, f)
-			if city.blocked(Vector2(foc.x, foc.z), Vector2(q.x, q.z)): km = maxf(0.14, f - 0.13); break
+		var f2 := Vector2(foc.x, foc.z); var bras := Vector2(want.x, want.z) - f2; var mg := 0.45 / maxf(bras.length(), 0.5)      # mur : distance exacte
+		var libre_ := city.degage(f2, f2 + bras * (1.0 + mg)) * (1.0 + mg); if libre_ < 1.0 + mg - 0.001: km = clampf(libre_ - mg, 0.14, 1.0)
+		if m < 2:      # de part et d'autre, elle voit venir l'angle du mur et se rapproche avant d'etre genee
+			for q: Vector2 in [Vector2(0.20, 0.45), Vector2(-0.20, 0.45), Vector2(0.42, 0.75), Vector2(-0.42, 0.75)]:
+				var l_ := city.degage(f2, f2 + bras.rotated(q.x)); if l_ < 1.0: kv = minf(kv, lerpf(maxf(0.30, l_ - mg), 1.0, q.y))
 		for i in range(4, N_ + 1):
 			var f := 0.14 + 0.86 * float(i) / N_; if f > km + 0.02: break
 			var q := foc.lerp(want, f)
@@ -957,11 +959,13 @@ func _camera(dt: float) -> void:
 				else: saute = true
 				break
 		var kk := minf(km, kv)
-		if kk < cam_k: cam_k = minf(km, lerpf(cam_k, kk, 1.0 - exp(-dt * 9.0))); cam_l = 0.5
-		else:
-			cam_l -= dt; if cam_l <= 0.0: cam_k = lerpf(cam_k, kk, 1.0 - exp(-dt * 2.2))
+		if kk < cam_k: cam_l = 0.5
+		else: cam_l -= dt
+		if kk < cam_k or cam_l <= 0.0:      # ressort amorti : ni saut, ni rebond
+			var om := (24.0 if km < cam_k - 0.02 else 11.0) if kk < cam_k else 3.2; var x_ := cam_k - kk; var ex := exp(-om * dt); var tm := (cam_kv + om * x_) * dt; cam_kv = (cam_kv - om * tm) * ex; cam_k = clampf(kk + (x_ + tm) * ex, 0.14, 1.0)
+		else: cam_kv = move_toward(cam_kv, 0.0, dt * 6.0); cam_k = clampf(cam_k + cam_kv * dt, 0.14, 1.0)
 		cam_h = lerpf(cam_h, 1.05 if saute else 0.0, 1.0 - exp(-dt * (4.5 if saute else 1.4)))
-		if cam_pos == Vector3.ZERO: cam_k = kk; cam_h = 0.0
+		if cam_pos == Vector3.ZERO: cam_k = kk; cam_kv = 0.0; cam_h = 0.0
 		var p := foc.lerp(want, cam_k); p.y = maxf(foc.y + hh + (1.0 - cam_k) * 1.25 + cam_h, city.base_y(p) + 0.32)      # de tout pres, elle passe au-dessus du pilote au lieu d'entrer dedans
 		cam_pos = p if cam_pos == Vector3.ZERO else Vector3(p.x, lerpf(cam_pos.y, p.y, 1.0 - exp(-dt * (8.0 if orb_t > 0.4 else 22.0))), p.z); cam.position = cam_pos - Vector3(0, road, 0)
 		cam.look_at(foc + B * Vector3(0, look, -ah) + (bike.fwd().cross(Vector3.UP) * float(garde.pap.C.get("s", 0.0)) * 0.42 * ctl_k if garde != null else Vector3.ZERO)); cam.rotate_object_local(Vector3.BACK, -bike.lean * 0.16 * (1.0 - away))

@@ -378,21 +378,29 @@ func _caps(t: Tuile) -> void:
 func _stage1(t: Tuile) -> void:
 	t.sol = _terrain(t, 2 if Carte.G < 8.0 else 1); _caps(t); var b := _box(t); t.stage = 1; _mask.set_pixel(t.i, t.j, Color(0, 1, 0)); _dirty = true
 	mm_node(t.node, U.bat, t.arr(0), true, true, b, true)
-	for q in [["rue", 3, U.rue_c, 520.0], ["grand", 4, U.grand_c, 700.0], ["pin", 5, U.pin_c, 900.0], ["palm", 6, U.palm_c, 700.0]]: mm_node(t.node, q[2], t.arr(q[1]), false, false, b, false, q[3])
+	for q in [["rue", 3, U.rue_c, 520.0], ["grand", 4, U.grand_c, 700.0], ["pin", 5, U.pin_c, 900.0], ["palm", 6, U.palm_c, 700.0]]: mm_node(t.node, q[2], _hors_route(t.arr(q[1]), 12, 3, 11, t.o), false, false, b, false, q[3])
 	mm_node(t.node, U.cont, Centre.degage(t.arr(16), 16, 3, 11, t.o), false, true, b, true)
 	_mask.set_pixel(t.i, t.j, Color(1, 1, 0)); _dirty = true
 
 ## etape 2 : tout ce qui se voit de pres, et les obstacles
+## potelets et arbres que la carte avait plantes au milieu d'une chaussee (releve sur les 1 269 tuiles) : on ne les pose pas
+const ROUTE_LIBRE := [Vector2(-2945.04, -1993.61), Vector2(-2927.21, -1955.35), Vector2(-2928.61, -1955.89), Vector2(-2930.02, -1956.42), Vector2(-2931.42, -1956.96), Vector2(-2932.82, -1957.49), Vector2(-2934.22, -1958.02), Vector2(-2935.62, -1958.56), Vector2(2563.03, 2010.64), Vector2(2572.74, 2008.52)]
+func _hors_route(a: PackedFloat32Array, n: int, ix: int, iz: int, o := Vector3.ZERO) -> PackedFloat32Array:
+	if Carte.VILLE != 0 or a.is_empty(): return a
+	var z := Rect2(a[ix] + o.x, a[iz] + o.z, 0, 0).grow(260.0); var L := ROUTE_LIBRE.filter(func(q): return z.has_point(q)); if L.is_empty(): return a
+	var r := PackedFloat32Array()
+	for i in a.size() / n: var p := Vector2(a[i * n + ix] + o.x, a[i * n + iz] + o.z); if not L.any(func(q): return p.distance_squared_to(q) < 0.06): r.append_array(a.slice(i * n, i * n + n))
+	return r
 func _stage2(t: Tuile) -> void:
 	var d := Node3D.new(); t.detail = d; var b := _box(t); t.stage = 2
 	if Carte.G < 8.0 and t.sol: _terrain(t, 1, d); t.sol.visible = false      # de pres : sol fin
 	mm_node(d, U.trot, t.arr(1), false, true, b, false); mm_node(d, U.mark, t.arr(2), false, true, b, false)
 	mm_node(d, U.shrub, t.arr(7), false, false, b, false); mm_node(d, U.lamp, t.arr(8), false, false, b, true); if facades == null: mm_node(d, U.sign, t.arr(10), false, true, b, false)
 	mm_node(d, U.banc, t.arr(13).slice(0, 0) if t.cnt[13] == 0 else _strip4(t.arr(13)), false, false, b, true)
-	mm_node(d, U.bal, t.arr(17), false, false, b, true); mm_node(d, U.born, t.arr(18), false, false, b, false)
+	mm_node(d, U.bal, t.arr(17), false, false, b, true); mm_node(d, U.born, _hors_route(t.arr(18), 12, 3, 11, t.o), false, false, b, false)
 	var h := mm_node(d, U.halo, t.arr(8), false, false, b, false); if h: h.visible = _night > 0.05; h.add_to_group("halo")
 	_roofs(t, d, b); t.node.add_child(d)
-	t.park = _free_parks(t.arr(9), t); t.mur = Centre.degage(t.arr(11), 6, 0, 1); t.rond = Centre.degage(t.arr(12), 3, 0, 1); var L := t.arr(8)
+	t.park = _free_parks(t.arr(9), t); t.mur = Centre.degage(t.arr(11), 6, 0, 1); t.rond = _hors_route(Centre.degage(t.arr(12), 3, 0, 1), 3, 0, 1); var L := t.arr(8)
 	for i in L.size() / 12: var k := i * 12; t.lamps.append(Vector3(L[k + 3] + L[k + 2] * 1.44, L[k + 7] + 5.0 * L[k + 5], L[k + 11] + L[k + 10] * 1.44) + t.o)
 	for q in [["rue", 3], ["grand", 4], ["pin", 5], ["palm", 6]]: t.trees[q[0]] = t.arr(q[1])
 	var I := t.arr(14); var p := 0
@@ -836,6 +844,18 @@ func ground_y(p: Vector3) -> float:
 	for c in cell(v)[2]: if Geometry2D.is_point_in_polygon(v, c): return y + CURB
 	return y
 ## vrai si un mur d'immeuble coupe le segment (camera)
+## part du trajet a -> b libre de murs, 0 a 1, au centimetre : la camera suit sans a-coups
+func degage(a: Vector2, b: Vector2) -> float:
+	var L := a.distance_to(b); if L < 0.01: return 1.0
+	var o := 1.0; var vus := []; var n := maxi(1, ceili(L / 3.0))
+	for i in range(1, n + 1):
+		if float(i - 1) / n > o: break
+		var W: Array = cell(a.lerp(b, float(i) / n))[0]; if vus.any(func(z): return is_same(z, W)): continue
+		vus.append(W)
+		for w in W:
+			if not w[3] in [0, 2]: continue
+			var q = Geometry2D.segment_intersects_segment(a, b, w[0], w[1]); if q != null: o = minf(o, a.distance_to(q) / L)
+	return o
 func blocked(a: Vector2, b: Vector2) -> bool:
 	for w in cell(b)[0]: if w[3] in [0, 2] and Geometry2D.segment_intersects_segment(a, b, w[0], w[1]) != null: return true
 	return false
