@@ -1,7 +1,7 @@
 # Suivi réalisme
 
 **Version de départ :** 0.11-test, commit `c204f28`, branche `jeu-moto`.
-**Version en cours :** 0.57-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
+**Version en cours :** 0.58-test (PC ; site et APK restent en 0.31) (voir plus bas). Étape décrite ici : 0.14-test, campagne « ولد الحومة » (Godot 4.7.2, Forward+ sous Windows). Version précédente : 0.13-test, commit `b310b64`.
 **Revenir en arrière :** `git checkout c204f28 -- jeu-moto`. Les sauvegardes 0.11 se chargent dans la 0.12, et l'inverse reste possible (les clés nouvelles sont ignorées).
 
 ## Intégré
@@ -81,6 +81,14 @@ Voix en darija (sous-titres arabes et français seulement), geste du plein d'ess
 | `telephone` : 17 applications, chaque bouton | 0 problème |
 | `DZ_SMOKE=1`, `DZ_STAT=4, 5, 6, 7, 9, 10` | réussis |
 | Fluidité sur i3 13e génération et GTX 1650 SUPER | **non mesurée**, pas de carte graphique ici |
+
+## Version 0.58 : intérieurs, casque, film d'ouverture (PC)
+
+- **Intérieur des voitures** : Clio, Symbol et 208 reçoivent une vraie planche de bord, reprise de véhicules fournis par l'auteur du jeu (Clio RS 200, Logan, 3008) ; la Golf 2 a une planche refaite ; volants avec l'emblème d'origine, compteurs et écran GPS posés à leur place, mains et manches refaites. Outils : `tools/pc/greffe.py`, `planches.py`, `volants.py`, `mains.py`.
+- **Casque** : en descendant de la moto, le pilote enlève son casque et le pose sur la selle ; il le remet avant de repartir. Le contrôle de police, où il reste assis, ne change pas.
+- **Film d'ouverture** (32 s, une touche ou un bouton le passe) : Alger, la TMAX, la Golf R de nuit, le message de l'auteur au milieu, puis le titre en lettres d'or « DZTICIEN ». Musique et lettrage produits par `tools/pc/musique.py` et `tools/pc/titre.py`. Fichiers : `src/generique.gd`, `shaders/titre_or.gdshader`.
+- **Vérifié** : syntaxe de tous les scripts modifiés et import des ressources ; images des intérieurs en rendu PC. **Non vérifié** : le film et le geste du casque en jeu (essai fait par l'auteur du jeu), la musique à l'oreille, la fluidité sur la GTX 1650 SUPER.
+- **Défaut connu** : le phare de la 208 n'éclaire pas la porte du garage ; cause non trouvée.
 
 ## Version 0.57 : corrections demandées après essai (PC)
 

@@ -17,9 +17,13 @@ const GPS := {
 const FONTE := "res://assets/Tajawal-Bold.ttf"
 var a: Auto; var g: Node = null; var cp: SubViewport; var ec: SubViewport; var dc: Cadran; var de: Carte2; var tt := 0.0; var m: Array = []; var trajet := 0.0
 func _init(au: Auto) -> void:
-	a = au
-	if CPT.has(a.k): var q: Dictionary = CPT[a.k]; dc = Cadran.new(); dc.q = q; dc.a = a; dc.tb = self; cp = _vue(dc, 768, q); _plaque(cp, q)
-	if GPS.has(a.k) and GPS[a.k].l > 0.0: var q: Dictionary = GPS[a.k]; de = Carte2.new(); de.a = a; de.tb = self; ec = _vue(de, 512 if q.l > q.h else 340, q); _plaque(ec, q)
+	a = au; var nv := Auto.cabine(a.k)
+	if CPT.has(a.k): var q: Dictionary = _pose(CPT[a.k], nv.get("cpt")); dc = Cadran.new(); dc.q = q; dc.a = a; dc.tb = self; cp = _vue(dc, 768, q); _plaque(cp, q)
+	if nv.get("gps", 1) != null and GPS.has(a.k) and GPS[a.k].l > 0.0: var q: Dictionary = _pose(GPS[a.k], nv.get("gps")); de = Carte2.new(); de.a = a; de.tb = self; ec = _vue(de, 512 if q.l > q.h else 340, q); _plaque(ec, q)
+## place des ecrans dans un habitacle greffe : [centre, normale, largeur, hauteur]
+func _pose(q: Dictionary, n) -> Dictionary:
+	if not n is Array: return q
+	var o := q.duplicate(); o.c = Vector3(n[0], n[1], n[2]); o.n = Vector3(n[3], n[4], n[5]); o.l = float(n[6]); o.h = float(n[7]); o.erase("cadre"); return o
 func _vue(c: Control, w: int, q: Dictionary) -> SubViewport:
 	var v := SubViewport.new(); v.size = Vector2i(w, roundi(w * float(q.h) / float(q.l))); v.disable_3d = true; v.transparent_bg = false; v.render_target_update_mode = SubViewport.UPDATE_ONCE; v.msaa_2d = Viewport.MSAA_4X; c.size = Vector2(v.size); v.add_child(c); add_child(v); return v
 func _plaque(v: SubViewport, q: Dictionary) -> void:

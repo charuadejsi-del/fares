@@ -45,6 +45,15 @@ PERSONNAGES (passants, conducteurs, agents, pilote)
 - Chute et relevage du pilote : The data used in this project was obtained from mocap.cs.cmu.edu.
   The database was created with funding from NSF EIA-0196217.
 
+INTERIEURS DES VOITURES 0.58 (planches de bord reprises d'autres vehicules deja cites, modifiees)
+- Renault Clio : interieur de la Renault Clio RS 200 (Ddiaz Design, CC BY-NC-SA 4.0, usage non commercial)
+- Renault Symbol : interieur de la Dacia Logan, volant de la Renault Clio RS 200
+- Peugeot 208 : interieur de la Peugeot 3008
+
+TITRE ET MUSIQUE D'OUVERTURE
+- Police "Aref Ruqaa" : Copyright 2015-2021 The Aref Ruqaa Project Authors (github.com/alif-type/aref-ruqaa), licence SIL Open Font License 1.1 (openfontlicense.org)
+- Lettrage en relief et musique : produits pour le jeu par ses propres outils (tools/pc/titre.py, tools/pc/musique.py)
+
 ARBRES
 - ez-tree, Copyright (c) 2024 Daniel Greenheck, licence MIT
 

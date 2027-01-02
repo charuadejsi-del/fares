@@ -36,7 +36,7 @@ func _commence() -> void:
 		for i in 2: P0.h.append([X_ * (A.h[i][0] * ec), X_.basis * (A.h[i][1] as Vector3), X_.basis * (A.h[i][2] as Vector3), A.h[i][3]]); P0.f.append([X_ * (A.f[i][0] * ec), A.f[i][1]])
 		r.reparent(b, true); b.auto.dedans = false; pos = _dehors(); psi1 = 0.9; et = "sort"; te = 0.0; _son("choc", -26.0)
 		if not b.auto.hd.has("porte"): yaw = b.yaw + psi1; _droit_pose(); file = [["libre"]]; _suivant()      # modele leger, sans porte mobile : il est dehors
-	else: pos = _monte_pt(); yaw = b.yaw; file = [["descend"], ["libre"]]; _suivant()
+	else: pos = _monte_pt(); yaw = b.yaw; file = [["descend"], ["casque", "ote"], ["libre"]] if _a_casque() else [["descend"], ["libre"]]; _suivant()
 ## x : 0 assis au volant, 1 debout dehors
 func _portiere(x: float) -> void:
 	var Z := _base(); var S: Vector3 = P0.hip; var w := -lx; var out := Z.affine_inverse() * _dehors(); var hinge: Array = b.auto.hd.get("porte", {}).get("ch", [-lx + 0.05, 0.0, S.z - 0.85]); var long: float = b.auto.hd.get("porte", {}).get("L", 1.1)
@@ -71,7 +71,7 @@ func rentre() -> void:
 	retour = true
 	if ou == "pilote" and not auto: var q := _caisse_pt(); var L2 := _chemin(pos, q); file = [["marche", L2 if not L2.is_empty() else [q]], ["coffre", "range"], ["marche", [z]]]      # le colis d'abord dans la caisse
 	else: file = [["marche", L]]; if ou == "pilote": ou = ""; _son("choc", -24.0)
-	if not auto: file.append_array([["tourne"], ["remonte"]])
+	if not auto: file.append_array([["casque", "met"], ["tourne"], ["remonte"]] if _sans_casque() else [["tourne"], ["remonte"]])
 	else: file.append(["entre"])
 	mv = false; _suivant()
 ## ---- une mission : il va voir quelqu'un lui-meme, parle, echange, et revient par ses propres moyens ----
@@ -117,14 +117,11 @@ func _arrive() -> void:
 		if Pnj.prise(w, n, 0.70) or _dans_auto(w) or g.garde.mur(n.position, w): continue
 		file = [["marche", [w]], ["face"]]; mv = false; _suivant(); return
 	file = [["face"]]; mv = false; _suivant()
-## a pied il enleve son casque et le pose sur la selle ; il le remet pour repartir
-var cas: Node3D = null
+## filet de securite : s'il se retrouve a pied sans avoir fait le geste (place manquante, scene coupee)
 func _casque(mis: bool) -> void:
 	if auto or not Gfx.PC or not is_instance_valid(r) or r.helmet == null: return
-	if mis: r.helmet.visible = true; if is_instance_valid(cas): cas.queue_free()
-	elif r.helmet.visible:
-		cas = r.helmet.duplicate(); b.chassis.add_child(cas); var bb := AABB(); for q in cas.get_children(): if q is MeshInstance3D and q.mesh != null: bb = q.mesh.get_aabb() if bb.size == Vector3.ZERO else bb.merge(q.mesh.get_aabb())
-		cas.transform = Transform3D(Basis(Vector3.UP, 0.35), Vector3.ZERO); cas.position = Vector3(0, float(b.D.hip.y) - 0.02, float(b.D.hip.z) + 0.10) - cas.basis * Vector3(bb.get_center().x, bb.position.y, bb.get_center().z); cas.visible = true; r.helmet.visible = false
+	if mis: _recoiffe()
+	elif r.helmet.visible: _copie_casque(); _pose_casque(); r.helmet.visible = false
 func _suivant() -> void:
 	if file.is_empty() and et in ["remonte", "entre"]: _fin(); return
 	super()
@@ -160,7 +157,7 @@ func tick(dt: float) -> bool:
 	if fini: return true
 	if n != null and not is_instance_valid(n): n = null; X = {}; if et == "face": retour = true; file = [["libre"]]; _suivant()
 	if b.fall > 0.0 or not is_instance_valid(r) or r != b.rider or not r.is_inside_tree():
-		fini = true; _porte(0.0); _casque(true); if is_instance_valid(cas): cas.queue_free()
+		fini = true; _porte(0.0); _casque(true)
 		if is_instance_valid(colis): colis.queue_free()
 		if fl != null: fl.queue_free(); fl = null
 		return true
@@ -189,6 +186,7 @@ func tick(dt: float) -> bool:
 			var p := b.position + Basis(Vector3.UP, b.yaw) * Vector3(0, 0, -0.05); var e_ := _vise(p, dt, 4.2); m.pos = pos; m.yw = yaw; var mn: Array = m._prises().h; mn[0 if s > 0.0 else 1] = REPOS[0 if s > 0.0 else 1]; _debout(dt, mn if te > 0.25 else REPOS, 0.06 if te > 0.25 else -0.12, -0.1); ok = te > 0.75 and e_ < 0.07 or te > 3.0
 		"marche": ok = _marche(dt)
 		"coffre": ok = _coffre(dt)
+		"casque": ok = _casque_geste(dt)
 		"face": _face(dt)
 		"libre":
 			_flane(dt); if et == "libre": _arrive()
@@ -311,7 +309,7 @@ func _bute(p0: Vector3, p1: Vector3) -> Vector3:
 		if aide_t < 4.0: aide_t = 8.0; g.hud.say("بعدت بزاف على المركبة تاعك", Color(1, 0.8, 0.45), 2.2)
 		return p0
 	return q
-func _vise_cam() -> Vector3: return b.position.lerp(pos, 0.6) + Vector3.UP * 1.42 if et in ["sort", "entre", "descend", "remonte", "tourne", "coffre"] else pos + Vector3.UP * (0.75 if et == "tombe" and ph_c != "leve" else 1.50)
+func _vise_cam() -> Vector3: return b.position.lerp(pos, 0.6) + Vector3.UP * 1.42 if et in ["sort", "entre", "descend", "remonte", "tourne", "coffre", "casque"] else pos + Vector3.UP * (0.75 if et == "tombe" and ph_c != "leve" else 1.50)
 var cl := 0.0; var cw := 0.0; var bob := Vector3.ZERO; var vy := 0.0; var cp := 0.0
 ## la camera marche avec lui : derriere l'epaule, elle suit ses virages des que la souris se repose, porte un peu de son pas, recule quand il court
 func filme(cam: Camera3D, dt: float) -> void:
@@ -320,7 +318,7 @@ func filme(cam: Camera3D, dt: float) -> void:
 	var lb := et == "libre"; cl = move_toward(cl, 1.0 if lb or et == "marche" else 0.0, dt * 1.6); var k := smoothstep(0.0, 1.0, cl); var co := smoothstep(1.9, 3.4, al) * k
 	var o := _vise_cam(); if of == Vector3.ZERO or of.distance_to(o) > 6.0: of = o
 	var s1 := 1.0 - exp(-dt * lerpf(9.0, 13.0, k)); of = Vector3(lerpf(of.x, o.x, s1), lerpf(of.y, o.y, 1.0 - exp(-dt * 6.5)), lerpf(of.z, o.z, s1))
-	if et in ["sort", "entre", "descend", "remonte"] and g.orb_t > 0.6: g.orb = lerp_angle(g.orb, wrapf(b.yaw + 0.75 * -s - cy, -PI, PI), 1.0 - exp(-dt * 2.2))      # de trois quarts arriere, cote portiere
+	if et in ["sort", "entre", "descend", "remonte", "casque"] and g.orb_t > 0.6: g.orb = lerp_angle(g.orb, wrapf(b.yaw + 0.75 * -s - cy, -PI, PI), 1.0 - exp(-dt * 2.2))      # de trois quarts arriere, cote portiere
 	# elle revient dans son dos ; s'il marche vers elle, elle le laisse venir
 	var ec1 := wrapf(yaw - cy - float(g.orb), -PI, PI); var wv := clampf(ec1 * 1.9, -1.0, 1.0) * lerpf(1.25, 1.9, co) * smoothstep(0.35, 1.1, al) * (1.0 - smoothstep(2.2, 2.9, absf(ec1))) * smoothstep(0.5, 1.3, float(g.orb_t)) if lb or et == "marche" else 0.0
 	cw = lerpf(cw, wv, 1.0 - exp(-dt * 4.5)); g.orb = wrapf(float(g.orb) + cw * dt, -PI, PI); if lb and g.orb_t > 1.6 and al > 0.5: g.orp = lerpf(g.orp, 0.0, 1.0 - exp(-dt * 1.1))

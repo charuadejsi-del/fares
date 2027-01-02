@@ -55,11 +55,24 @@ static func fiche(veh: String) -> Dictionary:
 	return _hd.get(veh, {})
 static func matiere(nm: String, veh: String) -> Material:
 	if nm == "plate": return Veh.mat(nm, veh)
+	if nm[0] == "i" and nm.substr(1).is_valid_int(): return _mat_cabine(nm, veh)
 	var q := nm if nm in ["op", "pt", "gl"] else veh + nm; if _mh.has(q): return _mh[q]
 	var m := ShaderMaterial.new(); m.shader = load("res://shaders/auto_%s.gdshader" % (nm if nm in ["op", "pt", "gl"] else "tx"))
 	if nm[0] == "h":
 		var i := nm.substr(1); var F := fiche(veh); var g: String = F.tex.get(i, "std"); var p := "res://models/tex/h_pneu" if g == "gomme" else "res://models/tex/h_%s_%s" % [veh, i]; m.set_shader_parameter("tex", load(p + ".png")); m.set_shader_parameter("genre", ["std", "cut", "emi", "gomme", "feu", "pneu", "roue"].find(g))
 		if F.nrm.has(float(i)): m.set_shader_parameter("nrm", load(p + "_n.png")); m.set_shader_parameter("use_n", 1.0)
+	_mh[q] = m; return m
+## habitacles greffes : matieres decrites dans carte/habitacles.json (tools/pc/greffe.py)
+static var _hab = null
+static func cabine(veh: String) -> Dictionary:
+	if _hab == null: _hab = {}; var t := FileAccess.get_file_as_string("res://carte/habitacles.json"); if t != "": _hab = JSON.parse_string(t)
+	return _hab.get(veh, {}) if NEUF and Gfx.PC else {}
+static func _mat_cabine(nm: String, veh: String) -> Material:
+	var q := "cab_" + veh + nm; if _mh.has(q): return _mh[q]
+	var e: Dictionary = cabine(veh).get("mat", {}).get(nm, {}); var m := ShaderMaterial.new(); m.shader = load("res://shaders/habitacle.gdshader"); var c: Array = e.get("c", [0.1, 0.1, 0.1]); m.set_shader_parameter("c", Vector3(c[0], c[1], c[2]))
+	for p in ["ro", "me", "cut", "lum", "grain", "rmin"]: if e.has(p): m.set_shader_parameter(p, float(e[p]))
+	for p in ["tc", "tn", "tr", "tm"]: if e.has(p): m.set_shader_parameter(p, load("res://models/tex/%s.png" % e[p]))
+	if e.has("tn"): m.set_shader_parameter("rel", float(e.get("rel", 1.0)))
 	_mh[q] = m; return m
 static func modele(f: String, veh: String) -> ArrayMesh:
 	var sc: Node = (load(f) as PackedScene).instantiate(); var src: Mesh
@@ -74,14 +87,16 @@ static func instance(m: Mesh, parent: Node3D, ombre := true) -> MultiMesh:
 func construit() -> void:
 	var f := "res://models/h_%s.glb" % k; hd = {}; mv = null; ms = null
 	if Gfx.PC and ResourceLoader.exists(f):
-		hd = fiche(k); mm = instance(modele(f, k), b.root, false); ms = instance(Veh.mesh(k, 1), b.root); (b.root.get_child(b.root.get_child_count() - 1) as MultiMeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY      # l'ombre vient du modele moyen
+		hd = fiche(k); var cab := cabine(k); if cab.has("volant"): hd = hd.duplicate(); hd.volant = cab.volant; hd.axe = cab.axe
+		mm = instance(modele(f, k), b.root, false); ms = instance(Veh.mesh(k, 1), b.root); (b.root.get_child(b.root.get_child_count() - 1) as MultiMeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY      # l'ombre vient du modele moyen
 		if ResourceLoader.exists("res://models/hv_%s.glb" % k) and hd.get("volant", []).size() == 3: roue_v = Node3D.new(); b.chassis.add_child(roue_v); mv = instance(modele("res://models/hv_%s.glb" % k, k), roue_v, false); axe_v = Vector3(hd.axe[0], hd.axe[1], hd.axe[2]).normalized(); cen_v = Vector3(hd.volant[0], hd.volant[1], hd.volant[2]); roue_v.position = cen_v; _propre(mv.mesh); ray_v = clampf(mv.mesh.get_aabb().size.x * 0.5 - 0.014, 0.15, 0.21)
 		porte_n = null; mpo = null
 		if hd.has("porte") and ResourceLoader.exists("res://models/hp_%s.glb" % k): porte_n = Node3D.new(); b.root.add_child(porte_n); mpo = instance(modele("res://models/hp_%s.glb" % k, k), porte_n, false)
 	else: mm = instance(Veh.mesh(k, 0), b.root)
+	mpl = null; if NEUF and not hd.is_empty(): _habitacle()
 	b.glow_mat = StandardMaterial3D.new(); b.box_case = Node3D.new(); b.box_case.position = Vector3(0, 0.9, hl - 0.4); b.chassis.add_child(b.box_case); b.couv = Node3D.new(); b.box_case.add_child(b.couv); b.box_case.visible = false
 	if not b.nu:
-		var L := SpotLight3D.new(); L.position = Vector3(0, 0.70, -hl - 0.05); L.rotation.x = -0.075; L.spot_range = 78.0; L.spot_angle = 40.0; L.spot_attenuation = 0.9; L.light_energy = 0.0; L.light_color = Color(1, 0.95, 0.86); L.shadow_enabled = Gfx.PC; b.chassis.add_child(L); b.head_light = L
+		var L := SpotLight3D.new(); L.position = Vector3(0, 0.70, -hl - 0.16); L.rotation.x = -0.075; L.spot_range = 78.0; L.spot_angle = 40.0; L.spot_attenuation = 0.9; L.light_energy = 0.0; L.light_color = Color(1, 0.95, 0.86); L.shadow_enabled = Gfx.PC; b.chassis.add_child(L); b.head_light = L
 		if b.life != null: halo = instance(_halos(), b.root, false)
 		b._rider(); (b.rider as Rider).helmet.visible = false; b.rider.scale = Vector3.ONE * float(I.sc)
 		for n in b.rider.find_children("*", "GeometryInstance3D", true, false): n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -96,6 +111,11 @@ func construit() -> void:
 	code()
 func _propre(m: Mesh) -> void:      # le volant a ses propres matieres : la poussiere du dehors ne s'y pose pas
 	for i in m.get_surface_count(): var q := m.surface_get_material(i).duplicate() as ShaderMaterial; if q != null: q.set_shader_parameter("crasse", 0.0); (m as ArrayMesh).surface_set_material(i, q)
+## planche de bord, console et garniture de porte redessinees (tools/pc/planches.py) des voitures dont l'interieur d'origine etait nu
+var mpl: MultiMesh = null
+func _habitacle() -> void:
+	if ResourceLoader.exists("res://models/hi_%s.glb" % k): var h := instance(modele("res://models/hi_%s.glb" % k, k), b.chassis, false); _propre(h.mesh); h.set_instance_custom_data(0, Color(0, Life.NEUTRE.x, Life.NEUTRE.y, 0))
+	if porte_n != null and ResourceLoader.exists("res://models/hj_%s.glb" % k): mpl = instance(modele("res://models/hj_%s.glb" % k, k), porte_n, false); _propre(mpl.mesh)
 ## lunette arriere : bord noir et fils du degivrage (carte/vitres.bin), poses derriere le verre et solidaires de la caisse
 static var _bv := {}
 static func bord_vitre(veh: String) -> ArrayMesh:
@@ -154,6 +174,7 @@ func code() -> void:
 	_teinte(mm)
 	if ms != null: ms.set_instance_custom_data(0, mm.get_instance_custom_data(0))
 	if mpo != null: mpo.set_instance_custom_data(0, mm.get_instance_custom_data(0))
+	if mpl != null: mpl.set_instance_custom_data(0, mm.get_instance_custom_data(0))
 	if mv != null: mv.set_instance_custom_data(0, Color(0, Life.NEUTRE.x, Life.NEUTRE.y, 0)); roue_v.basis = Basis(axe_v, -volant)
 	var bl := clampf(Time.get_ticks_msec() * 0.00145, 0.0, 1e9); var cl := (0.0 if clig == 0 else -1.0 if clig == 1 else 1.0) if fposmod(bl, 1.0) < 0.55 else 0.0; var fe := 1.0 if b.brk > 0.05 and not ar else 0.0; var ph: float = 1.0 if b.nuit > 0.05 else 0.0
 	if not hd.is_empty() and not b.nu and (fe != feu_v.x or ph != feu_v.y or cl != feu_v.z):
@@ -390,7 +411,7 @@ func pose(dt: float) -> void:
 	if dedans: R.sk.set_bone_pose_scale(R.bi("Head"), Vector3.ONE * 0.001)      # la tete seule : les deux bras sont accroches au cou dans ce squelette
 
 ## ses vraies mains, vues de sa place (carte/mains.bin) : la paume et les doigts serrent le boudin, la manche va du poignet au coude du conducteur
-static var NEUF := OS.get_environment("DZ_NEUF") != ""      # nouvel habitacle : en attente de l'accord du joueur
+static var NEUF := true      # habitacles refaits, acceptes par le joueur le 2 janvier
 static var _mn := {}
 var mainz: Array = []
 static func _mains_bin() -> void:

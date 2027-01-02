@@ -1,7 +1,8 @@
 shader_type spatial;
 // Mains et manches vues de la place du conducteur (tools/pc/mains.py). COLOR.rgb : teinte ; COLOR.a : occlusion ; UV.x : 0 peau (jusqu'a 1 : ongle), manche : 1 cuir, 2 tricot
 uniform bool peau = true;
-uniform vec3 teint = vec3(1.0);
+uniform vec3 teint = vec3(0.70, 0.62, 0.56);
+uniform vec3 drap = vec3(0.036, 0.040, 0.029);      // la manche a la couleur du blouson du personnage
 varying vec3 mp; varying vec3 mn;
 float h21(vec2 p) { vec3 a = fract(vec3(p.xyx) * 0.1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); }
 vec2 h22(vec2 p) { return vec2(h21(p), h21(p + 17.3)); }
@@ -12,10 +13,12 @@ void vertex() { mp = VERTEX; mn = NORMAL; }
 void fragment() {
 	float pr = smoothstep(1.6, 0.35, -VERTEX.z);
 	if (peau) {
+		if (mp.z > 0.106) discard;      // le poignet s'arrete dans la manche
 		float o = UV.x; float g = tri(mp, mn, 1100.0); float ta = h21(floor(mp.xy * 900.0) + floor(mp.z * 900.0));
 		ALBEDO = COLOR.rgb * teint * (1.0 - 0.10 * (1.0 - g) * pr * (1.0 - o)) * mix(1.0, 0.97 + 0.06 * ta, pr * (1.0 - o)); NORMAL = normalize(mix(NORMAL, bosse(NORMAL, VERTEX, g * 0.000055), pr * (1.0 - o)));
 		ROUGHNESS = mix(0.50, 0.26, o); SPECULAR = mix(0.42, 0.55, o); SSS_STRENGTH = 0.20; BACKLIGHT = vec3(0.10, 0.025, 0.012);
 	} else if (UV.x > 1.5) { ALBEDO = COLOR.rgb * (0.85 + 0.3 * h21(floor(mp.xy * 1400.0))); ROUGHNESS = 0.94; SPECULAR = 0.2; RIM = 0.25; RIM_TINT = 0.8; }
-	else { float g = tri(mp, mn, 420.0); ALBEDO = COLOR.rgb * (0.80 + 0.35 * g); NORMAL = normalize(mix(NORMAL, bosse(NORMAL, VERTEX, g * 0.00016), pr)); ROUGHNESS = 0.46; SPECULAR = 0.5; }
+	else {      // toile epaisse : trame croisee, un peu delavee sur les plis
+		float tr = sin(mp.x * 5200.0 + mp.y * 900.0) * sin(mp.z * 5200.0 + mp.y * 900.0); float u = h21(floor(mp.xz * 260.0) + floor(mp.y * 260.0)); ALBEDO = drap * (0.92 + 0.16 * u + 0.16 * tr * pr) * mix(0.85, 1.25, COLOR.a); NORMAL = normalize(mix(NORMAL, bosse(NORMAL, VERTEX, tr * 0.00005), pr)); ROUGHNESS = 0.88; SPECULAR = 0.3; RIM = 0.15; RIM_TINT = 0.7; }
 	AO = COLOR.a; AO_LIGHT_AFFECT = 0.45;
 }

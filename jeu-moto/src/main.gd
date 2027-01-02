@@ -654,7 +654,7 @@ func pause_game() -> void:
 	var im := get_viewport().get_texture().get_image(); if im != null and not im.is_empty(): im.resize(maxi(2, im.get_width() / 2), maxi(2, im.get_height() / 2), Image.INTERPOLATE_BILINEAR); hud.fond = ImageTexture.create_from_image(im)
 	hud.visible = true; hud.mode = "pause"
 
-var warm := 0
+var warm := 0; var gener: Generique = null
 ## derriere l'ecran de chargement : la carte graphique prepare la ville, la pluie, la nuit puis le garage ; le film ne commence que lorsque les images s'enchainent
 func _chauffe() -> void:
 	get_viewport().disable_3d = false
@@ -681,7 +681,9 @@ func _chauffe() -> void:
 ## le garage et ses boutons d'abord, le voile s'efface ensuite : jamais l'inverse
 func affiche() -> void:
 	if boot == null: return
-	film = film and Gfx.PC; var b := boot; boot = null; warm = 24; _show_world(false); hangar.entre(film); hud.visible = true; set_process(true); set_process_input(true); set_process_unhandled_input(true)
+	film = film and Gfx.PC; var b := boot; boot = null; warm = 24; _show_world(false)
+	if film and OS.get_environment("DZ_SANS_FILM") == "": gener = Generique.new(); add_child(gener); gener.lance(self); hud.mode = "film"; film = false; set_process(true); set_process_input(true); set_process_unhandled_input(true); b.termine(); print("Dzair Moto affiche en ", Time.get_ticks_msec(), " ms"); return
+	hangar.entre(film); hud.visible = true; set_process(true); set_process_input(true); set_process_unhandled_input(true)
 	if not film:
 		hangar.pose(1.0); hangar.ui = 1.0; bike.set_light(0.35)
 		for i in 2: await get_tree().process_frame
@@ -700,6 +702,9 @@ func _process(dt: float) -> void:
 	if prep >= 0.0: return
 	if night > 0.5 and not nuit_ok and hud.mode == "play" and not Gfx.PC and not headless: _premiere_nuit(); return
 	dt = minf(dt, 0.05)
+	if gener != null:      # film d'entree, puis le rideau du garage
+		if gener.tick(dt): gener.queue_free(); gener = null; warm = 24; _show_world(false); hangar.entre(true)
+		return
 	if bike.rel != null and bike.rel.film and hud.mode == "play": dt *= _ralenti(dt)
 	if hud.mode == "menu":      # le menu couvre tout l'ecran : la ville est calculee une fois (chargement des shaders) puis masquee
 		if hangar != null:

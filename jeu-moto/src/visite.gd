@@ -76,7 +76,8 @@ func _pars(avec: bool, L: Array, f: String, lourd: float, box: bool) -> void:
 	Rider.clips_pilote(); caisse = box; var kd := Colis.genre(f, lourd); tz = Colis.TAILLE[kd]; colis = MeshInstance3D.new(); colis.mesh = Colis.modele(kd, f.contains("édicament") or f.contains("sirop")); colis.top_level = true; colis.visible = false; g.add_child(colis)
 	if n.colis != null: nc = n.colis.position; n.pose_colis(); ou = "pnj"; n.geste = "donne"      # il l'attendait, le colis dans les mains
 	ch_y = b.chassis.position.y; m = Releve.new(b, Vector3.ZERO); m.et = "visite"; b.fall_dir = s; m.k_moto = 0.0
-	file = [["descend"]]; if avec: file.append_array([["marche", [_caisse_pt()]], ["coffre", "prend"]])
+	file = [["descend"]]; if _a_casque(): file.append(["casque", "ote"])
+	if avec: file.append_array([["marche", [_caisse_pt()]], ["coffre", "prend"]])
 	file.append_array([["marche", L], ["face"]]); _suivant()
 func _suivant() -> void:
 	if file.is_empty(): _fin(); return
@@ -84,13 +85,15 @@ func _suivant() -> void:
 	match et:
 		"descend":
 			r.reparent(b, true); var z0 := m._sol(_monte_pt()); var de0 := -s * 1.15      # il finit debout, deja tourne vers l'endroit ou il va
-			if not file.is_empty() and file[0][0] == "marche":
+			if not file.is_empty() and file[0][0] == "casque": de0 = s * 0.55      # a demi tourne vers la selle, ou il posera son casque
+			elif not file.is_empty() and file[0][0] == "marche":
 				for p_: Vector3 in file[0][1]:
 					var dd := p_ - z0; if Vector2(dd.x, dd.z).length() > 0.45: var an := wrapf(atan2(-dd.x, -dd.z) - b.yaw, -PI, PI); de0 = -s * 1.25 if absf(an) > 2.3 else clampf(an, -1.25, 1.25); break
 			m.pos = z0; m.yw = b.yaw + de0; m.T0 = Transform3D(Basis(Vector3.UP, m.yw), z0); m.P = _droit(); m.Pa = m._dans_moto(); xm = 1.0; _raccord(0.35)
 		"marche": ca = s * (-1.0 if retour else 1.0); ch = q[1]; k = 0; al = 0.0; ph = 0.0; long0 = _reste(0.0); nr_m += 1; _raccord(0.35)
 		"coffre": sens = q[1]; _raccord(0.40); m.pl.clear()
 		"face": _raccord(0.45); m.pl.clear()
+		"casque": sens = q[1]; tc = 0.0; _raccord(0.25); m.pl.clear()
 		"tourne": _raccord(0.40); m.pl.clear()
 		"remonte": m.pos = pos; m.yw = yaw; m.T0 = _T(); m.Pa = m._dans_moto(); xm = 0.0; r.fondu_k = 1.0; m.fond = 0.3
 var pen := Vector2.ZERO; var xm := 1.0; var res_y := 0.0; var res_v := 0.0; var ch_y := 0.0      # avancement de l'enjambement, suspension qui se detend
@@ -114,11 +117,12 @@ func repart() -> void:
 	if L.is_empty(): L = [q]
 	file.append(["marche", L])
 	if ou == "pilote": file.append_array([["coffre", "range"], ["marche", [z]]])
+	if _sans_casque(): file.append(["casque", "met"])
 	file.append_array([["tourne"], ["remonte"]]); _suivant()
 ## remise en selle immediate (changement de moto, remorque, retour au menu)
 func coupe() -> void: if not fini: _fin()
 func _fin() -> void:
-	fini = true; et = ""; X = {}; if is_instance_valid(colis): colis.queue_free()
+	fini = true; et = ""; X = {}; _recoiffe(); if is_instance_valid(colis): colis.queue_free()
 	g.garde.pap.billets.visible = false; if is_instance_valid(n) and n != null and n.a != null: n.a.main_d = Vector3.INF; n.a.parle = false; if n.geste == "salut": n.geste = ""
 	b.couvercle(0.0); b.reset_to(b.position, b.yaw); g.plan = {}; g.cam_pos = Vector3.ZERO
 func _T() -> Transform3D: return Transform3D(Basis(Vector3.UP, yaw), pos)
@@ -141,6 +145,47 @@ func _debout(dt: float, but: Array, tilt := -0.12, reg := 0.04, v := 9.0) -> voi
 	var e := 1.0 - exp(-dt * 6.0); _mains(dt, but, v); ti = lerpf(ti, tilt, e); rg = lerpf(rg, reg, e); _sol(dt); m.pos = pos; m.yw = yaw; var av := maxf(0.0, ti + 0.12)
 	m.P = {hip = Vector3(0.014 * sin(tps * 0.8), 0.915 - 0.05 * av, 0.10 * av), tilt = ti + 0.012 * sin(tps * 1.9), h = [H[0], H[1]], f = [[Vector3(-0.125, 0.10, 0.03), 0.0], [Vector3(0.125, 0.10, -0.03), 0.0]], reg = rg, pole = Vector3(0.20, 0.35, 0.9)}
 	m._appuis(dt); r.fondu_k = minf(1.0, r.fondu_k + dt / m.fond); m._pose(_T())
+## ---- le casque : des qu'il est a pied il l'enleve a deux mains et le pose sur la selle ; il le reprend et le remet avant de repartir ----
+var cas: Node3D = null; var tc := 0.0; var cb := AABB(); var c0 := Transform3D.IDENTITY
+func _a_casque() -> bool: return Gfx.PC and b.auto == null and is_instance_valid(r) and r.helmet != null and r.helmet.visible
+func _sans_casque() -> bool: return is_instance_valid(cas) and is_instance_valid(r) and not r.helmet.visible
+func _copie_casque() -> void:
+	cas = r.helmet.duplicate(); cb = AABB(); for q in cas.get_children(): if q is MeshInstance3D and q.mesh != null: cb = q.transform * q.mesh.get_aabb() if cb.size == Vector3.ZERO else cb.merge(q.transform * q.mesh.get_aabb())
+	cas.visible = true
+func _sur_selle() -> Transform3D:      # pose du casque sur la selle, visiere vers l'avant, tourne un peu vers lui
+	var e := r.helmet.global_basis.get_scale().x if is_instance_valid(r) else 1.0; var B := Basis(Vector3.UP, 0.35 * s).scaled(Vector3.ONE * e); return b.chassis.global_transform * Transform3D(B, Vector3(0.05 * s, float(b.D.hip.y) - 0.02, float(b.D.hip.z) + 0.10) - B * Vector3(cb.get_center().x, cb.position.y, cb.get_center().z))
+func _pose_casque() -> void:
+	if not is_instance_valid(cas): return
+	cas.top_level = false
+	if cas.get_parent() == null: b.chassis.add_child(cas)
+	elif cas.get_parent() != b.chassis: cas.reparent(b.chassis, false)
+	cas.transform = b.chassis.global_transform.affine_inverse() * _sur_selle()
+func _recoiffe() -> void:
+	if is_instance_valid(cas): cas.queue_free(); if is_instance_valid(r) and r.helmet != null and b.auto == null: r.helmet.visible = true
+	cas = null
+func _casque_geste(dt: float) -> bool:
+	if sens == "ote" and cas == null and not _a_casque() or sens == "met" and not _sans_casque(): return true
+	if cas == null: _copie_casque(); cas.visible = false; g.add_child(cas); cas.top_level = true
+	var ote := sens == "ote"; var cc := cb.get_center(); var S := _sur_selle(); var ec_ := _vise(S * cc, dt, 3.4); var I := _T().affine_inverse(); var T0 := I * (r.helmet.global_transform as Transform3D); var T3 := I * S; var K: Array = [T0 * cc, T0 * cc + Vector3(0, 0.215, -0.045), Vector3(0, 1.17, -0.37), T3 * cc]
+	# u : 0 sur la tete, 1 au-dessus, 2 devant lui, 3 sur la selle
+	var x := tc if ote else 2.30 - tc; if not (ec_ > 0.30 and tc > (1.15 if ote else 0.0) and tc < (1.40 if ote else 0.42)) or te > 4.0: tc += dt
+	var u := smoothstep(0.50, 0.98, x) + smoothstep(0.92, 1.42, x) + smoothstep(1.36, 1.94, x); var i := mini(int(u), 2); var f := u - i; var ct: Vector3 = (K[i] as Vector3).lerp(K[i + 1], f)
+	var q0 := T0.basis.get_rotation_quaternion(); var q3 := T3.basis.get_rotation_quaternion(); var qm := Quaternion(Vector3.RIGHT, -0.30) * q0; var qt := q0.slerp(qm, clampf(u, 0.0, 1.0)).slerp(q3, clampf(u - 1.2, 0.0, 1.8) / 1.8); var B := Basis(qt).scaled(T0.basis.get_scale())
+	var tenu := x > 0.46 and x < 1.98      # le casque est dans ses mains
+	if tenu:
+		if cas.get_parent() != g:
+			cas.reparent(g, true); _son("pick", -10.0)
+		cas.top_level = true
+		r.helmet.visible = false; cas.visible = true; cas.global_transform = _T() * Transform3D(B, ct - B * cc)
+	elif ote and x >= 1.98 and cas.top_level: _pose_casque(); _son("choc", -27.0)
+	elif not ote and x <= 0.46 and not r.helmet.visible: r.helmet.visible = true; cas.visible = false; _son("choc", -29.0)
+	var w := cb.size.x * 0.5 * B.get_scale().x + 0.008; var k := smoothstep(0.7, 1.6, u); var but: Array = []; var li := smoothstep(0.06, 0.46, x) * (1.0 - smoothstep(1.98, 2.24, x))
+	for j in 2:
+		var sx := -1.0 if j == 0 else 1.0; var pr: Array = [ct + Vector3(sx * w, -0.050, lerpf(0.005, 0.02, k)), Vector3(-0.12 * sx, 0.92, -0.35).lerp(Vector3(0.0, -0.18, -1.0), k).normalized(), Vector3(-sx, 0.10, 0.0), 0.30]; but.append(Releve._main(REPOS[j], pr, li))
+	_debout(dt, but, lerpf(-0.10, 0.34, smoothstep(1.9, 3.0, u) * (1.0 - smoothstep(2.0, 2.3, x))), lerpf(0.04, -0.34, smoothstep(0.35, 0.8, x) * (1.0 - smoothstep(2.0, 2.3, x))), 26.0 if tenu else 15.0)
+	if tc < 2.30: return false
+	if not ote: _recoiffe()
+	return true
 ## ---- marche ----
 var mch: Marcheur = null; var mc_n := -1; var nr_m := 0      # le meme marcheur pour aller voir un client et pour la marche libre
 func _marche(dt: float) -> bool:
@@ -227,7 +272,7 @@ func tick(dt: float) -> bool:
 	if fini: return true
 	if not is_instance_valid(n): n = null; X = {}
 	if b.fall > 0.0 or not is_instance_valid(r) or not r.is_inside_tree() or r != b.rider:
-		fini = true; g.garde.pap.billets.visible = false
+		fini = true; g.garde.pap.billets.visible = false; _recoiffe()
 		if is_instance_valid(colis): colis.queue_free()
 		return true
 	if _presse() and et != "face": dt *= 2.0
@@ -241,6 +286,7 @@ func tick(dt: float) -> bool:
 			if ok: pos = m.T0.origin; yaw = m.yw; m.pos = pos; m.beq = 0.0; m.P = _droit(); r.fondu_k = 1.0; m._pose(_T())      # meme pose, exprimee dans son propre repere : aucun a-coup
 		"marche": ok = _marche(dt)
 		"coffre": ok = _coffre(dt)
+		"casque": ok = _casque_geste(dt)
 		"face": _face(dt)
 		"tourne":
 			var p := b.position + Basis(Vector3.UP, b.yaw) * Vector3(0, 0, -0.05); var ec := _vise(p, dt, 4.2); m.pos = pos; m.yw = yaw; var pr: Dictionary = m._prises(); var mn: Array = pr.h; mn[0 if s > 0.0 else 1] = REPOS[0 if s > 0.0 else 1]; _debout(dt, mn if te > 0.25 else REPOS, 0.06 if te > 0.25 else -0.12, -0.1); ok = te > 0.75 and ec < 0.07 or te > 3.0
@@ -290,7 +336,7 @@ func _plan(o: Vector3, a: float, d: float, haut: float, f: float, dt: float) -> 
 func filme(cam: Camera3D, dt: float) -> void:
 	if fini: return
 	match et:
-		"descend", "remonte", "tourne": var o := b.position.lerp(pos if et != "descend" else b.position, 0.4) + Vector3.UP * 1.0; _plan(o, _angle(o, b.yaw + PI - 0.85 * s, 3.5, 0.35), 3.5, 0.35, 44.0, dt); pln = ""
+		"descend", "remonte", "tourne", "casque": var o := b.position.lerp(pos if et != "descend" else b.position, 0.4) + Vector3.UP * 1.0; _plan(o, _angle(o, b.yaw + PI - 0.85 * s, 3.5, 0.35), 3.5, 0.35, 44.0, dt); pln = ""
 		"marche":      # derriere son epaule, du cote ou personne ne bouche la vue
 			var o := pos + Vector3.UP * 1.12; _plan(o, _angle(o, yaw + 0.50 * ca, 3.0, 0.42), 3.0, 0.42, 48.0, dt); pln = ""
 		"coffre": var q: Vector3 = b.chassis.global_transform * (b.D.box as Vector3); q.y += 0.22; _plan(q, _angle(q, b.yaw - 0.75 * s, 2.5, 0.55), 2.5, 0.55, 42.0, dt); pln = ""

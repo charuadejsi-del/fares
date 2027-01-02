@@ -76,7 +76,7 @@ func _pompiste(dt: float) -> void:
 			n.regard = rp.origin; ag.main_d = rp.origin
 			if pu > 0.60 and not P.tenu: P.tenu = true; xf = rp; _son("choc", -22.0)
 			if P.tenu: var k_ := smoothstep(0.60, 1.05, pu); ag.main_d = rp.origin.lerp(bas, k_); xf = rp.interpolate_with(porte, k_)
-			if pu > 1.1 and et != "descend" and (s * _cote(A) < 0.0 or et == "face"): _va(A); _etape("porte")
+			if pu > 1.1 and et not in ["descend", "casque"] and (s * _cote(A) < 0.0 or et == "face"): _va(A); _etape("porte")
 		"porte":
 			n.regard = F; ag.main_d = bas; xf = xf.interpolate_with(porte, 1.0 - exp(-dt * 12.0)); if n.arrive and _tourne_vers(F): _etape("visse")
 		"visse":
@@ -147,7 +147,7 @@ func _fin() -> void:
 ## ---- camera ----
 func filme(cam: Camera3D, dt: float) -> void:
 	if fini: return
-	if et in ["descend", "tourne", "remonte"] or et == "marche" and retour: pv = ""; super(cam, dt); return
+	if et in ["descend", "casque", "tourne", "remonte"] or et == "marche" and retour: pv = ""; super(cam, dt); return
 	var w_ := "large"
 	match pe:
 		"visse": w_ = "main"
